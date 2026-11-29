@@ -522,10 +522,24 @@
           timer = null;
           down = null;
           held = true;
-          // A short buzz where the browser allows one (Android); iOS Safari
-          // gives a page no vibration at all.
+          // A short buzz. Android has the vibration API; iOS Safari has none,
+          // but since iOS 18 a switch toggled through its label taps the
+          // Taptic Engine, so one is made, pressed and thrown away.
           try {
-            if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(12);
+            if (typeof navigator !== "undefined" && navigator.vibrate) {
+              navigator.vibrate(12);
+            } else if (typeof document !== "undefined" && document.head) {
+              const label = document.createElement("label");
+              label.setAttribute("aria-hidden", "true");
+              label.style.display = "none";
+              const box = document.createElement("input");
+              box.type = "checkbox";
+              box.setAttribute("switch", "");
+              label.appendChild(box);
+              document.head.appendChild(label);
+              label.click();
+              label.remove();
+            }
           } catch {
             // A refused buzz is no reason to lose the press.
           }
