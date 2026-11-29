@@ -185,7 +185,8 @@ a program is not woken for every point a finger passes:
 
 - **`longpress`** — a press held still (within 10px) for 450ms. Sent while
   the finger is still down, with `value` like any event; the click its
-  release may make is swallowed, and the phone gives a short buzz where the
+  release may make is swallowed, the finger that stays down no longer
+  scrolls the page, and the phone gives a short buzz where the
   browser allows it (Android's vibration; on iOS 18+ the tap a switch
   control gives), so a row can `click` to open and
   `longpress` for more. A right click, or the browser's own long-press menu

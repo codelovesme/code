@@ -552,6 +552,12 @@
       });
       el.addEventListener("pointerup", stop);
       el.addEventListener("pointercancel", stop);
+      // Once held, the finger still down is no longer a scroll: what the
+      // press opened is in front of it now, and the page behind must not
+      // move with it until it is lifted.
+      el.addEventListener("touchmove", (e) => {
+        if (held && e.cancelable) e.preventDefault();
+      }, { passive: false });
       el.addEventListener("contextmenu", (e) => {
         e.preventDefault();
         if (held) return;
