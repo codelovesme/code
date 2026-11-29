@@ -157,7 +157,7 @@ redrawn a thousand times costs one render.
 
 ## A gesture is a particle too
 
-Four names in `on` are read by the page rather than forwarded as events, so
+These names in `on` are read by the page rather than forwarded as events, so
 a program is not woken for every point a finger passes:
 
 ```code
@@ -182,6 +182,17 @@ a program is not woken for every point a finger passes:
   been held for 450ms. Until then vertical movement is left to the browser's
   scroll handling; once armed, the child wears `data-code-dragging` and can be
   carried among its siblings.
+
+- **`longpress`** — a press held still (within 10px) for 450ms. Sent while
+  the finger is still down, with `value` like any event; the click its
+  release may make is swallowed, and the phone gives a short buzz where the
+  browser allows it (Android; iOS Safari never does), so a row can `click` to open and
+  `longpress` for more. A right click, or the browser's own long-press menu
+  (Android), is the same gesture: sent once, and the browser's menu is not
+  shown. iOS Safari says nothing else about a finger that stays, so this is
+  the one way a page hears it there; a node that has one wants
+  `"-webkit-touch-callout" = "none"` and `"user-select" = "none"` in its
+  styles, or the phone selects its words first.
 
 - **`viewport`** — on a map or a timeline: one finger (or a mouse) carries
   it, two fingers pinch it, a wheel zooms it. While it moves the page moves

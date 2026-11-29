@@ -294,6 +294,43 @@ dom({{ _class: "Render", into: "body", tree: {{
 check("a keyed row was not kept", body.children[0].children[1] === a, true);
 check("c keyed row was not moved", body.children[0].children[0] === c, true);
 check("an omitted row was not removed", body.children[0].children.length, 2);
+
+// A long press: sent while still held, once, and the click its release
+// makes is not a tap. A press that moves, or lets go early, is not one; a
+// right click (the browser's own menu) is, and its menu is not shown.
+dom({{ _class: "Render", into: "body", tree: {{
+  tag: "section", children: [
+    {{ tag: "li", attrs: {{ value: "held" }}, on: {{ longpress: {{ _class: "Held", id: 9 }}, click: "Tapped" }} }},
+  ] }} }});
+const h = body.children[0].children[0];
+fired.length = 0;
+h.send("pointerdown", {{ clientX: 10, clientY: 10, button: 0 }});
+await new Promise(resolve => setTimeout(resolve, 520));
+check("a long press was not sent while held", fired, [{{ _class: "Held", id: 9, value: "held" }}]);
+h.send("pointerup", {{ clientX: 12, clientY: 11 }});
+check("a click after a long press was not swallowed", h.send("click", {{}}).defaultPrevented, true);
+fired.length = 0;
+h.send("pointerdown", {{ clientX: 10, clientY: 10, button: 0 }});
+h.send("pointerup", {{ clientX: 10, clientY: 10 }});
+h.send("click", {{}});
+await new Promise(resolve => setTimeout(resolve, 520));
+check("a short tap was not a tap", fired, ["Tapped"].map(c => ({{ _class: c, value: "held" }})));
+fired.length = 0;
+h.send("pointerdown", {{ clientX: 10, clientY: 10, button: 0 }});
+h.send("pointermove", {{ clientX: 10, clientY: 40 }});
+await new Promise(resolve => setTimeout(resolve, 520));
+check("a press that scrolled away was still a long press", fired, []);
+h.send("pointerup", {{ clientX: 10, clientY: 40 }});
+h.send("pointerdown", {{ clientX: 10, clientY: 10, button: 2 }});
+const menu = h.send("contextmenu", {{}});
+check("the browser's own menu was shown", menu.defaultPrevented, true);
+await new Promise(resolve => setTimeout(resolve, 520));
+check("a right click was not one long press", fired, [{{ _class: "Held", id: 9, value: "held" }}]);
+fired.length = 0;
+h.send("pointerdown", {{ clientX: 10, clientY: 10, button: 0 }});
+await new Promise(resolve => setTimeout(resolve, 520));
+h.send("contextmenu", {{}});
+check("Android's long press and its menu were sent twice", fired.length, 1);
 "#
         ),
     )

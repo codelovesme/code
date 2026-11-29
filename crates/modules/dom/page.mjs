@@ -301,7 +301,7 @@
   // Names in `on` the page reads as gestures rather than forwarding as
   // events. Nothing is held between renders here either: what a gesture
   // needs to remember lives on the node, and goes when the node does.
-  const GESTURES = new Set(["swipeleft", "swiperight", "doubletap", "drag", "edgeclose", "reorder", "longreorder", "viewport"]);
+  const GESTURES = new Set(["swipeleft", "swiperight", "doubletap", "drag", "edgeclose", "reorder", "longreorder", "viewport", "longpress"]);
 
   // SVG needs its own namespace when it is created through the DOM API. A
   // plain `createElement("svg")` looks like an element in the HTML namespace
@@ -321,6 +321,7 @@
   const DOUBLE_MS = 350;
   const DRAG_PX = 8;
   const LONG_REORDER_MS = 450;
+  const LONG_PRESS_MS = 450;
 
   function gesture(el, name, particle) {
     if (name === "viewport") {
@@ -489,6 +490,59 @@
           suppressClick = true;
           fire(meant(el, particle));
         }
+      });
+      return;
+    }
+    if (name === "longpress") {
+      // Held still for LONG_PRESS_MS: sent while the finger is still down,
+      // and the click its release may make is swallowed. The browser's own
+      // long-press menu — a right click, Android's long press — is the same
+      // gesture, sent once and never shown: iOS Safari tells a page nothing
+      // else about a finger that stays.
+      let timer = null;
+      let down = null;
+      let held = false;
+      const stop = () => {
+        if (timer !== null) clearTimeout(timer);
+        timer = null;
+        down = null;
+      };
+      el.addEventListener("click", (e) => {
+        if (!held) return;
+        held = false;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }, true);
+      el.addEventListener("pointerdown", (e) => {
+        held = false;
+        stop();
+        if (e.button !== undefined && e.button !== 0) return;
+        down = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        timer = setTimeout(() => {
+          timer = null;
+          down = null;
+          held = true;
+          // A short buzz where the browser allows one (Android); iOS Safari
+          // gives a page no vibration at all.
+          try {
+            if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(12);
+          } catch {
+            // A refused buzz is no reason to lose the press.
+          }
+          fire(meant(el, particle));
+        }, LONG_PRESS_MS);
+      });
+      el.addEventListener("pointermove", (e) => {
+        if (!down || e.pointerId !== down.id) return;
+        if (Math.abs(e.clientX - down.x) > TAP_PX || Math.abs(e.clientY - down.y) > TAP_PX) stop();
+      });
+      el.addEventListener("pointerup", stop);
+      el.addEventListener("pointercancel", stop);
+      el.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        if (held) return;
+        stop();
+        fire(meant(el, particle));
       });
       return;
     }
