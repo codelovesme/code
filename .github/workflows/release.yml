@@ -9,24 +9,50 @@ on:
   workflow_dispatch: {}
 
 env:
-  # inkwell links LLVM 17 (codegen.rs). Same setup as ci.yml.
-  LLVM_SYS_170_PREFIX: /usr/lib/llvm-17
   CARGO_TERM_COLOR: always
 
 permissions:
   contents: write
 
 jobs:
+  # Each platform built on a machine of its own kind (ticket 383), as
+  # `code-<tag>-<platform>.tar.gz`, the name cdlvsm looks for.
   build-release:
-    name: Build release tarball (Linux x86_64)
-    runs-on: ubuntu-latest
+    name: Build ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x86_64-linux
+            runner: ubuntu-latest
+          - platform: aarch64-linux
+            runner: ubuntu-24.04-arm
+          - platform: aarch64-macos
+            runner: macos-latest
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install LLVM 17
+      # inkwell links LLVM 17 (codegen.rs). Same setup as ci.yml.
+      - name: Install LLVM 17 (Linux)
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y llvm-17 llvm-17-dev libpolly-17-dev
+          echo "LLVM_SYS_170_PREFIX=/usr/lib/llvm-17" >> "$GITHUB_ENV"
+
+      # Only Homebrew's clang goes on PATH, for the embedded wasm32 runtime
+      # (Apple's clang has no wasm32 target); see ci.yml.
+      - name: Install LLVM 17 (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install llvm@17 zstd
+          prefix="$(brew --prefix llvm@17)"
+          echo "LLVM_SYS_170_PREFIX=$prefix" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/clang"
+          ln -s "$prefix/bin/clang" "$RUNNER_TEMP/clang/clang"
+          echo "$RUNNER_TEMP/clang" >> "$GITHUB_PATH"
+          echo "LIBRARY_PATH=$(brew --prefix)/lib" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -40,8 +66,10 @@ jobs:
           set -euo pipefail
           v="${{ github.ref_name }}"
           v="${v#v}"
-          sed -i "0,/^version = \".*\"/s//version = \"$v\"/" Cargo.toml
-          sed -i "0,/^version = \".*\"/s//version = \"$v\"/" crates/code-launcher/Cargo.toml
+          # Perl, not `sed -i`, whose syntax differs between GNU and macOS.
+          for toml in Cargo.toml crates/code-launcher/Cargo.toml; do
+            V="$v" perl -pi -e 'if (!$done && s/^version = ".*"/version = "$ENV{V}"/) { $done = 1 }' "$toml"
+          done
           grep -m1 '^version = ' Cargo.toml
 
       - name: Build release binary
@@ -57,7 +85,8 @@ jobs:
           for kind in exe shared wasm32; do
             # Found wherever cargo keeps build-script output: Rust 1.100 moved
             # it, and a fixed `build/code-*/out` path then found nothing.
-            obj=$(find target/release -name "runtime-$kind.o" -path '*/out/*' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
+            found=$(find target/release -name "runtime-$kind.o" -path '*/out/*')
+            obj=$( [ -n "$found" ] && ls -t $found | head -1 || true )
             test -n "$obj" || { echo "::error::runtime-$kind.o not found under target/release"; exit 1; }
             test -s "$obj" || { echo "::error::runtime-$kind.o is empty: build.rs could not compile the runtime"; exit 1; }
           done
@@ -75,7 +104,7 @@ jobs:
         run: |
           set -euo pipefail
           v="${{ steps.version.outputs.version }}"
-          stage="code-${v}-x86_64-linux"
+          stage="code-${v}-${{ matrix.platform }}"
           mkdir -p "$stage"
           cp target/release/code-launcher "$stage/code"
           cp target/release/code "$stage/code-driver"
@@ -86,8 +115,21 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: code-release-${{ steps.version.outputs.version }}
+          name: code-release-${{ steps.version.outputs.version }}-${{ matrix.platform }}
           path: "*.tar.gz"
+
+  # One release with every platform's archive, once all of them built.
+  publish:
+    name: Create GitHub Release
+    needs: build-release
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: code-release-*
+          merge-multiple: true
+      - run: ls -1 ./*.tar.gz
 
       - name: Create GitHub Release
         if: github.ref_type == 'tag'
