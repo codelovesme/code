@@ -220,8 +220,9 @@ fn open(out: &mut CodeValue, p: &CodeValue) {
         .unwrap_or_default();
 
     let (mut master_fd, mut slave_fd) = (-1, -1);
-    let ws = winsize(cols, rows);
-    let opened = unsafe { libc::openpty(&mut master_fd, &mut slave_fd, std::ptr::null_mut(), std::ptr::null(), &ws) };
+    let mut ws = winsize(cols, rows);
+    // Mutable pointers: macOS declares them so, and they coerce to Linux's const ones.
+    let opened = unsafe { libc::openpty(&mut master_fd, &mut slave_fd, std::ptr::null_mut(), std::ptr::null_mut(), &raw mut ws) };
     if opened != 0 {
         return exception(out, NAME, "Open: no pseudo-terminal could be made");
     }
@@ -252,7 +253,8 @@ fn open(out: &mut CodeValue, p: &CodeValue) {
     unsafe {
         cmd.pre_exec(|| {
             libc::setsid();
-            libc::ioctl(0, libc::TIOCSCTTY, 0);
+            // The request's integer type differs between Linux and macOS.
+            libc::ioctl(0, libc::TIOCSCTTY as _, 0);
             Ok(())
         });
     }
@@ -360,7 +362,7 @@ fn resize(out: &mut CodeValue, p: &CodeValue) {
     let rows = size_of(p, "rows", 24);
     on(out, p, "Resize", |out, id, term| {
         let ws = winsize(cols, rows);
-        unsafe { libc::ioctl(term.master.as_raw_fd(), libc::TIOCSWINSZ, &ws) };
+        unsafe { libc::ioctl(term.master.as_raw_fd(), libc::TIOCSWINSZ as _, &ws) };
         term.parser.lock().unwrap_or_else(|e| e.into_inner()).screen_mut().set_size(rows, cols);
         answer(out, particle("Resized", vec![("id", Val::Num(id as f64))]));
     });

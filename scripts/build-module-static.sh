@@ -3,12 +3,14 @@
 #
 #   scripts/build-module-static.sh <module> [out-dir]   (default dist/)
 #
-# into <out-dir>/<module>-linux-x86_64.a, with beside it
-# <out-dir>/<module>-linux-x86_64.a.libs: the system libraries the archive
-# needs at the final link, one linker flag per line.
+# into <out-dir>/<module>-<platform>.a, with beside it
+# <out-dir>/<module>-<platform>.a.libs: the system libraries the archive
+# needs at the final link, one linker flag per line. <platform> is this
+# machine's (scripts/module-platform.sh). Linux only: the merging below is
+# GNU ld's and GNU objcopy's; macOS publishes a module's .so alone.
 #
 # The module's own source is not touched: it exports `code_module_*` once,
-# for its `.so` (scripts/build-module-linux.sh). Here it is built as a
+# for its `.so` (scripts/build-module.sh). Here it is built as a
 # `staticlib` without a runtime of its own (`code-native/static-module`; the
 # program it links into supplies the one runtime), and then:
 #
@@ -26,6 +28,7 @@ m="$1"
 out="${2:-dist}"
 cd "$(dirname "$0")/.."
 root="$PWD"
+platform="$(scripts/module-platform.sh)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -65,7 +68,7 @@ objcopy --strip-debug --remove-section='.llvmbc*' --remove-section='.llvmcmd*' \
   --keep-global-symbols="$work/keep" "$work/renamed.o" "$work/$m.o"
 
 mkdir -p "$out"
-rm -f "$out/${m}-linux-x86_64.a"
-ar rcs "$out/${m}-linux-x86_64.a" "$work/$m.o"
-tr ' ' '\n' <<<"$libs" | grep -v '^$' > "$out/${m}-linux-x86_64.a.libs" || true
-echo "$out/${m}-linux-x86_64.a"
+rm -f "$out/${m}-${platform}.a"
+ar rcs "$out/${m}-${platform}.a" "$work/$m.o"
+tr ' ' '\n' <<<"$libs" | grep -v '^$' > "$out/${m}-${platform}.a.libs" || true
+echo "$out/${m}-${platform}.a"

@@ -3,8 +3,8 @@
 //! A local registry stands in for a release: a directory laid out as
 //! `releases/download/v<version>/`, reached through `CODE_MODULE_RELEASE`
 //! and `file://`, carrying each module's `.so`, its native archive and the
-//! module JSON that names both (`linux-x86_64` and `linux-x86_64-static`,
-//! as `publish-modules.yml` writes it). `code install` from there pins both;
+//! module JSON that names both (`<platform>` and `<platform>-static`, e.g.
+//! `linux-x86_64-static`, as `publish-modules.yml` writes it). `code install` from there pins both;
 //! then one unchanged source builds:
 //!
 //! - as a native executable, linking the archives in — and runs with every
@@ -36,19 +36,19 @@ emit Print { value = "$f.value $u.value" } to term
 "#;
 
 fn sha256(path: &Path) -> String {
-    let out = Command::new("sha256sum").arg(path).output().unwrap();
-    String::from_utf8_lossy(&out.stdout)
-        .split_whitespace()
-        .next()
-        .unwrap()
-        .to_string()
+    code::module_install::sha256_of(path).unwrap()
+}
+
+/// This machine's module platform, as the assets are named.
+fn platform() -> &'static str {
+    code::module_install::current_platform()
 }
 
 /// `releases/download/v<VERSION>/` with `name`'s `.so`, `.a` and JSON.
 fn publish(registry: &Path, name: &str) {
     let dir = registry.join(format!("releases/download/v{VERSION}"));
     fs::create_dir_all(&dir).unwrap();
-    for script in ["build-module-linux.sh", "build-module-static.sh"] {
+    for script in ["build-module.sh", "build-module-static.sh"] {
         let out = Command::new(modules::repo().join("scripts").join(script))
             .arg(name)
             .arg(&dir)
@@ -60,8 +60,9 @@ fn publish(registry: &Path, name: &str) {
             String::from_utf8_lossy(&out.stderr)
         );
     }
-    let so = format!("{name}-linux-x86_64.so");
-    let archive = format!("{name}-linux-x86_64.a");
+    let so = format!("{name}-{}.so", platform());
+    let archive = format!("{name}-{}.a", platform());
+    let platform = platform();
     let libs: Vec<String> = fs::read_to_string(dir.join(format!("{archive}.libs")))
         .unwrap()
         .lines()
@@ -72,8 +73,8 @@ fn publish(registry: &Path, name: &str) {
         format!(
             r#"{{ "name": "{name}", "version": "{VERSION}", "abi_version": 2, "handlers": [],
   "platforms": {{
-    "linux-x86_64": {{ "asset": "{so}", "sha256": "{}" }},
-    "linux-x86_64-static": {{ "asset": "{archive}", "sha256": "{}", "link": [{}] }}
+    "{platform}": {{ "asset": "{so}", "sha256": "{}" }},
+    "{platform}-static": {{ "asset": "{archive}", "sha256": "{}", "link": [{}] }}
   }} }}"#,
             sha256(&dir.join(&so)),
             sha256(&dir.join(&archive)),
@@ -113,11 +114,16 @@ fn err(out: Output, what: &str) -> String {
 
 fn installed(project: &Path, name: &str, ext: &str) -> PathBuf {
     project.join(format!(
-        ".code/modules/{name}/{VERSION}/{name}-linux-x86_64.{ext}"
+        ".code/modules/{name}/{VERSION}/{name}-{}.{ext}",
+        platform()
     ))
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "native module archives are built on Linux only (scripts/build-module-static.sh)"
+)]
 fn one_source_links_static_or_dynamic_by_build() {
     let root = std::env::temp_dir().join(format!("code-module-identity-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);

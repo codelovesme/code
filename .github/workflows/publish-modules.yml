@@ -179,7 +179,7 @@ jobs:
       - name: Compile
         run: |
           set -euo pipefail
-          scripts/build-module-linux.sh "${{ matrix.module }}" dist
+          scripts/build-module.sh "${{ matrix.module }}" dist
           # And the archive a program links the module into (ticket 141),
           # with the system libraries it needs at that link beside it.
           scripts/build-module-static.sh "${{ matrix.module }}" dist

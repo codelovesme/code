@@ -315,7 +315,9 @@ loop, assert true
 /// and stime (15) the twelfth and thirteenth from there. Linux-only, like
 /// everything else this repository ships.
 fn cpu_seconds(pid: u32) -> f64 {
-    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).expect("read /proc/<pid>/stat");
+    let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+        return ps_cpu_seconds(pid);
+    };
     let tail = &stat[stat.rfind(')').expect("the comm field is parenthesised") + 1..];
     let fields: Vec<&str> = tail.split_whitespace().collect();
     let ticks = |i: usize| fields[i].parse::<f64>().expect("a clock-tick count");
@@ -493,4 +495,24 @@ loop, assert true
         assert_eq!(status_of(&r), 500);
         assert!(body_of(&r).contains("not base64"), "{r}");
     });
+}
+
+/// The same where there is no `/proc` (macOS): `ps -o time=`, which prints
+/// `[[dd-]hh:]mm:ss.ss` of user + system time.
+fn ps_cpu_seconds(pid: u32) -> f64 {
+    let out = std::process::Command::new("ps")
+        .args(["-o", "time=", "-p", &pid.to_string()])
+        .output()
+        .expect("run ps");
+    let text = String::from_utf8_lossy(&out.stdout);
+    let text = text.trim();
+    let (days, clock) = match text.split_once('-') {
+        Some((d, rest)) => (d.parse::<f64>().expect("days"), rest),
+        None => (0.0, text),
+    };
+    days * 86_400.0
+        + clock
+            .split(':')
+            .map(|part| part.parse::<f64>().expect("a time field"))
+            .fold(0.0, |total, part| total * 60.0 + part)
 }

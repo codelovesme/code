@@ -287,8 +287,11 @@ fn a_shared_library_exports_only_its_abi_entry_points() {
         "lib.so",
     );
 
+    // Mach-O has no separate dynamic symbol table: its exported symbols are
+    // the external ones, each C name with an underscore in front.
+    let mac = cfg!(target_os = "macos");
     let listing = Command::new("nm")
-        .args(["--defined-only", "-D"])
+        .args(["--defined-only", if mac { "-g" } else { "-D" }])
         .arg(&library)
         .output()
         .expect("run nm");
@@ -296,6 +299,10 @@ fn a_shared_library_exports_only_its_abi_entry_points() {
     let leaked: Vec<String> = String::from_utf8_lossy(&listing.stdout)
         .lines()
         .filter_map(|line| line.split_whitespace().last())
+        .map(|name| match name.strip_prefix('_') {
+            Some(c_name) if mac => c_name,
+            _ => name,
+        })
         .filter(|name| name.starts_with("_code_"))
         .map(str::to_owned)
         .collect();

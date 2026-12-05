@@ -370,7 +370,9 @@ mod tests {
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
             std::fs::create_dir_all(&path).unwrap();
-            Self(path)
+            // As the analysis names linked files: macOS's temporary
+            // directory is under /var, a link to /private/var.
+            Self(std::fs::canonicalize(path).unwrap())
         }
         fn uri(&self, name: &str) -> Url {
             Url::from_file_path(self.0.join(name)).unwrap()
