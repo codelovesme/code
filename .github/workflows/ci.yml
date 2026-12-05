@@ -121,6 +121,49 @@ jobs:
       - name: Tests
         run: cargo test --workspace
 
+  # Linux ARM and Apple-silicon Macs (ticket 383): the whole workspace,
+  # built and tested on a machine of each kind. No service containers here;
+  # the MongoDB/S3/Azure tests skip themselves without their variables, and
+  # run on the x86_64 job above.
+  platforms:
+    name: Build + test (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install LLVM 17 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-17 llvm-17-dev libpolly-17-dev
+
+      # Homebrew's LLVM 17, which also gives `clang` the wasm32 target that
+      # Apple's own clang lacks (the embedded wasm runtime, build.rs).
+      # `cc` stays Apple's.
+      - name: Install LLVM 17 (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install llvm@17 zstd
+          prefix="$(brew --prefix llvm@17)"
+          echo "LLVM_SYS_170_PREFIX=$prefix" >> "$GITHUB_ENV"
+          echo "$prefix/bin" >> "$GITHUB_PATH"
+          echo "LIBRARY_PATH=$(brew --prefix)/lib" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace --no-fail-fast
+
   wasm-playground:
     name: code-wasm builds for wasm32 (playground)
     runs-on: ubuntu-latest

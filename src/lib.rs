@@ -652,8 +652,13 @@ mod compile {
                 .args(static_module_libs(static_modules))
                 // A module archive carries its whole standard library
                 // (`scripts/build-module-static.sh`); what the program does
-                // not reach is dropped here instead of shipped.
-                .arg("-Wl,--gc-sections")
+                // not reach is dropped here instead of shipped. Apple's
+                // linker spells it `-dead_strip`.
+                .arg(if cfg!(target_os = "macos") {
+                    "-Wl,-dead_strip"
+                } else {
+                    "-Wl,--gc-sections"
+                })
                 .arg("-lm")
                 .arg("-ldl")
                 // The runtime locks each module's inbound ring, because a

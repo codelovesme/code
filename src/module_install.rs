@@ -567,12 +567,19 @@ pub fn download_to(url: &str, dest: &Path) -> Result<(), String> {
 }
 
 /// Lowercase hex sha256 of a file, via `sha256sum` (coreutils — same
-/// toolchain assumption as `cc`/`nm`).
+/// toolchain assumption as `cc`/`nm`), or `shasum -a 256` where there is no
+/// coreutils (macOS ships Perl's `shasum`). Both print `<hash>  <path>`.
 pub fn sha256_of(path: &Path) -> Result<String, String> {
     let output = std::process::Command::new("sha256sum")
         .arg(path)
         .output()
-        .map_err(|e| format!("failed to run sha256sum: {e}"))?;
+        .or_else(|_| {
+            std::process::Command::new("shasum")
+                .args(["-a", "256"])
+                .arg(path)
+                .output()
+        })
+        .map_err(|e| format!("failed to run sha256sum or shasum: {e}"))?;
     if !output.status.success() {
         return Err(format!(
             "sha256sum failed on '{}': {}",
