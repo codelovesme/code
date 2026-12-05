@@ -31,6 +31,9 @@
 #include <malloc.h>
 #include <spawn.h>
 #endif
+#ifdef __APPLE__
+#include <malloc/malloc.h>
+#endif
 #endif
 
 #if defined(__GLIBC__) && !defined(CODE_WASM)
@@ -1566,6 +1569,11 @@ static NativeHandle *host_native(const CodeHostModule *supplied, char *err, size
  * which is few enough to run out of while holding a handful of
  * applications.)
  *
+ * Where there is no `memfd_create` (macOS), the image is a private
+ * temporary file instead, which the caller removes as soon as it is loaded:
+ * the loader keys what it has loaded by path, so a fresh name is a fresh
+ * image all the same. `image_path` is set to what to `dlopen` either way.
+ *
  * Returns -1 where this is not available, and the caller falls back to an
  * ordinary open — one instance, shared, as before.
  *
@@ -1576,17 +1584,44 @@ static NativeHandle *host_native(const CodeHostModule *supplied, char *err, size
  * its own per link — which `open_native` then checks properly. Looked for
  * in the bytes rather than by opening the file first, because opening a
  * `.code` library runs its top level. */
+/* A temporary image file's name, gone once it is loaded or not needed
+ * (macOS); a memfd's `/proc` path has nothing to remove. */
+static void forget_image(char *image_path) {
+#if !defined(CODE_WASM) && !defined(__linux__)
+    if (image_path[0]) {
+        unlink(image_path);
+    }
+#endif
+    image_path[0] = '\0';
+}
+
 #define STATELESS_EXPORT "code_module_stateless"
 #define INSTANCE_EXPORT "code_module_instance_new"
 enum { MARKED_STATELESS = 1, MARKED_INSTANCES = 2 };
-static int module_image(const char *path, int *marked) {
+static int module_image(const char *path, int *marked, char *image_path, size_t image_len) {
     *marked = 0;
-#if defined(__linux__) && !defined(CODE_WASM)
+    image_path[0] = '\0';
+#if !defined(CODE_WASM)
     int src = open(path, O_RDONLY | O_CLOEXEC);
     if (src < 0) {
         return -1;
     }
+#if defined(__linux__)
     int image = memfd_create("code-module", MFD_CLOEXEC);
+    if (image >= 0) {
+        snprintf(image_path, image_len, "/proc/self/fd/%d", image);
+    }
+#else
+    const char *tmp = getenv("TMPDIR");
+    snprintf(image_path, image_len, "%s/code-module-XXXXXX",
+             tmp && *tmp ? tmp : "/tmp");
+    int image = mkstemp(image_path);
+    if (image >= 0) {
+        fcntl(image, F_SETFD, FD_CLOEXEC);
+    } else {
+        image_path[0] = '\0';
+    }
+#endif
     if (image < 0) {
         close(src);
         return -1;
@@ -1607,6 +1642,7 @@ static int module_image(const char *path, int *marked) {
         if (n < 0 || write(image, buf + carried, (size_t)n) != n) {
             close(src);
             close(image);
+            forget_image(image_path);
             return -1;
         }
         size_t have = carried + (size_t)n;
@@ -1623,6 +1659,7 @@ static int module_image(const char *path, int *marked) {
     return image;
 #else
     (void)path;
+    (void)image_len;
     return -1;
 #endif
 }
@@ -1684,7 +1721,8 @@ static NativeHandle *open_native(const char *path, char *err, size_t errlen) {
      * `module_image`. A failure there is not fatal: the ordinary open still
      * works, it just shares with any other link of the same file. */
     int marked = 0;
-    int image = module_image(path, &marked);
+    char image_path[4096];
+    int image = module_image(path, &marked, image_path, sizeof image_path);
     void *handle = NULL;
     if (marked) {
         /* The ordinary open, which the loader shares between every link of
@@ -1698,14 +1736,14 @@ static NativeHandle *open_native(const char *path, char *err, size_t errlen) {
                 close(image);
                 image = -1;
             }
+            forget_image(image_path);
         } else if (shared) {
             dlclose(shared);
         }
     }
     if (!handle && image >= 0) {
-        char proc[64];
-        snprintf(proc, sizeof proc, "/proc/self/fd/%d", image);
-        handle = dlopen(proc, RTLD_NOW);
+        handle = dlopen(image_path, RTLD_NOW);
+        forget_image(image_path);
         if (!handle) {
             close(image);
             image = -1;
@@ -4812,6 +4850,10 @@ static size_t block_room(void *block) {
 #elif defined(__GLIBC__)
 static size_t block_room(void *block) {
     return malloc_usable_size(block);
+}
+#elif defined(__APPLE__)
+static size_t block_room(void *block) {
+    return malloc_size(block);
 }
 #else
 static size_t block_room(void *block) {

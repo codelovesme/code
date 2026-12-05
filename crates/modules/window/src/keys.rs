@@ -21,7 +21,9 @@ pub struct Mods {
 
 impl Mods {
     fn bits(self) -> u32 {
-        (if self.shift { SHIFT } else { 0 }) | (if self.alt { ALT } else { 0 }) | (if self.ctrl { CTRL } else { 0 })
+        (if self.shift { SHIFT } else { 0 })
+            | (if self.alt { ALT } else { 0 })
+            | (if self.ctrl { CTRL } else { 0 })
     }
 }
 
@@ -103,23 +105,56 @@ mod tests {
     #[test]
     fn as_the_tty_module_names_them() {
         assert_eq!(n(ch('a', 'a'), Mods::default()), ("a".into(), "a".into()));
-        assert_eq!(n(ch('a', 'A'), m(false, true, false)), ("shift+a".into(), "A".into()));
-        assert_eq!(n(ch('1', '!'), m(false, true, false)), ("!".into(), "!".into()));
-        assert_eq!(n(ch('s', 's'), m(true, false, false)), ("ctrl+s".into(), "".into()));
-        assert_eq!(n(ch('e', 'E'), m(true, true, false)), ("ctrl+shift+e".into(), "".into()));
-        assert_eq!(n(ch('f', 'f'), m(false, false, true)), ("alt+f".into(), "".into()));
-        assert_eq!(n(ch(' ', ' '), Mods::default()), ("space".into(), " ".into()));
-        assert_eq!(n(ch(' ', ' '), m(true, false, false)), ("ctrl+space".into(), "".into()));
+        assert_eq!(
+            n(ch('a', 'A'), m(false, true, false)),
+            ("shift+a".into(), "A".into())
+        );
+        assert_eq!(
+            n(ch('1', '!'), m(false, true, false)),
+            ("!".into(), "!".into())
+        );
+        assert_eq!(
+            n(ch('s', 's'), m(true, false, false)),
+            ("ctrl+s".into(), "".into())
+        );
+        assert_eq!(
+            n(ch('e', 'E'), m(true, true, false)),
+            ("ctrl+shift+e".into(), "".into())
+        );
+        assert_eq!(
+            n(ch('f', 'f'), m(false, false, true)),
+            ("alt+f".into(), "".into())
+        );
+        assert_eq!(
+            n(ch(' ', ' '), Mods::default()),
+            ("space".into(), " ".into())
+        );
+        assert_eq!(
+            n(ch(' ', ' '), m(true, false, false)),
+            ("ctrl+space".into(), "".into())
+        );
         assert_eq!(n(ch('∈', '∈'), Mods::default()), ("∈".into(), "∈".into()));
     }
 
     #[test]
     fn what_a_terminal_loses_a_window_keeps() {
-        assert_eq!(n(Pressed::Named("tab"), m(true, false, false)).0, "ctrl+tab");
-        assert_eq!(n(Pressed::Named("tab"), m(false, true, false)).0, "shift+tab");
+        assert_eq!(
+            n(Pressed::Named("tab"), m(true, false, false)).0,
+            "ctrl+tab"
+        );
+        assert_eq!(
+            n(Pressed::Named("tab"), m(false, true, false)).0,
+            "shift+tab"
+        );
         assert_eq!(n(ch('j', 'j'), m(true, false, false)).0, "ctrl+j");
         assert_eq!(n(ch('1', '1'), m(true, false, false)).0, "ctrl+1");
-        assert_eq!(n(Pressed::Named("enter"), m(false, true, false)).0, "shift+enter");
-        assert_eq!(n(Pressed::Named("pagedown"), m(true, false, false)).0, "ctrl+pagedown");
+        assert_eq!(
+            n(Pressed::Named("enter"), m(false, true, false)).0,
+            "shift+enter"
+        );
+        assert_eq!(
+            n(Pressed::Named("pagedown"), m(true, false, false)).0,
+            "ctrl+pagedown"
+        );
     }
 }

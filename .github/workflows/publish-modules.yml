@@ -111,8 +111,13 @@ jobs:
             all+=("$m")
             [[ "$half" == 1 ]] && wasm+=("$m")
             same="$(jq -r --arg m "$m" --arg h "$hash" '.[$m] == $h' <<<"$old")"
+            # Reused only when the previous release carries it for Linux ARM
+            # too (ticket 383): a release from before that is rebuilt, on
+            # every platform. A macOS build that failed stays absent until
+            # the module changes.
             if [[ "$same" == true ]] && grep -qx "${m}-linux-x86_64.so" <<<"$assets" \
                  && grep -qx "${m}-linux-x86_64.a" <<<"$assets" \
+                 && grep -qx "${m}-linux-arm64.so" <<<"$assets" \
                  && { [[ "$half" == 0 ]] || grep -qx "${m}-wasm32.a" <<<"$assets"; }; then
               reuse+=("$m")
             else
@@ -153,18 +158,27 @@ jobs:
   # C one; it moved because a module may not end the application and that
   # promise is only keepable in Rust. Asset names follow the distribution
   # doc: <module>-<platform><ext>.
-  build-linux-x86_64:
-    name: Build ${{ matrix.module }} (linux-x86_64)
+  #
+  # Each module is built for every platform on a machine of that kind
+  # (ticket 383): linux-x86_64, linux-arm64 and macos-arm64, as `code
+  # install` names them. Linux x86_64 must build; a module that does not
+  # build elsewhere is published without that platform, and `code install`
+  # says it is not available there. Native archives (.a) are Linux only.
+  build-native:
+    name: Build ${{ matrix.module }} (${{ matrix.platform }})
     needs: [resolve, plan]
     if: needs.plan.outputs.build != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON('{"linux-x86_64":"ubuntu-latest","linux-arm64":"ubuntu-24.04-arm","macos-arm64":"macos-latest"}')[matrix.platform] }}
+    continue-on-error: ${{ matrix.platform != 'linux-x86_64' }}
     strategy:
+      fail-fast: false
       # The modules `plan` found changed. The full list is crates/modules/
       # itself, so a module added there is built without anyone editing this
       # file — and the dogfood step below still fails loudly on a module it
       # has no demo for.
       matrix:
         module: ${{ fromJSON(needs.plan.outputs.build) }}
+        platform: [linux-x86_64, linux-arm64, macos-arm64]
     steps:
       - uses: actions/checkout@v4
       # Each module is its own workspace with its own Cargo.lock (see those
@@ -179,18 +193,20 @@ jobs:
       - name: Compile
         run: |
           set -euo pipefail
-          scripts/build-module-linux.sh "${{ matrix.module }}" dist
+          scripts/build-module.sh "${{ matrix.module }}" dist
           # And the archive a program links the module into (ticket 141),
           # with the system libraries it needs at that link beside it.
-          scripts/build-module-static.sh "${{ matrix.module }}" dist
+          if [[ "${{ matrix.platform }}" == linux-* ]]; then
+            scripts/build-module-static.sh "${{ matrix.module }}" dist
+          fi
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: module-${{ matrix.module }}-linux-x86_64
+          name: module-${{ matrix.module }}-${{ matrix.platform }}
           path: |
-            dist/*.so
-            dist/*-linux-x86_64.a
-            dist/*-linux-x86_64.a.libs
+            dist/*-${{ matrix.platform }}.so
+            dist/*-${{ matrix.platform }}.a
+            dist/*-${{ matrix.platform }}.a.libs
 
   # The browser's half. A module a web application links has to arrive as a
   # `.a`, not a `.so`: a page has no dlopen, so what it needs is linked *into*
@@ -256,6 +272,10 @@ jobs:
           gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-linux-x86_64.so"
           gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-linux-x86_64.a"
           gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-linux-x86_64.a.libs"
+          # The other platforms, as far as the previous release had them.
+          for p in linux-arm64 macos-arm64; do
+            gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-${p}.*" || true
+          done
           if [[ "${{ contains(fromJSON(needs.plan.outputs.wasm), matrix.module) }}" == true ]]; then
             gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-wasm32.a"
           fi
@@ -266,10 +286,20 @@ jobs:
         with:
           name: module-${{ matrix.module }}-linux-x86_64
           path: |
-            dist/*.so
+            dist/*-linux-x86_64.so
             dist/*-linux-x86_64.a
             dist/*-linux-x86_64.a.libs
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: module-${{ matrix.module }}-linux-arm64
+          path: dist/*-linux-arm64.*
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: module-${{ matrix.module }}-macos-arm64
+          path: dist/*-macos-arm64.*
+          if-no-files-found: ignore
       - if: contains(fromJSON(needs.plan.outputs.wasm), matrix.module)
         uses: actions/upload-artifact@v4
         with:
@@ -320,7 +350,7 @@ jobs:
   # to do is skipped, and a skipped dependency would otherwise skip this too.
   dogfood:
     name: Dogfood ${{ matrix.module }} (code run + code build)
-    needs: [resolve, plan, build-code, build-linux-x86_64, reuse]
+    needs: [resolve, plan, build-code, build-native, reuse]
     if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     strategy:
@@ -690,7 +720,7 @@ jobs:
       [
         resolve,
         plan,
-        build-linux-x86_64,
+        build-native,
         build-wasm32,
         reuse,
         dogfood,
@@ -811,11 +841,21 @@ jobs:
             # The archive a native program links the module into (ticket
             # 141), and the system libraries that link needs.
             static=''
-            if [ -f "dist/${m}-linux-x86_64.a" ]; then
-              libs="$(jq -Rnc '[inputs | select(length > 0)]' < "dist/${m}-linux-x86_64.a.libs")"
-              static=",
-              \"linux-x86_64-static\": { \"asset\": \"${m}-linux-x86_64.a\", \"sha256\": \"$(sum ${m}-linux-x86_64.a)\", \"link\": ${libs} }"
-            fi
+            for p in linux-x86_64 linux-arm64; do
+              if [ -f "dist/${m}-${p}.a" ]; then
+                libs="$(jq -Rnc '[inputs | select(length > 0)]' < "dist/${m}-${p}.a.libs")"
+                static="${static},
+              \"${p}-static\": { \"asset\": \"${m}-${p}.a\", \"sha256\": \"$(sum ${m}-${p}.a)\", \"link\": ${libs} }"
+              fi
+            done
+            # The shared module on the other platforms, where it built.
+            others=''
+            for p in linux-arm64 macos-arm64; do
+              if [ -f "dist/${m}-${p}.so" ]; then
+                others="${others},
+              \"${p}\": { \"asset\": \"${m}-${p}.so\", \"sha256\": \"$(sum ${m}-${p}.so)\" }"
+              fi
+            done
             cat > "dist/${m}.json" <<EOF
           {
             "name": "${m}",
@@ -825,7 +865,7 @@ jobs:
             "vars": [],
             ${setup}
             "platforms": {
-              "linux-x86_64": { "asset": "${m}-linux-x86_64.so", "sha256": "$(sum ${m}-linux-x86_64.so)" }${static}${wasm32}
+              "linux-x86_64": { "asset": "${m}-linux-x86_64.so", "sha256": "$(sum ${m}-linux-x86_64.so)" }${others}${static}${wasm32}
             }
           }
           EOF

@@ -600,11 +600,13 @@ mod compile {
             match target {
                 BuildTarget::Exe => crate::timings::measure("link", || {
                     inputs.push(runtime_obj);
-                    cc_link(&inputs, &static_modules, out_path)
+                    link_by_name(out_path, false, |at| cc_link(&inputs, &static_modules, at))
                 }),
                 BuildTarget::Shared => crate::timings::measure("link", || {
                     inputs.push(runtime_obj);
-                    cc_link_shared(&inputs, &static_modules, out_path)
+                    link_by_name(out_path, true, |at| {
+                        cc_link_shared(&inputs, &static_modules, at)
+                    })
                 }),
                 BuildTarget::Static => {
                     crate::timings::measure("archive", || ar_archive(&objects, out_path))
@@ -637,6 +639,53 @@ mod compile {
         flags
     }
 
+    /// Links to `out_path` through `link`. On macOS the linker writes the
+    /// file's name into it — an executable's ad-hoc signature is named after
+    /// it, and a library's install name is its path — so the same program
+    /// would come out different for every place and name it is built to.
+    /// There it is linked under one fixed name (a library under its own file
+    /// name, its install name `@rpath/<name>`) in a directory of its own
+    /// beside `out_path`, then moved into place.
+    fn link_by_name(
+        out_path: &Path,
+        shared: bool,
+        link: impl FnOnce(&Path) -> Result<(), String>,
+    ) -> Result<(), String> {
+        if !cfg!(target_os = "macos") {
+            return link(out_path);
+        }
+        let parent = out_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        // One directory per link, not per process: builds run on several
+        // threads at once share the pid.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = parent.join(format!(
+            ".code-link-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
+        let name = if shared {
+            out_path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "library.so".to_string())
+        } else {
+            "program".to_string()
+        };
+        let at = dir.join(&name);
+        let linked = link(&at).and_then(|()| {
+            fs::rename(&at, out_path)
+                .or_else(|_| fs::copy(&at, out_path).map(|_| ()))
+                .map_err(|e| format!("move {} into place: {e}", out_path.display()))
+        });
+        let _ = fs::remove_dir_all(&dir);
+        linked
+    }
+
     /// Links a standalone executable: the program object plus the embedded
     /// C runtime, any statically `link`ed modules, and the usual system
     /// libraries.
@@ -652,8 +701,13 @@ mod compile {
                 .args(static_module_libs(static_modules))
                 // A module archive carries its whole standard library
                 // (`scripts/build-module-static.sh`); what the program does
-                // not reach is dropped here instead of shipped.
-                .arg("-Wl,--gc-sections")
+                // not reach is dropped here instead of shipped. Apple's
+                // linker spells it `-dead_strip`.
+                .arg(if cfg!(target_os = "macos") {
+                    "-Wl,-dead_strip"
+                } else {
+                    "-Wl,--gc-sections"
+                })
                 .arg("-lm")
                 .arg("-ldl")
                 // The runtime locks each module's inbound ring, because a
@@ -685,6 +739,7 @@ mod compile {
             Command::new("cc")
                 .arg("-shared")
                 .arg("-fPIC")
+                .args(install_name(out_path))
                 .args(obj_paths)
                 .args(static_modules)
                 .args(static_module_libs(static_modules))
@@ -698,11 +753,31 @@ mod compile {
         )
     }
 
+    /// A macOS library's install name: `@rpath/<file name>`, not the path it
+    /// was linked at (see `link_by_name`). Nothing elsewhere.
+    fn install_name(out_path: &Path) -> Vec<String> {
+        match out_path.file_name() {
+            Some(name) if cfg!(target_os = "macos") => {
+                vec![format!(
+                    "-Wl,-install_name,@rpath/{}",
+                    name.to_string_lossy()
+                )]
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// Archives the program object into a static library. No runtime, no
     /// system libraries — consumers of the archive supply their own.
     fn ar_archive(objects: &[PathBuf], out_path: &Path) -> Result<(), String> {
         run_command(
-            Command::new("ar").arg("rcs").arg(out_path).args(objects),
+            // Apple's ar stamps each member with its time unless told not
+            // to; GNU ar is deterministic already.
+            Command::new("ar")
+                .env("ZERO_AR_DATE", "1")
+                .arg("rcs")
+                .arg(out_path)
+                .args(objects),
             "ar",
         )
     }

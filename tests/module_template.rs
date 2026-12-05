@@ -84,7 +84,11 @@ fn the_module_template_builds_and_its_fixture_passes_in_both_modes() {
     assert!(status.success(), "the module template does not build");
 
     // Beside the fixture, under the name the fixture's `link` uses.
-    let built = modules::target_dir().join("release/libgreet.so");
+    let built = modules::target_dir().join(format!(
+        "release/{}greet{}",
+        std::env::consts::DLL_PREFIX,
+        std::env::consts::DLL_SUFFIX
+    ));
     let linked = module.join("tests/greet.so");
     std::fs::copy(&built, &linked).expect("stage the built module beside its fixture");
 

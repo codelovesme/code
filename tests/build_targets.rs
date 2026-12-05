@@ -249,8 +249,12 @@ fn static_target_produces_an_archive_holding_only_the_program_object() {
         .expect("run ar t");
     assert!(listing.status.success(), "ar t failed on {}", out.display());
     let members = String::from_utf8(listing.stdout).expect("ar t output is utf-8");
+    // A BSD archive (macOS) lists its symbol index as a member of its own.
     assert_eq!(
-        members.lines().collect::<Vec<_>>(),
+        members
+            .lines()
+            .filter(|m| !m.starts_with("__.SYMDEF"))
+            .collect::<Vec<_>>(),
         vec!["program.o"],
         "unexpected archive contents: {members}"
     );
@@ -1150,6 +1154,10 @@ fn release_optimizes_and_the_default_does_not() {
 /// understands wasm objects (`llvm-nm`) to discover its prefix — the system
 /// `nm` reads a native `.a` and not this one.
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "the wasm archive's symbols are read with GNU or LLVM tools this runner lacks"
+)]
 fn a_wasm_build_links_a_static_module_into_the_same_module() {
     if !tool_exists("clang") {
         eprintln!("skipped: needs clang to build a wasm .a");
@@ -1226,6 +1234,10 @@ fn a_wasm_build_links_a_static_module_into_the_same_module() {
 /// the other — so the case that actually matters is checked by name instead,
 /// before anything is linked.
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "the wasm archive's symbols are read with GNU or LLVM tools this runner lacks"
+)]
 fn two_static_modules_sharing_a_prefix_are_refused() {
     if !tool_exists("clang") {
         eprintln!("skipped: needs clang to build a wasm .a");

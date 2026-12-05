@@ -613,6 +613,17 @@ fn archive_index_symbols(path: &str) -> Option<String> {
         .parse()
         .ok()?;
     let data = bytes.get(68..68 + size)?;
+    // BSD (macOS) archives name a member `#1/<n>`, its name the first n
+    // bytes of its data, and their index is `__.SYMDEF…`.
+    if let Some(len) = name.strip_prefix("#1/") {
+        let len: usize = len.parse().ok()?;
+        let long = std::str::from_utf8(data.get(..len)?).ok()?;
+        let long = long.trim_end_matches('\0');
+        return bsd_index_symbols(long, data.get(len..)?);
+    }
+    if name.starts_with("__.SYMDEF") {
+        return bsd_index_symbols(name, data);
+    }
 
     // "/" is the 32-bit index, "/SYM64/" the same thing with 64-bit offsets;
     // both are a count, that many offsets, then the names.
@@ -632,6 +643,45 @@ fn archive_index_symbols(path: &str) -> Option<String> {
         .filter_map(|n| std::str::from_utf8(n).ok())
         .collect::<Vec<_>>()
         .join("\n");
+    text.split_whitespace().next()?;
+    Some(text)
+}
+
+/// The names in a BSD `__.SYMDEF` index: the byte size of its entries, that
+/// many (name offset, member offset) pairs, the byte size of the names, and
+/// the names. `__.SYMDEF_64` widens every number to eight bytes. Little-endian,
+/// as every machine writing one now is.
+fn bsd_index_symbols(name: &str, data: &[u8]) -> Option<String> {
+    if !name.starts_with("__.SYMDEF") {
+        return None;
+    }
+    let width = if name.starts_with("__.SYMDEF_64") {
+        8
+    } else {
+        4
+    };
+    let number = |at: usize| -> Option<usize> {
+        let b = data.get(at..at + width)?;
+        Some(if width == 4 {
+            u32::from_le_bytes(b.try_into().ok()?) as usize
+        } else {
+            u64::from_le_bytes(b.try_into().ok()?) as usize
+        })
+    };
+    let entries = number(0)?;
+    let strings_at = width + entries + width;
+    let strings_len = number(width + entries)?;
+    let strings = data.get(strings_at..strings_at + strings_len)?;
+    let mut names: Vec<&str> = (0..entries / (2 * width))
+        .filter_map(|i| {
+            let offset = number(width + i * 2 * width)?;
+            let rest = strings.get(offset..)?;
+            let end = rest.iter().position(|b| *b == 0).unwrap_or(rest.len());
+            std::str::from_utf8(&rest[..end]).ok()
+        })
+        .collect();
+    names.dedup();
+    let text = names.join("\n");
     text.split_whitespace().next()?;
     Some(text)
 }
@@ -702,6 +752,11 @@ fn read_defined_symbols(path: &str) -> Result<String, String> {
     ))
 }
 
+/// Whether an archive holds WebAssembly objects (`\0asm`), not native ones.
+fn is_wasm_archive(path: &str) -> bool {
+    std::fs::read(path).is_ok_and(|bytes| bytes.windows(8).any(|w| w == b"\0asm\x01\0\0\0"))
+}
+
 /// What `nm` says a `.a` module exports, beyond its prefix.
 struct StaticSymbols {
     prefix: String,
@@ -716,9 +771,16 @@ struct StaticSymbols {
 
 fn static_module_symbols(path: &str) -> Result<StaticSymbols, String> {
     let text = read_defined_symbols(path)?;
+    // Mach-O puts an underscore in front of every C name; the names a module
+    // exports are the C ones. A wasm archive's are as written.
+    let mach_o = cfg!(target_os = "macos") && !is_wasm_archive(path);
     let names: Vec<&str> = text
         .lines()
         .filter_map(|line| line.split_whitespace().last())
+        .map(|name| match name.strip_prefix('_') {
+            Some(c_name) if mach_o => c_name,
+            _ => name,
+        })
         .collect();
 
     let suffix = "_code_module_dispatch";

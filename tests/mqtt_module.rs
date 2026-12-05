@@ -367,8 +367,14 @@ fn a_will_rides_on_every_connect_and_a_replaced_one_is_never_left_behind() {
             "{mode}: the fixture failed"
         );
         // The last goodbye is written by the broker thread after the program
-        // has already ended; give it a moment.
-        thread::sleep(Duration::from_millis(300));
+        // has already ended: wait for it (300 ms was not always enough on a
+        // busy macOS runner), up to a few seconds.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline
+            && !log.lock().unwrap().last().is_some_and(|s| s.said_goodbye)
+        {
+            thread::sleep(Duration::from_millis(20));
+        }
         let seen = log.lock().unwrap().clone();
         let will = |retain| Some(("boiler/mode".to_string(), "heat".to_string(), retain));
         assert_eq!(

@@ -141,7 +141,7 @@ fn the_publish_workflow_takes_its_modules_from_the_plan() {
     // module list typed into the workflow is the drift this file exists to
     // stop: it is how `env` and `http_server` once shipped uninstallable.
     let expected = [
-        ("build-linux-x86_64", "build"),
+        ("build-native", "build"),
         ("build-wasm32", "build_wasm"),
         ("reuse", "reuse"),
         ("dogfood", "all"),

@@ -29,6 +29,10 @@ assert images.value = "2"
 "#;
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts the memfd images a process holds, through /proc"
+)]
 fn a_stateless_module_is_one_instance_and_others_one_per_link() {
     let dir = std::env::temp_dir().join(format!("code-stateless-{}", std::process::id()));
     fs::create_dir_all(dir.join("native_modules")).unwrap();
@@ -96,6 +100,10 @@ assert images.value = "1"
 "#;
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts the memfd images a process holds, through /proc"
+)]
 fn a_module_with_instances_is_one_image_with_settings_per_link() {
     let dir = std::env::temp_dir().join(format!("code-instances-{}", std::process::id()));
     fs::create_dir_all(dir.join("native_modules")).unwrap();
@@ -170,6 +178,10 @@ assert images.value = "1"
 "#;
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "counts the memfd images a process holds, through /proc"
+)]
 fn a_module_that_answers_later_has_a_queue_per_link() {
     let dir = std::env::temp_dir().join(format!("code-instance-queues-{}", std::process::id()));
     fs::create_dir_all(dir.join("native_modules")).unwrap();

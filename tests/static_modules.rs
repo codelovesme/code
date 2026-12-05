@@ -30,10 +30,11 @@ fn archive(name: &str, dir: &Path) {
         "building {name}.a: {}",
         String::from_utf8_lossy(&status.stderr)
     );
-    let built = dir.join(format!("{name}-linux-x86_64.a"));
+    let platform = code::module_install::current_platform();
+    let built = dir.join(format!("{name}-{platform}.a"));
     fs::rename(&built, dir.join(format!("{name}.a"))).unwrap();
     fs::rename(
-        dir.join(format!("{name}-linux-x86_64.a.libs")),
+        dir.join(format!("{name}-{platform}.a.libs")),
         dir.join(format!("{name}.a.libs")),
     )
     .unwrap();
@@ -109,6 +110,10 @@ emit Print { value = "waiting" } to term
 "#;
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "native module archives are built on Linux only (scripts/build-module-static.sh)"
+)]
 fn real_modules_link_into_one_program() {
     let dir = std::env::temp_dir().join(format!("code-static-modules-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
@@ -171,6 +176,10 @@ fn real_modules_link_into_one_program() {
 /// chain through the one runtime. A loaded program emits to `arrays` by
 /// name and the program's `Offer`/`Module` handlers answer it.
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "native module archives are built on Linux only (scripts/build-module-static.sh)"
+)]
 fn a_static_plasmid_reaches_its_base() {
     let dir = std::env::temp_dir().join(format!("code-static-plasmid-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
