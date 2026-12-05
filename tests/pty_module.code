@@ -6,7 +6,9 @@ link "native_modules/arrays.so" as length_arrays
 
 link "native_modules/pty.so" as pty
 
-emit Open { cols = 20, rows = 3, command = "/bin/sh", args = ["-c", "sleep 1"] } to pty get opened
+| The program ignores the ctrl+c typed below: still running, its terminal
+| still takes the paste (macOS refuses a write once the program has gone).
+emit Open { cols = 20, rows = 3, command = "/bin/sh", args = ["-c", "trap '' INT; sleep 2"] } to pty get opened
 assert opened ∈ TerminalOpened
 
 emit Type { id = opened.id, name = "a", text = "a" } to pty get typed

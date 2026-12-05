@@ -22,8 +22,8 @@ assert catted.stdout = "piped"
 emit Run { command = "sh", args = ["-c", "echo \$MARK"], env = { MARK = "seen" } } to proc get e
 assert e.stdout = "seen\n"
 
-emit Run { command = "pwd", cwd = "/tmp" } to proc get p
-assert p.stdout = "/tmp\n"
+emit Run { command = "pwd", cwd = "/" } to proc get p
+assert p.stdout = "/\n"
 
 | A command that isn't there, or a missing `command`, is an Exception.
 emit Run { command = "no-such-binary-xyzzy" } to proc get missing
