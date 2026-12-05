@@ -67,8 +67,18 @@ pub fn cargo(stem: &str, args: &[&str]) {
 /// The path is the shared one, which the next build of the same module
 /// overwrites — copy it somewhere of your own before handing it to a
 /// program that outlives the call.
+///
+/// Built once per test process: tests on other threads copying the file
+/// while a second `cargo build` puts it in place again found it missing
+/// (cargo replaces it even when nothing changed).
 pub fn build_so(stem: &str) -> PathBuf {
-    cargo(stem, &["build", "--release"]);
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+    static BUILT: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+    let mut built = BUILT.lock().unwrap_or_else(|e| e.into_inner());
+    if built.get_or_insert_with(HashSet::new).insert(stem.to_string()) {
+        cargo(stem, &["build", "--release"]);
+    }
     target_dir().join(format!(
         "release/{}{stem}{}",
         std::env::consts::DLL_PREFIX,
