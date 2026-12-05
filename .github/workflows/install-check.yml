@@ -1,0 +1,62 @@
+# The path a new user takes, on each platform Code is released for
+# (ticket 383): cdlvsm's install script, `cdlvsm install code`, `code init`,
+# `code install`, then the README's first example run and built. Against
+# the published release, so it runs once a tag's release and modules are
+# both out: by hand (`gh workflow run install-check.yml`), or after the
+# module workflow of a tag finishes.
+name: Install check
+
+on:
+  workflow_dispatch: {}
+  workflow_run:
+    workflows: ["Publish modules"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install on ${{ matrix.runner }}
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Install cdlvsm, then Code
+        run: |
+          set -euo pipefail
+          curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          cdlvsm install code --link
+          code --version
+      - name: A new project, its modules, the README's first example
+        run: |
+          set -euo pipefail
+          mkdir demo && cd demo
+          code init
+          code install arrays
+          code install console
+          cat > main.code <<'CODE'
+          user = { name = "ada", wins = [1, 2, 3] }
+
+          link "arrays.so" as arrays
+          emit Length { value = user.wins } to arrays get n
+          assert n.value = 3
+
+          name = user.name
+          rounds = n.value
+
+          link "console.so" as term
+          emit Print { value = "$name won $rounds rounds" } to term
+          CODE
+          run="$(code run)"
+          echo "$run"
+          test "$run" = "ada won 3 rounds"
+          code build
+          built="$(./build/demo)"
+          echo "$built"
+          test "$built" = "ada won 3 rounds"
