@@ -95,7 +95,7 @@ fn place(address: LLVMValueRef) -> Option<(Region, i64)> {
         if !LLVMIsAGlobalVariable(address).is_null() {
             let mut len = 0;
             let name = LLVMGetValueName2(address, &mut len);
-            let name = std::slice::from_raw_parts(name as *const u8, len);
+            let name = std::slice::from_raw_parts(name.cast::<u8>(), len);
             return name
                 .starts_with(b"_code_slot_")
                 .then_some((Region::Local, 0));

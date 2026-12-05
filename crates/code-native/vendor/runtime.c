@@ -31,6 +31,9 @@
 #include <malloc.h>
 #include <spawn.h>
 #endif
+#ifdef __APPLE__
+#include <malloc/malloc.h>
+#endif
 #endif
 
 #if defined(__GLIBC__) && !defined(CODE_WASM)
@@ -4812,6 +4815,10 @@ static size_t block_room(void *block) {
 #elif defined(__GLIBC__)
 static size_t block_room(void *block) {
     return malloc_usable_size(block);
+}
+#elif defined(__APPLE__)
+static size_t block_room(void *block) {
+    return malloc_size(block);
 }
 #else
 static size_t block_room(void *block) {

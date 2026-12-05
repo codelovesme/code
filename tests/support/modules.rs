@@ -60,14 +60,20 @@ pub fn cargo(stem: &str, args: &[&str]) {
     );
 }
 
-/// Builds a module and returns its `.so`.
+/// Builds a module and returns its shared library — cargo's `lib<stem>.so`,
+/// or `lib<stem>.dylib` on macOS. Code links either by any name, so the
+/// tests stage it as `<name>.so` everywhere.
 ///
 /// The path is the shared one, which the next build of the same module
 /// overwrites — copy it somewhere of your own before handing it to a
 /// program that outlives the call.
 pub fn build_so(stem: &str) -> PathBuf {
     cargo(stem, &["build", "--release"]);
-    target_dir().join(format!("release/lib{stem}.so"))
+    target_dir().join(format!(
+        "release/{}{stem}{}",
+        std::env::consts::DLL_PREFIX,
+        std::env::consts::DLL_SUFFIX
+    ))
 }
 
 /// Builds a `staticlib` crate (the `test_*_static` doubles) and returns its

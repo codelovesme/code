@@ -141,16 +141,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y llvm-17 llvm-17-dev libpolly-17-dev
 
-      # Homebrew's LLVM 17, which also gives `clang` the wasm32 target that
-      # Apple's own clang lacks (the embedded wasm runtime, build.rs).
-      # `cc` stays Apple's.
+      # Homebrew's LLVM 17. Only its `clang` goes on PATH, for the wasm32
+      # target Apple's own clang lacks (the embedded wasm runtime, build.rs):
+      # its wasm-ld is older than the rust-lld `code build --target wasm`
+      # otherwise finds. `cc` stays Apple's.
       - name: Install LLVM 17 (macOS)
         if: runner.os == 'macOS'
         run: |
           brew install llvm@17 zstd
           prefix="$(brew --prefix llvm@17)"
           echo "LLVM_SYS_170_PREFIX=$prefix" >> "$GITHUB_ENV"
-          echo "$prefix/bin" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/clang"
+          ln -s "$prefix/bin/clang" "$RUNNER_TEMP/clang/clang"
+          echo "$RUNNER_TEMP/clang" >> "$GITHUB_PATH"
           echo "LIBRARY_PATH=$(brew --prefix)/lib" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable

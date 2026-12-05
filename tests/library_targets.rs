@@ -197,7 +197,11 @@ fn an_archive_exports_only_its_abi_entry_points() {
         .lines()
         .filter_map(|line| line.split_whitespace().last())
         .filter(|name| !name.ends_with(".o:"))
-        .map(str::to_owned)
+        // Mach-O spells each C name with an underscore in front.
+        .map(|name| match name.strip_prefix('_') {
+            Some(c_name) if cfg!(target_os = "macos") => c_name.to_owned(),
+            _ => name.to_owned(),
+        })
         .collect();
     exported.sort();
 
