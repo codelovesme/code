@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 fn driver() -> Option<PathBuf> {
-    let me = std::env::current_exe().ok()?;
+    let me = run_cache::current_exe()?;
     let parent = me.parent()?;
     // The source tree keeps the existing code binary for tools/embedders;
     // release packaging renames it to code-driver and this frontend to code.

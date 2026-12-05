@@ -369,7 +369,7 @@ mod compile {
     /// and its optimised build is made in the background by `code` itself
     /// (`build_optimised_run`) for the runs after.
     pub fn run_executable(source_path: &Path) -> Option<PathBuf> {
-        let compiler = std::env::current_exe().ok()?;
+        let compiler = crate::run_cache::current_exe()?;
         if let Some(hit) = crate::run_cache::lookup(source_path, true, &compiler) {
             return Some(hit.executable);
         }

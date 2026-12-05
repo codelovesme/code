@@ -146,3 +146,36 @@ fn failed_frontend_exec_falls_back_to_interpreting() {
     assert!(note.ends_with("); interpreting it\n"));
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// Installed, `code` is reached through a link (cdlvsm's `~/.local/bin/code`)
+/// in another directory. On macOS the program is told the link's path, not
+/// its own, and 2.37.0 looked for code-driver beside the link.
+#[cfg(unix)]
+#[test]
+fn a_linked_code_finds_its_driver_and_runs_warm() {
+    let dir = bundle("linked");
+    let bin = dir.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    std::os::unix::fs::symlink(dir.join("code"), bin.join("code")).unwrap();
+    fs::write(dir.join("main.code"), "assert 1 + 1 = 2\n").unwrap();
+    for pass in ["cold", "warm"] {
+        let out = Command::new(bin.join("code"))
+            .arg("run")
+            .current_dir(&dir)
+            .env_remove("CODE_RUN")
+            .env("CODE_CACHE_DIR", dir.join("cache"))
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{pass}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let version = Command::new(bin.join("code"))
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert!(version.status.success());
+    fs::remove_dir_all(dir).unwrap();
+}
