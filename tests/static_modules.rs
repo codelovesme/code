@@ -30,10 +30,11 @@ fn archive(name: &str, dir: &Path) {
         "building {name}.a: {}",
         String::from_utf8_lossy(&status.stderr)
     );
-    let built = dir.join(format!("{name}-linux-x86_64.a"));
+    let platform = code::module_install::current_platform();
+    let built = dir.join(format!("{name}-{platform}.a"));
     fs::rename(&built, dir.join(format!("{name}.a"))).unwrap();
     fs::rename(
-        dir.join(format!("{name}-linux-x86_64.a.libs")),
+        dir.join(format!("{name}-{platform}.a.libs")),
         dir.join(format!("{name}.a.libs")),
     )
     .unwrap();

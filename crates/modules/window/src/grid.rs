@@ -59,7 +59,11 @@ pub struct Look {
 impl Look {
     fn of(span: &Span) -> Look {
         let (fg, bg, bold) = style(&span.style);
-        Look { fg: span.fg.unwrap_or(fg), bg: span.bg.unwrap_or(bg), bold: span.bold.unwrap_or(bold) }
+        Look {
+            fg: span.fg.unwrap_or(fg),
+            bg: span.bg.unwrap_or(bg),
+            bold: span.bold.unwrap_or(bold),
+        }
     }
 }
 
@@ -103,12 +107,19 @@ pub struct Grid {
 
 /// How a blank cell looks: `plain`.
 pub fn blank() -> Look {
-    Look::of(&Span { style: "plain".to_string(), ..Span::default() })
+    Look::of(&Span {
+        style: "plain".to_string(),
+        ..Span::default()
+    })
 }
 
 impl Grid {
     pub fn new(cols: usize, rows: usize) -> Self {
-        Grid { cols, rows, cells: vec![vec![(' ', blank()); cols]; rows] }
+        Grid {
+            cols,
+            rows,
+            cells: vec![vec![(' ', blank()); cols]; rows],
+        }
     }
 
     /// Writes `spans` from (`row`, `col`) rightward, clipped at the edge.
@@ -116,7 +127,9 @@ impl Grid {
     /// cells, padded with spaces in the span's style.
     pub fn put(&mut self, row: usize, col: usize, spans: &[Span]) {
         let cols = self.cols;
-        let Some(line) = self.cells.get_mut(row) else { return };
+        let Some(line) = self.cells.get_mut(row) else {
+            return;
+        };
         let mut at = col;
         for span in spans {
             let look = Look::of(span);
@@ -151,7 +164,10 @@ impl Grid {
 
     /// Row `r` as plain text (for tests, and a program that asks).
     pub fn text(&self, r: usize) -> String {
-        self.cells.get(r).map(|line| line.iter().map(|(c, _)| *c).collect()).unwrap_or_default()
+        self.cells
+            .get(r)
+            .map(|line| line.iter().map(|(c, _)| *c).collect())
+            .unwrap_or_default()
     }
 }
 
@@ -160,13 +176,27 @@ mod tests {
     use super::*;
 
     fn span(t: &str, s: &str) -> Span {
-        Span { text: t.to_string(), style: s.to_string(), ..Span::default() }
+        Span {
+            text: t.to_string(),
+            style: s.to_string(),
+            ..Span::default()
+        }
     }
 
     #[test]
     fn rows_widths_and_overlays() {
         let mut g = Grid::new(8, 2);
-        g.put(0, 0, &[Span { width: Some(4), ..span("ab", "plain") }, span("|", "plain")]);
+        g.put(
+            0,
+            0,
+            &[
+                Span {
+                    width: Some(4),
+                    ..span("ab", "plain")
+                },
+                span("|", "plain"),
+            ],
+        );
         g.put(1, 0, &[span("aaaaaaaa", "plain")]);
         g.put(1, 2, &[span("XY", "menu")]);
         g.put(1, 7, &[span("long", "plain")]);
@@ -178,7 +208,18 @@ mod tests {
     #[test]
     fn styles_and_own_colours() {
         let mut g = Grid::new(3, 1);
-        g.put(0, 0, &[span("k", "keyword"), Span { fg: Some((205, 49, 49)), ..span("r", "plain") }, span("\x07", "plain")]);
+        g.put(
+            0,
+            0,
+            &[
+                span("k", "keyword"),
+                Span {
+                    fg: Some((205, 49, 49)),
+                    ..span("r", "plain")
+                },
+                span("\x07", "plain"),
+            ],
+        );
         assert_eq!(g.cells[0][0].1.fg, (197, 134, 192));
         assert_eq!(g.cells[0][1].1.fg, (205, 49, 49));
         assert_eq!(g.text(0), "kr ");

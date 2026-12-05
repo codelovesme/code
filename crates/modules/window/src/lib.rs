@@ -178,18 +178,28 @@ fn rgb(v: &CodeValue) -> Option<(u8, u8, u8)> {
     if v.tag != CodeTag::Array || v.len() != 3 {
         return None;
     }
-    let parts: Vec<u8> = array_elems(v).filter_map(read_number).filter(|n| (0.0..=255.0).contains(n)).map(|n| n as u8).collect();
+    let parts: Vec<u8> = array_elems(v)
+        .filter_map(read_number)
+        .filter(|n| (0.0..=255.0).contains(n))
+        .map(|n| n as u8)
+        .collect();
     (parts.len() == 3).then(|| (parts[0], parts[1], parts[2]))
 }
 
 fn span_of(v: &CodeValue) -> Span {
     if let Some(s) = read_str(v) {
-        return Span { text: s.to_string(), style: "plain".to_string(), ..Default::default() };
+        return Span {
+            text: s.to_string(),
+            style: "plain".to_string(),
+            ..Default::default()
+        };
     }
     Span {
         text: read_field_str(v, "text").unwrap_or("").to_string(),
         style: read_field_str(v, "style").unwrap_or("plain").to_string(),
-        width: read_field_number(v, "width").filter(|w| *w >= 0.0).map(|w| w as usize),
+        width: read_field_number(v, "width")
+            .filter(|w| *w >= 0.0)
+            .map(|w| w as usize),
         right: read_field_str(v, "align") == Some("right"),
         fg: find_field(v, "fg").and_then(rgb),
         bg: find_field(v, "bg").and_then(rgb),
@@ -212,11 +222,18 @@ fn place(n: Option<f64>) -> Option<usize> {
 }
 
 fn id_of(p: &CodeValue) -> Option<u64> {
-    read_field_number(p, "id").filter(|n| *n >= 1.0).map(|n| n as u64)
+    read_field_number(p, "id")
+        .filter(|n| *n >= 1.0)
+        .map(|n| n as u64)
 }
 
 /// Runs `f` on window `id`'s screen, or answers that there is none.
-fn on(out: &mut CodeValue, p: &CodeValue, what: &str, f: impl FnOnce(&mut CodeValue, u64, &SharedRef)) {
+fn on(
+    out: &mut CodeValue,
+    p: &CodeValue,
+    what: &str,
+    f: impl FnOnce(&mut CodeValue, u64, &SharedRef),
+) {
     let Some(id) = id_of(p) else {
         return exception(out, NAME, &format!("{what} needs `id`, a window's number"));
     };
@@ -230,19 +247,38 @@ fn on(out: &mut CodeValue, p: &CodeValue, what: &str, f: impl FnOnce(&mut CodeVa
 
 fn open(out: &mut CodeValue, p: &CodeValue) {
     let size = |field: &str, default: usize| {
-        read_field_number(p, field).filter(|n| *n >= 1.0 && *n <= 2000.0).map(|n| n as usize).unwrap_or(default)
+        read_field_number(p, field)
+            .filter(|n| *n >= 1.0 && *n <= 2000.0)
+            .map(|n| n as usize)
+            .unwrap_or(default)
     };
     let (cols, rows) = (size("cols", 100), size("rows", 30));
-    let font_size = read_field_number(p, "font_size").filter(|n| *n >= 4.0 && *n <= 200.0).unwrap_or(15.0) as f32;
+    let font_size = read_field_number(p, "font_size")
+        .filter(|n| *n >= 4.0 && *n <= 200.0)
+        .unwrap_or(15.0) as f32;
     let title = read_field_str(p, "title").unwrap_or("code").to_string();
     let headless = read_field_bool(p, "headless") == Some(true);
-    let face = match Face::new(read_field_str(p, "font"), read_field_str(p, "bold_font"), font_size) {
+    let face = match Face::new(
+        read_field_str(p, "font"),
+        read_field_str(p, "bold_font"),
+        font_size,
+    ) {
         Ok(f) => f,
         Err(e) => return exception(out, NAME, &format!("Open: {e}")),
     };
     let (width, height) = (cols * face.cell_w, rows * face.cell_h);
     let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
-    let screen = Arc::new(Mutex::new(Shared { grid: Grid::new(cols, rows), cursor: None, face, font_size, width, height, title, headless, scale: 1.0 }));
+    let screen = Arc::new(Mutex::new(Shared {
+        grid: Grid::new(cols, rows),
+        cursor: None,
+        face,
+        font_size,
+        width,
+        height,
+        title,
+        headless,
+        scale: 1.0,
+    }));
     with_windows(|w| w.insert(id, screen.clone()));
     if !headless {
         if let Err(e) = open_window(id) {
@@ -255,7 +291,13 @@ fn open(out: &mut CodeValue, p: &CodeValue) {
         out,
         particle(
             "WindowOpened",
-            vec![("id", Val::Num(id as f64)), ("cols", num(s.grid.cols)), ("rows", num(s.grid.rows)), ("cell_width", num(s.face.cell_w)), ("cell_height", num(s.face.cell_h))],
+            vec![
+                ("id", Val::Num(id as f64)),
+                ("cols", num(s.grid.cols)),
+                ("rows", num(s.grid.rows)),
+                ("cell_width", num(s.face.cell_w)),
+                ("cell_height", num(s.face.cell_h)),
+            ],
         ),
     );
 }
@@ -272,13 +314,20 @@ fn draw(out: &mut CodeValue, p: &CodeValue) {
             }
             if let Some(overlays) = find_field(p, "overlays").filter(|r| r.tag == CodeTag::Array) {
                 for o in array_elems(overlays) {
-                    if let (Some(row), Some(col), Some(spans)) = (place(read_field_number(o, "row")), place(read_field_number(o, "col")), find_field(o, "spans")) {
+                    if let (Some(row), Some(col), Some(spans)) = (
+                        place(read_field_number(o, "row")),
+                        place(read_field_number(o, "col")),
+                        find_field(o, "spans"),
+                    ) {
                         grid.put(row, col, &spans_of(spans));
                     }
                 }
             }
             s.grid = grid;
-            s.cursor = match (place(read_field_number(p, "cursor_row")), place(read_field_number(p, "cursor_col"))) {
+            s.cursor = match (
+                place(read_field_number(p, "cursor_row")),
+                place(read_field_number(p, "cursor_col")),
+            ) {
                 (Some(r), Some(c)) => Some((r, c)),
                 _ => None,
             };
@@ -325,7 +374,17 @@ fn font(out: &mut CodeValue, p: &CodeValue) {
         if !headless {
             send(Cmd::Refit(id));
         }
-        answer(out, particle("FontSized", vec![("id", Val::Num(id as f64)), ("cell_width", num(cw)), ("cell_height", num(ch))]));
+        answer(
+            out,
+            particle(
+                "FontSized",
+                vec![
+                    ("id", Val::Num(id as f64)),
+                    ("cell_width", num(cw)),
+                    ("cell_height", num(ch)),
+                ],
+            ),
+        );
     });
 }
 
@@ -354,23 +413,52 @@ fn text(out: &mut CodeValue, p: &CodeValue) {
     on(out, p, "Text", |out, id, screen| {
         let s = lock(screen);
         let rows = (0..s.grid.rows).map(|r| Val::Str(s.grid.text(r))).collect();
-        answer(out, particle("WindowText", vec![("id", Val::Num(id as f64)), ("rows", Val::Arr(rows))]));
+        answer(
+            out,
+            particle(
+                "WindowText",
+                vec![("id", Val::Num(id as f64)), ("rows", Val::Arr(rows))],
+            ),
+        );
     });
 }
 
 fn pixel(out: &mut CodeValue, p: &CodeValue) {
-    let (x, y) = (place(read_field_number(p, "x")).unwrap_or(0), place(read_field_number(p, "y")).unwrap_or(0));
+    let (x, y) = (
+        place(read_field_number(p, "x")).unwrap_or(0),
+        place(read_field_number(p, "y")).unwrap_or(0),
+    );
     on(out, p, "Pixel", |out, id, screen| {
         let mut s = lock(screen);
         let (w, h) = (s.grid.cols * s.face.cell_w, s.grid.rows * s.face.cell_h);
         if x >= w || y >= h {
-            return exception(out, NAME, &format!("Pixel: ({x}, {y}) is outside the {w} × {h} drawn"));
+            return exception(
+                out,
+                NAME,
+                &format!("Pixel: ({x}, {y}) is outside the {w} × {h} drawn"),
+            );
         }
         let mut buf = vec![0u32; w * h];
         let (grid, cursor) = (s.grid.clone(), s.cursor);
         s.face.draw(&grid, cursor, &mut buf, w, h, BACKGROUND);
         let (r, g, b) = raster::unpack(buf[y * w + x]);
-        answer(out, particle("WindowPixel", vec![("id", Val::Num(id as f64)), ("rgb", Val::Arr(vec![Val::Num(r.into()), Val::Num(g.into()), Val::Num(b.into())]))]));
+        answer(
+            out,
+            particle(
+                "WindowPixel",
+                vec![
+                    ("id", Val::Num(id as f64)),
+                    (
+                        "rgb",
+                        Val::Arr(vec![
+                            Val::Num(r.into()),
+                            Val::Num(g.into()),
+                            Val::Num(b.into()),
+                        ]),
+                    ),
+                ],
+            ),
+        );
     });
 }
 
@@ -391,7 +479,9 @@ fn close(out: &mut CodeValue, p: &CodeValue) {
 /// pastes what this program copied, so it has to outlive the call.
 static CLIPBOARD: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
 
-fn with_clipboard<R>(f: impl FnOnce(&mut arboard::Clipboard) -> Result<R, String>) -> Result<R, String> {
+fn with_clipboard<R>(
+    f: impl FnOnce(&mut arboard::Clipboard) -> Result<R, String>,
+) -> Result<R, String> {
     let mut guard = CLIPBOARD.lock().unwrap_or_else(|e| e.into_inner());
     if guard.is_none() {
         *guard = Some(arboard::Clipboard::new().map_err(|e| format!("no clipboard: {e}"))?);
@@ -437,7 +527,8 @@ fn open_window(id: u64) -> Result<(), String> {
     ensure_loop()?;
     let (tx, rx) = mpsc::channel();
     send(Cmd::Open(id, tx));
-    rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "the window did not open in time".to_string())?
+    rx.recv_timeout(Duration::from_secs(10))
+        .map_err(|_| "the window did not open in time".to_string())?
 }
 
 /// The window thread, started once: winit's event loop, off the main
@@ -449,12 +540,23 @@ fn ensure_loop() -> Result<(), String> {
     if LOOP_ENDED.load(Ordering::SeqCst) {
         return Err("the window thread has ended (its last window closed); a program opens windows in one run".into());
     }
+    // macOS runs a window's event loop on the main thread only, and that
+    // thread is the program's: not yet supported there (ticket 383).
+    if cfg!(target_os = "macos") {
+        return Err("windows are not supported on macOS yet".into());
+    }
     let (tx, rx) = mpsc::channel::<Result<EventLoopProxy<Cmd>, String>>();
     THREADS.fetch_add(1, Ordering::SeqCst);
     std::thread::spawn(move || {
         let mut builder = EventLoop::<Cmd>::with_user_event();
-        winit::platform::x11::EventLoopBuilderExtX11::with_any_thread(&mut builder, true);
-        winit::platform::wayland::EventLoopBuilderExtWayland::with_any_thread(&mut builder, true);
+        #[cfg(target_os = "linux")]
+        {
+            winit::platform::x11::EventLoopBuilderExtX11::with_any_thread(&mut builder, true);
+            winit::platform::wayland::EventLoopBuilderExtWayland::with_any_thread(
+                &mut builder,
+                true,
+            );
+        }
         match builder.build() {
             Err(e) => {
                 let _ = tx.send(Err(format!("no display to open a window on ({e})")));
@@ -469,7 +571,9 @@ fn ensure_loop() -> Result<(), String> {
         LOOP_ENDED.store(true, Ordering::SeqCst);
         THREADS.fetch_sub(1, Ordering::SeqCst);
     });
-    let proxy = rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "the window thread did not start".to_string())??;
+    let proxy = rx
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|_| "the window thread did not start".to_string())??;
     *PROXY.lock().unwrap_or_else(|e| e.into_inner()) = Some(proxy);
     Ok(())
 }
@@ -494,7 +598,11 @@ impl App {
     }
 
     fn mods(&self) -> keys::Mods {
-        keys::Mods { ctrl: self.mods.control_key(), shift: self.mods.shift_key(), alt: self.mods.alt_key() }
+        keys::Mods {
+            ctrl: self.mods.control_key(),
+            shift: self.mods.shift_key(),
+            alt: self.mods.alt_key(),
+        }
     }
 
     fn mods_text(&self) -> String {
@@ -518,8 +626,13 @@ impl App {
             let s = lock(&screen);
             (s.title.clone(), s.width, s.height)
         };
-        let attrs = Window::default_attributes().with_title(title).with_inner_size(PhysicalSize::new(width as u32, height as u32));
-        let window = Arc::new(el.create_window(attrs).map_err(|e| format!("the window could not be made: {e}"))?);
+        let attrs = Window::default_attributes()
+            .with_title(title)
+            .with_inner_size(PhysicalSize::new(width as u32, height as u32));
+        let window = Arc::new(
+            el.create_window(attrs)
+                .map_err(|e| format!("the window could not be made: {e}"))?,
+        );
         // On a scaled display the letters are drawn that much bigger.
         let scale = window.scale_factor() as f32;
         lock(&screen).scale = scale;
@@ -530,9 +643,20 @@ impl App {
             let (w, h) = (s.grid.cols * s.face.cell_w, s.grid.rows * s.face.cell_h);
             let _ = window.request_inner_size(PhysicalSize::new(w as u32, h as u32));
         }
-        let context = softbuffer::Context::new(window.clone()).map_err(|e| format!("no drawing surface: {e}"))?;
-        let surface = softbuffer::Surface::new(&context, window.clone()).map_err(|e| format!("no drawing surface: {e}"))?;
-        self.windows.insert(window.id(), Live { id, window, surface, pointer: (0.0, 0.0), held: None });
+        let context = softbuffer::Context::new(window.clone())
+            .map_err(|e| format!("no drawing surface: {e}"))?;
+        let surface = softbuffer::Surface::new(&context, window.clone())
+            .map_err(|e| format!("no drawing surface: {e}"))?;
+        self.windows.insert(
+            window.id(),
+            Live {
+                id,
+                window,
+                surface,
+                pointer: (0.0, 0.0),
+                held: None,
+            },
+        );
         Ok(())
     }
 
@@ -559,32 +683,56 @@ impl App {
             (cols, rows, changed)
         };
         if changed {
-            push(particle("Resize", vec![("id", Val::Num(id as f64)), ("cols", num(cols)), ("rows", num(rows))]));
+            push(particle(
+                "Resize",
+                vec![
+                    ("id", Val::Num(id as f64)),
+                    ("cols", num(cols)),
+                    ("rows", num(rows)),
+                ],
+            ));
         }
     }
 
     fn paint(live: &mut Live) {
-        let Some(screen) = shared(live.id) else { return };
+        let Some(screen) = shared(live.id) else {
+            return;
+        };
         let size = live.window.inner_size();
-        let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
+        let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
+            return;
+        };
         if live.surface.resize(w, h).is_err() {
             return;
         }
-        let Ok(mut buffer) = live.surface.buffer_mut() else { return };
+        let Ok(mut buffer) = live.surface.buffer_mut() else {
+            return;
+        };
         {
             let mut s = lock(&screen);
             let (grid, cursor) = (s.grid.clone(), s.cursor);
-            s.face.draw(&grid, cursor, &mut buffer, w.get() as usize, h.get() as usize, BACKGROUND);
+            s.face.draw(
+                &grid,
+                cursor,
+                &mut buffer,
+                w.get() as usize,
+                h.get() as usize,
+                BACKGROUND,
+            );
         }
         let _ = buffer.present();
     }
 
     /// The cell under the pointer.
     fn cell_at(live: &Live) -> (usize, usize) {
-        let Some(screen) = shared(live.id) else { return (0, 0) };
+        let Some(screen) = shared(live.id) else {
+            return (0, 0);
+        };
         let s = lock(&screen);
-        let col = (live.pointer.0.max(0.0) as usize / s.face.cell_w).min(s.grid.cols.saturating_sub(1));
-        let row = (live.pointer.1.max(0.0) as usize / s.face.cell_h).min(s.grid.rows.saturating_sub(1));
+        let col =
+            (live.pointer.0.max(0.0) as usize / s.face.cell_w).min(s.grid.cols.saturating_sub(1));
+        let row =
+            (live.pointer.1.max(0.0) as usize / s.face.cell_h).min(s.grid.rows.saturating_sub(1));
         (row, col)
     }
 
@@ -675,9 +823,14 @@ impl ApplicationHandler<Cmd> for App {
     }
 
     fn window_event(&mut self, _el: &ActiveEventLoop, wid: WindowId, event: WindowEvent) {
-        let Some(id) = self.windows.get(&wid).map(|l| l.id) else { return };
+        let Some(id) = self.windows.get(&wid).map(|l| l.id) else {
+            return;
+        };
         match event {
-            WindowEvent::CloseRequested => push(particle("CloseRequested", vec![("id", Val::Num(id as f64))])),
+            WindowEvent::CloseRequested => push(particle(
+                "CloseRequested",
+                vec![("id", Val::Num(id as f64))],
+            )),
             WindowEvent::Resized(size) => {
                 Self::fit(id, size.width as usize, size.height as usize);
                 if let Some(live) = self.windows.get(&wid) {
@@ -698,10 +851,16 @@ impl ApplicationHandler<Cmd> for App {
                 }
             }
             WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
-            WindowEvent::Focused(focused) => push(particle("Focus", vec![("id", Val::Num(id as f64)), ("focused", Val::Bool(focused))])),
+            WindowEvent::Focused(focused) => push(particle(
+                "Focus",
+                vec![("id", Val::Num(id as f64)), ("focused", Val::Bool(focused))],
+            )),
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed = match &event.logical_key {
-                    WKey::Named(NamedKey::Space) => Some(keys::Pressed::Char { base: ' ', shown: ' ' }),
+                    WKey::Named(NamedKey::Space) => Some(keys::Pressed::Char {
+                        base: ' ',
+                        shown: ' ',
+                    }),
                     WKey::Named(n) => named(n).map(keys::Pressed::Named),
                     WKey::Character(shown) => {
                         let base = match event.key_without_modifiers() {
@@ -718,14 +877,34 @@ impl ApplicationHandler<Cmd> for App {
                 };
                 if let Some(pressed) = pressed {
                     let (name, text) = keys::name(&pressed, self.mods());
-                    let class = if event.state == ElementState::Released { "KeyReleased" } else { "Key" };
-                    let kind = if event.state == ElementState::Released { "release" } else if event.repeat { "repeat" } else { "press" };
-                    push(particle(class, vec![("id", Val::Num(id as f64)), ("name", Val::Str(name)), ("text", Val::Str(text)), ("event", Val::Str(kind.into()))]));
+                    let class = if event.state == ElementState::Released {
+                        "KeyReleased"
+                    } else {
+                        "Key"
+                    };
+                    let kind = if event.state == ElementState::Released {
+                        "release"
+                    } else if event.repeat {
+                        "repeat"
+                    } else {
+                        "press"
+                    };
+                    push(particle(
+                        class,
+                        vec![
+                            ("id", Val::Num(id as f64)),
+                            ("name", Val::Str(name)),
+                            ("text", Val::Str(text)),
+                            ("event", Val::Str(kind.into())),
+                        ],
+                    ));
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let held = {
-                    let Some(live) = self.windows.get_mut(&wid) else { return };
+                    let Some(live) = self.windows.get_mut(&wid) else {
+                        return;
+                    };
                     let before = Self::cell_at(live);
                     live.pointer = (position.x, position.y);
                     let after = Self::cell_at(live);
@@ -765,7 +944,12 @@ impl ApplicationHandler<Cmd> for App {
                     return;
                 }
                 if let Some(live) = self.windows.get(&wid) {
-                    self.mouse(live, "wheel", if lines > 0.0 { 0 } else { 1 }, Some(lines.abs().round() as usize));
+                    self.mouse(
+                        live,
+                        "wheel",
+                        if lines > 0.0 { 0 } else { 1 },
+                        Some(lines.abs().round() as usize),
+                    );
                 }
             }
             WindowEvent::RedrawRequested => {
@@ -836,11 +1020,27 @@ mod tests {
         if raster::system_font(false).is_none() {
             return;
         }
-        let opened = call(open, particle("Open", vec![("cols", Val::Num(10.0)), ("rows", Val::Num(2.0)), ("headless", Val::Bool(true))]));
+        let opened = call(
+            open,
+            particle(
+                "Open",
+                vec![
+                    ("cols", Val::Num(10.0)),
+                    ("rows", Val::Num(2.0)),
+                    ("headless", Val::Bool(true)),
+                ],
+            ),
+        );
         let id = read_field_number(&opened, "id").expect("an id");
         assert_eq!(read_field_number(&opened, "cols"), Some(10.0));
         let cw = read_field_number(&opened, "cell_width").unwrap() as usize;
-        let red = Val::Obj(vec![("text".into(), Val::Str("hi".into())), ("bg".into(), Val::Arr(vec![Val::Num(200.0), Val::Num(0.0), Val::Num(0.0)]))]);
+        let red = Val::Obj(vec![
+            ("text".into(), Val::Str("hi".into())),
+            (
+                "bg".into(),
+                Val::Arr(vec![Val::Num(200.0), Val::Num(0.0), Val::Num(0.0)]),
+            ),
+        ]);
         let drawn = call(
             draw,
             particle(
@@ -848,22 +1048,59 @@ mod tests {
                 vec![
                     ("id", Val::Num(id)),
                     ("rows", Val::Arr(vec![Val::Arr(vec![red])])),
-                    ("overlays", Val::Arr(vec![Val::Obj(vec![("row".into(), Val::Num(1.0)), ("col".into(), Val::Num(3.0)), ("spans".into(), Val::Arr(vec![Val::Str("xy".into())]))])])),
+                    (
+                        "overlays",
+                        Val::Arr(vec![Val::Obj(vec![
+                            ("row".into(), Val::Num(1.0)),
+                            ("col".into(), Val::Num(3.0)),
+                            ("spans".into(), Val::Arr(vec![Val::Str("xy".into())])),
+                        ])]),
+                    ),
                 ],
             ),
         );
         assert_eq!(read_field_str(&drawn, "_class"), Some("Drawn"));
         let shown = call(text, particle("Text", vec![("id", Val::Num(id))]));
-        let rows: Vec<String> = array_elems(find_field(&shown, "rows").unwrap()).filter_map(read_str).map(str::to_string).collect();
+        let rows: Vec<String> = array_elems(find_field(&shown, "rows").unwrap())
+            .filter_map(read_str)
+            .map(str::to_string)
+            .collect();
         assert_eq!(rows, ["hi        ", "   xy     "]);
-        let px = call(pixel, particle("Pixel", vec![("id", Val::Num(id)), ("x", Val::Num(1.0)), ("y", Val::Num(1.0))]));
-        let rgb: Vec<f64> = array_elems(find_field(&px, "rgb").unwrap()).filter_map(read_number).collect();
+        let px = call(
+            pixel,
+            particle(
+                "Pixel",
+                vec![
+                    ("id", Val::Num(id)),
+                    ("x", Val::Num(1.0)),
+                    ("y", Val::Num(1.0)),
+                ],
+            ),
+        );
+        let rgb: Vec<f64> = array_elems(find_field(&px, "rgb").unwrap())
+            .filter_map(read_number)
+            .collect();
         assert_eq!(rgb, [200.0, 0.0, 0.0]);
-        let px = call(pixel, particle("Pixel", vec![("id", Val::Num(id)), ("x", Val::Num((cw * 9 + 1) as f64)), ("y", Val::Num(1.0))]));
-        let rgb: Vec<f64> = array_elems(find_field(&px, "rgb").unwrap()).filter_map(read_number).collect();
+        let px = call(
+            pixel,
+            particle(
+                "Pixel",
+                vec![
+                    ("id", Val::Num(id)),
+                    ("x", Val::Num((cw * 9 + 1) as f64)),
+                    ("y", Val::Num(1.0)),
+                ],
+            ),
+        );
+        let rgb: Vec<f64> = array_elems(find_field(&px, "rgb").unwrap())
+            .filter_map(read_number)
+            .collect();
         assert_eq!(rgb, [30.0, 30.0, 30.0]);
         // Bigger letters: bigger cells, and the headless window grows with them.
-        let bigger = call(font, particle("Font", vec![("id", Val::Num(id)), ("size", Val::Num(30.0))]));
+        let bigger = call(
+            font,
+            particle("Font", vec![("id", Val::Num(id)), ("size", Val::Num(30.0))]),
+        );
         assert!(read_field_number(&bigger, "cell_width").unwrap() as usize > cw);
         let closed = call(close, particle("Close", vec![("id", Val::Num(id))]));
         assert_eq!(read_field_str(&closed, "_class"), Some("Closed"));
@@ -881,10 +1118,34 @@ mod tests {
         if raster::system_font(false).is_none() {
             return;
         }
-        let opened = call(open, particle("Open", vec![("cols", Val::Num(20.0)), ("rows", Val::Num(5.0)), ("title", Val::Str("test".into()))]));
-        assert_eq!(read_field_str(&opened, "_class"), Some("WindowOpened"), "{:?}", read_field_str(&opened, "message"));
+        let opened = call(
+            open,
+            particle(
+                "Open",
+                vec![
+                    ("cols", Val::Num(20.0)),
+                    ("rows", Val::Num(5.0)),
+                    ("title", Val::Str("test".into())),
+                ],
+            ),
+        );
+        assert_eq!(
+            read_field_str(&opened, "_class"),
+            Some("WindowOpened"),
+            "{:?}",
+            read_field_str(&opened, "message")
+        );
         let id = read_field_number(&opened, "id").unwrap();
-        let drawn = call(draw, particle("Draw", vec![("id", Val::Num(id)), ("rows", Val::Arr(vec![Val::Str("hello".into())]))]));
+        let drawn = call(
+            draw,
+            particle(
+                "Draw",
+                vec![
+                    ("id", Val::Num(id)),
+                    ("rows", Val::Arr(vec![Val::Str("hello".into())])),
+                ],
+            ),
+        );
         assert_eq!(read_field_str(&drawn, "_class"), Some("Drawn"));
         std::thread::sleep(Duration::from_millis(300));
         assert_eq!(THREADS.load(Ordering::SeqCst), 1);
@@ -895,10 +1156,22 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert_eq!(THREADS.load(Ordering::SeqCst), 0, "the window thread ended with its last window");
+        assert_eq!(
+            THREADS.load(Ordering::SeqCst),
+            0,
+            "the window thread ended with its last window"
+        );
         // The desktop clipboard: copied, then pasted back.
-        let copied = call(copy_text, particle("Copy", vec![("text", Val::Str("from code".into()))]));
-        assert_eq!(read_field_str(&copied, "_class"), Some("Copied"), "{:?}", read_field_str(&copied, "message"));
+        let copied = call(
+            copy_text,
+            particle("Copy", vec![("text", Val::Str("from code".into()))]),
+        );
+        assert_eq!(
+            read_field_str(&copied, "_class"),
+            Some("Copied"),
+            "{:?}",
+            read_field_str(&copied, "message")
+        );
         let pasted = call(paste_text, particle("Paste", vec![]));
         assert_eq!(read_field_str(&pasted, "text"), Some("from code"));
     }

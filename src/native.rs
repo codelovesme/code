@@ -536,6 +536,10 @@ unsafe extern "C" fn push_inbound(queue: *mut c_void, value: *const CodeValueFfi
 /// anywhere — the file on disk stays the single copy — and there is no limit
 /// beyond ordinary memory.
 ///
+/// Where there is no `memfd_create` (macOS) the image is a private temporary
+/// file, removed as soon as it is loaded: the loader keys what it has loaded
+/// by path, so a fresh name is a fresh image all the same.
+///
 /// `None` where this is not available, and the caller falls back to an
 /// ordinary open: one instance, shared, as before. Must match `runtime.c`'s
 /// `module_image`, which does the same for a compiled program.
@@ -545,8 +549,7 @@ unsafe extern "C" fn push_inbound(queue: *mut c_void, value: *const CodeValueFfi
 /// every link (ticket 177), which `open` then checks properly. Found in the
 /// bytes rather than by opening the file, because opening a `.code` library
 /// runs its top level.
-#[cfg(target_os = "linux")]
-fn module_image(path: &str) -> (Option<std::os::fd::OwnedFd>, bool) {
+fn module_image(path: &str) -> (Option<Image>, bool) {
     let Ok(bytes) = std::fs::read(path) else {
         return (None, false);
     };
@@ -554,7 +557,24 @@ fn module_image(path: &str) -> (Option<std::os::fd::OwnedFd>, bool) {
     (image_of(&bytes), marked)
 }
 
-#[cfg(target_os = "linux")]
+/// A module's private image: the descriptor held while it is loaded, the
+/// path to open it by, and whether that path is a temporary file to remove.
+struct Image {
+    fd: std::os::fd::OwnedFd,
+    path: String,
+    temporary: bool,
+}
+
+impl Image {
+    /// Its temporary file gone (once loaded, or not wanted); a memfd's
+    /// `/proc` path has nothing to remove.
+    fn forget(&self) {
+        if self.temporary {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
 fn contains(bytes: &[u8], name: &[u8]) -> bool {
     bytes.windows(name.len()).any(|w| w == name)
 }
@@ -565,8 +585,8 @@ const STATELESS_EXPORT: &[u8] = b"code_module_stateless";
 const INSTANCE_EXPORT: &[u8] = b"code_module_instance_new";
 
 #[cfg(target_os = "linux")]
-fn image_of(bytes: &[u8]) -> Option<std::os::fd::OwnedFd> {
-    use std::os::fd::FromRawFd;
+fn image_of(bytes: &[u8]) -> Option<Image> {
+    use std::os::fd::{AsRawFd, FromRawFd};
 
     let name = CString::new("code-module").ok()?;
     // SAFETY: `name` is a valid NUL-terminated string for the duration of
@@ -592,12 +612,38 @@ fn image_of(bytes: &[u8]) -> Option<std::os::fd::OwnedFd> {
         }
         written += n as usize;
     }
-    Some(fd)
+    Some(Image {
+        path: format!("/proc/self/fd/{}", fd.as_raw_fd()),
+        fd,
+        temporary: false,
+    })
 }
 
 #[cfg(not(target_os = "linux"))]
-fn module_image(_path: &str) -> (Option<std::os::fd::OwnedFd>, bool) {
-    (None, false)
+fn image_of(bytes: &[u8]) -> Option<Image> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let path = std::env::temp_dir().join(format!(
+        "code-module-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .ok()?;
+    let path = path.to_str()?.to_string();
+    if file.write_all(bytes).is_err() {
+        let _ = std::fs::remove_file(&path);
+        return None;
+    }
+    Some(Image {
+        fd: file.into(),
+        path,
+        temporary: true,
+    })
 }
 
 /// Whether `lib` declares that it keeps no state and has nothing that would
@@ -671,20 +717,23 @@ impl NativeModule {
             None
         };
         if shared.is_some() {
-            image = None;
+            if let Some(unused) = image.take() {
+                unused.forget();
+            }
         }
         let lib = match (shared, &image) {
             (Some(lib), _) => Ok(lib),
             (None, image) => match image {
-                Some(fd) => {
-                    use std::os::fd::AsRawFd;
-                    let proc = format!("/proc/self/fd/{}", fd.as_raw_fd());
-                    unsafe { Library::new(&proc) }.or_else(|_| unsafe { Library::new(path) })
+                Some(own) => {
+                    let loaded = unsafe { Library::new(&own.path) };
+                    own.forget();
+                    loaded.or_else(|_| unsafe { Library::new(path) })
                 }
                 None => unsafe { Library::new(path) },
             },
         }
         .map_err(|e| format!("cannot load native module '{path}': {e}"))?;
+        let image = image.map(|own| own.fd);
 
         let version = unsafe {
             lib.get::<VersionFn>(b"code_module_abi_version")
