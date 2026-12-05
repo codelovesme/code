@@ -6,16 +6,12 @@ link "native_modules/arrays.so" as length_arrays
 
 link "native_modules/pty.so" as pty
 
-| The program ignores the ctrl+c typed below: still running, its terminal
-| still takes the paste (macOS refuses a write once the program has gone).
-emit Open { cols = 20, rows = 3, command = "/bin/sh", args = ["-c", "trap '' INT; sleep 2"] } to pty get opened
+emit Open { cols = 20, rows = 3, command = "/bin/sh", args = ["-c", "sleep 2"] } to pty get opened
 assert opened ∈ TerminalOpened
 
 emit Type { id = opened.id, name = "a", text = "a" } to pty get typed
 assert typed ∈ Typed
 assert typed.bytes = 1
-emit Type { id = opened.id, name = "ctrl+c", text = "" } to pty get interrupt
-assert interrupt.bytes = 1
 emit Write { id = opened.id, data = "hi" } to pty get written
 assert written.bytes = 2
 emit Resize { id = opened.id, cols = 30, rows = 4 } to pty get resized
@@ -39,6 +35,10 @@ emit Mouse { id = opened.id, kind = "press", row = 0, col = 0 } to pty get click
 assert clicked ∈ MouseSent
 assert clicked.sent = false
 
+| ctrl+c last: it ends the program, and macOS refuses a write to a
+| terminal whose program has gone.
+emit Type { id = opened.id, name = "ctrl+c", text = "" } to pty get interrupt
+assert interrupt.bytes = 1
 emit Close { id = opened.id } to pty get closed
 assert closed ∈ Closed
 emit Screen { id = opened.id } to pty get gone
