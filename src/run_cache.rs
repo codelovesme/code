@@ -19,6 +19,15 @@ pub(crate) struct Stamp {
     identity: (u64, u64, i64, i64),
 }
 
+/// This program's own file, links followed. Linux reports it so already;
+/// macOS gives the path it was started by, which for an installed `code` is
+/// cdlvsm's link in `~/.local/bin`, away from `code-driver` and from the
+/// name the run cache recorded.
+pub(crate) fn current_exe() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    Some(fs::canonicalize(&exe).unwrap_or(exe))
+}
+
 pub(crate) fn absolute(path: &Path) -> Option<PathBuf> {
     Some(if path.is_absolute() {
         path.to_owned()
@@ -82,9 +91,7 @@ pub(crate) fn context() -> Option<Vec<Option<String>>> {
 
 impl Inputs {
     pub(crate) fn matches(&self) -> bool {
-        std::env::current_exe()
-            .ok()
-            .is_some_and(|compiler| self.matches_compiler(&compiler))
+        current_exe().is_some_and(|compiler| self.matches_compiler(&compiler))
     }
 
     fn matches_compiler(&self, compiler: &Path) -> bool {

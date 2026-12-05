@@ -13,7 +13,7 @@ pub(crate) struct Resolver {
 impl Resolver {
     pub(crate) fn new(entry: &Path) -> Option<Self> {
         let entry = absolute(entry)?;
-        let compiler = std::env::current_exe().ok()?;
+        let compiler = crate::run_cache::current_exe()?;
         let this = Self {
             inputs: RefCell::new(Inputs {
                 entry: entry.clone(),
