@@ -52,7 +52,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/clang"
           ln -s "$prefix/bin/clang" "$RUNNER_TEMP/clang/clang"
           echo "$RUNNER_TEMP/clang" >> "$GITHUB_PATH"
-          echo "LIBRARY_PATH=$(brew --prefix)/lib" >> "$GITHUB_ENV"
+          # The binary must load nothing a user's Mac lacks (2.37.1 loaded
+          # Homebrew's libzstd and libunwind, and stopped on any other Mac).
+          # zstd: only its static archive is on the library path. libunwind:
+          # libSystem's; Homebrew's, in LLVM's lib directory, is found before
+          # it unless removed.
+          mkdir -p "$RUNNER_TEMP/static-libs"
+          cp "$(brew --prefix zstd)/lib/libzstd.a" "$RUNNER_TEMP/static-libs/"
+          echo "LIBRARY_PATH=$RUNNER_TEMP/static-libs" >> "$GITHUB_ENV"
+          find "$prefix/lib/" -maxdepth 2 -name 'libunwind*' -print -delete
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -79,6 +87,18 @@ jobs:
       # ticket 111). A runner without `cc` or `clang` would leave an object
       # empty and ship a `code` that compiles the runtime on every user's
       # first build instead — so a release refuses to go out that way.
+      - name: Only the system's libraries (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          for b in target/release/code target/release/code-launcher; do
+            otool -L "$b"
+            if otool -L "$b" | tail -n +2 | grep -vE '^[[:space:]]*(/usr/lib/|/System/)'; then
+              echo "::error::$b loads a library that is not part of macOS"
+              exit 1
+            fi
+          done
+
       - name: The C runtime is embedded
         run: |
           set -euo pipefail
