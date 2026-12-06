@@ -51,10 +51,19 @@ fn main() {
     // *executable* code for an executable (calls inside the runtime stay
     // direct — `-fPIC` there measured a third slower), and `-fPIC` for a
     // shared library, keeping its symbols' resolution as it was.
+    //
+    // On Windows clang compiles it, as `code build`'s own fallback does: no
+    // `cc` there, and neither flag means anything (`lib.rs`'s
+    // `EXE_RUNTIME_FLAGS` for Windows).
     if env::var("TARGET").ok() == env::var("HOST").ok() {
+        let windows = env::var("CARGO_CFG_WINDOWS").is_ok();
         for (pic, obj) in [("-fPIE", &exe_obj), ("-fPIC", &shared_obj)] {
-            let mut cc = Command::new("cc");
-            cc.args(["-O2", pic, "-pthread", "-c"])
+            let mut cc = Command::new(if windows { "clang" } else { "cc" });
+            cc.arg("-O2");
+            if !windows {
+                cc.args([pic, "-pthread"]);
+            }
+            cc.arg("-c")
                 .arg("-I")
                 .arg(&src)
                 .arg(&runtime)

@@ -1449,12 +1449,24 @@ void code_core_dispatch(CodeValue *out, const CodeValue *particle) {
         code_number(&off, code_host_tz_offset());
     #else
         time_t now = time(NULL);
+    #ifdef _WIN32
+        /* No `tm_gmtoff`: UTC's fields read back as local time, and the
+         * difference is the offset. */
+        struct tm utc;
+        time_t as_local = (time_t)-1;
+        if (gmtime_s(&utc, &now) == 0) {
+            utc.tm_isdst = -1;
+            as_local = mktime(&utc);
+        }
+        code_number(&off, as_local == (time_t)-1 ? 0.0 : difftime(now, as_local) / 60.0);
+    #else
         struct tm local;
         if (localtime_r(&now, &local) == NULL) {
             code_number(&off, 0.0);
         } else {
             code_number(&off, (double)local.tm_gmtoff / 60.0);
         }
+    #endif
     #endif
         code_make_result(out, "TimezoneOffsetResult", &off);
         code_release(&off);

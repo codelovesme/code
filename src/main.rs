@@ -1578,7 +1578,7 @@ fn default_output_path(input: &str, target: BuildTarget) -> PathBuf {
 #[cfg(feature = "llvm")]
 fn artifact_name(stem: &str, target: BuildTarget) -> String {
     match target {
-        BuildTarget::Exe => stem.to_string(),
+        BuildTarget::Exe => format!("{stem}{}", std::env::consts::EXE_SUFFIX),
         BuildTarget::Shared => format!("lib{stem}.so"),
         BuildTarget::Static => format!("lib{stem}.a"),
         BuildTarget::Wasm => format!("{stem}.wasm"),

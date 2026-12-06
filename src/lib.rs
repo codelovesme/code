@@ -89,7 +89,7 @@ pub fn trace_compiled_file(path: &Path) -> Result<Vec<trace::TraceEvent>, String
     // Refuse a stale directory instead of following files somebody left there.
     fs::create_dir(&dir).map_err(|e| format!("create trace directory: {e}"))?;
     let result = (|| {
-        let executable = dir.join("program");
+        let executable = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
         let transport = dir.join("trace.json");
         compile::compile_file_traced(path, BuildTarget::Exe, &executable, false, true)?;
         let status = Command::new(&executable)
@@ -199,8 +199,16 @@ mod compile {
     const RUNTIME_WASM_O: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/runtime-wasm32.o"));
     /// The flags `build.rs` compiles the runtime with — the fallback must
     /// make the same objects (see `build.rs` for why exe and shared differ).
+    // Windows has neither flag: its code is placed where it is loaded, and
+    // its threads are always there.
+    #[cfg(not(windows))]
     const EXE_RUNTIME_FLAGS: &[&str] = &["-O2", "-fPIE", "-pthread"];
+    #[cfg(not(windows))]
     const SHARED_RUNTIME_FLAGS: &[&str] = &["-O2", "-fPIC", "-pthread"];
+    #[cfg(windows)]
+    const EXE_RUNTIME_FLAGS: &[&str] = &["-O2"];
+    #[cfg(windows)]
+    const SHARED_RUNTIME_FLAGS: &[&str] = &["-O2"];
     const WASM_RUNTIME_FLAGS: &[&str] = &[
         "--target=wasm32-unknown-unknown",
         "-O2",
@@ -438,14 +446,16 @@ mod compile {
             } else {
                 b"run exe -O0"
             };
-            crate::cache::key(&[
+            let key = crate::cache::key(&[
                 env!("CARGO_PKG_VERSION").as_bytes(),
                 tier,
                 std::env::consts::ARCH.as_bytes(),
                 std::env::consts::OS.as_bytes(),
                 self.shape.as_bytes(),
                 self.stamp.as_bytes(),
-            ])
+            ]);
+            // Windows starts only a program whose name says it is one.
+            format!("{key}{}", std::env::consts::EXE_SUFFIX)
         }
 
         fn cached(&self, optimised: bool) -> Option<PathBuf> {
@@ -461,7 +471,7 @@ mod compile {
         fn build(&self, optimised: bool) -> Option<PathBuf> {
             let name = self.name(optimised);
             let scratch = scratch_dir().ok()?;
-            let built = scratch.join("program");
+            let built = scratch.join(format!("program{}", std::env::consts::EXE_SUFFIX));
             let made = compile_program(&self.program, BuildTarget::Exe, &built, optimised, false);
             let kept = made.ok().and_then(|()| {
                 if !self.inputs.matches() {
@@ -686,9 +696,52 @@ mod compile {
         linked
     }
 
+    /// One of Visual C++'s tools (`link.exe`, `lib.exe`), found where Visual
+    /// Studio or its Build Tools put it, with the environment it needs to
+    /// find Windows' and the C library's own libraries — what a "Developer
+    /// Command Prompt" would set, without one.
+    #[cfg(windows)]
+    fn msvc_tool(name: &str) -> Result<Command, String> {
+        let target = format!("{}-pc-windows-msvc", std::env::consts::ARCH);
+        cc::windows_registry::find_tool(&target, name)
+            .map(|tool| tool.to_command())
+            .ok_or_else(|| {
+                format!(
+                    "cannot find {name}: `code build` on Windows links with Visual C++ — \
+                     install Visual Studio's Build Tools with \"Desktop development with C++\""
+                )
+            })
+    }
+
+    /// Links a standalone executable with Visual C++'s `link.exe`: the
+    /// program object, the embedded runtime and the C library linked in
+    /// statically, so the program needs nothing installed where it runs.
+    /// `/Brepro` leaves the time out, so a program builds the same twice.
+    #[cfg(windows)]
+    fn cc_link(
+        obj_paths: &[&Path],
+        static_modules: &[&str],
+        out_path: &Path,
+    ) -> Result<(), String> {
+        run_command(
+            msvc_tool("link.exe")?
+                .arg("/NOLOGO")
+                .arg("/Brepro")
+                .arg("/SUBSYSTEM:CONSOLE")
+                .arg("/OPT:REF")
+                .args(obj_paths)
+                .args(static_modules)
+                .args(static_module_libs(static_modules))
+                .args(["libcmt.lib", "oldnames.lib", "kernel32.lib"])
+                .arg(format!("/OUT:{}", out_path.display())),
+            "link.exe",
+        )
+    }
+
     /// Links a standalone executable: the program object plus the embedded
     /// C runtime, any statically `link`ed modules, and the usual system
     /// libraries.
+    #[cfg(not(windows))]
     fn cc_link(
         obj_paths: &[&Path],
         static_modules: &[&str],
@@ -722,6 +775,18 @@ mod compile {
         )
     }
 
+    /// A library with Visual C++'s `link.exe`. Windows exports from a DLL
+    /// only what is marked for it, which a program's object is not yet:
+    /// not on Windows for now.
+    #[cfg(windows)]
+    fn cc_link_shared(
+        _obj_paths: &[&Path],
+        _static_modules: &[&str],
+        _out_path: &Path,
+    ) -> Result<(), String> {
+        Err("`code build --target shared` is not available on Windows yet".to_string())
+    }
+
     /// Links a shared library: the same inputs as `cc_link` under
     /// `-shared`. Statically `link`ed modules come along too — a `.a`
     /// whose members are position-independent links into a `.so` exactly
@@ -730,6 +795,7 @@ mod compile {
     /// member). `-fPIC` is passed for clarity even though codegen already
     /// emits PIC objects: it documents intent and guards against a future
     /// codegen change silently producing a non-loadable library.
+    #[cfg(not(windows))]
     fn cc_link_shared(
         obj_paths: &[&Path],
         static_modules: &[&str],
@@ -770,6 +836,9 @@ mod compile {
     /// Archives the program object into a static library. No runtime, no
     /// system libraries — consumers of the archive supply their own.
     fn ar_archive(objects: &[PathBuf], out_path: &Path) -> Result<(), String> {
+        if cfg!(windows) {
+            return Err("`code build --target static` is not available on Windows yet".to_string());
+        }
         run_command(
             // Apple's ar stamps each member with its time unless told not
             // to; GNU ar is deterministic already.
@@ -837,7 +906,7 @@ mod compile {
         fs::write(&runtime_c, RUNTIME_C).map_err(|e| format!("write runtime.c: {e}"))?;
         fs::write(scratch.join("code_abi.h"), CODE_ABI_H)
             .map_err(|e| format!("write code_abi.h: {e}"))?;
-        let mut command = Command::new(if wasm { "clang" } else { "cc" });
+        let mut command = Command::new(if wasm || cfg!(windows) { "clang" } else { "cc" });
         command.args(flags);
         if wasm {
             let shim = scratch.join("wasm_shim.h");

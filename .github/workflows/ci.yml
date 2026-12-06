@@ -168,8 +168,9 @@ jobs:
         run: cargo test --workspace --no-fail-fast
 
   # Windows x86_64 and ARM (ticket 383 step 3). The C runtime, which every
-  # module compiles into itself (code-native), and `code` without LLVM yet:
-  # the interpreter loading `.dll` modules. clang-cl compiles the runtime;
+  # module compiles into itself (code-native); the interpreter loading `.dll`
+  # modules; then `code` with LLVM, building the same program with
+  # Visual C++'s linker. clang-cl compiles the runtime;
   # the C library is linked in statically, so a module needs nothing of
   # Visual C++ installed where it runs.
   windows:
@@ -224,6 +225,22 @@ jobs:
           link "console.so" as term
           emit Print { value = "$name won $rounds rounds" } to term
           CODE
+          run="$(../target/debug/code.exe run main.code)"
+          echo "$run"
+          test "$run" = "ada won 3 rounds"
+
+      - uses: ./.github/actions/llvm17-windows
+
+      - name: Build code
+        run: cargo build -p code
+
+      - name: README example, built
+        run: |
+          cd demo
+          ../target/debug/code.exe build main.code
+          built="$(./build/main.exe)"
+          echo "$built"
+          test "$built" = "ada won 3 rounds"
           run="$(../target/debug/code.exe run main.code)"
           echo "$run"
           test "$run" = "ada won 3 rounds"

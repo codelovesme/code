@@ -2390,10 +2390,48 @@ fn tz_offset_minutes() -> f64 {
     (local.tm_gmtoff as f64) / 60.0
 }
 
+/// Windows has no `tm_gmtoff`: UTC's fields read back as local time, and
+/// the difference is the offset. Must match `runtime.c`'s.
+#[cfg(windows)]
+fn tz_offset_minutes() -> f64 {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Tm {
+        sec: i32,
+        min: i32,
+        hour: i32,
+        mday: i32,
+        mon: i32,
+        year: i32,
+        wday: i32,
+        yday: i32,
+        isdst: i32,
+    }
+    extern "C" {
+        fn _gmtime64_s(tm: *mut Tm, time: *const i64) -> i32;
+        fn _mktime64(tm: *mut Tm) -> i64;
+    }
+    let now = unix_seconds() as i64;
+    let mut utc = Tm::default();
+    // SAFETY: both pointers are to values this frame owns, of the C
+    // library's own layouts.
+    let as_local = unsafe {
+        if _gmtime64_s(&mut utc, &now) != 0 {
+            return 0.0;
+        }
+        utc.isdst = -1;
+        _mktime64(&mut utc)
+    };
+    if as_local == -1 {
+        return 0.0;
+    }
+    (now - as_local) as f64 / 60.0
+}
+
 /// Nothing to ask, so UTC. A platform without `localtime_r` and without a
 /// browser is not one this has run on; answering 0 keeps the handler total
 /// rather than making it a thing callers must feature-detect.
-#[cfg(all(not(target_arch = "wasm32"), not(unix)))]
+#[cfg(all(not(target_arch = "wasm32"), not(unix), not(windows)))]
 fn tz_offset_minutes() -> f64 {
     0.0
 }

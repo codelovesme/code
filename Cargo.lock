@@ -90,6 +90,7 @@ name = "code"
 version = "2.37.2"
 dependencies = [
  "base64",
+ "cc",
  "hmac",
  "inkwell",
  "js-sys",

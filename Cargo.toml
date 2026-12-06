@@ -64,5 +64,11 @@ sha2 = "0.10"
 # wasm32-unknown-unknown, so `emit Timestamp to core` needs the browser's
 # `Date.now()` (see `interpreter::unix_seconds`). A native build never sees
 # this dependency.
+# `code build` on Windows finds Visual C++'s `link.exe` the way cargo's own
+# build scripts do (`lib.rs`'s `msvc_tool`). Already in the tree as a build
+# dependency.
+[target.'cfg(windows)'.dependencies]
+cc = "1"
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"
