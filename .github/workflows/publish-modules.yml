@@ -899,7 +899,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for f in dist/*; do
+          # Files only: the artifact directories they were flattened out of
+          # are still in dist/ (2.37.1 stopped at the first of them).
+          for f in $(find dist -maxdepth 1 -type f | sort); do
             for try in 1 2 3 4 5; do
               if gh release upload "$GITHUB_REF_NAME" "$f" --clobber --repo "$GITHUB_REPOSITORY"; then
                 break
