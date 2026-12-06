@@ -29,6 +29,8 @@ changes moved many baselines.
 | 2026-11 | Text slices: one UTF-8 walk for both bounds; word-at-a-time continuation-byte counting | document_1m 510 ms → 178 ms | **kept** | #79, #80, benchmarks/document-profile |
 | 2026-12-07 | `loop x over list`: element copied in line (16 bytes) when neither it nor the loop variable holds a heap block; `code_iter_at` otherwise | snapshots 227 → 144 ms | **kept** | `Gen::gen_iter_at` |
 | 2026-12-07 | `name += piece` inside a loop: two numbers added in line, `code_add_into`/`code_add_take` otherwise | snapshots 144 → 107 ms (C COW 37 ms); 2.65 G → 0.74 G instructions; workloads unchanged (spectral_norm −7%, within noise); Aquarium wasm 891K → 898K, build time the same; tests 358/358 | **kept** | `Gen::gen_add_into` |
+| 2026-12-07 | Text slices find character boundaries eight bytes at a time (`seek_char`); `length` reads the kept byte length instead of `strlen` | document_1m 194 → 130 ms | **kept** | `runtime.c` `seek_char` |
+| 2026-12-07 | `value[from, length)` compiled to `code_slice_to_end`: a text's byte count stands in for its character count, and a seek whose remaining bytes cannot hold the characters asked for answers the end at once | document_1m 130 → 101 ms (C 41 ms); instructions 1.98 G → 0.44 G; workloads unchanged; Aquarium wasm +0.04%; error messages identical; tests 358/358 | **kept** | `tests/slice_to_end.code` |
 
 ## What is left after 2026-12-07
 
@@ -38,3 +40,9 @@ memory as a boxed value (its kind is unknown because the list element's is),
 the tag checks, and the failure check after each statement. Making list
 elements' kinds known (so `x` and `total` become plain doubles) is the next
 step; storing them packed (C.3) is what crashed before, so not that.
+
+document_1m after 2026-12-07: 92% of what is left is `memcpy` — each edit
+copies the 1 MiB tail twice (the slice, then the join), C once. Closing that
+needs a slice that shares its source's bytes instead of copying them (a
+string view), which is a value-model change: design it first, it is not a
+quick runtime tweak.

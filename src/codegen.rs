@@ -494,6 +494,14 @@ pub(crate) fn compile_to_object_traced(
         ),
         None,
     );
+    let fn_slice_to_end = module.add_function(
+        "code_slice_to_end",
+        void_ty.fn_type(
+            &[i8_ptr_ty.into(), i8_ptr_ty.into(), i8_ptr_ty.into()],
+            false,
+        ),
+        None,
+    );
     let fn_set_at = module.add_function(
         "code_set_at",
         void_ty.fn_type(
@@ -1018,6 +1026,7 @@ pub(crate) fn compile_to_object_traced(
         fn_take_last,
         fn_set_at,
         fn_slice_into,
+        fn_slice_to_end,
         fn_field_ref,
         fn_index_ref,
         fn_operand_number,
@@ -1393,6 +1402,8 @@ struct Gen<'a, 'm> {
     fn_set_at: FunctionValue<'a>,
     /// `runtime.c`'s `code_slice_into` — `name = name[from, to)`.
     fn_slice_into: FunctionValue<'a>,
+    /// `value[from, length)`: `code_slice_to_end`.
+    fn_slice_to_end: FunctionValue<'a>,
     /// `runtime.c`'s `code_field_ref` / `code_index_ref` — reading without
     /// copying (ticket 120).
     fn_field_ref: FunctionValue<'a>,
@@ -6615,6 +6626,24 @@ impl<'a, 'm> Gen<'a, 'm> {
                 let out = self.alloc_temp("lengthof")?;
                 self.builder
                     .build_call(self.fn_length_of, &[out.into(), value_ptr.into()], "")
+                    .map_err(|e| e.to_string())?;
+                self.check_failed()?;
+                Ok(out)
+            }
+            Expr::Slice { value, from, to }
+                if matches!(&**to, Expr::LengthOf(measured) if **measured == **value) =>
+            {
+                // `text[from, length)`: to the end, without counting every
+                // character only to find the end again.
+                let value_ptr = self.gen_expr(value)?;
+                let from_ptr = self.gen_expr(from)?;
+                let out = self.alloc_temp("slice")?;
+                self.builder
+                    .build_call(
+                        self.fn_slice_to_end,
+                        &[out.into(), value_ptr.into(), from_ptr.into()],
+                        "",
+                    )
                     .map_err(|e| e.to_string())?;
                 self.check_failed()?;
                 Ok(out)

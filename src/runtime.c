@@ -938,6 +938,54 @@ static void str_owned_n(CodeValue *out, const char *s, size_t n) {
 
 /* How many elements a value has — the `length` an index may name. Must match
  * interpreter.rs's `Expr::LengthOf` arm, kinds and message alike. */
+static size_t text_length(const CodeValue *v);
+
+/* Continuation bytes (10xxxxxx) among the eight bytes at `p`: bit 7 set and
+ * bit 6 clear, moved to each byte's low bit and summed into the high byte by
+ * the multiply, whatever the byte order. memcpy: no alignment assumed. */
+static unsigned continuation_bytes(const unsigned char *p) {
+    unsigned long long word;
+    memcpy(&word, p, 8);
+    unsigned long long continuation = (word & ~(word << 1) & 0x8080808080808080ULL) >> 7;
+    return (unsigned)((continuation * 0x0101010101010101ULL) >> 56);
+}
+
+/* From `offset`, a character boundary `*seen` characters into the `n` bytes
+ * at `s`, to the boundary `target` characters in, or `n` if the text is
+ * shorter; `*seen` follows. The same boundaries as stepping one character
+ * at a time (one byte, then its continuation bytes), so a text that starts
+ * with a stray continuation byte still counts it as a character; whole
+ * words of eight bytes are skipped while the target is past them. */
+static size_t seek_char(const unsigned char *s, size_t n, size_t offset,
+                        size_t *seen, size_t target) {
+    if (*seen >= target || offset >= n) {
+        return offset;
+    }
+    /* Every character is at least a byte: if the bytes left cannot hold
+     * the characters asked for, the answer is the end, with nothing read. */
+    if (target - *seen >= n - offset) {
+        return n;
+    }
+    if (offset == 0 && (s[0] & 0xC0) == 0x80) {
+        offset = 1;
+        while (offset < n && (s[offset] & 0xC0) == 0x80) offset++;
+        if (++*seen >= target) return offset;
+    }
+    while (n - offset >= 8) {
+        size_t starts = 8 - continuation_bytes(s + offset);
+        if (*seen + starts > target) break;
+        *seen += starts;
+        offset += 8;
+    }
+    for (; offset < n; offset++) {
+        if ((s[offset] & 0xC0) != 0x80) {
+            if (*seen == target) return offset;
+            ++*seen;
+        }
+    }
+    return n;
+}
+
 void code_length_of(CodeValue *out, const CodeValue *value) {
     if (value->tag == CODE_ARRAY || value->tag == CODE_OBJECT) {
         code_number(out, (double)LEN(value));
@@ -951,15 +999,11 @@ void code_length_of(CodeValue *out, const CodeValue *value) {
          * unsigned. memcpy avoids alignment/aliasing assumptions, and the
          * strlen bound means no word load reaches the NUL or reads past it.
          * Keep NUL-terminated behavior without adding cache/header state. */
-        size_t remaining = strlen(value->str);
+        size_t remaining = text_length(value);
         size_t chars = remaining;
         const unsigned char *p = (const unsigned char *)value->str;
         while (remaining >= 8) {
-            unsigned long long word;
-            memcpy(&word, p, 8);
-            unsigned long long continuation =
-                (word & ~(word << 1) & 0x8080808080808080ULL) >> 7;
-            chars -= (size_t)((continuation * 0x0101010101010101ULL) >> 56);
+            chars -= continuation_bytes(p);
             p += 8;
             remaining -= 8;
         }
@@ -1013,19 +1057,11 @@ void code_slice(CodeValue *out, const CodeValue *value, const CodeValue *from,
                 code_str(out, "");
                 return;
             }
-            size_t offset = 0, seen = 0;
-            while (value->str[offset] && seen < lo) {
-                offset++;
-                while ((value->str[offset] & 0xC0) == 0x80) offset++;
-                seen++;
-            }
-            size_t begin = offset;
-            while (value->str[offset] && seen < hi) {
-                offset++;
-                while ((value->str[offset] & 0xC0) == 0x80) offset++;
-                seen++;
-            }
-            str_owned_n(out, value->str + begin, offset - begin);
+            const unsigned char *text = (const unsigned char *)value->str;
+            size_t n = text_length(value), seen = 0;
+            size_t begin = seek_char(text, n, 0, &seen, lo);
+            size_t end = seek_char(text, n, begin, &seen, hi);
+            str_owned_n(out, value->str + begin, end - begin);
             return;
         }
         /* Characters, not bytes, and the same clamping an array gets. */
@@ -1066,6 +1102,27 @@ void code_slice(CodeValue *out, const CodeValue *value, const CodeValue *from,
     /* `code_array` copies out of a strided buffer, and the array's own
      * `items` is one, so the run starts at `start` with nothing to build. */
     code_array(out, (char *)ITEMS(value) + (size_t)start * CODE_VALUE_SLOT_SIZE, stop - start);
+}
+
+/* `value[from, length)`, which is `code_slice` with `length` as its end.
+ * A list's length is at hand; a text's would be a walk over all of it, so
+ * its byte count stands in for it: never fewer than its characters, and a
+ * range past the end answers the part that is there, so the part is the
+ * same. Anything else measures its length as before, failing (or not) the
+ * same way. */
+void code_slice_to_end(CodeValue *out, const CodeValue *value, const CodeValue *from) {
+    CodeValue to;
+    memset(&to, 0, sizeof to);
+    if (value->tag == CODE_STR) {
+        code_number(&to, (double)text_length(value));
+    } else {
+        code_length_of(&to, value);
+        if (code_failed) {
+            return;
+        }
+    }
+    code_slice(out, value, from, &to);
+    code_release(&to);
 }
 
 void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
