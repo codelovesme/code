@@ -888,12 +888,26 @@ jobs:
         with:
           name: modules-${{ needs.resolve.outputs.version }}
           path: dist/*
+      # One file at a time. With three platforms a release has ~500 files,
+      # and uploading them all at once ran into GitHub's secondary rate
+      # limit halfway (2.37.0). A file that fails is tried again after a
+      # minute; one already attached is replaced (--clobber), so a re-run
+      # finishes what an earlier one began.
       - name: Attach to the release
         if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          files: dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for f in dist/*; do
+            for try in 1 2 3 4 5; do
+              if gh release upload "$GITHUB_REF_NAME" "$f" --clobber --repo "$GITHUB_REPOSITORY"; then
+                break
+              fi
+              [[ $try == 5 ]] && { echo "::error::could not attach $f"; exit 1; }
+              sleep 60
+            done
+          done
       # The site reads the newest release's modules-index.json when it is
       # built, and is otherwise built only when site/ changes: so a release
       # rebuilds it once its index is attached.
