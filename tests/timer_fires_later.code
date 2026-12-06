@@ -15,8 +15,7 @@ Bare =>
     fired += ["bare"]
     return Ack {}
 
-| Answered at once, with the number it is known by. The delays are tens of
-| milliseconds apart, so a busy machine still fires them in order.
+| Answered at once, with the number it is known by.
 emit Delay { ms = 80, then = { _class = "Tick", label = "late" } } to clock get late
 assert late ∈ DelayResult
 assert late.value ∈ Number
@@ -34,14 +33,16 @@ assert cancelled.ok = true
 emit Cancel { id = 999999 } to clock get nothing
 assert nothing.ok = false
 
-| The event loop: nothing in it causes a push — the thread does.
-spins = 0
+| The event loop: nothing in it causes a push — the thread does. Bounded
+| by the clock, not a count of turns: a compiled loop on a fast machine
+| ran four million turns before the last delay was due.
+emit Timestamp to core get start
 loop
-    spins += 1
     emit Length { value = fired } to length_arrays get n
     if n.value = 3
         break
-    if spins > 4000000
+    emit Timestamp to core get now
+    if now.value - start.value > 10
         break
 
 | Soonest first, the bare one in between, the cancelled one absent.
