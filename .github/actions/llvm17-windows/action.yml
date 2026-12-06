@@ -57,14 +57,22 @@ runs:
         key: ${{ steps.cache.outputs.cache-primary-key }}
 
     # LLVM names Windows' own libraries (psapi, shell32, ...) for rustc to
-    # link, and rustc finds them on Visual C++'s LIB path, which only a
-    # developer prompt sets. Only LIB is taken from one: PATH stays as it is.
+    # link, and with the C library linked in statically llvm-sys asks for
+    # them as static libraries, which rustc looks for only in its own search
+    # paths, never on Visual C++'s LIB path. LLVM's lib folder is one of
+    # those, so they are copied there from the LIB path.
     - shell: pwsh
       run: |
+        $ErrorActionPreference = 'Stop'
         $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
         $arch = if ($env:RUNNER_ARCH -eq 'ARM64') { 'arm64' } else { 'x64' }
-        cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" $arch && set" | ForEach-Object {
-          if ($_ -match '^LIB=(.*)$') { "LIB=$($matches[1])" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV }
+        $lib = cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" $arch && set" | Where-Object { $_ -match '^LIB=' } | ForEach-Object { $_.Substring(4) }
+        $dirs = $lib -split ';' | Where-Object { $_ }
+        foreach ($name in (& C:\llvm-17\bin\llvm-config.exe --system-libs --link-static) -split '\s+' | Where-Object { $_ }) {
+          $found = $dirs | ForEach-Object { Join-Path $_ $name } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $found) { throw "$name is on no LIB path" }
+          Copy-Item $found C:\llvm-17\lib\
+          Write-Output "$name <- $found"
         }
 
     - shell: bash
