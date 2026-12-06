@@ -1,10 +1,14 @@
 name: CI
 
+# Linux on every push and pull request. macOS and Windows only when started
+# by hand (`gh workflow run ci.yml --ref <branch>`), as their releases are
+# only made when a tag asks for them (release.yml).
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch: {}
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -122,15 +126,16 @@ jobs:
         run: cargo test --workspace
 
   # Linux ARM and Apple-silicon Macs (ticket 383): the whole workspace,
-  # built and tested on a machine of each kind. No service containers here;
-  # the MongoDB/S3/Azure tests skip themselves without their variables, and
-  # run on the x86_64 job above.
+  # built and tested on a machine of each kind; the Mac only in a run
+  # started by hand. No service containers here; the MongoDB/S3/Azure tests
+  # skip themselves without their variables, and run on the x86_64 job
+  # above.
   platforms:
     name: Build + test (${{ matrix.runner }})
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04-arm, macos-latest]
+        runner: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-24.04-arm","macos-latest"]' || '["ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -170,11 +175,12 @@ jobs:
   # Windows x86_64 and ARM (ticket 383 step 3). The C runtime, which every
   # module compiles into itself (code-native); the interpreter loading `.dll`
   # modules; then `code` with LLVM, building the same program with
-  # Visual C++'s linker. clang-cl compiles the runtime;
+  # Visual C++'s linker. Only in a run started by hand. clang-cl compiles the runtime;
   # the C library is linked in statically, so a module needs nothing of
   # Visual C++ installed where it runs.
   windows:
     name: Windows (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:

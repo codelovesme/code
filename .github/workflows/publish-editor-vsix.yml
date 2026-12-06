@@ -34,7 +34,7 @@ name: Publish VSIX (editor extension)
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "!v*-*"]
   workflow_dispatch: {}
 
 permissions:
