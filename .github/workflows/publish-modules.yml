@@ -112,12 +112,13 @@ jobs:
             [[ "$half" == 1 ]] && wasm+=("$m")
             same="$(jq -r --arg m "$m" --arg h "$hash" '.[$m] == $h' <<<"$old")"
             # Reused only when the previous release carries it for Linux ARM
-            # too (ticket 383): a release from before that is rebuilt, on
-            # every platform. A macOS build that failed stays absent until
-            # the module changes.
+            # and Windows too (ticket 383): a release from before that is
+            # rebuilt, on every platform. A macOS or Windows build that
+            # failed stays absent until the module changes.
             if [[ "$same" == true ]] && grep -qx "${m}-linux-x86_64.so" <<<"$assets" \
                  && grep -qx "${m}-linux-x86_64.a" <<<"$assets" \
                  && grep -qx "${m}-linux-arm64.so" <<<"$assets" \
+                 && grep -qx "${m}-windows-x86_64.so" <<<"$assets" \
                  && { [[ "$half" == 0 ]] || grep -qx "${m}-wasm32.a" <<<"$assets"; }; then
               reuse+=("$m")
             else
@@ -160,16 +161,24 @@ jobs:
   # doc: <module>-<platform><ext>.
   #
   # Each module is built for every platform on a machine of that kind
-  # (ticket 383): linux-x86_64, linux-arm64 and macos-arm64, as `code
-  # install` names them. Linux x86_64 must build; a module that does not
+  # (ticket 383): linux-x86_64, linux-arm64, macos-arm64, windows-x86_64
+  # and windows-arm64, as `code install` names them. On Windows clang-cl
+  # compiles the runtime each module carries, and the C library is linked
+  # in statically, so a module needs no Visual C++ runtime where it runs. Linux x86_64 must build; a module that does not
   # build elsewhere is published without that platform, and `code install`
   # says it is not available there. Native archives (.a) are Linux only.
   build-native:
     name: Build ${{ matrix.module }} (${{ matrix.platform }})
     needs: [resolve, plan]
     if: needs.plan.outputs.build != '[]'
-    runs-on: ${{ fromJSON('{"linux-x86_64":"ubuntu-latest","linux-arm64":"ubuntu-24.04-arm","macos-arm64":"macos-latest"}')[matrix.platform] }}
+    runs-on: ${{ fromJSON('{"linux-x86_64":"ubuntu-latest","linux-arm64":"ubuntu-24.04-arm","macos-arm64":"macos-latest","windows-x86_64":"windows-latest","windows-arm64":"windows-11-arm"}')[matrix.platform] }}
     continue-on-error: ${{ matrix.platform != 'linux-x86_64' }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CC_x86_64_pc_windows_msvc: clang-cl
+      CC_aarch64_pc_windows_msvc: clang-cl
     strategy:
       fail-fast: false
       # The modules `plan` found changed. The full list is crates/modules/
@@ -178,9 +187,12 @@ jobs:
       # has no demo for.
       matrix:
         module: ${{ fromJSON(needs.plan.outputs.build) }}
-        platform: [linux-x86_64, linux-arm64, macos-arm64]
+        platform: [linux-x86_64, linux-arm64, macos-arm64, windows-x86_64, windows-arm64]
     steps:
       - uses: actions/checkout@v4
+      - name: Static C library (Windows)
+        if: runner.os == 'Windows'
+        run: echo "RUSTFLAGS=-C target-feature=+crt-static" >> "$GITHUB_ENV"
       # Each module is its own workspace with its own Cargo.lock (see those
       # crates' Cargo.toml for why they opt out of the main one), so the cache
       # is pointed at that workspace rather than the repository root. It holds
@@ -273,7 +285,7 @@ jobs:
           gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-linux-x86_64.a"
           gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-linux-x86_64.a.libs"
           # The other platforms, as far as the previous release had them.
-          for p in linux-arm64 macos-arm64; do
+          for p in linux-arm64 macos-arm64 windows-x86_64 windows-arm64; do
             gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-${p}.*" || true
           done
           if [[ "${{ contains(fromJSON(needs.plan.outputs.wasm), matrix.module) }}" == true ]]; then
@@ -299,6 +311,16 @@ jobs:
         with:
           name: module-${{ matrix.module }}-macos-arm64
           path: dist/*-macos-arm64.*
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: module-${{ matrix.module }}-windows-x86_64
+          path: dist/*-windows-x86_64.*
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: module-${{ matrix.module }}-windows-arm64
+          path: dist/*-windows-arm64.*
           if-no-files-found: ignore
       - if: contains(fromJSON(needs.plan.outputs.wasm), matrix.module)
         uses: actions/upload-artifact@v4
@@ -850,7 +872,7 @@ jobs:
             done
             # The shared module on the other platforms, where it built.
             others=''
-            for p in linux-arm64 macos-arm64; do
+            for p in linux-arm64 macos-arm64 windows-x86_64 windows-arm64; do
               if [ -f "dist/${m}-${p}.so" ]; then
                 others="${others},
               \"${p}\": { \"asset\": \"${m}-${p}.so\", \"sha256\": \"$(sum ${m}-${p}.so)\" }"

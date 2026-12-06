@@ -60,3 +60,59 @@ jobs:
           built="$(./build/demo)"
           echo "$built"
           test "$built" = "ada won 3 rounds"
+
+  # Windows, the way a Windows user takes it: PowerShell, cdlvsm's
+  # install.ps1, and the `code.cmd` shim `--link` writes. Its directory goes
+  # first on PATH: the runner has Visual Studio Code, whose own `code` is
+  # on PATH already. `code build` links with the runner's Visual C++.
+  install-windows:
+    name: Install on ${{ matrix.runner }}
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Install cdlvsm, then Code
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          irm https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.ps1 | iex
+          $bin = Join-Path $env:LOCALAPPDATA 'cdlvsm\bin'
+          $bin | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          $env:Path = "$bin;$env:Path"
+          cdlvsm install code --link
+          code --version
+      - name: A new project, its modules, the README's first example
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          mkdir demo | Out-Null
+          cd demo
+          code init
+          code install arrays
+          code install console
+          Set-Content -Path main.code -Value @'
+          user = { name = "ada", wins = [1, 2, 3] }
+
+          link "arrays.so" as arrays
+          emit Length { value = user.wins } to arrays get n
+          assert n.value = 3
+
+          name = user.name
+          rounds = n.value
+
+          link "console.so" as term
+          emit Print { value = "$name won $rounds rounds" } to term
+          '@
+          $run = code run
+          $run
+          if ($run -ne 'ada won 3 rounds') { throw "code run printed '$run'" }
+          code build
+          $built = & .\build\demo.exe
+          $built
+          if ($built -ne 'ada won 3 rounds') { throw "the built program printed '$built'" }

@@ -29,7 +29,14 @@ jobs:
             runner: ubuntu-24.04-arm
           - platform: aarch64-macos
             runner: macos-latest
+          - platform: x86_64-windows
+            runner: windows-latest
+          - platform: aarch64-windows
+            runner: windows-11-arm
     runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -61,6 +68,16 @@ jobs:
           ls "$(brew --prefix)/lib/libzstd.a"
           rm -fv "$(brew --prefix)"/lib/libzstd*.dylib
           find "$prefix/lib/" -maxdepth 2 -name 'libunwind*' -print -delete
+
+      # Built from source the first time, then from the Actions cache. The C
+      # library is linked in statically, LLVM's and `code`'s alike, so
+      # `code` needs no Visual C++ runtime installed to run.
+      - name: Install LLVM 17 (Windows)
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/llvm17-windows
+      - name: Static C library (Windows)
+        if: runner.os == 'Windows'
+        run: echo "RUSTFLAGS=-C target-feature=+crt-static" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -126,8 +143,10 @@ jobs:
           v="${{ steps.version.outputs.version }}"
           stage="code-${v}-${{ matrix.platform }}"
           mkdir -p "$stage"
-          cp target/release/code-launcher "$stage/code"
-          cp target/release/code "$stage/code-driver"
+          x=""
+          [[ "${{ runner.os }}" == Windows ]] && x=.exe
+          cp "target/release/code-launcher$x" "$stage/code$x"
+          cp "target/release/code$x" "$stage/code-driver$x"
           cp LICENSE "$stage/"
           tar -czf "${stage}.tar.gz" "$stage"
           ls -1 ./*.tar.gz
