@@ -61,6 +61,14 @@ jobs:
           cp "$(brew --prefix zstd)/lib/libzstd.a" "$RUNNER_TEMP/static-libs/"
           echo "LIBRARY_PATH=$RUNNER_TEMP/static-libs" >> "$GITHUB_ENV"
           find "$prefix/lib/" -maxdepth 2 -name 'libunwind*' -print -delete
+          # llvm-config names zstd by its dylib's full path, which llvm-sys
+          # links as given; this one says -lzstd instead, found above.
+          mkdir -p "$RUNNER_TEMP/llvm/bin"
+          printf '#!/bin/sh\n"%s/bin/llvm-config" "$@" | sed -E '"'"'s#[^ ]*/libzstd[.][0-9.]*dylib#-lzstd#g'"'"'\n' "$prefix" \
+            > "$RUNNER_TEMP/llvm/bin/llvm-config"
+          chmod +x "$RUNNER_TEMP/llvm/bin/llvm-config"
+          "$RUNNER_TEMP/llvm/bin/llvm-config" --system-libs --link-static
+          echo "LLVM_SYS_170_PREFIX=$RUNNER_TEMP/llvm" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
