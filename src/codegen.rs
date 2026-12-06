@@ -3460,17 +3460,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         self.builder.position_at_end(body_bb);
         let mut scope = HashMap::new();
         if let (Some(over), Some(cursor), Some(i)) = (over, iteration, i) {
-            self.builder
-                .build_call(
-                    self.fn_iter_at,
-                    &[
-                        cursor.var_slot.into(),
-                        cursor.container_ptr.into(),
-                        i.into(),
-                    ],
-                    "",
-                )
-                .map_err(|e| e.to_string())?;
+            self.gen_iter_at(cursor, i)?;
             // `code_iter_key` decides the key's *kind* (a `Number` position
             // for an array, a `Str` field name for an object) — codegen
             // stays container-agnostic, same as `fn_iter_len`/`fn_iter_at`.
@@ -4312,9 +4302,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                     } else {
                         self.fn_add_into
                     };
-                    self.builder
-                        .build_call(helper, &[slot.into(), piece.into()], "")
-                        .map_err(|e| e.to_string())?;
+                    self.gen_add_into(helper, slot, piece)?;
                     if let Some(at) = temp {
                         self.temps[at].2 = true;
                     }
@@ -5501,6 +5489,135 @@ impl<'a, 'm> Gen<'a, 'm> {
                 Ok(slot)
             }
         }
+    }
+
+    /// The element `i` of the loop's container into the loop variable's
+    /// slot. A number, a boolean or null leaving a slot that holds nothing
+    /// on the heap is copied in line, 16 bytes; anything else goes through
+    /// `code_iter_at`, which retains and releases. The container is a list
+    /// or an object (`code_iter_len` checked), and not empty, or the loop
+    /// would not be here.
+    fn gen_iter_at(&mut self, cursor: &LoopCursor<'a>, i: IntValue<'a>) -> Result<(), String> {
+        let function = self.current_function();
+        let list = self.load_list(cursor.container_ptr)?;
+        let items = self.list_items(list)?;
+        let offset = self
+            .builder
+            .build_int_mul(i, self.i64_ty.const_int(16, false), "elementoffset")
+            .map_err(|e| e.to_string())?;
+        let element = unsafe {
+            self.builder
+                .build_gep(self.i8_ty, items, &[offset], "element")
+                .map_err(|e| e.to_string())?
+        };
+        let element_heap = self.load_heap(element)?;
+        let slot_heap = self.load_heap(cursor.var_slot)?;
+        let either = self
+            .builder
+            .build_or(element_heap, slot_heap, "heaps")
+            .map_err(|e| e.to_string())?;
+        let plain = self
+            .builder
+            .build_int_compare(IntPredicate::EQ, either, self.i32_ty.const_zero(), "plain")
+            .map_err(|e| e.to_string())?;
+        let copy = self.context.append_basic_block(function, "elementplain");
+        let call = self.context.append_basic_block(function, "elementheld");
+        let done = self.context.append_basic_block(function, "elementread");
+        self.builder
+            .build_conditional_branch(plain, copy, call)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(copy);
+        for half in [0u64, 8] {
+            let from = self.value_field(element, half)?;
+            let to = self.value_field(cursor.var_slot, half)?;
+            let word = self
+                .builder
+                .build_load(self.i64_ty, from, "half")
+                .map_err(|e| e.to_string())?;
+            self.builder
+                .build_store(to, word)
+                .map_err(|e| e.to_string())?;
+        }
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(call);
+        self.builder
+            .build_call(
+                self.fn_iter_at,
+                &[cursor.var_slot.into(), cursor.container_ptr.into(), i.into()],
+                "",
+            )
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        Ok(())
+    }
+
+    /// `name += piece` through `helper` (`code_add_into`/`code_add_take`).
+    /// In code that runs many times, two numbers are added in line first:
+    /// the same addition, in the same order, those functions begin with. A
+    /// number holds nothing on the heap, so nothing is released and a
+    /// number temporary needs no clearing.
+    fn gen_add_into(
+        &mut self,
+        helper: FunctionValue<'a>,
+        slot: PointerValue<'a>,
+        piece: PointerValue<'a>,
+    ) -> Result<(), String> {
+        if !self.hot() {
+            self.builder
+                .build_call(helper, &[slot.into(), piece.into()], "")
+                .map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+        let function = self.current_function();
+        let left = self.has_tag(slot, 0)?;
+        let right = self.has_tag(piece, 0)?;
+        let both = self
+            .builder
+            .build_and(left, right, "bothnumbers")
+            .map_err(|e| e.to_string())?;
+        let add = self.context.append_basic_block(function, "addnumbers");
+        let call = self.context.append_basic_block(function, "addcall");
+        let done = self.context.append_basic_block(function, "added");
+        self.builder
+            .build_conditional_branch(both, add, call)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(add);
+        let a = self.load_number(slot)?;
+        let b = self.load_number(piece)?;
+        let sum = self
+            .builder
+            .build_float_add(a, b, "sum")
+            .map_err(|e| e.to_string())?;
+        let at = self.value_field(slot, 8)?;
+        self.builder.build_store(at, sum).map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(call);
+        self.builder
+            .build_call(helper, &[slot.into(), piece.into()], "")
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        Ok(())
+    }
+
+    /// The `heap` word of the value `ptr` points at: nonzero when it holds
+    /// a counted block.
+    fn load_heap(&self, ptr: PointerValue<'a>) -> Result<IntValue<'a>, String> {
+        let at = self.value_field(ptr, 4)?;
+        Ok(self
+            .builder
+            .build_load(self.i32_ty, at, "heap")
+            .map_err(|e| e.to_string())?
+            .into_int_value())
     }
 
     /// The byte at `offset` inside the value `ptr` points at.

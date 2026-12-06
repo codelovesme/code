@@ -1,0 +1,40 @@
+# Performance attempts
+
+Every attempt to make Code faster, **kept or not**, so nobody tries a
+rejected idea again blind (the owner, 2026-12-07). Read this before trying
+an optimisation; add a line after measuring it, whatever the result.
+
+Each line: what was tried, what it measured, **kept** / **rejected** /
+**stopped**, and where the detail is. Numbers are as measured then; later
+changes moved many baselines.
+
+## Compiled code (`codegen.rs`, `runtime.c`)
+
+| Date | Attempt | Measured | Outcome | Detail |
+|---|---|---|---|---|
+| 2026-10-11 | Plain `double`/`i1` for expressions and variables that only hold a number or boolean (`kinds.rs`, `mem2reg`) | sum_squares 0.28 s → 0.018 s (C 0.011 s); Aquarium frame no change | **kept** | ticket 113, AGENTS.md "Plain numbers" |
+| 2026-10-11 | In-line tag checks on boxed operands **everywhere** | Aquarium wasm +27%, build 4× slower; lean version +5% wasm, build +⅓, no frame gain | **rejected** | AGENTS.md "Plain numbers" |
+| 2026-10-11 | In-line `code_number` writes at every assignment | +10% wasm for one call saved | **rejected** | AGENTS.md "Plain numbers" |
+| 2026-10-11 | Borrowed field / element reads (no copy for a read-only use) | spectral_norm 5× → 3× C | **kept** | ticket 120 |
+| 2026-10-11 | In-place growth for `+=` on lists, text, objects (`code_add_into`), kept text length | binary_trees 500× → 8× C, string_build 12× → 3× C | **kept** | ticket 121, AGENTS.md "Growing a value in place" |
+| 2026-10-11 | In-line reads (field slots, numeric indexes, likely numbers) everywhere vs **only inside loops** (`Gen::hot`) | Aquarium wasm 1,052K → 936K, workloads no slower | **kept: loops only** | AGENTS.md |
+| 2026-10-11 | Counting handlers a loop emits to as "hot" too | Aquarium wasm 1,102K | **rejected** | AGENTS.md |
+| 2026-10-11 | instcombine / simplifycfg / early-cse after mem2reg | 3% faster, +2 s build | **rejected** | AGENTS.md |
+| 2026-10-11 | Loop versions (fast with in-line checks, generic after a failed check) + release optimizer | points, spectral_norm fewer re-checks | **kept** | ticket 122 C.1, AGENTS.md |
+| 2026-10-12 | Kinds fixed by first assignment (type change is an error) | enables the above for more variables | **kept** | ticket 122 A.4 |
+| 2026-10-14 | 16-byte values (from 80) | — | **kept** (v2.15.0) | ticket 122 C.2 |
+| 2026-10-14 | Packed storage: numeric lists / all-number records as 8-byte doubles, guarded packed reads | set_parts, shapes SIGSEGV compiled; binary_trees +25%, string_build +62%, dictionary SIGSEGV | **stopped** | ticket 122 "C.3 packed-storage prototype stopped" |
+| 2026-11-06 | Read-only iteration without record copies (two candidates) | ASCII +46% (1st); large −1.3%, nearest −6% (2nd), below the 10% gate | **rejected** | benchmarks/readonly-iteration |
+| 2026-11-07 | Checked Number+Number shortcut at the top of `code_add_into` | threshold −29%, snapshots −35% | **kept** | benchmarks/numeric-accumulation |
+| 2026-11 | Text slices: one UTF-8 walk for both bounds; word-at-a-time continuation-byte counting | document_1m 510 ms → 178 ms | **kept** | #79, #80, benchmarks/document-profile |
+| 2026-12-07 | `loop x over list`: element copied in line (16 bytes) when neither it nor the loop variable holds a heap block; `code_iter_at` otherwise | snapshots 227 → 144 ms | **kept** | `Gen::gen_iter_at` |
+| 2026-12-07 | `name += piece` inside a loop: two numbers added in line, `code_add_into`/`code_add_take` otherwise | snapshots 144 → 107 ms (C COW 37 ms); 2.65 G → 0.74 G instructions; workloads unchanged (spectral_norm −7%, within noise); Aquarium wasm 891K → 898K, build time the same; tests 358/358 | **kept** | `Gen::gen_add_into` |
+
+## What is left after 2026-12-07
+
+snapshots' inner loop (`loop x over values` / `total += x`) is now about 17
+instructions with no call; C does two. What remains is `total` living in
+memory as a boxed value (its kind is unknown because the list element's is),
+the tag checks, and the failure check after each statement. Making list
+elements' kinds known (so `x` and `total` become plain doubles) is the next
+step; storing them packed (C.3) is what crashed before, so not that.
