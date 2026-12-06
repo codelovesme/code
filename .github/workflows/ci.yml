@@ -167,6 +167,67 @@ jobs:
       - name: Tests
         run: cargo test --workspace --no-fail-fast
 
+  # Windows x86_64 and ARM (ticket 383 step 3). The C runtime, which every
+  # module compiles into itself (code-native), and `code` without LLVM yet:
+  # the interpreter loading `.dll` modules. clang-cl compiles the runtime;
+  # the C library is linked in statically, so a module needs nothing of
+  # Visual C++ installed where it runs.
+  windows:
+    name: Windows (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CC_x86_64_pc_windows_msvc: clang-cl
+      CC_aarch64_pc_windows_msvc: clang-cl
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Toolchain
+        run: |
+          rustc -vV
+          clang-cl --version
+
+      - name: Build code (interpreter)
+        run: cargo build -p code --no-default-features --features native-modules,install
+
+      - name: Build arrays and console
+        run: |
+          for m in arrays console; do
+            (cd "crates/modules/$m" && cargo build --release)
+          done
+
+      - name: README example, interpreted
+        run: |
+          mkdir demo
+          cp crates/modules/arrays/target/release/arrays.dll demo/arrays.so
+          cp crates/modules/console/target/release/console.dll demo/console.so
+          cd demo
+          cat > main.code <<'CODE'
+          user = { name = "ada", wins = [1, 2, 3] }
+
+          link "arrays.so" as arrays
+          emit Length { value = user.wins } to arrays get n
+          assert n.value = 3
+
+          name = user.name
+          rounds = n.value
+
+          link "console.so" as term
+          emit Print { value = "$name won $rounds rounds" } to term
+          CODE
+          run="$(../target/debug/code.exe run main.code)"
+          echo "$run"
+          test "$run" = "ada won 3 rounds"
+
   wasm-playground:
     name: code-wasm builds for wasm32 (playground)
     runs-on: ubuntu-latest
