@@ -54,21 +54,13 @@ jobs:
           echo "$RUNNER_TEMP/clang" >> "$GITHUB_PATH"
           # The binary must load nothing a user's Mac lacks (2.37.1 loaded
           # Homebrew's libzstd and libunwind, and stopped on any other Mac).
-          # zstd: only its static archive is on the library path. libunwind:
-          # libSystem's; Homebrew's, in LLVM's lib directory, is found before
-          # it unless removed.
-          mkdir -p "$RUNNER_TEMP/static-libs"
-          cp "$(brew --prefix zstd)/lib/libzstd.a" "$RUNNER_TEMP/static-libs/"
-          echo "LIBRARY_PATH=$RUNNER_TEMP/static-libs" >> "$GITHUB_ENV"
+          # llvm-sys searches Homebrew's lib directory for LLVM's -lzstd:
+          # with the dylib links gone there, the static archive beside them
+          # is linked instead. libunwind is libSystem's; Homebrew's, in
+          # LLVM's lib directory, is found before it unless removed.
+          ls "$(brew --prefix)/lib/libzstd.a"
+          rm -fv "$(brew --prefix)"/lib/libzstd*.dylib
           find "$prefix/lib/" -maxdepth 2 -name 'libunwind*' -print -delete
-          # llvm-config names zstd by its dylib's full path, which llvm-sys
-          # links as given; this one says -lzstd instead, found above.
-          mkdir -p "$RUNNER_TEMP/llvm/bin"
-          printf '#!/bin/sh\n"%s/bin/llvm-config" "$@" | sed -E '"'"'s#[^ ]*/libzstd[.][0-9.]*dylib#-lzstd#g'"'"'\n' "$prefix" \
-            > "$RUNNER_TEMP/llvm/bin/llvm-config"
-          chmod +x "$RUNNER_TEMP/llvm/bin/llvm-config"
-          "$RUNNER_TEMP/llvm/bin/llvm-config" --system-libs --link-static
-          echo "LLVM_SYS_170_PREFIX=$RUNNER_TEMP/llvm" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
