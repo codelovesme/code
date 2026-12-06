@@ -56,6 +56,17 @@ runs:
         path: C:\llvm-17
         key: ${{ steps.cache.outputs.cache-primary-key }}
 
+    # LLVM names Windows' own libraries (psapi, shell32, ...) for rustc to
+    # link, and rustc finds them on Visual C++'s LIB path, which only a
+    # developer prompt sets. Only LIB is taken from one: PATH stays as it is.
+    - shell: pwsh
+      run: |
+        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+        $arch = if ($env:RUNNER_ARCH -eq 'ARM64') { 'arm64' } else { 'x64' }
+        cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" $arch && set" | ForEach-Object {
+          if ($_ -match '^LIB=(.*)$') { "LIB=$($matches[1])" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV }
+        }
+
     - shell: bash
       run: |
         echo 'LLVM_SYS_170_PREFIX=C:\llvm-17' >> "$GITHUB_ENV"
