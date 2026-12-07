@@ -337,8 +337,92 @@ static long long live_blocks = 0;
 #define code_blocks_add(n) (void)__atomic_add_fetch(&live_blocks, (n), __ATOMIC_RELAXED)
 #define code_blocks_read() __atomic_load_n(&live_blocks, __ATOMIC_RELAXED)
 
+/* ---- Small blocks ------------------------------------------------------
+ *
+ * Every list, object and text is a block, and most are small: a two-field
+ * object is 92 bytes. Allocating and freeing each through malloc cost about
+ * 370 instructions a block (binary_trees, 2026-12-07) — as much as C pays,
+ * and the whole of what C's version of that benchmark costs. A block of up
+ * to POOL_MAX bytes now comes from a free list per size, 16 bytes apart,
+ * carved out of 64 KiB chunks that are kept for the program's life; a
+ * bigger one is malloc's as before.
+ *
+ * Each block has an 8-byte tag before its header: its size class, or 0 for
+ * a malloc'd block (whose malloc pointer is 16 bytes before the header, so
+ * the payload stays 16-byte aligned). The header and the module ABI are
+ * unchanged: a module has its own copy of this runtime and frees only what
+ * it allocated (code_abi.h), so no block crosses between two pools.
+ *
+ * The lists are per thread: a module's own thread allocates and frees as
+ * the program's does. A block freed on another thread than the one that
+ * made it simply joins that thread's list.
+ *
+ * wasm has its own small-block allocator in `wasm_shim.h`, under `malloc`;
+ * this is only for native builds. */
+#ifndef CODE_WASM
+#define POOL_CLASSES 32
+#define POOL_MAX ((size_t)POOL_CLASSES * 16)
+#define POOL_CHUNK ((size_t)64 * 1024)
+static __thread void *pool_free[POOL_CLASSES + 1];
+static __thread char *pool_at;
+static __thread char *pool_end;
+
+static unsigned int block_class(const CodeHeader *h) {
+    return *(const unsigned int *)((const char *)h - 8);
+}
+
+/* A block for a header and `bytes` after it. */
+static CodeHeader *block_new(size_t bytes) {
+    size_t total = 8 + bytes;
+    if (total <= POOL_MAX) {
+        unsigned int cls = (unsigned int)((total + 15) >> 4);
+        CodeHeader *h = pool_free[cls];
+        if (h) {
+            pool_free[cls] = *(void **)h;
+            return h;
+        }
+        size_t size = (size_t)cls << 4;
+        if ((size_t)(pool_end - pool_at) < size) {
+            char *chunk = malloc(POOL_CHUNK);
+            if (!chunk) {
+                return NULL;
+            }
+            pool_at = chunk + 8; /* so every header is 16-byte aligned */
+            pool_end = chunk + POOL_CHUNK;
+        }
+        char *base = pool_at;
+        pool_at += size;
+        *(unsigned int *)base = cls;
+        return (CodeHeader *)(base + 8);
+    }
+    char *m = malloc(16 + bytes);
+    if (!m) {
+        return NULL;
+    }
+    *(unsigned int *)(m + 8) = 0;
+    return (CodeHeader *)(m + 16);
+}
+
+static void block_free(CodeHeader *h) {
+    unsigned int cls = block_class(h);
+    if (cls) {
+        *(void **)h = pool_free[cls];
+        pool_free[cls] = h;
+        return;
+    }
+    free((char *)h - 16);
+}
+#else
+static CodeHeader *block_new(size_t bytes) {
+    return malloc(bytes);
+}
+static void block_free(CodeHeader *h) {
+    free(h);
+}
+#endif
+
 static void *heap_alloc(size_t bytes) {
-    CodeHeader *h = malloc(sizeof(CodeHeader) + bytes);
+    CodeHeader *h = block_new(sizeof(CodeHeader) + bytes);
     if (!h) {
         code_runtime_error("out of memory");
     }
@@ -468,7 +552,7 @@ void code_release(CodeValue *v) {
             }
         }
         if (current.tag == CODE_OBJECT) drop_object_index(&current);
-        free(header_of(heap_block(&current)));
+        block_free(header_of(heap_block(&current)));
         code_blocks_add(-1);
     }
 }
@@ -4953,18 +5037,28 @@ void code_take_last(CodeValue *out, CodeValue *array) {
 static size_t block_room(void *block) {
     return code_wasm_size_of(block);
 }
-#elif defined(__GLIBC__)
-static size_t block_room(void *block) {
-    return malloc_usable_size(block);
+#else
+#if defined(__GLIBC__)
+static size_t system_room(void *m) {
+    return malloc_usable_size(m);
 }
 #elif defined(__APPLE__)
-static size_t block_room(void *block) {
-    return malloc_size(block);
+static size_t system_room(void *m) {
+    return malloc_size(m);
 }
 #else
-static size_t block_room(void *block) {
-    (void)block;
+static size_t system_room(void *m) {
+    (void)m;
     return 0; /* unknown: grow by exactly what is needed */
+}
+#endif
+static size_t block_room(void *block) {
+    unsigned int cls = block_class(block);
+    if (cls) {
+        return ((size_t)cls << 4) - 8;
+    }
+    size_t room = system_room((char *)block - 16);
+    return room > 16 ? room - 16 : 0;
 }
 #endif
 
@@ -4984,7 +5078,21 @@ static void *room_for(void *payload, size_t bytes) {
         return payload;
     }
     size_t next = have * 2 > want ? have * 2 : want;
+#ifdef CODE_WASM
     CodeHeader *bigger = realloc(h, next);
+#else
+    CodeHeader *bigger;
+    if (block_class(h) == 0) {
+        char *m = realloc((char *)h - 16, 16 + next);
+        bigger = m ? (CodeHeader *)(m + 16) : NULL;
+    } else {
+        bigger = block_new(next);
+        if (bigger) {
+            memcpy(bigger, h, have);
+            block_free(h);
+        }
+    }
+#endif
     if (!bigger) {
         code_runtime_error("out of memory");
     }
@@ -5111,7 +5219,7 @@ static int grow_object_in_place(CodeValue *dst, const CodeValue *b) {
             }
             moved->len = base->len;
             moved->keys = keys;
-            free(header_of(base));
+            block_free(header_of(base));
             code_blocks_add(-1);
             dst->list = moved;
         }
