@@ -87,6 +87,19 @@ through memory slots — the instruction count falls with the pool but the
 cycles barely do. Closing it means generating object creation, appends,
 element reads and refcounts in line rather than calling for each.
 
+binary_trees later on 2026-12-07 (commit 853e27a5): the instruction count
+is C's (526 vs 533 M at depth 16) and the tree fits the last-level cache,
+yet depth 16 is ~135 vs 47 ms (benchmark depth 12: 5.6 vs 3.5 ms). What
+is left is the first-level cache: 8.8 vs 3.0 M misses. Code touches every
+node about three times more than C. `up += { l = level[j], … }` raises the
+child's count, and `level = up` lowers it again, so each node is visited
+twice more while the tree is built. Pushing a child in the walk raises its
+count once more. Avoiding that needs to know `level[j]` is read for the
+last time, so the element can be moved rather than shared. That is an
+analysis, not a runtime change: design it first. The two runtime calls of
+a pop (`code_take_last`, `code_drop_last`, ~30 instructions each) could go
+in line for a few percent.
+
 Aquarium after 2026-12-07 (Chrome's JS self-profiler, 30 fish): 80% of a
 frame is the `canvas` module — the particle written as JSON in wasm,
 decoded and parsed in JS, then drawn. Object creation is a few percent, so
