@@ -5212,6 +5212,30 @@ void code_slice_into(CodeValue *dst, const CodeValue *from, const CodeValue *to)
     code_move(dst, &cut);
 }
 
+/* `name = name[0, length - 1)`, popping a stack: the last element let go
+ * where it stands when nothing else holds the list. Anything else — a
+ * shared list, one or no elements, a text, a wrong kind — is the statement
+ * as written: `length`, then `code_slice_into`, the same answer and the
+ * same failure. */
+void code_drop_last(CodeValue *dst) {
+    if (dst->tag == CODE_ARRAY && held_alone(dst) && LEN(dst) > 1) {
+        code_release(slot_at(ITEMS(dst), LEN(dst) - 1));
+        dst->list->len -= 1;
+        return;
+    }
+    CodeValue to;
+    memset(&to, 0, sizeof to);
+    code_length_of(&to, dst);
+    if (code_failed) {
+        return;
+    }
+    CodeValue from;
+    memset(&from, 0, sizeof from);
+    code_number(&from, 0);
+    code_number(&to, to.number - 1);
+    code_slice_into(dst, &from, &to);
+}
+
 /* `fishes[5].x = v`: the part of `*target` at `keys` (a slot buffer, one key
  * per step) replaced by `*value`. What `Expr::SetAt` compiles to, and the
  * same rules as interpreter.rs's `set_at`, messages included.

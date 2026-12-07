@@ -494,6 +494,11 @@ pub(crate) fn compile_to_object_traced(
         ),
         None,
     );
+    let fn_drop_last = module.add_function(
+        "code_drop_last",
+        void_ty.fn_type(&[i8_ptr_ty.into()], false),
+        None,
+    );
     let fn_slice_to_end = module.add_function(
         "code_slice_to_end",
         void_ty.fn_type(
@@ -1026,6 +1031,7 @@ pub(crate) fn compile_to_object_traced(
         fn_take_last,
         fn_set_at,
         fn_slice_into,
+        fn_drop_last,
         fn_slice_to_end,
         fn_field_ref,
         fn_index_ref,
@@ -1403,6 +1409,8 @@ struct Gen<'a, 'm> {
     fn_set_at: FunctionValue<'a>,
     /// `runtime.c`'s `code_slice_into` — `name = name[from, to)`.
     fn_slice_into: FunctionValue<'a>,
+    /// `name = name[0, length - 1)`: `code_drop_last`.
+    fn_drop_last: FunctionValue<'a>,
     /// `value[from, length)`: `code_slice_to_end`.
     fn_slice_to_end: FunctionValue<'a>,
     /// `runtime.c`'s `code_field_ref` / `code_index_ref` — reading without
@@ -4265,6 +4273,18 @@ impl<'a, 'm> Gen<'a, 'm> {
         {
             if let (Expr::Ident(read), Some(slot)) = (&**whole, self.lookup(name)) {
                 if read == name && !self.scalar_slots.contains_key(&slot) {
+                    // `stack = stack[0, length - 1)`, a pop: the last
+                    // element let go where it stands, no bounds to build.
+                    if **from == Expr::Number(0.0)
+                        && matches!(&**to, Expr::Binary(length, BinOp::Sub, one)
+                            if **one == Expr::Number(1.0)
+                                && matches!(&**length, Expr::LengthOf(measured) if **measured == **whole))
+                    {
+                        self.builder
+                            .build_call(self.fn_drop_last, &[slot.into()], "")
+                            .map_err(|e| e.to_string())?;
+                        return self.check_failed();
+                    }
                     let from = self.gen_expr(from)?;
                     let to = self.gen_expr(to)?;
                     self.builder

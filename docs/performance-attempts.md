@@ -35,6 +35,7 @@ changes moved many baselines.
 | 2026-12-07 | Branch weights saying a fast version's `bail` and `elementheld` sides are rare (`mark_rare_paths`), **alone** | snapshots 106 → 108 ms | **no effect alone** | nothing plain to keep in a register yet |
 | 2026-12-07 | Both together | snapshots 107 → 64 ms (C 40 ms); spectral_norm 193 → 158 ms (C 158 ms); points 2.1 → 1.9 ms; others unchanged; document_1m 100 ms; Aquarium wasm 898K → 884K; null errors identical; tests 358/358 | **kept** | `tests/checked_number_add.code` |
 
+| 2026-12-07 | `stack = stack[0, length - 1)` compiled to `code_drop_last`: the last element let go in place, no bounds built (`length`, two numbers, `code_slice_into` otherwise) | binary_trees instructions 88 M → 80 M (−9%), time 10.5 → 10.0 ms (C 3.4 ms; within this machine's noise); other workloads and Aquarium wasm unchanged; errors identical; tests 359/359 | **kept** (small) | `tests/drop_last.code` |
 ## What is left after 2026-12-07
 
 snapshots' inner loop now keeps `total` in a register (64 ms, C 40 ms).
@@ -47,3 +48,12 @@ copies the 1 MiB tail twice (the slice, then the join), C once. Closing that
 needs a slice that shares its source's bytes instead of copying them (a
 string view), which is a value-model change: design it first, it is not a
 quick runtime tweak.
+
+binary_trees after 2026-12-07: malloc and free cost the same as C's (~370
+instructions a node). Code spends ~650 more, spread over a dozen runtime
+calls (object template ~100, appends ~100, release ~80, copies, moves,
+index reads), so no single fix is large. The largest is that every object
+copies its key names into its own block; sharing the program's static keys
+would break the `[slots][key pointers][key chars]` layout that in-place
+growth and the module runtimes rely on — a value-layout change, design
+first.
