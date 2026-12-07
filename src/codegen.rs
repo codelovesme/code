@@ -1133,8 +1133,8 @@ pub(crate) fn compile_to_object_traced(
     // a chain of handler calls resolve at all, whatever order they are
     // written in.
     gen.declare_handlers(&program.statements)?;
-    gen.kinds = crate::kinds::of_program(program);
     gen.layouts = crate::infer::field_layouts(program);
+    gen.kinds = crate::kinds::of_program_reading(program, &gen.layouts.numbers);
     gen.types = crate::types::Types::of(program);
     gen.scalar_names = gen.kinds.top.clone();
     // Decide opt-in after all handlers are known. Executable and wasm
@@ -1296,6 +1296,7 @@ pub(crate) fn compile_to_object_traced(
     // 0.22 s, for Aquarium's release build 1.5 → 2.9 s.
     if release {
         crate::alias::tag(&context, &module, target == BuildTarget::Wasm);
+        mark_rare_paths(&context, &module);
     }
     let passes = if release { "default<O2>" } else { "mem2reg" };
     crate::timings::measure("IR passes", || {
@@ -5556,7 +5557,11 @@ impl<'a, 'm> Gen<'a, 'm> {
         self.builder
             .build_call(
                 self.fn_iter_at,
-                &[cursor.var_slot.into(), cursor.container_ptr.into(), i.into()],
+                &[
+                    cursor.var_slot.into(),
+                    cursor.container_ptr.into(),
+                    i.into(),
+                ],
                 "",
             )
             .map_err(|e| e.to_string())?;
@@ -5605,7 +5610,9 @@ impl<'a, 'm> Gen<'a, 'm> {
             .build_float_add(a, b, "sum")
             .map_err(|e| e.to_string())?;
         let at = self.value_field(slot, 8)?;
-        self.builder.build_store(at, sum).map_err(|e| e.to_string())?;
+        self.builder
+            .build_store(at, sum)
+            .map_err(|e| e.to_string())?;
         self.builder
             .build_unconditional_branch(done)
             .map_err(|e| e.to_string())?;
@@ -6630,8 +6637,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                 self.check_failed()?;
                 Ok(out)
             }
-            Expr::Slice { value, from, to }
-                if matches!(&**to, Expr::LengthOf(measured) if **measured == **value) =>
+            Expr::Slice { value, from, to } if matches!(&**to, Expr::LengthOf(measured) if **measured == **value) =>
             {
                 // `text[from, length)`: to the end, without counting every
                 // character only to find the end again.
@@ -7405,6 +7411,52 @@ fn contains_loop(body: &[Stmt]) -> bool {
         Stmt::If { body, .. } => contains_loop(body),
         _ => false,
     })
+}
+
+/// Tells LLVM which way a loop's fast-version checks go: into a `bail`
+/// block (the generic version) or `elementheld` (an element that holds a
+/// heap block) only rarely. Without it the register allocator plans for
+/// the call on that side and keeps a loop's plain number in memory across
+/// every turn: `total += x` waited on a store and a reload each time.
+fn mark_rare_paths<'a>(context: &'a Context, module: &Module<'a>) {
+    let prof = context.get_kind_id("prof");
+    let weights = |taken: u64, other: u64| {
+        context.metadata_node(&[
+            context.metadata_string("branch_weights").into(),
+            context.i32_type().const_int(taken, false).into(),
+            context.i32_type().const_int(other, false).into(),
+        ])
+    };
+    let rare = |block: inkwell::basic_block::BasicBlock| {
+        let name = block.get_name().to_string_lossy();
+        name.starts_with("bail") || name.starts_with("elementheld")
+    };
+    let mut function = module.get_first_function();
+    while let Some(f) = function {
+        for block in f.get_basic_blocks() {
+            let Some(branch) = block.get_terminator() else {
+                continue;
+            };
+            if branch.get_opcode() != inkwell::values::InstructionOpcode::Br
+                || branch.get_num_operands() != 3
+            {
+                continue;
+            }
+            // A conditional `br`'s operands: the condition, then the false
+            // target, then the true one.
+            let target = |i| branch.get_operand(i).and_then(|o| o.right());
+            let (Some(no), Some(yes)) = (target(1), target(2)) else {
+                continue;
+            };
+            let node = match (rare(yes), rare(no)) {
+                (true, false) => weights(1, 2000),
+                (false, true) => weights(2000, 1),
+                _ => continue,
+            };
+            let _ = branch.set_metadata(node, prof);
+        }
+        function = f.get_next_function();
+    }
 }
 
 #[cfg(test)]

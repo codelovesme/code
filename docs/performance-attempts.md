@@ -31,15 +31,16 @@ changes moved many baselines.
 | 2026-12-07 | `name += piece` inside a loop: two numbers added in line, `code_add_into`/`code_add_take` otherwise | snapshots 144 → 107 ms (C COW 37 ms); 2.65 G → 0.74 G instructions; workloads unchanged (spectral_norm −7%, within noise); Aquarium wasm 891K → 898K, build time the same; tests 358/358 | **kept** | `Gen::gen_add_into` |
 | 2026-12-07 | Text slices find character boundaries eight bytes at a time (`seek_char`); `length` reads the kept byte length instead of `strlen` | document_1m 194 → 130 ms | **kept** | `runtime.c` `seek_char` |
 | 2026-12-07 | `value[from, length)` compiled to `code_slice_to_end`: a text's byte count stands in for its character count, and a seek whose remaining bytes cannot hold the characters asked for answers the end at once | document_1m 130 → 101 ms (C 41 ms); instructions 1.98 G → 0.44 G; workloads unchanged; Aquarium wasm +0.04%; error messages identical; tests 358/358 | **kept** | `tests/slice_to_end.code` |
+| 2026-12-07 | `total += x` where `infer.rs` finds `x` only ever a number or null: `total` classed a plain number (`kinds::of_program_reading`), **alone** | snapshots 108 → 108 ms; instructions 0.74 G → 0.64 G | **no effect alone** | `total` sat in a stack slot: the loop's slow path calls `code_add`, every xmm register is caller-saved, so LLVM spilled it on every turn |
+| 2026-12-07 | Branch weights saying a fast version's `bail` and `elementheld` sides are rare (`mark_rare_paths`), **alone** | snapshots 106 → 108 ms | **no effect alone** | nothing plain to keep in a register yet |
+| 2026-12-07 | Both together | snapshots 107 → 64 ms (C 40 ms); spectral_norm 193 → 158 ms (C 158 ms); points 2.1 → 1.9 ms; others unchanged; document_1m 100 ms; Aquarium wasm 898K → 884K; null errors identical; tests 358/358 | **kept** | `tests/checked_number_add.code` |
 
 ## What is left after 2026-12-07
 
-snapshots' inner loop (`loop x over values` / `total += x`) is now about 17
-instructions with no call; C does two. What remains is `total` living in
-memory as a boxed value (its kind is unknown because the list element's is),
-the tag checks, and the failure check after each statement. Making list
-elements' kinds known (so `x` and `total` become plain doubles) is the next
-step; storing them packed (C.3) is what crashed before, so not that.
+snapshots' inner loop now keeps `total` in a register (64 ms, C 40 ms).
+What remains is reading 16-byte slots where C reads 8-byte doubles, the
+tag and heap checks, and copying each element into `x`'s slot. Storing
+lists packed (C.3) is what crashed before, so not that.
 
 document_1m after 2026-12-07: 92% of what is left is `memcpy` — each edit
 copies the 1 MiB tail twice (the slice, then the join), C once. Closing that

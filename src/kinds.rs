@@ -39,6 +39,20 @@ pub(crate) struct Kinds {
 }
 
 pub(crate) fn of_program(program: &Program) -> Kinds {
+    of_program_reading(program, &HashSet::new())
+}
+
+/// Like `of_program`, also counting on what the program puts in its lists
+/// and fields: `checked` holds the reads (`x`, `p.x`, `xs[i]`, by address)
+/// that `infer.rs` finds only ever hold a number or null. Such a read is
+/// not a number for sure — so it never makes a variable one by itself —
+/// but beside a number under `+` it can only add (or fail: `1 + null`
+/// does), so `total = total + x` keeps `total` a number. Codegen adds in
+/// line when the tag says Number and calls `code_add` otherwise, so a null
+/// fails with the words it always did. This trusts `infer.rs` the way
+/// `verify.rs` does: a program whose list holds a number and a text is
+/// refused before it is built.
+pub(crate) fn of_program_reading(program: &Program, checked: &HashSet<usize>) -> Kinds {
     let mut top = Function::default();
     let mut handlers = Vec::new();
     top.collect(&program.statements, &mut handlers);
@@ -57,13 +71,13 @@ pub(crate) fn of_program(program: &Program) -> Kinds {
         .collect();
 
     let mut kinds = Kinds {
-        top: top.classify(&mentioned),
+        top: top.classify(&mentioned, checked),
         handlers: HashMap::new(),
     };
     for (class, function) in &handlers {
         kinds
             .handlers
-            .insert(class.clone(), function.classify(&top_names));
+            .insert(class.clone(), function.classify(&top_names, checked));
     }
     kinds
 }
@@ -219,7 +233,11 @@ impl<'p> Function<'p> {
     /// The largest set of names whose every assignment is a number (then,
     /// separately, a boolean), leaving out `excluded` and whatever is bound
     /// another way.
-    fn classify(&self, excluded: &HashSet<String>) -> HashMap<String, Kind> {
+    fn classify(
+        &self,
+        excluded: &HashSet<String>,
+        checked: &HashSet<usize>,
+    ) -> HashMap<String, Kind> {
         let mut kinds = HashMap::new();
         for kind in [Kind::Number, Kind::Boolean] {
             let mut names: HashSet<&str> = self
@@ -231,7 +249,9 @@ impl<'p> Function<'p> {
             loop {
                 let before = names.len();
                 for (name, value) in &self.assigned {
-                    if names.contains(name.as_str()) && kind_of(value, &names, kind) != Some(kind) {
+                    if names.contains(name.as_str())
+                        && kind_of(value, &names, kind, checked) != Some(kind)
+                    {
                         names.remove(name.as_str());
                     }
                 }
@@ -249,7 +269,12 @@ impl<'p> Function<'p> {
 
 /// What `expr` always answers, given that every name in `names` holds a
 /// `assumed` — `None` when it could be anything.
-fn kind_of(expr: &Expr, names: &HashSet<&str>, assumed: Kind) -> Option<Kind> {
+fn kind_of(
+    expr: &Expr,
+    names: &HashSet<&str>,
+    assumed: Kind,
+    checked: &HashSet<usize>,
+) -> Option<Kind> {
     match expr {
         Expr::Number(_) => Some(Kind::Number),
         Expr::Bool(_) => Some(Kind::Boolean),
@@ -258,8 +283,9 @@ fn kind_of(expr: &Expr, names: &HashSet<&str>, assumed: Kind) -> Option<Kind> {
         Expr::Unary(UnOp::Not, _) | Expr::Is(..) => Some(Kind::Boolean),
         Expr::Binary(_, BinOp::Sub | BinOp::Mul | BinOp::Div, _) => Some(Kind::Number),
         Expr::Binary(lhs, BinOp::Add, rhs) => {
-            let numbers = kind_of(lhs, names, assumed) == Some(Kind::Number)
-                && kind_of(rhs, names, assumed) == Some(Kind::Number);
+            let number = |side: &Expr| kind_of(side, names, assumed, checked) == Some(Kind::Number);
+            let numbers = (number(lhs) && (number(rhs) || is_checked(rhs, checked)))
+                || (is_checked(lhs, checked) && number(rhs));
             numbers.then_some(Kind::Number)
         }
         Expr::Binary(
@@ -276,6 +302,12 @@ fn kind_of(expr: &Expr, names: &HashSet<&str>, assumed: Kind) -> Option<Kind> {
         ) => Some(Kind::Boolean),
         _ => None,
     }
+}
+
+/// A read `infer.rs` finds only ever holds a number or null.
+fn is_checked(expr: &Expr, checked: &HashSet<usize>) -> bool {
+    matches!(expr, Expr::Ident(_) | Expr::Field(..) | Expr::Index(..))
+        && checked.contains(&(expr as *const Expr as usize))
 }
 
 #[cfg(test)]
@@ -327,6 +359,21 @@ mod tests {
         assert_eq!(k.top.get("limit"), Some(&Kind::Number));
         assert_eq!(k.handlers["Tick"].get("local"), Some(&Kind::Number));
         assert_eq!(k.handlers["Tick"].get("count"), None);
+    }
+
+    #[test]
+    fn a_total_of_list_elements_is_a_number() {
+        let source = "xs = [1, 2]\nt = 0\nloop x over xs\n    t += x\nu = 0\nloop x over xs\n    u = x + x\n";
+        let program = crate::parser::parse(&crate::lexer::tokenize(source).unwrap()).unwrap();
+        let checked = crate::infer::field_layouts(&program).numbers;
+        let k = of_program_reading(&program, &checked);
+        assert_eq!(k.top.get("t"), Some(&Kind::Number));
+        assert_eq!(
+            k.top.get("u"),
+            None,
+            "two elements that may be null: no number on either side"
+        );
+        assert_eq!(of_program(&program).top.get("t"), None);
     }
 
     #[test]
