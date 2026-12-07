@@ -1,74 +1,72 @@
-# Emits to the program's own handlers as direct calls
+# A particle is a calling convention, not an object
 
-Design note, 2026-12-07, for the owner's review before any code. Measured
-on PR #107's compiler, release builds.
+Design note, 2026-12-07, after the owner asked for the structural change
+rather than patches. Measured on PR #107's compiler, release builds.
 
-## What an emit costs today
+## Today
 
-| | 1 M times | one |
-|---|---|---|
-| a loop turn, `t = t + i * 2` | 1.7 ms | ~2 ns |
-| `emit Twice { v = i } to this get r`, one handler in the program | 150 ms | 150 ns, 1,245 instructions |
-| the same with 100 other handlers whose names sort before `Twice` | 1,183 ms | 1.2 µs |
+| | one |
+|---|---|
+| C, a call that is not inlined (loop included) | 2.7 ns |
+| C, the same call inlined | 1.0 ns (the loop alone) |
+| `emit Twice { v = i } to this get r`, one handler | 150 ns, 1,245 instructions |
+| the same with 100 other handlers | 1.2 µs |
 
-Every application is built out of emits. Aquarium's `Floor` is two of them
-(its own handler, then `math`), and `SinCos`, `Sqrt`, `Floor` and the
-`Keep*` handlers run many times a frame.
+A C call is cheap because the target is fixed when it compiles, the
+arguments and the answer travel in registers, nothing is allocated, and a
+stack frame is one register moved. The stack is not what costs.
 
-Where the 1,245 instructions go: build the particle object (keys copied in),
-`code_check_emittable`, find the handler (`_code_dispatch_this` is a chain
-of `code_is_particle(p, "Name")` string compares over every handler, in name
-order), copy each field out by name (`code_field`, a string search), build
-the answer object, `code_check_particle` on it, copy `r.value` out by name,
-then release the particle and the answer.
+An emit is expensive because the particle is a real object every time:
+allocated, its key names copied in, checked, matched against every
+handler's name by `strcmp` in turn, each field searched for by name and
+copied out; the answer is another object, `r.value` another search by name;
+then all of it is released. About twelve runtime calls.
 
-## Change
+## The change
 
-**1. A direct entry for each handler.** `Name { a, b } => …` also compiles
-to `_code_direct_Name(out, a, b)`, which takes the field values as pointers
-in the handler's declared order and runs the same body. The existing
-`_code_handler_Name(out, particle)` becomes a wrapper: it reads the fields
-with `code_field`, as now, and calls the direct entry. Every other caller —
-a particle in a variable, a module asking its base, an inbound event, the
-interpreter — is unchanged.
+Inside one compiled program, a particle stops being an object unless it has
+to be one:
 
-**2. `emit Name { … } to this` calls it when the compiler can see where it
-goes.** Conditions, all checked at compile time:
+1. **Class names are numbers.** Every class gets a hash at compile time.
+   `_code_dispatch_this` switches on the particle's class hash, then
+   confirms with one compare. No chain of string compares; dispatch no
+   longer grows with the number of handlers.
+2. **A handler is a function of its fields.** `Name { a, b } => …`
+   compiles to `_code_direct_Name(out, a, b)`. `_code_handler_Name(out,
+   particle)` stays as a thin wrapper for every dynamic caller (a particle
+   in a variable, a module, an inbound event, `to base`).
+3. **`emit Name { … } to this` calls it.** The class is written in place
+   and the program has that handler, so the target is known. The fields
+   are evaluated in the order written and passed as they are, with no
+   particle built, checked, searched or released. Tracing and `Trace`
+   flows record the particle, so with either on the emit stays as it is.
+4. **Then (step 2) plain values in registers.** A field or an answer
+   field that is always a number goes as a `double`. The answer comes back
+   as its class and fields, not an object, and `r.value` is that register.
+5. **Then (step 3) an object only when it leaves.** A particle stored in a
+   variable or list, sent to a module or re-emitted is built at that
+   point, from the values it would have held.
 
-- the particle is written in place as `Name { … }` (not a variable);
-- `Name` is a handler of this program, and `_code_dispatch_this` would pick
-  that handler (the same table; `to base` keeps the chain for now);
-- tracing and `Trace` flows are off for the build (they record the
-  particle; with them on, the emit stays as it is).
+Small handlers then inline by themselves (LLVM, internal linkage): the
+"macro" the owner suggested, with no macro in the language. In the end
+`emit Floor { v = x } to this get w` and `w.value` should compile to the
+same code as C's `floor(x)`.
 
-The fields are evaluated in the order written, as now. A field the handler
-does not declare is still evaluated (for its effects and failures), then
-dropped. A declared field the literal leaves out is null, as `code_field`
-answers. The depth guard, the wasm stack check, `return`'s particle check
-and the release of the handler's slots stay in the body, so failures read
-the same.
+Nothing changes in the language, the interpreter or the module ABI: a
+module still receives and returns particles as objects, built at the
+boundary.
 
-**3. The chain itself, for every other emit.** The chain compares strings
-in name order. It becomes a switch on the class name's hash (computed at
-compile time for each handler, once at run time for the particle), then one
-`strcmp` to confirm. Same handler chosen, same null for a miss. This alone
-removes the 8× slowdown from the number of handlers.
+## Steps, each measured and logged in `performance-attempts.md`
 
-## Expected
+- [x] 1. Hashed dispatch, a direct entry per handler, direct calls for
+      `emit Name { … } to this`. Done 2026-12-07: an emit 151 → 87 ns, and
+      88 ns with 100 other handlers (was 1,189); Aquarium's wasm a frame
+      ~3.2 → ~2.3 ms.
+- [ ] 2. Number fields and number answers in registers.
+- [ ] 3. Particles built only where they leave the program's own code.
 
-The direct path skips building, checking, dispatching and releasing the
-particle and the per-field searches: about two thirds of an emit's cost by
-the profile, so 150 ns → ~50 ns, and no longer growing with the number of
-handlers. The answer object (`return Num { value = … }` and `r.value`)
-still costs; making that cheaper is a later step, measured separately.
-
-## Checks
-
-- Every existing fixture in `run`, `build` and `build -r`, plus a fixture
-  that covers: missing and extra fields, a field that fails, a handler that
-  re-enters itself past the limit, `return` of a non-particle, nested
-  emits, an emit inside a loop's fast version, and a program with tracing
-  on.
-- Before and after, logged in `docs/performance-attempts.md`: the emit
-  micro-benchmark above, the workloads, document_1m, and Aquarium's frame
-  in Chrome (30 fish), plus the wasm size.
+Each step is measured against the emit micro-benchmark, the workloads,
+document_1m and Aquarium's frame. Each is checked by every fixture in `run`,
+`build` and `build -r`, plus a fixture for: missing and extra fields, a
+failing field, re-entry past the limit, `return` of a non-particle, nested
+emits, an emit in a loop's fast version, and tracing on.

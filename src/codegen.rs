@@ -803,6 +803,11 @@ pub(crate) fn compile_to_object_traced(
         i32_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
         None,
     );
+    let fn_class_hash = module.add_function(
+        "code_class_hash",
+        i32_ty.fn_type(&[i8_ptr_ty.into()], false),
+        None,
+    );
     let fn_is_type = module.add_function(
         "code_is_type",
         i32_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
@@ -1049,6 +1054,7 @@ pub(crate) fn compile_to_object_traced(
         fn_append_text,
         fn_not,
         fn_is_particle,
+        fn_class_hash,
         fn_is_type,
         types: Default::default(),
         type_nodes: HashMap::new(),
@@ -1118,6 +1124,7 @@ pub(crate) fn compile_to_object_traced(
         scalar_slots: HashMap::new(),
         location_slot,
         handler_fns: HashMap::new(),
+        direct_fns: HashMap::new(),
         flows: false,
         flows_self: false,
         tracing,
@@ -1433,6 +1440,9 @@ struct Gen<'a, 'm> {
     fn_append_text: FunctionValue<'a>,
     fn_not: FunctionValue<'a>,
     fn_is_particle: FunctionValue<'a>,
+    /// `code_class_hash`: the particle's class name hashed as `key_hash`
+    /// hashes it, so `_code_dispatch_this` can switch on it.
+    fn_class_hash: FunctionValue<'a>,
     /// `code_is_type`: `∈` a declared type or a label (ticket 123).
     fn_is_type: FunctionValue<'a>,
     /// The program's `type`s.
@@ -1632,6 +1642,12 @@ struct Gen<'a, 'm> {
     /// Every `ClassName => { ... }` in the program, by class name, declared
     /// up front and defined as its statement is reached.
     handler_fns: HashMap<String, FunctionValue<'a>>,
+    /// Each handler's direct entry, `_code_direct_<Class>(out, field…)`,
+    /// and the particle fields it takes, in the order declared. The body
+    /// lives here; `_code_handler_<Class>(out, particle)` reads the fields
+    /// and calls it. An `emit Class { … } to this` the compiler can see
+    /// through calls it with the field values, no particle built.
+    direct_fns: HashMap<String, (FunctionValue<'a>, Vec<String>)>,
     /// Whether this program defines `Trace`, and so records what each
     /// interaction did for it (`crate::flows`, `runtime.c`'s `code_flow_*`).
     /// False for everyone else, whose objects carry none of those calls.
@@ -1889,7 +1905,9 @@ impl<'a, 'm> Gen<'a, 'm> {
     fn collect_handler_decls(&mut self, stmts: &[Stmt], depth: usize) -> Result<(), String> {
         for stmt in stmts {
             match stmt {
-                Stmt::HandlerDef { class_name, .. } => {
+                Stmt::HandlerDef {
+                    class_name, fields, ..
+                } => {
                     if self.handler_fns.contains_key(class_name) {
                         return Err(format!(
                             "duplicate handler for '{class_name}': only one handler per class"
@@ -1902,6 +1920,17 @@ impl<'a, 'm> Gen<'a, 'm> {
                         None,
                     );
                     self.handler_fns.insert(class_name.clone(), f);
+                    let params: Vec<inkwell::types::BasicMetadataTypeEnum> =
+                        vec![self.i8_ptr_ty.into(); fields.len() + 1];
+                    let direct = self.module.add_function(
+                        &format!("_code_direct_{class_name}"),
+                        void_ty.fn_type(&params, false),
+                        None,
+                    );
+                    self.direct_fns.insert(
+                        class_name.clone(),
+                        (direct, fields.iter().map(|f| f.field.clone()).collect()),
+                    );
                     self.handler_depths.insert(class_name.clone(), depth);
                 }
                 Stmt::Import { body, .. } => self.collect_handler_decls(body, depth + 1)?,
@@ -1944,7 +1973,8 @@ impl<'a, 'm> Gen<'a, 'm> {
         fields: &[Field],
         body: &[Stmt],
     ) -> Result<(), String> {
-        let function = self.handler_fns[class_name];
+        let wrapper = self.handler_fns[class_name];
+        let function = self.direct_fns[class_name].0;
         let entry = self.context.append_basic_block(function, "entry");
         let start = self.context.append_basic_block(function, "start");
         let exit = self.context.append_basic_block(function, "exit");
@@ -1953,7 +1983,6 @@ impl<'a, 'm> Gen<'a, 'm> {
         alloca_builder.position_at_end(entry);
 
         let out = function.get_nth_param(0).unwrap().into_pointer_value();
-        let particle = function.get_nth_param(1).unwrap().into_pointer_value();
 
         // Everything but `main`'s builder position, scope stack, loop stack
         // and slot list steps aside for the duration.
@@ -2154,19 +2183,18 @@ impl<'a, 'm> Gen<'a, 'm> {
                 .build_call(self.fn_null, &[out.into()], "")
                 .map_err(|e| e.to_string())?;
 
-            // `code_field` already answers null for an absent field, which
-            // is the same answer `.field` gives — nothing more to do.
-            for entry in fields {
+            // Each field arrives as a pointer to its value — null for one
+            // the particle did not have, the answer `.field` gives — and is
+            // copied into the handler's own slot, as `code_field` did.
+            for (i, entry) in fields.iter().enumerate() {
                 let slot = self.alloc_slot(&format!("field_{}", entry.name))?;
-                let key = self.global_str(&entry.field, "fieldname")?;
+                let value = function
+                    .get_nth_param(i as u32 + 1)
+                    .expect("one parameter per field")
+                    .into_pointer_value();
                 self.builder
-                    .build_call(
-                        self.fn_field,
-                        &[slot.into(), particle.into(), key.into()],
-                        "",
-                    )
+                    .build_call(self.fn_copy, &[slot.into(), value.into()], "")
                     .map_err(|e| e.to_string())?;
-                self.check_failed()?;
                 self.bind(&entry.name, slot);
             }
 
@@ -2220,6 +2248,48 @@ impl<'a, 'm> Gen<'a, 'm> {
             .alloca_builder
             .build_unconditional_branch(start)
             .map_err(|e| e.to_string())?;
+
+        // The wrapper every dynamic caller reaches: the fields read out of
+        // the particle where they are (`code_field_ref`, null when absent)
+        // and handed to the direct entry, which copies them.
+        if result.is_ok() {
+            let particle = wrapper.get_nth_param(1).unwrap().into_pointer_value();
+            let wrapper_out = wrapper.get_nth_param(0).unwrap().into_pointer_value();
+            let body = self.context.append_basic_block(wrapper, "entry");
+            self.builder.position_at_end(body);
+            let mut args: Vec<inkwell::values::BasicMetadataValueEnum> = vec![wrapper_out.into()];
+            for entry in fields {
+                let name = self.global_str(&entry.field, "fieldname")?;
+                let hash = self
+                    .context
+                    .i32_type()
+                    .const_int(u64::from(key_hash(&entry.field)), false);
+                let guess = self.module.add_global(self.i64_ty, None, "fieldguess");
+                guess.set_initializer(&self.i64_ty.const_zero());
+                guess.set_linkage(inkwell::module::Linkage::Private);
+                let found = self
+                    .builder
+                    .build_call(
+                        self.fn_field_ref,
+                        &[
+                            particle.into(),
+                            name.into(),
+                            hash.into(),
+                            guess.as_pointer_value().into(),
+                        ],
+                        "fieldref",
+                    )
+                    .map_err(|e| e.to_string())?
+                    .try_as_basic_value()
+                    .left()
+                    .expect("code_field_ref returns a pointer");
+                args.push(found.into());
+            }
+            self.builder
+                .build_call(function, &args, "")
+                .map_err(|e| e.to_string())?;
+            self.builder.build_return(None).map_err(|e| e.to_string())?;
+        }
 
         self.handler_frame = saved_frame;
         self.scalar_names = saved_names;
@@ -2724,41 +2794,77 @@ impl<'a, 'm> Gen<'a, 'm> {
         let out = dispatch.get_nth_param(0).unwrap().into_pointer_value();
         let particle = dispatch.get_nth_param(1).unwrap().into_pointer_value();
 
+        // A switch on the class name's hash, then one compare to confirm:
+        // the same handler the old chain of compares in name order chose,
+        // at a cost that no longer grows with the number of handlers. Two
+        // names sharing a hash share a case and are told apart by name.
         let mut names: Vec<&String> = class_names.iter().collect();
         names.sort();
-        for class_name in names {
-            let function = self.handler_fns[class_name];
-            let matched = self.context.append_basic_block(*dispatch, "matched");
-            let next = self.context.append_basic_block(*dispatch, "next");
-            let name_ptr = self.global_str(class_name, "hclass")?;
-            let is = self
-                .builder
-                .build_call(
-                    self.fn_is_particle,
-                    &[particle.into(), name_ptr.into()],
-                    "ishandler",
-                )
-                .map_err(|e| e.to_string())?
-                .try_as_basic_value()
-                .left()
-                .expect("code_is_particle returns i32")
-                .into_int_value();
-            let cond = self
-                .builder
-                .build_int_compare(IntPredicate::NE, is, self.i32_ty.const_zero(), "hmatch")
-                .map_err(|e| e.to_string())?;
-            self.builder
-                .build_conditional_branch(cond, matched, next)
-                .map_err(|e| e.to_string())?;
-
-            self.builder.position_at_end(matched);
-            self.builder
-                .build_call(function, &[out.into(), particle.into()], "")
-                .map_err(|e| e.to_string())?;
-            self.builder.build_return(None).map_err(|e| e.to_string())?;
-
-            self.builder.position_at_end(next);
+        let mut by_hash: Vec<(u32, Vec<&String>)> = Vec::new();
+        for name in names {
+            let hash = key_hash(name);
+            match by_hash.iter_mut().find(|(h, _)| *h == hash) {
+                Some((_, same)) => same.push(name),
+                None => by_hash.push((hash, vec![name])),
+            }
         }
+        let missed = self.context.append_basic_block(*dispatch, "missed");
+        let hash = self
+            .builder
+            .build_call(self.fn_class_hash, &[particle.into()], "classhash")
+            .map_err(|e| e.to_string())?
+            .try_as_basic_value()
+            .left()
+            .expect("code_class_hash returns i32")
+            .into_int_value();
+        let mut cases = Vec::new();
+        for (h, _) in &by_hash {
+            let block = self.context.append_basic_block(*dispatch, "classcase");
+            cases.push((self.i32_ty.const_int(u64::from(*h), false), block));
+        }
+        self.builder
+            .build_switch(hash, missed, &cases)
+            .map_err(|e| e.to_string())?;
+        for ((_, same), (_, block)) in by_hash.iter().zip(cases.iter()) {
+            self.builder.position_at_end(*block);
+            for class_name in same {
+                let function = self.handler_fns[*class_name];
+                let matched = self.context.append_basic_block(*dispatch, "matched");
+                let next = self.context.append_basic_block(*dispatch, "next");
+                let name_ptr = self.global_str(class_name, "hclass")?;
+                let is = self
+                    .builder
+                    .build_call(
+                        self.fn_is_particle,
+                        &[particle.into(), name_ptr.into()],
+                        "ishandler",
+                    )
+                    .map_err(|e| e.to_string())?
+                    .try_as_basic_value()
+                    .left()
+                    .expect("code_is_particle returns i32")
+                    .into_int_value();
+                let cond = self
+                    .builder
+                    .build_int_compare(IntPredicate::NE, is, self.i32_ty.const_zero(), "hmatch")
+                    .map_err(|e| e.to_string())?;
+                self.builder
+                    .build_conditional_branch(cond, matched, next)
+                    .map_err(|e| e.to_string())?;
+
+                self.builder.position_at_end(matched);
+                self.builder
+                    .build_call(function, &[out.into(), particle.into()], "")
+                    .map_err(|e| e.to_string())?;
+                self.builder.build_return(None).map_err(|e| e.to_string())?;
+
+                self.builder.position_at_end(next);
+            }
+            self.builder
+                .build_unconditional_branch(missed)
+                .map_err(|e| e.to_string())?;
+        }
+        self.builder.position_at_end(missed);
 
         // Nothing matched: write null into `out` and return. One answer for
         // every caller — `emit ... to this` and `emit ... to base` bind the
@@ -3874,6 +3980,11 @@ impl<'a, 'm> Gen<'a, 'm> {
         target: &EmitTarget,
         result: Option<&EmitResult>,
     ) -> Result<(), String> {
+        if matches!(target, EmitTarget::This) {
+            if let Some(class) = self.direct_class(particle) {
+                return self.gen_direct_emit(particle, &class, result);
+            }
+        }
         let particle_ptr = self.gen_expr(particle)?;
         // Asked once, before the target is even looked at: whether something
         // is a particle has nothing to do with where it was being sent. See
@@ -4059,6 +4170,104 @@ impl<'a, 'm> Gen<'a, 'm> {
         if let Some(id) = flow_id {
             self.flow_call("code_flow_finish", &[id.into(), temp.into()], false)?;
         }
+        self.bind_emit_result(temp, result)
+    }
+
+    /// The class of an `emit Class { … } to this` that can call its handler
+    /// directly: the class written in place, a handler for it in this
+    /// program, every key written down and none twice, and nothing recording
+    /// the particle (tracing, `Trace` flows). `None` sends it the old way.
+    fn direct_class(&self, particle: &Expr) -> Option<String> {
+        if self.tracing || self.flows {
+            return None;
+        }
+        let Expr::Object(fields) = particle else {
+            return None;
+        };
+        let class = match fields.first() {
+            Some((FieldKey::Literal(key), Expr::Str(class))) if key == "_class" => class,
+            _ => return None,
+        };
+        if !self.direct_fns.contains_key(class) {
+            return None;
+        }
+        let mut seen = HashSet::new();
+        for (key, _) in fields {
+            match key {
+                FieldKey::Literal(name) if seen.insert(name.as_str()) => {}
+                _ => return None,
+            }
+        }
+        Some(class.clone())
+    }
+
+    /// `emit Class { … } to this` as a call to `_code_direct_Class`: the
+    /// field values go straight to the handler, and no particle is built,
+    /// checked, matched, searched or released. Fields are evaluated in the
+    /// order written, as building the particle did; one the handler does not
+    /// take is evaluated and dropped, one it takes that is not written stays
+    /// null — what `code_field` read from the particle.
+    fn gen_direct_emit(
+        &mut self,
+        particle: &Expr,
+        class: &str,
+        result: Option<&EmitResult>,
+    ) -> Result<(), String> {
+        let Expr::Object(fields) = particle else {
+            unreachable!("direct_class looked");
+        };
+        let (function, params) = self.direct_fns[class].clone();
+        let args_buf = if params.is_empty() {
+            None
+        } else {
+            Some(self.alloc_temp_buffer(params.len() as u64, "emitargs")?)
+        };
+        for (key, value) in fields.iter().skip(1) {
+            let FieldKey::Literal(name) = key else {
+                unreachable!("direct_class looked");
+            };
+            let value_mark = self.temps.len();
+            let value_ptr = self.gen_expr(value)?;
+            if let (Some(at), Some(buf)) = (params.iter().position(|p| p == name), args_buf) {
+                let dest = self.slot_at(buf, at as u64, "emitarg")?;
+                let temp = (value_mark..self.temps.len())
+                    .rev()
+                    .find(|&t| self.temps[t].0 == value_ptr && self.temps[t].1 == 1);
+                let helper = if temp.is_some() {
+                    self.fn_move
+                } else {
+                    self.fn_copy
+                };
+                self.builder
+                    .build_call(helper, &[dest.into(), value_ptr.into()], "")
+                    .map_err(|e| e.to_string())?;
+                if let Some(t) = temp {
+                    self.temps[t].2 = true;
+                }
+            }
+            self.clear_temps_from(value_mark)?;
+            self.bound_block()?;
+        }
+        let temp = self.alloc_temp("emit_result")?;
+        let mut args: Vec<inkwell::values::BasicMetadataValueEnum> = vec![temp.into()];
+        for (at, param) in params.iter().enumerate() {
+            let buf = args_buf.expect("a buffer when there are fields");
+            let slot = self.slot_at(buf, at as u64, "emitarg")?;
+            // Not written: null, as reading it from the particle answered.
+            // Said outright, because a pooled temporary is not always clear.
+            let written = fields
+                .iter()
+                .any(|(key, _)| matches!(key, FieldKey::Literal(name) if name == param));
+            if !written {
+                self.builder
+                    .build_call(self.fn_null, &[slot.into()], "")
+                    .map_err(|e| e.to_string())?;
+            }
+            args.push(slot.into());
+        }
+        self.builder
+            .build_call(function, &args, "")
+            .map_err(|e| e.to_string())?;
         self.bind_emit_result(temp, result)
     }
 

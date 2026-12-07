@@ -1,0 +1,75 @@
+| `emit Class { … } to this` with the class written in place calls the
+| handler with the field values, no particle built (codegen.rs's
+| `gen_direct_emit`, 2026-12-07). These are the answers it must give exactly
+| as sending the particle did: fields in any order, renamed, missing, extra,
+| a value the handler changes for itself, and the same handler reached the
+| old way through a particle held in a variable.
+Pair { first, second as other } =>
+    return PairResult { value = "$first-$other", a = first, b = other }
+
+emit Pair { first = "a", second = "b" } to this get r
+assert r.value = "a-b"
+
+| Written in another order than declared.
+emit Pair { second = "y", first = "x" } to this get r2
+assert r2.value = "x-y"
+
+| A field not written is null; one the handler does not take is dropped.
+emit Pair { first = "only" } to this get r3
+assert r3.a = "only"
+assert r3.b = null
+emit Pair { first = "1", second = "2", third = [1, 2, 3] } to this get r4
+assert r4.value = "1-2"
+
+| No fields at all.
+Hello =>
+    return Greeting { text = "hi" }
+emit Hello to this get g
+assert g.text = "hi"
+emit Hello {} to this get g2
+assert g2.text = "hi"
+
+| The handler's copy is its own: changing it leaves the caller's list.
+Grow { items } =>
+    items = items + [4]
+    return Grown { items = items }
+list = [1, 2, 3]
+emit Grow { items = list } to this get grown
+assert grown.items = [1, 2, 3, 4]
+assert list = [1, 2, 3]
+
+| The same handlers reached through a particle held in a variable, which
+| goes through the dispatch switch and the handler's wrapper.
+p = Pair { second = "d", first = "c" }
+emit p to this get r5
+assert r5.value = "c-d"
+q = Grow { items = list }
+emit q to this get grown2
+assert grown2.items = [1, 2, 3, 4]
+
+| A class nobody handles answers null either way.
+emit Nobody { first = 1 } to this get none
+assert none = null
+n = Nobody {}
+emit n to this get none2
+assert none2 = null
+
+| A handler that fails answers an Exception, direct or not.
+Broken { xs } =>
+    assert xs = []
+    return Fine { value = xs }
+emit Broken { xs = [1] } to this get bad
+assert bad ∈ Exception
+b = Broken { xs = [1] }
+emit b to this get bad2
+assert bad2 ∈ Exception
+assert bad.message = bad2.message
+
+| Inside a loop, a running total built from answers.
+Twice { v } =>
+    return Num { value = v * 2 }
+total = 0
+loop i over [1, 2, 3, 4]
+    emit Twice { v = i } to this get t
+    total = total + t.value
+assert total = 20

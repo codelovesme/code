@@ -5612,6 +5612,25 @@ int code_is_particle(const CodeValue *a, const char *name) {
     return strcmp(class_val->str, name) == 0 ? 1 : 0;
 }
 
+/* The particle's class name hashed the way `key_hash` hashes a key, or 0
+ * for anything that is not a particle. `_code_dispatch_this` switches on it
+ * (codegen.rs's `gen_dispatch_chain`), so finding a handler is one switch
+ * and one compare however many handlers a program has; before 2026-12-07 it
+ * was a `code_is_particle` per handler, in name order. The class is nearly
+ * always the first key, which is looked at before the search. */
+unsigned int code_class_hash(const CodeValue *p) {
+    if (p->tag != CODE_OBJECT) {
+        return 0;
+    }
+    const CodeValue *class_val = LEN(p) > 0 && strcmp(KEYS(p)[0], "_class") == 0
+                                     ? slot_at(ITEMS(p), 0)
+                                     : find_field(p, "_class");
+    if (!class_val || class_val->tag != CODE_STR) {
+        return 0;
+    }
+    return key_hash(class_val->str);
+}
+
 /* ---- `∈` a data type (ticket 123) ---------------------------------------
  *
  * A type is a set of values, described by the compiler as a graph of these
