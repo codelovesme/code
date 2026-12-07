@@ -1772,11 +1772,7 @@ fn small_leaf(body: &[Stmt]) -> bool {
                     target: EmitTarget::This | EmitTarget::Base,
                     ..
                 } => return false,
-                Stmt::If { body, .. } => {
-                    if !count(body, total) {
-                        return false;
-                    }
-                }
+                Stmt::If { body, .. } if !count(body, total) => return false,
                 _ => {}
             }
         }
