@@ -4953,9 +4953,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                     slot
                 }
             };
-            self.builder
-                .build_call(self.fn_take_last, &[out.into(), source.into()], "")
-                .map_err(|e| e.to_string())?;
+            self.gen_take_last(out, source)?;
             return self.check_failed();
         }
 
@@ -4979,9 +4977,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                             if **one == Expr::Number(1.0)
                                 && matches!(&**length, Expr::LengthOf(measured) if **measured == **whole))
                     {
-                        self.builder
-                            .build_call(self.fn_drop_last, &[slot.into()], "")
-                            .map_err(|e| e.to_string())?;
+                        self.gen_drop_last(slot)?;
                         return self.check_failed();
                     }
                     let from = self.gen_expr(from)?;
@@ -6338,6 +6334,9 @@ impl<'a, 'm> Gen<'a, 'm> {
             .build_unconditional_branch(done)
             .map_err(|e| e.to_string())?;
         self.builder.position_at_end(call);
+        if helper == self.fn_add_take && !self.wasm {
+            self.append_in_line(slot, piece, done)?;
+        }
         self.builder
             .build_call(helper, &[slot.into(), piece.into()], "")
             .map_err(|e| e.to_string())?;
@@ -6345,6 +6344,274 @@ impl<'a, 'm> Gen<'a, 'm> {
             .build_unconditional_branch(done)
             .map_err(|e| e.to_string())?;
         self.builder.position_at_end(done);
+        Ok(())
+    }
+
+    /// Leaves the builder where the value at `slot` is a list on the heap
+    /// that nothing else holds (its count, the i32 sixteen bytes before
+    /// the block, is 1), and answers the block; anything else goes to
+    /// `slow`.
+    fn alone_list(
+        &mut self,
+        slot: PointerValue<'a>,
+        slow: BasicBlock<'a>,
+    ) -> Result<PointerValue<'a>, String> {
+        let function = self.current_function();
+        let is_array = self.has_tag(slot, 4)?;
+        let heap = self.holds_heap(slot)?;
+        let both = self
+            .builder
+            .build_and(is_array, heap, "heaplist")
+            .map_err(|e| e.to_string())?;
+        let held = self.context.append_basic_block(function, "heldlist");
+        self.builder
+            .build_conditional_branch(both, held, slow)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(held);
+        let list = self.load_list(slot)?;
+        let count = self.block_word_i32(list, -16)?;
+        let alone = self
+            .builder
+            .build_int_compare(
+                IntPredicate::EQ,
+                count,
+                self.i32_ty.const_int(1, false),
+                "alone",
+            )
+            .map_err(|e| e.to_string())?;
+        let fast = self.context.append_basic_block(function, "alonelist");
+        self.builder
+            .build_conditional_branch(alone, fast, slow)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(fast);
+        Ok(list)
+    }
+
+    /// The i32 at `offset` from a block's payload (runtime.c's
+    /// `CodeHeader`: the count at -16, the pool class at -12).
+    fn block_word_i32(&self, block: PointerValue<'a>, offset: i64) -> Result<IntValue<'a>, String> {
+        let at = unsafe {
+            self.builder
+                .build_gep(
+                    self.i8_ty,
+                    block,
+                    &[self.i64_ty.const_int(offset as u64, true)],
+                    "hdr",
+                )
+                .map_err(|e| e.to_string())?
+        };
+        Ok(self
+            .builder
+            .build_load(self.i32_ty, at, "hdrword")
+            .map_err(|e| e.to_string())?
+            .into_int_value())
+    }
+
+    /// A list block's length, and its slot `index`.
+    fn list_len(&self, list: PointerValue<'a>) -> Result<IntValue<'a>, String> {
+        Ok(self
+            .builder
+            .build_load(self.i64_ty, list, "len")
+            .map_err(|e| e.to_string())?
+            .into_int_value())
+    }
+
+    fn list_slot(
+        &self,
+        list: PointerValue<'a>,
+        index: IntValue<'a>,
+    ) -> Result<PointerValue<'a>, String> {
+        let items = self.list_items(list)?;
+        let bytes = self
+            .builder
+            .build_int_mul(index, self.i64_ty.const_int(VALUE_SIZE, false), "bytes")
+            .map_err(|e| e.to_string())?;
+        unsafe {
+            self.builder
+                .build_gep(self.i8_ty, items, &[bytes], "slot")
+                .map_err(|e| e.to_string())
+        }
+    }
+
+    fn zero_value(&self, slot: PointerValue<'a>) -> Result<(), String> {
+        for offset in [0, 8] {
+            let at = self.value_field(slot, offset)?;
+            self.builder
+                .build_store(at, self.i64_ty.const_zero())
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// `out = list[length - 1]` right before the list is cut by one
+    /// (`take_last_sites`): when the list is held alone and not empty, its
+    /// last element moves into `out` in line, `out`'s old value let go;
+    /// otherwise `code_take_last`.
+    fn gen_take_last(
+        &mut self,
+        out: PointerValue<'a>,
+        source: PointerValue<'a>,
+    ) -> Result<(), String> {
+        if !self.hot() {
+            self.builder
+                .build_call(self.fn_take_last, &[out.into(), source.into()], "")
+                .map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+        let function = self.current_function();
+        let slow = self.context.append_basic_block(function, "takeslow");
+        let done = self.context.append_basic_block(function, "taken");
+        let list = self.alone_list(source, slow)?;
+        let len = self.list_len(list)?;
+        let some = self
+            .builder
+            .build_int_compare(IntPredicate::SGT, len, self.i64_ty.const_zero(), "some")
+            .map_err(|e| e.to_string())?;
+        let fast = self.context.append_basic_block(function, "take");
+        self.builder
+            .build_conditional_branch(some, fast, slow)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(fast);
+        // Nothing `out` holds can hold the list: its count is 1.
+        self.release_if_heap(out, false)?;
+        let last_at = self
+            .builder
+            .build_int_sub(len, self.i64_ty.const_int(1, false), "lastat")
+            .map_err(|e| e.to_string())?;
+        let last = self.list_slot(list, last_at)?;
+        self.copy_words(out, last)?;
+        self.zero_value(last)?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(slow);
+        self.builder
+            .build_call(self.fn_take_last, &[out.into(), source.into()], "")
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        Ok(())
+    }
+
+    /// `name = name[0, length - 1)`: when the list is held alone and has
+    /// more than one element, its last let go and its length cut in line;
+    /// otherwise `code_drop_last`.
+    fn gen_drop_last(&mut self, slot: PointerValue<'a>) -> Result<(), String> {
+        if !self.hot() {
+            self.builder
+                .build_call(self.fn_drop_last, &[slot.into()], "")
+                .map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+        let function = self.current_function();
+        let slow = self.context.append_basic_block(function, "dropslow");
+        let done = self.context.append_basic_block(function, "dropped");
+        let list = self.alone_list(slot, slow)?;
+        let len = self.list_len(list)?;
+        let more = self
+            .builder
+            .build_int_compare(
+                IntPredicate::SGT,
+                len,
+                self.i64_ty.const_int(1, false),
+                "more",
+            )
+            .map_err(|e| e.to_string())?;
+        let fast = self.context.append_basic_block(function, "drop");
+        self.builder
+            .build_conditional_branch(more, fast, slow)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(fast);
+        let shorter = self
+            .builder
+            .build_int_sub(len, self.i64_ty.const_int(1, false), "shorter")
+            .map_err(|e| e.to_string())?;
+        let last = self.list_slot(list, shorter)?;
+        self.release_if_heap(last, false)?;
+        self.builder
+            .build_store(list, shorter)
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(slow);
+        self.builder
+            .build_call(self.fn_drop_last, &[slot.into()], "")
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        Ok(())
+    }
+
+    /// `name += piece` with `piece` a temporary that is not a list, `name`
+    /// a list held alone with room for one more (native: the room is the
+    /// block's pool class, in its header): the piece moves onto the end in
+    /// line. Leaves the builder where that did not apply, for the call.
+    fn append_in_line(
+        &mut self,
+        slot: PointerValue<'a>,
+        piece: PointerValue<'a>,
+        done: BasicBlock<'a>,
+    ) -> Result<(), String> {
+        let function = self.current_function();
+        let slow = self.context.append_basic_block(function, "appendslow");
+        let piece_list = self.has_tag(piece, 4)?;
+        let check = self.context.append_basic_block(function, "appendcheck");
+        self.builder
+            .build_conditional_branch(piece_list, slow, check)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(check);
+        let list = self.alone_list(slot, slow)?;
+        let len = self.list_len(list)?;
+        let class = self.block_word_i32(list, -12)?;
+        let units = self
+            .builder
+            .build_and(class, self.i32_ty.const_int(0x7fff_ffff, false), "units")
+            .map_err(|e| e.to_string())?;
+        let units = self
+            .builder
+            .build_int_z_extend(units, self.i64_ty, "units64")
+            .map_err(|e| e.to_string())?;
+        let room = self
+            .builder
+            .build_left_shift(units, self.i64_ty.const_int(4, false), "room")
+            .map_err(|e| e.to_string())?;
+        let longer = self
+            .builder
+            .build_int_add(len, self.i64_ty.const_int(1, false), "longer")
+            .map_err(|e| e.to_string())?;
+        let slots = self
+            .builder
+            .build_int_mul(longer, self.i64_ty.const_int(VALUE_SIZE, false), "slots")
+            .map_err(|e| e.to_string())?;
+        // The header and the list's head before its slots.
+        let need = self
+            .builder
+            .build_int_add(slots, self.i64_ty.const_int(16 + LIST_HEAD, false), "need")
+            .map_err(|e| e.to_string())?;
+        let fits = self
+            .builder
+            .build_int_compare(IntPredicate::ULE, need, room, "fits")
+            .map_err(|e| e.to_string())?;
+        let fast = self.context.append_basic_block(function, "append");
+        self.builder
+            .build_conditional_branch(fits, fast, slow)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(fast);
+        let end = self.list_slot(list, len)?;
+        self.copy_words(end, piece)?;
+        self.zero_value(piece)?;
+        self.builder
+            .build_store(list, longer)
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(slow);
         Ok(())
     }
 
@@ -6766,13 +7033,61 @@ impl<'a, 'm> Gen<'a, 'm> {
         } else {
             self.fn_release
         };
+        let wasm = self.wasm;
         self.branch_on(
             heap,
             |gen| {
-                gen.builder
-                    .build_call(helper, &[slot.into()], "")
+                if wasm {
+                    gen.builder
+                        .build_call(helper, &[slot.into()], "")
+                        .map_err(|e| e.to_string())?;
+                    return Ok(());
+                }
+                // Native: a block something else still holds only loses a
+                // count, in line; the call is for the last reference.
+                let block = gen.load_list(slot)?;
+                let count = gen.block_word_i32(block, -16)?;
+                let last = gen
+                    .builder
+                    .build_int_compare(
+                        IntPredicate::EQ,
+                        count,
+                        gen.i32_ty.const_int(1, false),
+                        "last",
+                    )
                     .map_err(|e| e.to_string())?;
-                Ok(())
+                gen.branch_on(
+                    last,
+                    |gen| {
+                        gen.builder
+                            .build_call(helper, &[slot.into()], "")
+                            .map_err(|e| e.to_string())?;
+                        Ok(())
+                    },
+                    |gen| {
+                        let less = gen
+                            .builder
+                            .build_int_sub(count, gen.i32_ty.const_int(1, false), "less")
+                            .map_err(|e| e.to_string())?;
+                        let at = unsafe {
+                            gen.builder
+                                .build_gep(
+                                    gen.i8_ty,
+                                    block,
+                                    &[gen.i64_ty.const_int((-16i64) as u64, true)],
+                                    "countat",
+                                )
+                                .map_err(|e| e.to_string())?
+                        };
+                        gen.builder
+                            .build_store(at, less)
+                            .map_err(|e| e.to_string())?;
+                        if clear {
+                            gen.zero_value(slot)?;
+                        }
+                        Ok(())
+                    },
+                )
             },
             |_| Ok(()),
         )

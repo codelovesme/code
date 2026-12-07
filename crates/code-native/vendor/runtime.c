@@ -368,8 +368,10 @@ static int blocks_counted(void) {
  * 370 instructions a block (binary_trees, 2026-12-07) — as much as C pays,
  * and the whole of what C's version of that benchmark costs. A block of up
  * to POOL_MAX bytes now comes from a free list per size, 16 bytes apart,
- * carved out of 64 KiB chunks that are kept for the program's life; a
- * bigger one is malloc's as before.
+ * carved out of 16 KiB chunks kept for the program's life, one size to a
+ * chunk and every chunk on a 64-byte line, so each 64-byte block is one
+ * cache line (binary_trees: L1 misses −26%); a bigger one is malloc's as
+ * before.
  *
  * A block's size class is in its header (`pool_class`; a malloc'd block's
  * size there instead, see MALLOC_ROOM), so a block is exactly its header
@@ -388,10 +390,10 @@ static int blocks_counted(void) {
 #ifndef CODE_WASM
 #define POOL_CLASSES 32
 #define POOL_MAX ((size_t)POOL_CLASSES * 16)
-#define POOL_CHUNK ((size_t)64 * 1024)
+#define POOL_CHUNK ((size_t)16 * 1024)
 static __thread void *pool_free[POOL_CLASSES + 1];
-static __thread char *pool_at;
-static __thread char *pool_end;
+static __thread char *pool_at[POOL_CLASSES + 1];
+static __thread char *pool_end[POOL_CLASSES + 1];
 
 /* A malloc'd block's `pool_class`: this bit, and its size in 16-byte
  * units, so growing a long list need not ask malloc how big it is each
@@ -431,16 +433,19 @@ static __attribute__((noinline)) CodeHeader *block_carve(size_t bytes) {
     if (bytes <= POOL_MAX) {
         unsigned int cls = (unsigned int)((bytes + 15) >> 4);
         size_t size = (size_t)cls << 4;
-        if ((size_t)(pool_end - pool_at) < size) {
-            char *chunk = malloc(POOL_CHUNK);
+        if ((size_t)(pool_end[cls] - pool_at[cls]) < size) {
+            /* On a 64-byte line, so a 64-byte block is one line. Chunks
+             * are never freed, so the start malloc gave is not kept. */
+            char *chunk = malloc(POOL_CHUNK + 64);
             if (!chunk) {
                 return NULL;
             }
-            pool_at = chunk;
-            pool_end = chunk + POOL_CHUNK;
+            chunk = (char *)(((uintptr_t)chunk + 63) & ~(uintptr_t)63);
+            pool_at[cls] = chunk;
+            pool_end[cls] = chunk + POOL_CHUNK;
         }
-        h = (CodeHeader *)pool_at;
-        pool_at += size;
+        h = (CodeHeader *)pool_at[cls];
+        pool_at[cls] += size;
         h->pool_class = cls;
         return h;
     }

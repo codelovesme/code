@@ -54,6 +54,11 @@ changes moved many baselines.
 | 2026-12-07 | binary_trees: an object literal's fields written into its scratch with no call (`hand_value_bare`: numbers and nulls stored, temporaries moved, elements and fields read in place and their count raised in line) | depth 16: 837 → 700 M instructions; in-cache tree 93 → 78 ms | **kept** | was nine calls a node |
 | 2026-12-07 | binary_trees: the live-block count (an atomic add on every allocation and free) only under `CODE_CHECK_LEAKS`; release's loop reads the block pointer once and grows its stack only when full; a malloc'd block's size kept in its header (no `malloc_usable_size` per append) | depth 16: 700 → 624 M instructions; in-cache tree 78 → 61 ms | **kept** | the atomic was the larger part of the time |
 | 2026-12-07 | binary_trees: `stack += node.l` copies the field into its temporary in line (no `code_copy`); `room_for`'s has-room check and the pool's free-list pop in line, the rest out of line | depth 16: 624 → 526 M instructions (C: 533 M) | **kept** | |
+| 2026-12-07 | binary_trees: each pool size class carves from its own 16 KiB chunks (`pool_at[cls]`, `pool_end[cls]`), each chunk 64-byte aligned by hand (malloc + 64, rounded up; no `aligned_alloc`, for mingw) | depth 12 × 200: L1 misses 13.9 → 10.3 M; 110 → ~92 ms | **kept** | the earlier rejection was at depth 16, where the tree does not fit in cache; in cache the alignment pays |
+| 2026-12-07 | binary_trees: in-line fast paths in hot code, falling back to the old call: `gen_take_last` (`stack[length - 1]`), `gen_drop_last` (`stack[0, length - 1)`), `append_in_line` (`+=`, native only: reads the room from the header's `pool_class`, unset in wasm) | depth 12 × 200: 91 → 82 ms; Aquarium wasm unchanged (928,886 B) | **kept** | helpers `alone_list`, `block_word_i32`, `list_len`, `list_slot`, `zero_value` |
+| 2026-12-07 | `release_if_heap`, native only: a count above 1 is lowered in line; only the last reference calls `code_release`/`code_clear` | small gain | **kept** | |
+| 2026-12-07 | Release queue: lower children's counts lazily instead of recursing | L1 misses 10.26 → 9.80 M but ~3% slower (a serial dependency chain) | **rejected** | |
+| 2026-12-07 | `__builtin_prefetch` 8 elements ahead in release's loop | no change | **rejected** | |
 
 ## What is left after 2026-12-07
 
