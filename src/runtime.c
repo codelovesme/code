@@ -4461,6 +4461,55 @@ static void text_push_number(TextBuf *t, double d) {
         text_push(t, at, (size_t)(end - at));
         return;
     }
+    /* A short decimal — 0.28, 5.2, 0.9611, the alphas, scales and colours a
+     * drawing sends — is written without the search below and, on wasm,
+     * without calling out to the page, which cost Aquarium's frames 28% of
+     * their time (2026-12-07). For each count of decimals k, the nearest
+     * integers c to |d|·10^k are candidates; `c / 10^k == |d|` decides
+     * whether "c·10^-k" reads back as `d`: c and 10^k (k ≤ 22) are exact
+     * doubles, so that one correctly rounded division is what reading the
+     * text would give (Clinger's fast path). The first k that works gives
+     * the fewest digits. Only up to 15 significant digits: two decimals that
+     * short differ by at least 10^-15 of their size, more than the spacing
+     * of doubles there (2^-52), so at most one of them reads back as `d` —
+     * the one the search below would find. */
+    {
+        double a = d < 0 ? -d : d;
+        double scale = 1.0;
+        for (int k = 1; k <= 22; k++) {
+            scale *= 10.0;
+            double v = a * scale;
+            if (v >= 1e15) {
+                break;
+            }
+            unsigned long long near = (unsigned long long)(v + 0.5);
+            unsigned long long found = 0;
+            for (int step = 0; step < 3 && !found; step++) {
+                unsigned long long c = step == 0 ? near : step == 1 ? near + 1 : near - 1;
+                if (c != 0 && (double)c / scale == a) {
+                    found = c;
+                }
+            }
+            if (!found) {
+                continue;
+            }
+            char digits[40];
+            char *end = digits + sizeof digits;
+            char *at = end;
+            for (int i = 0; i < k; i++) {
+                *--at = (char)('0' + found % 10);
+                found /= 10;
+            }
+            *--at = '.';
+            do {
+                *--at = (char)('0' + found % 10);
+                found /= 10;
+            } while (found);
+            if (d < 0) *--at = '-';
+            text_push(t, at, (size_t)(end - at));
+            return;
+        }
+    }
     /* 41 significant digits: more than the 17 any double needs to round-trip,
      * so `full` is the exact expansion as far as the rounding below can care. */
     char exact[80];

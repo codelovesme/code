@@ -36,6 +36,12 @@ changes moved many baselines.
 | 2026-12-07 | Both together | snapshots 107 → 64 ms (C 40 ms); spectral_norm 193 → 158 ms (C 158 ms); points 2.1 → 1.9 ms; others unchanged; document_1m 100 ms; Aquarium wasm 898K → 884K; null errors identical; tests 358/358 | **kept** | `tests/checked_number_add.code` |
 
 | 2026-12-07 | `stack = stack[0, length - 1)` compiled to `code_drop_last`: the last element let go in place, no bounds built (`length`, two numbers, `code_slice_into` otherwise) | binary_trees instructions 88 M → 80 M (−9%), time 10.5 → 10.0 ms (C 3.4 ms; within this machine's noise); other workloads and Aquarium wasm unchanged; errors identical; tests 359/359 | **kept** (small) | `tests/drop_last.code` |
+| 2026-12-07 | Small-block pool in `runtime.c` (free list per 16-byte size class, 64 KiB chunks, 8-byte class tag before the header; malloc above 512 bytes) | binary_trees ×100 reps 102 → 93 ms (C 35 ms); instructions 80 M → 57 M (−29%) but time only −10% | **measured, not yet committed** | see "binary_trees, measured" below |
+| 2026-12-07 | `code_blocks_add` as a plain add instead of `__atomic_add_fetch` (on top of the pool) | binary_trees ×100 93 → 87 ms | **measured only** — the counter is atomic because module threads allocate; a per-thread counter would be needed |  |
+| 2026-12-07 | Experiment: C's binary_trees with nodes padded to 92 bytes, Code's object size | 35 → 38 ms | **finding** — object size is not what makes Code 3× slower | |
+| 2026-12-07 | Aquarium frame, measured in Chrome (30 fish; time inside `code_event_fire` minus the page halves' time in `code_web_ask`) | old compiler 5.57 ms wasm a frame, this PR before the next line 5.42 ms; JS halves 4.2 ms | **baseline** | `globalThis.__aq` wrapper in a copy of `host.mjs` |
+| 2026-12-07 | Number → text: fractions over 1024 written exactly, without the page (first version) | Aquarium wasm 5.42 → 5.23 ms | **superseded** by the next line | the frame's numbers are decimals (0.28, 0.9611), not eighths |
+| 2026-12-07 | Number → text: any decimal of ≤ 15 significant digits written directly (`c / 10^k == |d|`, Clinger's fast path); the shortest-digits search, and on wasm its calls to the page, only for the rest | Aquarium wasm 5.42 → 4.22 ms a frame (−22%); calls to the page 280 → 52 a frame; 4.24 M values (random doubles included) spelled identically to before | **kept** | `tests/number_text_short.code`; `tests/wasm_events.code` now counts thirds, which still ask |
 ## What is left after 2026-12-07
 
 snapshots' inner loop now keeps `total` in a register (64 ms, C 40 ms).
@@ -57,3 +63,21 @@ copies its key names into its own block; sharing the program's static keys
 would break the `[slots][key pointers][key chars]` layout that in-place
 growth and the module runtimes rely on — a value-layout change, design
 first.
+
+binary_trees, measured (2026-12-07), per tree node, Code vs C: 700 vs 408
+instructions (after the pool; 980 before), 445 vs 151 memory accesses,
+9.4 vs 2.2 L1 misses, 1.8 vs 0.9 branch mispredicts. C's 408 are almost
+all malloc and free. Not the cause: object size (padded C nodes cost +8%),
+branch mispredicts (~0.4 ms of 10), malloc (the pool removes it and saves
+only 10%). The cause: twelve runtime calls a node, each passing values
+through memory slots — the instruction count falls with the pool but the
+cycles barely do. Closing it means generating object creation, appends,
+element reads and refcounts in line rather than calling for each.
+
+Aquarium after 2026-12-07 (Chrome's JS self-profiler, 30 fish): 80% of a
+frame is the `canvas` module — the particle written as JSON in wasm,
+decoded and parsed in JS, then drawn. Object creation is a few percent, so
+in-line object creation would not move Aquarium much. What would: sending
+canvas its commands as numbers in memory rather than JSON text (a change to
+the canvas module's protocol, so the owner's call), and `math` (`SinCos`,
+`Sqrt`, `Floor` through a module dispatch, 13–16%).
