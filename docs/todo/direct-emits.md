@@ -62,7 +62,16 @@ boundary.
       `emit Name { … } to this`. Done 2026-12-07: an emit 151 → 87 ns, and
       88 ns with 100 other handlers (was 1,189); Aquarium's wasm a frame
       ~3.2 → ~2.3 ms.
-- [ ] 2. Number fields and number answers in registers.
+- [x] 2a. Answers kept as their fields. A handler whose every `return`
+      writes the same class with the same keys writes those fields into
+      slots its caller hands it, and answers 1. A `get r` read only as
+      `r.field` (`kinds::Kinds::answers`) keeps the slots as `r`; anyone
+      else gets the object built from them. Done 2026-12-07: an emit
+      87 → 31 ns (1,245 → 204 instructions since the start); Aquarium's
+      wasm a frame ~2.35 → ~2.05 ms; wasm +3%.
+- [ ] 2b. Number fields and number answers in registers: what is left of
+      an emit is moving values between slots through small runtime calls
+      (`code_move`, `code_copy`, `code_number`, `code_clear`, `code_null`).
 - [ ] 3. Particles built only where they leave the program's own code.
 
 Each step is measured against the emit micro-benchmark, the workloads,

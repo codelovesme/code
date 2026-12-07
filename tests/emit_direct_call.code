@@ -73,3 +73,68 @@ loop i over [1, 2, 3, 4]
     emit Twice { v = i } to this get t
     total = total + t.value
 assert total = 20
+
+| An answer read only field by field is kept as its fields, not built as
+| an object (`answer_shapes`, `kinds::Kinds::answers`). These must read as
+| the object did: every return the same shape, a key the shape lacks, an
+| Exception or a null in place of the shaped answer, and recursion.
+Halve { v } =>
+    if v < 0, return Half { value = 0, sign = "negative" }
+    return Half { value = v / 2, sign = "positive" }
+emit Halve { v = 9 } to this get h
+assert h.value = 4.5
+assert h.sign = "positive"
+assert h.missing = null
+emit Halve { v = -3 } to this get h2
+assert h2.value = 0
+assert h2.sign = "negative"
+
+| A failing handler answers an Exception, read the same way.
+Strict { v } =>
+    assert v > 0
+    return Fine { value = v }
+emit Strict { v = 0 } to this get s
+assert s.message ≠ null
+assert s.value = null
+emit Strict { v = 2 } to this get s2
+assert s2.value = 2
+
+| A handler that sometimes says nothing: reading a field of null fails, as
+| it did, and inside a handler that failure is its Exception.
+Maybe { v } =>
+    if v > 0, return Some { value = v }
+Reader { v } =>
+    emit Maybe { v = v } to this get m
+    return Read { value = m.value }
+emit Reader { v = 5 } to this get got
+assert got.value = 5
+emit Reader { v = 0 } to this get gone
+assert gone ∈ Exception
+
+| Recursion through kept answers.
+Depth { level } =>
+    if level = 0, return Level { value = 0 }
+    emit Depth { level = level - 1 } to this get below
+    return Level { value = below.value + 1 }
+emit Depth { level = 20 } to this get deep
+assert deep.value = 20
+
+| Used whole somewhere: kept as an object, so all of it reads as one.
+emit Halve { v = 4 } to this get whole
+assert whole = Half { value = 2, sign = "positive" }
+assert whole ∈ Half
+
+| The same handler sent dynamically still builds the object.
+hp = Halve { v = 1 }
+emit hp to this get dyn
+assert dyn = Half { value = 0.5, sign = "positive" }
+
+| Kept answers in a loop, with heap values in the fields.
+Wrap { v } =>
+    return Wrapped { items = [v, v], label = "n$v" }
+labels = ""
+loop k over [1, 2, 3]
+    emit Wrap { v = k } to this get w
+    labels = labels + w.label
+    assert w.items = [k, k]
+assert labels = "n1n2n3"

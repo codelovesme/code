@@ -36,6 +36,13 @@ pub(crate) enum Kind {
 pub(crate) struct Kinds {
     pub top: HashMap<String, Kind>,
     pub handlers: HashMap<String, HashMap<String, Kind>>,
+    /// Names bound only by `emit … get name` and read only as `name.field`
+    /// (never `_class`, never whole, never assigned): an answer the
+    /// compiled program may keep as its fields rather than as an object
+    /// (codegen.rs's `gen_direct_emit`). The top level's, then each
+    /// handler's.
+    pub answers_top: HashSet<String>,
+    pub answers: HashMap<String, HashSet<String>>,
 }
 
 pub(crate) fn of_program(program: &Program) -> Kinds {
@@ -73,11 +80,18 @@ pub(crate) fn of_program_reading(program: &Program, checked: &HashSet<usize>) ->
     let mut kinds = Kinds {
         top: top.classify(&mentioned, checked),
         handlers: HashMap::new(),
+        // A handler can read a top-level name, and that read is the whole
+        // value: a name any handler mentions is left alone.
+        answers_top: top.answers(&mentioned),
+        answers: HashMap::new(),
     };
     for (class, function) in &handlers {
         kinds
             .handlers
             .insert(class.clone(), function.classify(&top_names, checked));
+        kinds
+            .answers
+            .insert(class.clone(), function.answers(&HashSet::new()));
     }
     kinds
 }
@@ -91,6 +105,10 @@ struct Function<'p> {
     bound: HashSet<String>,
     /// Every name read or written — what another function could share.
     mentioned: HashSet<String>,
+    /// Bound by `emit … get name`.
+    got: HashSet<String>,
+    /// Bound some other way, assigned, or read other than as `name.field`.
+    whole: HashSet<String>,
 }
 
 impl<'p> Function<'p> {
@@ -101,6 +119,7 @@ impl<'p> Function<'p> {
             match stmt {
                 Stmt::Assign { name, value, .. } => {
                     self.mentioned.insert(name.clone());
+                    self.whole.insert(name.clone());
                     self.expr(value);
                     self.assigned.push((name.clone(), value));
                 }
@@ -153,7 +172,11 @@ impl<'p> Function<'p> {
                         EmitTarget::Core | EmitTarget::This | EmitTarget::Base => {}
                     }
                     match result {
-                        Some(EmitResult::Whole(name)) => self.bind(name),
+                        Some(EmitResult::Whole(name)) => {
+                            self.bound.insert(name.clone());
+                            self.mentioned.insert(name.clone());
+                            self.got.insert(name.clone());
+                        }
                         Some(EmitResult::Fields(fields)) => {
                             for field in fields {
                                 self.bind(&field.name);
@@ -182,6 +205,16 @@ impl<'p> Function<'p> {
     fn bind(&mut self, name: &str) {
         self.bound.insert(name.to_string());
         self.mentioned.insert(name.to_string());
+        self.whole.insert(name.to_string());
+    }
+
+    /// The names an answer may be kept as fields for: see `Kinds::answers`.
+    fn answers(&self, excluded: &HashSet<String>) -> HashSet<String> {
+        self.got
+            .iter()
+            .filter(|name| !self.whole.contains(*name) && !excluded.contains(*name))
+            .cloned()
+            .collect()
     }
 
     fn expr(&mut self, expr: &Expr) {
@@ -189,6 +222,15 @@ impl<'p> Function<'p> {
             Expr::Number(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null => {}
             Expr::Ident(name) => {
                 self.mentioned.insert(name.clone());
+                self.whole.insert(name.clone());
+            }
+            // `name.field` reads the answer's field, not the answer whole.
+            Expr::Field(value, field)
+                if field != "_class" && matches!(&**value, Expr::Ident(_)) =>
+            {
+                if let Expr::Ident(name) = &**value {
+                    self.mentioned.insert(name.clone());
+                }
             }
             Expr::Interpolated(parts) | Expr::Array(parts) => {
                 for part in parts {
@@ -383,5 +425,37 @@ mod tests {
         assert_eq!(k.handlers["Step"].get("dx2"), Some(&Kind::Number));
         assert_eq!(k.top.get("v"), None);
         assert_eq!(k.top.get("w"), Some(&Kind::Number));
+    }
+
+    #[test]
+    fn an_answer_read_only_by_field_may_be_kept_as_fields() {
+        let k = kinds(concat!(
+            "Twice { v } =>\n",
+            "    emit Half { v = v } to this get h\n",
+            "    return Num { value = h.value * 4 }\n",
+            "emit Twice { v = 1 } to this get a\n",
+            "x = a.value\n",
+            "emit Twice { v = 2 } to this get b\n",
+            "y = b\n",
+            "emit Twice { v = 3 } to this get c\n",
+            "z = c._class\n",
+            "emit Twice { v = 4 } to this get d\n",
+            "d = 5\n",
+        ));
+        assert!(k.answers["Twice"].contains("h"));
+        assert!(k.answers_top.contains("a"));
+        assert!(!k.answers_top.contains("b"), "read whole");
+        assert!(!k.answers_top.contains("c"), "its class read");
+        assert!(!k.answers_top.contains("d"), "assigned");
+    }
+
+    #[test]
+    fn a_top_level_answer_a_handler_mentions_is_not_kept() {
+        let k = kinds(concat!(
+            "emit Twice { v = 1 } to this get a\n",
+            "Show =>\n",
+            "    return Shown { value = a.value }\n",
+        ));
+        assert!(!k.answers_top.contains("a"));
     }
 }
