@@ -48,6 +48,13 @@ changes moved many baselines.
 | 2026-12-07 | Emit without runtime calls on the way through: numbers stored in line into argument and answer slots, copies/nulls/clears call only for heap values, the handler owns its argument slots (no copy in, cleared on exit) | emit micro-benchmark 31 → 9.2 ns | **kept** | `docs/todo/direct-emits.md` step 2b |
 | 2026-12-07 | Small handlers that emit to no handler inlined into callers (`alwaysinline`, ≤ 4 statements, no loop) | emit 9.2 → 6.8 ns native; Aquarium wasm 951K → 1,280K | **kept native only**; rejected for wasm | step 2b |
 | 2026-12-07 | Handler exit: heap check in line at every slot instead of `code_clear` | native emit 8.1 → 5.2 ns; Aquarium wasm +32K (3%) | **kept native only**; wasm keeps calls | step 2b |
+| 2026-12-07 | binary_trees: object literals keep the program's constant key list instead of copying keys into every object (`code_object_literal`, `code_object_template`; `grow_object_in_place` moves such an object before adding a key) | depth 16: 910 → 845 M instructions, LL misses 4.9 → 2.7 M; 285 → 225 ms | **kept** | a `{ l, r }` 112 → 80 bytes |
+| 2026-12-07 | binary_trees: a block's pool class in its header (`rc` 32 bits + `pool_class`) instead of an 8-byte tag in front of it | depth 16: LL misses 2.7 M → 236 K; 225 → ~185 ms | **kept** | a `{ l, r }` 80 → 64 bytes, one cache line; codegen reads the count as an i32 |
+| 2026-12-07 | binary_trees: each pool size class carved from its own 64-byte-aligned chunks, so every 64-byte block sits on one line | depth 16 within noise (178 vs 185 ms) | **rejected** | |
+| 2026-12-07 | binary_trees: an object literal's fields written into its scratch with no call (`hand_value_bare`: numbers and nulls stored, temporaries moved, elements and fields read in place and their count raised in line) | depth 16: 837 → 700 M instructions; in-cache tree 93 → 78 ms | **kept** | was nine calls a node |
+| 2026-12-07 | binary_trees: the live-block count (an atomic add on every allocation and free) only under `CODE_CHECK_LEAKS`; release's loop reads the block pointer once and grows its stack only when full; a malloc'd block's size kept in its header (no `malloc_usable_size` per append) | depth 16: 700 → 624 M instructions; in-cache tree 78 → 61 ms | **kept** | the atomic was the larger part of the time |
+| 2026-12-07 | binary_trees: `stack += node.l` copies the field into its temporary in line (no `code_copy`); `room_for`'s has-room check and the pool's free-list pop in line, the rest out of line | depth 16: 624 → 526 M instructions (C: 533 M) | **kept** | |
+
 ## What is left after 2026-12-07
 
 snapshots' inner loop now keeps `total` in a register (64 ms, C 40 ms).

@@ -424,8 +424,6 @@ pub(crate) fn compile_to_object_traced(
                 i8_ptr_ptr_ty.into(),
                 i8_ptr_ty.into(),
                 i64_ty.into(),
-                i8_ptr_ty.into(),
-                i64_ty.into(),
             ],
             false,
         ),
@@ -1111,7 +1109,6 @@ pub(crate) fn compile_to_object_traced(
         layouts: Default::default(),
         shapes: HashMap::new(),
         take_last_sites: take_last_sites(&program.statements),
-        object_templates: HashMap::new(),
         str_constants: HashMap::new(),
         likely_numbers: std::collections::HashSet::new(),
         mostly_empty: std::collections::HashSet::new(),
@@ -1595,7 +1592,6 @@ struct Gen<'a, 'm> {
     /// `code_object_literal`, and its address is the objects' shape.
     shapes: HashMap<Vec<String>, PointerValue<'a>>,
     take_last_sites: HashSet<usize>,
-    object_templates: HashMap<Vec<String>, (PointerValue<'a>, usize)>,
     /// One read-only value slot per string literal (`str_constant`).
     str_constants: HashMap<String, PointerValue<'a>>,
     /// Slots read where the program only ever puts a number (or null):
@@ -5024,6 +5020,18 @@ impl<'a, 'm> Gen<'a, 'm> {
                         self.gen_text_parts(slot, parts, true)?;
                         return self.check_failed();
                     }
+                    // An element or a field (`stack += node.l`) is copied
+                    // into a temporary in line, its count raised, and handed
+                    // over: no `code_copy`.
+                    if let Expr::Index(..) | Expr::Field(..) = &**rhs {
+                        let piece = self.alloc_temp("piece")?;
+                        self.hand_value_bare(piece, rhs)?;
+                        self.gen_add_into(self.fn_add_take, slot, piece)?;
+                        if let Some(at) = self.temps.iter().rposition(|(ptr, _, _)| *ptr == piece) {
+                            self.temps[at].2 = true;
+                        }
+                        return self.check_failed();
+                    }
                     let piece = self.gen_expr(rhs)?;
                     // A part just computed into a temporary is handed over,
                     // as `gen_assign` moves one; `code_add_take` leaves it
@@ -5311,12 +5319,25 @@ impl<'a, 'm> Gen<'a, 'm> {
                     .map_err(|e| e.to_string())?
                     .into_int_value())
             };
-            let count = header_word(-16, "count")?;
+            // The block's count is the i32 at -16 (runtime.c's `CodeHeader`).
+            let count_at = unsafe {
+                b.build_gep(
+                    i8_ty,
+                    block,
+                    &[i64_ty.const_int((-16i64) as u64, true)],
+                    "countat",
+                )
+                .map_err(|e| e.to_string())?
+            };
+            let count = b
+                .build_load(self.i32_ty, count_at, "count")
+                .map_err(|e| e.to_string())?
+                .into_int_value();
             let mut ok = b
                 .build_int_compare(
                     IntPredicate::EQ,
                     count,
-                    self.i64_ty.const_int(1, false),
+                    self.i32_ty.const_int(1, false),
                     "alone",
                 )
                 .map_err(|e| e.to_string())?;
@@ -5606,36 +5627,6 @@ impl<'a, 'm> Gen<'a, 'm> {
         let ptr = global.as_pointer_value();
         self.str_constants.insert(text.to_string(), ptr);
         ptr
-    }
-
-    fn object_template(&mut self, order: &[String]) -> (PointerValue<'a>, usize) {
-        if let Some(template) = self.object_templates.get(order) {
-            return *template;
-        }
-        let mut offsets = Vec::new();
-        let mut chars = Vec::new();
-        for key in order {
-            offsets.extend_from_slice(&((chars.len() + 4) as u32).to_le_bytes());
-            chars.extend_from_slice(&key_hash(key).to_le_bytes());
-            chars.extend_from_slice(key.as_bytes());
-            chars.push(0);
-        }
-        offsets.extend(chars);
-        let data = self.i8_ty.const_array(
-            &offsets
-                .iter()
-                .map(|b| self.i8_ty.const_int(u64::from(*b), false))
-                .collect::<Vec<_>>(),
-        );
-        let global = self
-            .module
-            .add_global(data.get_type(), None, "objecttemplate");
-        global.set_initializer(&data);
-        global.set_constant(true);
-        global.set_linkage(Linkage::Private);
-        let result = (global.as_pointer_value(), offsets.len());
-        self.object_templates.insert(order.to_vec(), result);
-        result
     }
 
     /// The constant key list for objects built with exactly these keys, in
@@ -6660,6 +6651,112 @@ impl<'a, 'm> Gen<'a, 'm> {
         )
     }
 
+    /// The sixteen bytes of `src` into `dst`.
+    fn copy_words(&self, dst: PointerValue<'a>, src: PointerValue<'a>) -> Result<(), String> {
+        for offset in [0, 8] {
+            let from = self.value_field(src, offset)?;
+            let word = self
+                .builder
+                .build_load(self.i64_ty, from, "word")
+                .map_err(|e| e.to_string())?;
+            let to = self.value_field(dst, offset)?;
+            self.builder
+                .build_store(to, word)
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// `code_retain(slot)` in line: one more reference on the block of a
+    /// value on the heap, its count the i32 sixteen bytes before the payload
+    /// (runtime.c's `CodeHeader`); nothing otherwise.
+    fn retain_in_line(&mut self, slot: PointerValue<'a>) -> Result<(), String> {
+        let heap = self.holds_heap(slot)?;
+        self.branch_on(
+            heap,
+            |gen| {
+                let block = gen.load_list(slot)?;
+                let count_at = unsafe {
+                    gen.builder
+                        .build_gep(
+                            gen.i8_ty,
+                            block,
+                            &[gen.i64_ty.const_int((-16i64) as u64, true)],
+                            "countat",
+                        )
+                        .map_err(|e| e.to_string())?
+                };
+                let count = gen
+                    .builder
+                    .build_load(gen.i32_ty, count_at, "count")
+                    .map_err(|e| e.to_string())?
+                    .into_int_value();
+                let more = gen
+                    .builder
+                    .build_int_add(count, gen.i32_ty.const_int(1, false), "more")
+                    .map_err(|e| e.to_string())?;
+                gen.builder
+                    .build_store(count_at, more)
+                    .map_err(|e| e.to_string())?;
+                Ok(())
+            },
+            |_| Ok(()),
+        )
+    }
+
+    /// `number` into a slot that holds nothing on the heap: two stores.
+    fn store_number_bare(&self, slot: PointerValue<'a>, n: FloatValue<'a>) -> Result<(), String> {
+        self.builder
+            .build_store(slot, self.i64_ty.const_zero())
+            .map_err(|e| e.to_string())?;
+        let at = self.value_field(slot, 8)?;
+        self.builder.build_store(at, n).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// One value into a slot known to hold nothing on the heap (a cleared
+    /// scratch slot, such as an object literal's), with no runtime call: a
+    /// number is two stores, a temporary's value moves (its sixteen bytes,
+    /// the temporary zeroed), and anything else (a variable, an element, a
+    /// field, read where it stands through `gen_peek`) is copied with its
+    /// count raised in line. binary_trees' `up += { l = level[j], r =
+    /// level[j + 1] }` was nine calls a node.
+    fn hand_value_bare(&mut self, dest: PointerValue<'a>, value: &Expr) -> Result<(), String> {
+        if let Expr::Null = value {
+            let null = self.null_constant();
+            return self.copy_words(dest, null);
+        }
+        let value_mark = self.temps.len();
+        let val = match value {
+            Expr::Index(..) | Expr::Field(..) => Val::Boxed(self.gen_peek(value)?),
+            _ => self.gen_operand(value)?,
+        };
+        let val = self.settle(val)?;
+        if let Val::Num(n) = val {
+            self.store_number_bare(dest, n)?;
+        } else {
+            let value_ptr = self.box_val(val)?;
+            let temp = (value_mark..self.temps.len())
+                .rev()
+                .find(|&t| self.temps[t].0 == value_ptr && self.temps[t].1 == 1);
+            self.copy_words(dest, value_ptr)?;
+            match temp {
+                Some(t) => {
+                    for offset in [0, 8] {
+                        let at = self.value_field(value_ptr, offset)?;
+                        self.builder
+                            .build_store(at, self.i64_ty.const_zero())
+                            .map_err(|e| e.to_string())?;
+                    }
+                    self.temps[t].2 = true;
+                }
+                None => self.retain_in_line(dest)?,
+            }
+        }
+        self.clear_temps_from(value_mark)?;
+        self.bound_block()
+    }
+
     /// `code_release(slot)`, called only when the slot holds something on
     /// the heap; nothing to do otherwise.
     fn release_if_heap(&mut self, slot: PointerValue<'a>, clear: bool) -> Result<(), String> {
@@ -7453,45 +7550,20 @@ impl<'a, 'm> Gen<'a, 'm> {
                     }
 
                     // The destination keeps its own reference. Everything
-                    // used to compute this field value can be cleared before
-                    // the next field; computed-key temporaries were allocated
-                    // above this watermark and deliberately remain until
-                    // `code_object` copies their characters.
-                    let value_mark = self.temps.len();
-                    let value_ptr = self.gen_expr(value)?;
+                    // used to compute this field value is cleared before the
+                    // next field; computed-key temporaries were allocated
+                    // before and deliberately remain until `code_object`
+                    // copies their characters. The scratch slot is empty
+                    // (cleared at the statement's end, or zeroed by
+                    // `code_object_template`), so the value goes in with no
+                    // call (`hand_value_bare`).
                     let dest = self.slot_at(values_buf, i as u64, "objelem")?;
-                    // A value this field just computed into a temporary is
-                    // moved, as `gen_assign` moves one: copying it (a retain)
-                    // and clearing the temporary (a release) did nothing.
-                    let temp = (value_mark..self.temps.len())
-                        .rev()
-                        .find(|&at| self.temps[at].0 == value_ptr && self.temps[at].1 == 1);
-                    let helper = if temp.is_some() {
-                        self.fn_move
-                    } else {
-                        self.fn_copy
-                    };
-                    self.builder
-                        .build_call(helper, &[dest.into(), value_ptr.into()], "")
-                        .map_err(|e| e.to_string())?;
-                    if let Some(at) = temp {
-                        self.temps[at].2 = true;
-                    }
-                    self.clear_temps_from(value_mark)?;
-                    self.bound_block()?;
+                    self.hand_value_bare(dest, value)?;
                 }
 
                 let out = self.alloc_temp("obj")?;
                 let len_val = self.i64_ty.const_int(len, false);
                 if all_literal && len > 0 && self.hot() {
-                    let order: Vec<String> = fields
-                        .iter()
-                        .map(|(key, _)| match key {
-                            FieldKey::Literal(key) => key.clone(),
-                            _ => unreachable!("all literal"),
-                        })
-                        .collect();
-                    let (data, bytes) = self.object_template(&order);
                     self.builder
                         .build_call(
                             self.fn_object_template,
@@ -7500,8 +7572,6 @@ impl<'a, 'm> Gen<'a, 'm> {
                                 shape.unwrap().into(),
                                 values_buf.into(),
                                 len_val.into(),
-                                data.into(),
-                                self.i64_ty.const_int(bytes as u64, false).into(),
                             ],
                             "",
                         )

@@ -242,7 +242,9 @@ typedef enum { CODE_NUMBER, CODE_STR, CODE_BOOL, CODE_NULL, CODE_ARRAY, CODE_OBJ
 /* The head of a list's or an object's block: how many elements it has, and
  * (an object's) where its keys are. The elements follow it, one
  * `CODE_VALUE_SLOT_SIZE` slot each — `code_list_items`. An object's key
- * pointers and their characters come after its slots, in the same block.
+ * pointers and their characters come after its slots, in the same block,
+ * or (an object literal's) are a constant of the program that built it;
+ * read them, never write them.
  * The block's refcount and spare word are just before this head, like every
  * block's (ticket 122 stage C.2: a value is 16 bytes; it was 80 while each
  * one carried its list's fields itself). */

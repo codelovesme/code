@@ -283,7 +283,14 @@ void code_take_failure(CodeValue *out) {
  * actually test. */
 
 typedef struct {
-    long long rc;
+    /* References. 32 bits: a block held by two billion slots would need
+     * 32 GiB of slots first. Generated code reads it (codegen's in-place
+     * list writes check it is 1) as the i32 at payload - 16. */
+    int rc;
+    /* Native: the block's size class in the small-block pool; for a
+     * malloc'd block MALLOC_ROOM plus its size in 16-byte units, or 0 when
+     * that does not fit (see "Small blocks"). Unused in wasm. */
+    unsigned int pool_class;
     /* A string block's byte length plus one in its low 58 bits, with a
      * capacity exponent in its high six bits (see `remember_text`), 0
      * until then (`text_length`). An object block's *shape*: the address of
@@ -334,22 +341,41 @@ static void drop_object_index(const CodeValue *v);
  * (`code_native_close`). */
 static long long live_blocks = 0;
 
-#define code_blocks_add(n) (void)__atomic_add_fetch(&live_blocks, (n), __ATOMIC_RELAXED)
+/* Counted only when CODE_CHECK_LEAKS is set (the test harness sets it for
+ * every fixture): an atomic add on every allocation and every free was a
+ * tenth of binary_trees' time (2026-12-07), for a number nothing else
+ * reads. Decided on first use, before any block exists, and the same for the
+ * whole run. */
+static int blocks_counted_flag = -1;
+
+static int blocks_counted(void) {
+    int counted = __atomic_load_n(&blocks_counted_flag, __ATOMIC_RELAXED);
+    if (__builtin_expect(counted < 0, 0)) {
+        counted = getenv("CODE_CHECK_LEAKS") != NULL;
+        __atomic_store_n(&blocks_counted_flag, counted, __ATOMIC_RELAXED);
+    }
+    return counted;
+}
+
+#define code_blocks_add(n) \
+    (blocks_counted() ? (void)__atomic_add_fetch(&live_blocks, (n), __ATOMIC_RELAXED) : (void)0)
 #define code_blocks_read() __atomic_load_n(&live_blocks, __ATOMIC_RELAXED)
 
 /* ---- Small blocks ------------------------------------------------------
  *
  * Every list, object and text is a block, and most are small: a two-field
- * object is 92 bytes. Allocating and freeing each through malloc cost about
+ * object was 92 bytes. Allocating and freeing each through malloc cost about
  * 370 instructions a block (binary_trees, 2026-12-07) — as much as C pays,
  * and the whole of what C's version of that benchmark costs. A block of up
  * to POOL_MAX bytes now comes from a free list per size, 16 bytes apart,
  * carved out of 64 KiB chunks that are kept for the program's life; a
  * bigger one is malloc's as before.
  *
- * Each block has an 8-byte tag before its header: its size class, or 0 for
- * a malloc'd block (whose malloc pointer is 16 bytes before the header, so
- * the payload stays 16-byte aligned). The header and the module ABI are
+ * A block's size class is in its header (`pool_class`; a malloc'd block's
+ * size there instead, see MALLOC_ROOM), so a block is exactly its header
+ * and payload: a two-field object is 64 bytes, one cache line (it was 80
+ * with an 8-byte tag in front, and 112 with its keys copied in;
+ * binary_trees, 2026-12-07). The module ABI is
  * unchanged: a module has its own copy of this runtime and frees only what
  * it allocated (code_abi.h), so no block crosses between two pools.
  *
@@ -367,40 +393,64 @@ static __thread void *pool_free[POOL_CLASSES + 1];
 static __thread char *pool_at;
 static __thread char *pool_end;
 
+/* A malloc'd block's `pool_class`: this bit, and its size in 16-byte
+ * units, so growing a long list need not ask malloc how big it is each
+ * time (`malloc_usable_size` was a twentieth of binary_trees). */
+#define MALLOC_ROOM 0x80000000u
+
 static unsigned int block_class(const CodeHeader *h) {
-    return *(const unsigned int *)((const char *)h - 8);
+    unsigned int cls = h->pool_class;
+    return cls & MALLOC_ROOM ? 0 : cls;
 }
 
-/* A block for a header and `bytes` after it. */
-static CodeHeader *block_new(size_t bytes) {
-    size_t total = 8 + bytes;
-    if (total <= POOL_MAX) {
-        unsigned int cls = (unsigned int)((total + 15) >> 4);
+static unsigned int malloc_room_mark(size_t bytes) {
+    size_t units = bytes >> 4;
+    return units < MALLOC_ROOM ? MALLOC_ROOM | (unsigned int)units : 0;
+}
+
+static CodeHeader *block_carve(size_t bytes);
+
+/* A block for a header and `bytes` after it (`bytes` counts the header),
+ * its `pool_class` set. A freed block of the size, when there is one, with
+ * no call; otherwise `block_carve`. */
+static inline CodeHeader *block_new(size_t bytes) {
+    if (bytes <= POOL_MAX) {
+        unsigned int cls = (unsigned int)((bytes + 15) >> 4);
         CodeHeader *h = pool_free[cls];
         if (h) {
             pool_free[cls] = *(void **)h;
+            h->pool_class = cls;
             return h;
         }
+    }
+    return block_carve(bytes);
+}
+
+static __attribute__((noinline)) CodeHeader *block_carve(size_t bytes) {
+    CodeHeader *h;
+    if (bytes <= POOL_MAX) {
+        unsigned int cls = (unsigned int)((bytes + 15) >> 4);
         size_t size = (size_t)cls << 4;
         if ((size_t)(pool_end - pool_at) < size) {
             char *chunk = malloc(POOL_CHUNK);
             if (!chunk) {
                 return NULL;
             }
-            pool_at = chunk + 8; /* so every header is 16-byte aligned */
+            pool_at = chunk;
             pool_end = chunk + POOL_CHUNK;
         }
-        char *base = pool_at;
+        h = (CodeHeader *)pool_at;
         pool_at += size;
-        *(unsigned int *)base = cls;
-        return (CodeHeader *)(base + 8);
+        h->pool_class = cls;
+        return h;
     }
-    char *m = malloc(16 + bytes);
-    if (!m) {
+    bytes = (bytes + 15) & ~(size_t)15;
+    h = malloc(bytes);
+    if (!h) {
         return NULL;
     }
-    *(unsigned int *)(m + 8) = 0;
-    return (CodeHeader *)(m + 16);
+    h->pool_class = malloc_room_mark(bytes);
+    return h;
 }
 
 static void block_free(CodeHeader *h) {
@@ -410,7 +460,7 @@ static void block_free(CodeHeader *h) {
         pool_free[cls] = h;
         return;
     }
-    free((char *)h - 16);
+    free(h);
 }
 #else
 static CodeHeader *block_new(size_t bytes) {
@@ -421,7 +471,7 @@ static void block_free(CodeHeader *h) {
 }
 #endif
 
-static void *heap_alloc(size_t bytes) {
+static inline void *heap_alloc(size_t bytes) {
     CodeHeader *h = block_new(sizeof(CodeHeader) + bytes);
     if (!h) {
         code_runtime_error("out of memory");
@@ -526,35 +576,55 @@ static CODE_THREAD_LOCAL size_t dead_cap = 0;
 /* Does NOT clear `v->heap` afterwards: every caller overwrites the slot
  * immediately, and leaving the field alone is what makes `code_copy`'s
  * self-assignment case (`x = x`) work — see its comment. */
+/* A value on the heap's block: a text's characters, a list's or an
+ * object's `CodeList`, the one pointer the payload holds for all three
+ * (`heap_block` with the switch left out, for the loop below). */
+static void *held_block(const CodeValue *v) {
+    return (void *)v->list;
+}
+
 void code_release(CodeValue *v) {
     if (!v->heap) {
         return;
     }
-    if (--header_of(heap_block(v))->rc != 0) {
+    if (--header_of(held_block(v))->rc != 0) {
         return;
     }
 
+    /* The work stack lives in locals for the loop and goes back to the
+     * thread's on the way out: nothing in the loop releases anything else. */
+    CodeValue *stack = dead;
+    size_t cap = dead_cap;
+    if (cap == 0) {
+        stack = grow(stack, &cap, 1, sizeof(CodeValue));
+    }
     size_t len = 0;
-    dead = grow(dead, &dead_cap, len + 1, sizeof(CodeValue));
-    dead[len++] = *v;
+    stack[len++] = *v;
 
     while (len > 0) {
-        CodeValue current = dead[--len];
+        CodeValue current = stack[--len];
         /* Children are read out *before* the block is freed, and only the
          * ones whose own count reaches zero are queued. */
         if (current.tag == CODE_ARRAY || current.tag == CODE_OBJECT) {
-            for (long long i = 0; i < LEN(&current); i++) {
-                const CodeValue *child = slot_at(ITEMS(&current), i);
-                if (child->heap && --header_of(heap_block(child))->rc == 0) {
-                    dead = grow(dead, &dead_cap, len + 1, sizeof(CodeValue));
-                    dead[len++] = *child;
+            CodeValue *child = (CodeValue *)(current.list + 1);
+            CodeValue *end = slot_at(child, current.list->len);
+            for (; child < end; child = slot_at(child, 1)) {
+                if (child->heap && --header_of(held_block(child))->rc == 0) {
+                    if (len == cap) {
+                        stack = grow(stack, &cap, len + 1, sizeof(CodeValue));
+                    }
+                    stack[len++] = *child;
                 }
             }
+            if (current.tag == CODE_OBJECT && (header_of(current.list)->text_length & 1)) {
+                drop_object_index(&current);
+            }
         }
-        if (current.tag == CODE_OBJECT) drop_object_index(&current);
-        block_free(header_of(heap_block(&current)));
+        block_free(header_of(held_block(&current)));
         code_blocks_add(-1);
     }
+    dead = stack;
+    dead_cap = cap;
 }
 
 /* `code_release`, plus blanking the slot afterwards.
@@ -805,40 +875,47 @@ void code_object(CodeValue *out, const char **keys, void *values, long long len)
 
 /* `code_object` for an object literal whose every key the compiler wrote
  * down with its hash in front (`[hash][characters\0]`, `keys[i]` at the
- * characters), so building one does not hash its keys again. `keys` is one
- * constant per distinct key list in the program, so its address is the
- * object's shape: a `.field` read the compiler knows the shape of checks the
- * object still has it and reads the slot directly (codegen's `gen_peek`). */
+ * characters). `keys` is one constant per distinct key list in the program,
+ * so its address is the object's shape: a `.field` read the compiler knows
+ * the shape of checks the object still has it and reads the slot directly
+ * (codegen's `gen_peek`). The object keeps that constant as its key list
+ * rather than a copy in its own block: a `{ l, r }` is its two slots and
+ * nothing else, 80 bytes where it was 112 (binary_trees spends its time
+ * missing the cache, 2026-12-07). Anything that adds a key moves the object
+ * to a block of its own first (`grow_object_in_place`); a module is handed
+ * a copy with keys of its own (`code_native_copy_in`). */
 void code_object_literal(CodeValue *out, const char **keys, void *values, long long len) {
-    build_object(out, keys, values, len, 1);
+    CodeList *list = NULL;
     if (len > 0) {
-        header_of(out->list)->text_length = (long long)(size_t)keys;
+        list = list_alloc(len, 0);
+        list->keys = keys;
+        void *items = list + 1;
+        for (long long i = 0; i < len; i++) {
+            const CodeValue *src = slot_at(values, i);
+            code_retain(src);
+            *slot_at(items, i) = *src;
+        }
+        header_of(list)->text_length = (long long)(size_t)keys;
     }
+    code_release(out);
+    out->tag = CODE_OBJECT;
+    out->heap = len > 0;
+    out->list = list;
 }
 
-/* A hot literal's key run is a compiler-built template: u32 character
- * offsets, then [hash][characters\0] for every key. Copy the run once and
- * relocate its pointers; neither strlen nor hashing is needed per object.
+/* A hot literal: `code_object_literal`, keys shared the same way.
  *
  * The values are taken, not copied: `values` is the literal's own scratch,
  * which the compiler fills and does not clear afterwards, so each value's
  * reference moves into the object and its scratch slot is left zeroed
  * (ticket 126: a retain here and a release of the scratch per field). */
-void code_object_template(CodeValue *out, const char **shape, void *values, long long len,
-                          const unsigned char *data, long long bytes) {
+void code_object_template(CodeValue *out, const char **shape, void *values, long long len) {
     CodeList *list = NULL;
     if (len > 0) {
-        size_t offsets = (size_t)len * sizeof(unsigned int);
-        size_t chars_bytes = (size_t)bytes - offsets;
-        list = list_alloc(len, (size_t)len * sizeof(const char *) + chars_bytes);
+        list = list_alloc(len, 0);
         void *items = list + 1;
-        list->keys = (const char **)((char *)items + (size_t)len * CODE_VALUE_SLOT_SIZE);
-        char *chars = (char *)(list->keys + len);
-        memcpy(chars, data + offsets, chars_bytes);
+        list->keys = shape;
         for (long long i = 0; i < len; i++) {
-            unsigned int offset;
-            memcpy(&offset, data + (size_t)i * sizeof offset, sizeof offset);
-            list->keys[i] = chars + offset;
             CodeValue *src = slot_at(values, i);
             *slot_at(items, i) = *src;
             memset(src, 0, sizeof *src);
@@ -5053,12 +5130,14 @@ static size_t system_room(void *m) {
 }
 #endif
 static size_t block_room(void *block) {
-    unsigned int cls = block_class(block);
-    if (cls) {
-        return ((size_t)cls << 4) - 8;
+    unsigned int cls = ((CodeHeader *)block)->pool_class;
+    if (cls & MALLOC_ROOM) {
+        return (size_t)(cls & ~MALLOC_ROOM) << 4;
     }
-    size_t room = system_room((char *)block - 16);
-    return room > 16 ? room - 16 : 0;
+    if (cls) {
+        return (size_t)cls << 4;
+    }
+    return system_room(block);
 }
 #endif
 
@@ -5070,7 +5149,21 @@ static int held_alone(const CodeValue *v) {
 /* The block behind `payload`, able to hold `bytes`: unchanged when it has the
  * room, otherwise reallocated at least twice as big. Only for a block held
  * alone — it may move. */
-static void *room_for(void *payload, size_t bytes) {
+static void *room_to_grow(void *payload, size_t bytes);
+
+static inline void *room_for(void *payload, size_t bytes) {
+#ifndef CODE_WASM
+    /* The usual case, with no call: a block that already has the room,
+     * its size read from its header. */
+    unsigned int cls = header_of(payload)->pool_class & ~MALLOC_ROOM;
+    if (cls && ((size_t)cls << 4) >= sizeof(CodeHeader) + bytes) {
+        return payload;
+    }
+#endif
+    return room_to_grow(payload, bytes);
+}
+
+static __attribute__((noinline)) void *room_to_grow(void *payload, size_t bytes) {
     CodeHeader *h = header_of(payload);
     size_t want = sizeof(CodeHeader) + bytes;
     size_t have = block_room(h);
@@ -5083,12 +5176,17 @@ static void *room_for(void *payload, size_t bytes) {
 #else
     CodeHeader *bigger;
     if (block_class(h) == 0) {
-        char *m = realloc((char *)h - 16, 16 + next);
-        bigger = m ? (CodeHeader *)(m + 16) : NULL;
+        next = (next + 15) & ~(size_t)15;
+        bigger = realloc(h, next);
+        if (bigger) {
+            bigger->pool_class = malloc_room_mark(next);
+        }
     } else {
         bigger = block_new(next);
         if (bigger) {
+            unsigned int cls = bigger->pool_class;
             memcpy(bigger, h, have);
+            bigger->pool_class = cls;
             block_free(h);
         }
     }
@@ -5196,17 +5294,33 @@ static int grow_object_in_place(CodeValue *dst, const CodeValue *b) {
         /* Positions survive a move, but a new key invalidates the index. */
         drop_object_index(dst);
         CodeList *base = dst->list;
-        long long fits = ((char *)base->keys - (char *)(base + 1)) / CODE_VALUE_SLOT_SIZE;
-        const char *last = base->keys[base->len - 1];
-        char *used = (char *)last + strlen(last) + 1;
-        long long room = (long long)block_room(header_of(base)) - (long long)sizeof(CodeHeader)
-            - (used - (char *)base);
-        if (base->len + extra > fits || room < (long long)extra_chars) {
+        size_t block_end = block_room(header_of(base)) - sizeof(CodeHeader);
+        /* A literal's keys are the compiler's constant, not in the block
+         * (`code_object_literal`): such an object always moves. */
+        int shared = (char *)base->keys < (char *)(base + 1)
+            || (char *)base->keys >= (char *)base + block_end;
+        long long fits = 0;
+        long long room = 0;
+        char *used = NULL;
+        if (!shared) {
+            fits = ((char *)base->keys - (char *)(base + 1)) / CODE_VALUE_SLOT_SIZE;
+            const char *last = base->keys[base->len - 1];
+            used = (char *)last + strlen(last) + 1;
+            room = (long long)block_end - (used - (char *)base);
+        }
+        if (shared || base->len + extra > fits || room < (long long)extra_chars) {
             /* Move to a bigger block: slots, pointers and characters all
              * with room to spare. */
             long long total = base->len + extra;
             long long cap = total < 4 ? 4 : 2 * total;
-            size_t chars = (size_t)(used - (char *)(base->keys + fits));
+            size_t chars = 0;
+            if (shared) {
+                for (long long i = 0; i < base->len; i++) {
+                    chars += KEY_HASH_BYTES + strlen(base->keys[i]) + 1;
+                }
+            } else {
+                chars = (size_t)(used - (char *)(base->keys + fits));
+            }
             size_t char_room = 2 * (chars + extra_chars) + 16;
             CodeList *moved = heap_alloc(sizeof(CodeList)
                 + (size_t)cap * (CODE_VALUE_SLOT_SIZE + sizeof(const char *)) + char_room);
