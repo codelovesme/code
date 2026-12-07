@@ -69,9 +69,16 @@ boundary.
       else gets the object built from them. Done 2026-12-07: an emit
       87 → 31 ns (1,245 → 204 instructions since the start); Aquarium's
       wasm a frame ~2.35 → ~2.05 ms; wasm +3%.
-- [ ] 2b. Number fields and number answers in registers: what is left of
-      an emit is moving values between slots through small runtime calls
-      (`code_move`, `code_copy`, `code_number`, `code_clear`, `code_null`).
+- [x] 2b. No runtime calls on the way through. A number goes into an
+      argument or answer slot as two stores; copies, nulls and clears call
+      the runtime only when a slot holds something on the heap; the
+      handler owns the argument slots it is handed instead of copying
+      them; a small handler that emits to no handler is inlined into its
+      callers (native only: in a page it cost Aquarium's module 43%, and
+      the exit's in-line checks another 3%, so a page keeps calls there).
+      Done 2026-12-07: an emit 31 → 6.8 ns native (C's call that is not
+      inlined is 2.7 ns); Aquarium's wasm a frame ~2.05 → ~1.95 ms, wasm
+      892K → 919K.
 - [ ] 3. Particles built only where they leave the program's own code.
 
 Each step is measured against the emit micro-benchmark, the workloads,
