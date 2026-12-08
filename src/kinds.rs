@@ -326,8 +326,10 @@ fn kind_of(
         Expr::Binary(_, BinOp::Sub | BinOp::Mul | BinOp::Div, _) => Some(Kind::Number),
         Expr::Binary(lhs, BinOp::Add, rhs) => {
             let number = |side: &Expr| kind_of(side, names, assumed, checked) == Some(Kind::Number);
+            // Two reads that only ever hold a number or null add as numbers
+            // or fail (`null + null` fails too), like a number beside one.
             let numbers = (number(lhs) && (number(rhs) || is_checked(rhs, checked)))
-                || (is_checked(lhs, checked) && number(rhs));
+                || (is_checked(lhs, checked) && (number(rhs) || is_checked(rhs, checked)));
             numbers.then_some(Kind::Number)
         }
         Expr::Binary(
@@ -412,8 +414,8 @@ mod tests {
         assert_eq!(k.top.get("t"), Some(&Kind::Number));
         assert_eq!(
             k.top.get("u"),
-            None,
-            "two elements that may be null: no number on either side"
+            Some(&Kind::Number),
+            "two elements that may be null add as numbers or fail: `null + null` fails"
         );
         assert_eq!(of_program(&program).top.get("t"), None);
     }
