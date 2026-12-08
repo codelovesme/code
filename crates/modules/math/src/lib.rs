@@ -1,53 +1,68 @@
 //! Stateless numeric utilities. See ../README.md for contracts and errors.
+//!
+//! The rules are written once (`rules`) and both halves answer with them:
+//! the machine half over `code-native`, the browser half inside the page's
+//! wasm, without asking the page (since 2026-12-08). The functions come
+//! from `libm` on every platform, so a sine is the same number in a browser
+//! and on a machine.
 #![cfg_attr(target_arch = "wasm32", no_std)]
 
-#[cfg(not(target_arch = "wasm32"))]
-mod machine {
-    use code_native::*;
-    use std::ffi::CStr;
+/// What each class answers, and how it refuses: the one copy of the rules.
+mod rules {
+    use core::ffi::CStr;
+    use core::fmt::{self, Write};
 
-    #[no_mangle]
-    pub extern "C" fn code_module_abi_version() -> u32 {
-        CODE_ABI_VERSION
+    /// A particle as the rules read it, whichever half holds it.
+    pub trait Particle {
+        /// The field, when it is a number.
+        fn number(&self, field: &str) -> Option<f64>;
+        /// The field, when it is a text.
+        fn text(&self, field: &str) -> Option<&str>;
+        /// The field's values as numbers (None for one that is not), when
+        /// the field is a list.
+        fn numbers(&self, field: &str) -> Option<impl Iterator<Item = Option<f64>>>;
+        /// `text`, already known to be strict decimal, as the nearest
+        /// number: the platform's own reader (the language's, in a page).
+        fn decimal_number(&self, text: &str) -> Option<f64>;
     }
 
-    /// This module keeps no state, so every link of it may share one instance
-    /// (`code_abi.h` item 12, ticket 177).
-    #[no_mangle]
-    pub extern "C" fn code_module_stateless() -> core::ffi::c_int {
-        1
+    /// Why a class refused.
+    pub enum Refusal {
+        Numeric(&'static str),
+        NonNegative,
+        Positive,
+        NonZero,
+        NotFinite,
+        ParseText,
+        ParseDecimal,
+        SumArray,
+        SumNumbers,
     }
 
-    /// # Safety
-    /// Both pointers must be valid ABI values for the duration of dispatch.
-    #[no_mangle]
-    pub unsafe extern "C" fn code_module_dispatch(out: *mut CodeValue, particle: *const CodeValue) {
-        let particle = &*particle;
-        guarded(&mut *out, "math", |out| {
-            let class = read_field_str(particle, "_class").unwrap_or("");
-            let result = match class {
-                "Double" | "Sum" | "Floor" | "Ceil" | "Round" | "Trunc" | "Div" | "Mod" | "Abs"
-                | "Min" | "Max" | "Parse" | "Sqrt" | "Pow" | "Sin" | "Cos" | "Ln" | "Exp" => {
-                    evaluate(class, particle)
-                }
-                _ => {
-                    null(out);
-                    return;
-                }
-            };
-            match result {
-                Ok(value) => {
-                    make_result(out, result_class(class), |slot| {
-                        number(slot, if value == 0.0 { 0.0 } else { value })
-                    });
-                }
-                Err(message) => exception(out, "math", &message),
-            }
-        });
+    /// The words an Exception carries for `refusal`. Pieces rather than
+    /// `write!`, which would bring formatting into every page's wasm.
+    pub fn describe(class: &str, refusal: &Refusal, out: &mut impl Write) -> fmt::Result {
+        let pieces: [&str; 4] = match refusal {
+            Refusal::Numeric(field) => [class, " requires a numeric '", field, "'"],
+            Refusal::NonNegative => ["Sqrt requires a non-negative 'value'", "", "", ""],
+            Refusal::Positive => ["Ln requires a positive 'value'", "", "", ""],
+            Refusal::NonZero => [class, " requires a non-zero 'by'", "", ""],
+            Refusal::NotFinite => [class, " result must be finite", "", ""],
+            Refusal::ParseText => ["Parse requires a string 'text'", "", "", ""],
+            Refusal::ParseDecimal => ["Parse requires decimal text", "", "", ""],
+            Refusal::SumArray => ["Sum requires an array 'value'", "", "", ""],
+            Refusal::SumNumbers => ["Sum requires an array of numbers", "", "", ""],
+        };
+        for piece in pieces {
+            out.write_str(piece)?;
+        }
+        Ok(())
     }
 
-    fn result_class(class: &str) -> &'static CStr {
-        match class {
+    /// The class of `class`'s answer; None for a class this module does not
+    /// answer, which is how a half tells its classes from others.
+    pub fn result_class(class: &str) -> Option<&'static CStr> {
+        Some(match class {
             "Double" => c"DoubleResult",
             "Sum" => c"SumResult",
             "Floor" => c"FloorResult",
@@ -66,79 +81,72 @@ mod machine {
             "Cos" => c"CosResult",
             "Ln" => c"LnResult",
             "Exp" => c"ExpResult",
-            _ => unreachable!(),
+            _ => return None,
+        })
+    }
+
+    fn operand(particle: &impl Particle, field: &'static str) -> Result<f64, Refusal> {
+        match particle.number(field) {
+            Some(value) if value.is_finite() => Ok(value),
+            _ => Err(Refusal::Numeric(field)),
         }
     }
 
-    fn operand(particle: &CodeValue, class: &str, field: &str) -> Result<f64, String> {
-        let value = find_field(particle, field)
-            .and_then(read_number)
-            .ok_or_else(|| format!("{class} requires a numeric '{field}'"))?;
-        if !value.is_finite() {
-            return Err(format!("{class} requires a numeric '{field}'"));
-        }
-        Ok(value)
-    }
-
-    fn evaluate(class: &str, particle: &CodeValue) -> Result<f64, String> {
+    /// The answer of `class`, one `result_class` knows; zero is never
+    /// negative.
+    pub fn evaluate(class: &str, particle: &impl Particle) -> Result<f64, Refusal> {
         let value = if class == "Parse" {
-            let text = find_field(particle, "text")
-                .and_then(read_str)
-                .ok_or("Parse requires a string 'text'")?;
+            let text = particle.text("text").ok_or(Refusal::ParseText)?;
             if !decimal(text) {
-                return Err("Parse requires decimal text".into());
+                return Err(Refusal::ParseDecimal);
             }
-            text.parse::<f64>()
-                .map_err(|_| "Parse requires decimal text")?
+            particle.decimal_number(text).ok_or(Refusal::ParseDecimal)?
         } else if class == "Sum" {
-            let items = find_field(particle, "value")
-                .filter(|v| v.tag == CodeTag::Array)
-                .ok_or("Sum requires an array 'value'")?;
+            let items = particle.numbers("value").ok_or(Refusal::SumArray)?;
             let mut sum = 0.0;
-            for item in array_elems(items) {
-                let n = read_number(item).ok_or("Sum requires an array of numbers")?;
-                if !n.is_finite() {
-                    return Err("Sum requires an array of numbers".into());
+            for item in items {
+                match item {
+                    Some(n) if n.is_finite() => sum += n,
+                    _ => return Err(Refusal::SumNumbers),
                 }
-                sum += n;
             }
             sum
         } else {
-            let n = operand(particle, class, "value")?;
+            let n = operand(particle, "value")?;
             match class {
                 "Double" => n * 2.0,
-                "Floor" => n.floor(),
-                "Ceil" => n.ceil(),
-                "Round" => n.round(),
-                "Trunc" => n.trunc(),
-                "Abs" => n.abs(),
+                "Floor" => libm::floor(n),
+                "Ceil" => libm::ceil(n),
+                "Round" => libm::round(n),
+                "Trunc" => libm::trunc(n),
+                "Abs" => libm::fabs(n),
                 "Sqrt" => {
                     if n < 0.0 {
-                        return Err("Sqrt requires a non-negative 'value'".into());
+                        return Err(Refusal::NonNegative);
                     }
-                    n.sqrt()
+                    libm::sqrt(n)
                 }
                 "Ln" => {
                     if n <= 0.0 {
-                        return Err("Ln requires a positive 'value'".into());
+                        return Err(Refusal::Positive);
                     }
-                    n.ln()
+                    libm::log(n)
                 }
-                "Exp" => n.exp(),
-                "Sin" => n.sin(),
-                "Cos" => n.cos(),
-                "Pow" => n.powf(operand(particle, class, "exponent")?),
-                "Min" => n.min(operand(particle, class, "other")?),
-                "Max" => n.max(operand(particle, class, "other")?),
+                "Exp" => libm::exp(n),
+                "Sin" => libm::sin(n),
+                "Cos" => libm::cos(n),
+                "Pow" => libm::pow(n, operand(particle, "exponent")?),
+                "Min" => n.min(operand(particle, "other")?),
+                "Max" => n.max(operand(particle, "other")?),
                 "Div" | "Mod" => {
-                    let divisor = operand(particle, class, "by")?;
+                    let divisor = operand(particle, "by")?;
                     if divisor == 0.0 {
-                        return Err(format!("{class} requires a non-zero 'by'"));
+                        return Err(Refusal::NonZero);
                     }
                     if class == "Div" {
-                        (n / divisor).floor()
+                        libm::floor(n / divisor)
                     } else {
-                        let remainder = n % divisor;
+                        let remainder = libm::fmod(n, divisor);
                         if remainder != 0.0
                             && remainder.is_sign_negative() != divisor.is_sign_negative()
                         {
@@ -148,17 +156,18 @@ mod machine {
                         }
                     }
                 }
-                _ => unreachable!(),
+                // Not one of this module's classes: no half asks.
+                _ => return Err(Refusal::NotFinite),
             }
         };
         if !value.is_finite() {
-            return Err(format!("{class} result must be finite"));
+            return Err(Refusal::NotFinite);
         }
-        Ok(value)
+        Ok(if value == 0.0 { 0.0 } else { value })
     }
 
-    // Same strict ASCII decimal grammar as page.mjs, including exponent form.
-    fn decimal(text: &str) -> bool {
+    /// Strict ASCII decimal text, exponent form included.
+    pub fn decimal(text: &str) -> bool {
         let bytes = text.as_bytes();
         let mut i = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
         let mut digits = 0;
@@ -190,6 +199,65 @@ mod machine {
             }
         }
         i == bytes.len()
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+mod machine {
+    use super::rules;
+    use code_native::*;
+
+    #[no_mangle]
+    pub extern "C" fn code_module_abi_version() -> u32 {
+        CODE_ABI_VERSION
+    }
+
+    /// This module keeps no state, so every link of it may share one instance
+    /// (`code_abi.h` item 12, ticket 177).
+    #[no_mangle]
+    pub extern "C" fn code_module_stateless() -> core::ffi::c_int {
+        1
+    }
+
+    struct Native<'a>(&'a CodeValue);
+
+    impl rules::Particle for Native<'_> {
+        fn number(&self, field: &str) -> Option<f64> {
+            find_field(self.0, field).and_then(read_number)
+        }
+        fn text(&self, field: &str) -> Option<&str> {
+            find_field(self.0, field).and_then(read_str)
+        }
+        fn numbers(&self, field: &str) -> Option<impl Iterator<Item = Option<f64>>> {
+            find_field(self.0, field)
+                .filter(|v| v.tag == CodeTag::Array)
+                .map(|items| array_elems(items).map(read_number))
+        }
+        fn decimal_number(&self, text: &str) -> Option<f64> {
+            text.parse::<f64>().ok()
+        }
+    }
+
+    /// # Safety
+    /// Both pointers must be valid ABI values for the duration of dispatch.
+    #[no_mangle]
+    pub unsafe extern "C" fn code_module_dispatch(out: *mut CodeValue, particle: *const CodeValue) {
+        let particle = &*particle;
+        guarded(&mut *out, "math", |out| {
+            let class = read_field_str(particle, "_class").unwrap_or("");
+            let Some(answer_class) = rules::result_class(class) else {
+                null(out);
+                return;
+            };
+            match rules::evaluate(class, &Native(particle)) {
+                Ok(value) => make_result(out, answer_class, |slot| number(slot, value)),
+                Err(refusal) => {
+                    let mut message = String::new();
+                    let _ = rules::describe(class, &refusal, &mut message);
+                    exception(out, "math", &message);
+                }
+            }
+        });
     }
 
     #[cfg(test)]
@@ -227,22 +295,165 @@ mod machine {
         #[test]
         fn strict_decimal_grammar() {
             for text in ["0", "-0", "+.5", "1.", "-12.25e+3", "1e-999"] {
-                assert!(decimal(text), "{text}");
+                assert!(rules::decimal(text), "{text}");
             }
             for text in [
                 "", "+", ".", " 1", "1 ", "1_000", "0xff", "NaN", "Infinity", "1e", "1e+", "１２",
             ] {
-                assert!(!decimal(text), "{text}");
+                assert!(!rules::decimal(text), "{text}");
             }
         }
     }
 }
 
+/// The browser half: the same rules, answered inside the page's wasm when
+/// the page lets it (`may_answer_here`), and asked of the page otherwise,
+/// as before — a guest's host may keep a module's calls for itself.
 #[cfg(target_arch = "wasm32")]
-include!("../../browser_half.rs");
-#[cfg(target_arch = "wasm32")]
-browser_half!(
-    "math",
-    math_code_module_abi_version,
-    math_code_module_dispatch
-);
+mod page {
+    include!("../../browser_half.rs");
+    include!("../../browser_local.rs");
+    use super::rules;
+
+    struct Wasm(*const CodeValue);
+
+    impl rules::Particle for Wasm {
+        fn number(&self, name: &str) -> Option<f64> {
+            unsafe { field(self.0, name).and_then(|v| number_of(v)) }
+        }
+        fn text(&self, name: &str) -> Option<&str> {
+            unsafe {
+                let v = field(self.0, name)?;
+                if (*v).tag != 1 || pointer::<u8>(v).is_null() {
+                    return None;
+                }
+                core::str::from_utf8(text(v)?).ok()
+            }
+        }
+        fn numbers(&self, name: &str) -> Option<impl Iterator<Item = Option<f64>>> {
+            unsafe {
+                let list = field(self.0, name)?;
+                Some(items(list)?.map(|v| number_of(v)))
+            }
+        }
+        fn decimal_number(&self, text: &str) -> Option<f64> {
+            // The page's reader, which the language's own numbers use here.
+            Some(unsafe { code_host_number_parse(text.as_ptr(), text.len() as u32) })
+        }
+    }
+
+    extern "C" {
+        fn code_host_number_parse(text: *const u8, len: u32) -> f64;
+    }
+
+    /// The text of `class` when the particle has one.
+    unsafe fn class_of<'a>(p: *const CodeValue) -> Option<&'a str> {
+        let class = field(p, "_class")?;
+        if (*class).tag != 1 || pointer::<u8>(class).is_null() {
+            return None;
+        }
+        core::str::from_utf8(text(class)?).ok()
+    }
+
+    /// Room for an Exception's JSON: the message is at most a class name
+    /// and a sentence.
+    struct Json {
+        bytes: [u8; 256],
+        len: usize,
+    }
+
+    impl core::fmt::Write for Json {
+        fn write_str(&mut self, s: &str) -> core::fmt::Result {
+            for &b in s.as_bytes() {
+                // Escaped as JSON needs; the messages hold neither today.
+                let escaped: &[u8] = match b {
+                    b'"' => b"\\\"",
+                    b'\\' => b"\\\\",
+                    _ => core::slice::from_ref(&b),
+                };
+                self.raw(escaped);
+            }
+            Ok(())
+        }
+    }
+
+    impl Json {
+        /// Bytes as they are; past the room they are left off, never a
+        /// panic (which would bring its formatting into every page).
+        fn raw(&mut self, s: &[u8]) {
+            for &b in s {
+                if let Some(slot) = self.bytes.get_mut(self.len) {
+                    *slot = b;
+                    self.len += 1;
+                }
+            }
+        }
+    }
+
+    unsafe fn answer(
+        out: *mut CodeValue,
+        class: &str,
+        answer_class: &'static core::ffi::CStr,
+        particle: *const CodeValue,
+    ) {
+        match rules::evaluate(class, &Wasm(particle)) {
+            Ok(value) => {
+                let mut slots = [
+                    CodeValue {
+                        tag: 3,
+                        heap: 0,
+                        payload: 0,
+                    },
+                    CodeValue {
+                        tag: 3,
+                        heap: 0,
+                        payload: 0,
+                    },
+                ];
+                code_str(&mut slots[0], answer_class.as_ptr().cast());
+                code_number(&mut slots[1], value);
+                let keys = [
+                    c"_class".as_ptr().cast::<u8>(),
+                    c"value".as_ptr().cast::<u8>(),
+                ];
+                code_object(out, keys.as_ptr(), slots.as_mut_ptr(), 2);
+                code_release(&mut slots[0]);
+                code_release(&mut slots[1]);
+            }
+            Err(refusal) => {
+                // The machine half's `exception`, field for field.
+                let mut json = Json {
+                    bytes: [0; 256],
+                    len: 0,
+                };
+                json.raw(br#"{"_class":"Exception","source":"math","message":""#);
+                let _ = rules::describe(class, &refusal, &mut json);
+                json.raw(br#"","innerException":null}"#);
+                code_null(out);
+                code_json_read(json.bytes.as_ptr(), json.len as i64, out);
+            }
+        }
+    }
+
+    #[no_mangle]
+    pub extern "C" fn math_code_module_abi_version() -> u32 {
+        2
+    }
+
+    /// # Safety
+    /// Pointers are initialized ABI 2 values valid during dispatch.
+    #[no_mangle]
+    pub unsafe extern "C" fn math_code_module_dispatch(
+        out: *mut CodeValue,
+        particle: *const CodeValue,
+    ) {
+        if let Some(class) = class_of(particle) {
+            if let Some(answer_class) = rules::result_class(class) {
+                if may_answer_here("math") {
+                    return answer(out, class, answer_class, particle);
+                }
+            }
+        }
+        ask_the_page("math", out, particle)
+    }
+}

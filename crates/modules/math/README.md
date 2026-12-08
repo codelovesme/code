@@ -1,7 +1,12 @@
 # math — numeric utilities
 
-Stateless first-party module, in the existing Code repository. Native and
-browser implementations share the same handlers and error contracts. The
+Stateless first-party module, in the existing Code repository. The rules are
+written once in Rust (`src/lib.rs`, `rules`) and both halves answer with them:
+the machine half, and the browser half inside the page's wasm without asking
+the page. `libm` supplies the functions on every platform, so results are the
+same in a browser and on a machine. `page.mjs` still answers for programs
+built before 2.38, whose browser half asks the page, and for a host that keeps
+math's calls for itself. The
 expanded API and browser half are unreleased; existing Double/Sum remain.
 
 ```code

@@ -466,6 +466,8 @@ mod machine {
 #[cfg(target_arch = "wasm32")]
 include!("../../browser_half.rs");
 #[cfg(target_arch = "wasm32")]
+include!("../../browser_local.rs");
+#[cfg(target_arch = "wasm32")]
 include!("../../browser_length.rs");
 #[cfg(target_arch = "wasm32")]
 browser_length_half!(

@@ -1,75 +1,12 @@
-// Included only by arrays/strings. These pure handlers need no page service.
-// Keep all other handlers on the ordinary browser_half JSON dispatch path.
-use core::ffi::CStr;
-
-#[repr(C)]
-struct ListHead {
-    len: i64,
-    keys: *const *const core::ffi::c_char,
-}
-
-unsafe fn pointer<T>(p: *const CodeValue) -> *const T {
-    // A pointer is four bytes on wasm32; the rest of the eight-byte union
-    // payload is padding, not pointer bits, and need not be initialized/zero.
-    core::ptr::addr_of!((*p).payload).cast::<*const T>().read()
-}
-
-#[inline(always)]
-unsafe fn c_string_eq(p: *const u8, expected: &[u8]) -> bool {
-    if p.is_null() {
-        return false;
-    }
-    for (i, byte) in expected.iter().enumerate() {
-        let got = p.add(i).read();
-        // Stop at NUL even if a future selector contains an embedded NUL.
-        if got == 0 || got != *byte {
-            return false;
-        }
-    }
-    p.add(expected.len()).read() == 0
-}
-
-unsafe fn field(p: *const CodeValue, name: &str) -> Option<*const CodeValue> {
-    if (*p).tag != 5 {
-        return None;
-    }
-    let head = pointer::<ListHead>(p);
-    if head.is_null() {
-        return None;
-    }
-    for i in 0..(*head).len as usize {
-        if c_string_eq((*(*head).keys.add(i)).cast(), name.as_bytes()) {
-            return Some((head.add(1) as *const u8).add(i * 16) as *const CodeValue);
-        }
-    }
-    None
-}
-
+// Included only by arrays/strings, after browser_local.rs. These pure
+// handlers need no page service. Keep all other handlers on the ordinary
+// browser_half dispatch path.
 #[inline(always)]
 unsafe fn is_length(p: *const CodeValue) -> bool {
     let Some(class) = field(p, "_class") else {
         return false;
     };
     (*class).tag == 1 && c_string_eq(pointer::<u8>(class), b"Length")
-}
-
-unsafe fn text<'a>(p: *const CodeValue) -> Option<&'a [u8]> {
-    // Private helper: callers keep the borrow inside this dispatch.
-    if (*p).tag != 1 {
-        return None;
-    }
-    let bytes = pointer::<core::ffi::c_char>(p);
-    if bytes.is_null() {
-        return Some(b"");
-    }
-    Some(CStr::from_ptr(bytes).to_bytes())
-}
-
-extern "C" {
-    fn code_number(out: *mut CodeValue, value: f64);
-    fn code_str(out: *mut CodeValue, text: *const u8);
-    fn code_object(out: *mut CodeValue, keys: *const *const u8, values: *mut CodeValue, len: i64);
-    fn code_release(value: *mut CodeValue);
 }
 
 unsafe fn try_length(
@@ -79,18 +16,7 @@ unsafe fn try_length(
     tag: i32,
     error: &[u8],
 ) -> bool {
-    // Capacity -1 is an optional host preflight, never a particle. The grant
-    // is larger than any wasm32 buffer length; it cannot be confused with an
-    // old host's JSON length or any negative "no answer" return.
-    if code_web_ask(
-        name.as_ptr(),
-        name.len() as i64,
-        core::ptr::null(),
-        0,
-        core::ptr::null_mut(),
-        -1,
-    ) != 0x1_4c4f4341
-    {
+    if !may_answer_here(name) {
         return false;
     }
     let value = field(p, "value").filter(|v| (**v).tag == tag);

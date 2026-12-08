@@ -90,8 +90,37 @@ if (moduleName === 'length') {
     return ask(...args);
   };
 }
+if (moduleName === 'math') {
+  // Math is answered inside the module's wasm: nothing reaches the page.
+  const known = new Set(["Double", "Sum", "Floor", "Ceil", "Round", "Trunc", "Div", "Mod", "Abs", "Min", "Max", "Parse", "Sqrt", "Pow", "Sin", "Cos", "Ln", "Exp"]);
+  const ask = host.env.code_web_ask;
+  host.env.code_web_ask = (...args) => {
+    const name = new TextDecoder().decode(new Uint8Array(instance.exports.memory.buffer, Number(args[0]), Number(args[1])));
+    // A class math does not have still goes to the page, as it always did.
+    if (args[5] !== -1n && name === 'math' && known.has(host.question(Number(args[2]), Number(args[3]))._class)) pageCalls++;
+    return ask(...args);
+  };
+}
 ({ instance } = await WebAssembly.instantiate(readFileSync('./fixture.wasm'), { env: host.env }));
 if (host.start(instance) !== 0) throw new Error(messages.join('\n') || 'utility wasm fixture failed');
+if (moduleName === 'math') {
+  if (pageCalls !== 0) throw new Error(`math asked the page ${pageCalls} times`);
+  // A host that keeps math's calls for itself (an older page, a guest's
+  // guard) still gets every answer, through the page's half.
+  for (const olderReply of [-1n, 0n]) {
+    const old = createHost({log: () => {}});
+    const oldAsk = old.env.code_web_ask;
+    let asked = 0;
+    old.env.code_web_ask = (...args) => {
+      if (args[5] === -1n) return olderReply;
+      asked++;
+      return oldAsk(...args);
+    };
+    const {instance} = await WebAssembly.instantiate(readFileSync('./fixture.wasm'), {env: old.env});
+    if (old.start(instance) !== 0) throw new Error('math through the page half failed');
+    if (asked === 0) throw new Error('math did not reach the page half when refused');
+  }
+}
 if (moduleName === 'length' && pageCalls < 2) throw new Error('ordinary fallback handlers were not called');
 if (moduleName === 'length') {
   // An older host knows no preflight. Any negative no-answer code must
