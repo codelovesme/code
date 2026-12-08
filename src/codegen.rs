@@ -1134,6 +1134,7 @@ pub(crate) fn compile_to_object_traced(
         direct_fns: HashMap::new(),
         answer_shapes: HashMap::new(),
         split_answers: HashMap::new(),
+        shape_facts: HashMap::new(),
         current_handler: None,
         null_value: None,
         flows: false,
@@ -1670,6 +1671,12 @@ struct Gen<'a, 'm> {
     /// `get name` bindings kept as their fields: the variable's slot, and
     /// where the fields and the flag saying they are the answer live.
     split_answers: HashMap<PointerValue<'a>, SplitAnswer<'a>>,
+    /// In a loop's fast version: variables whose shape check passed, by
+    /// slot, with the shape and the block found (`docs/todo/known-kinds.md`
+    /// stage 1). A failed check leaves for the generic version, so the
+    /// fact holds until the variable is written; `forget_*` drop it there
+    /// and wherever paths join.
+    shape_facts: HashMap<usize, (Vec<String>, PointerValue<'a>)>,
     /// The class whose handler body is being generated, if any.
     current_handler: Option<String>,
     /// A constant null value, for a field a kept answer does not have.
@@ -3544,6 +3551,13 @@ impl<'a, 'm> Gen<'a, 'm> {
             }),
         );
         let result = self.gen_stmt_inner(stmt);
+        // What the statement wrote is no longer known. An assignment writes
+        // its variable; an emit, a link, a return may run anything.
+        match stmt {
+            Stmt::Assign { name, .. } => self.forget_name(name),
+            Stmt::If { .. } | Stmt::Assert(_) | Stmt::Break | Stmt::Continue => {}
+            _ => self.shape_facts.clear(),
+        }
         if result.is_ok() {
             if let Some(Bail {
                 block: Some(block),
@@ -3845,9 +3859,12 @@ impl<'a, 'm> Gen<'a, 'm> {
             exit: after_bb,
             cont: cont_bb,
         });
+        // Each iteration starts knowing nothing: the back edge joins it.
+        self.shape_facts.clear();
         for stmt in body {
             self.gen_stmt(stmt)?;
         }
+        self.shape_facts.clear();
         self.loop_blocks.pop();
         self.env.pop();
 
@@ -4967,8 +4984,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                     slot
                 }
             };
-            self.gen_take_last(out, source)?;
-            return self.check_failed();
+            return self.gen_take_last(out, source);
         }
 
         // `fishes[5].x = v` changes the variable's own value, level by level
@@ -4991,8 +5007,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                             if **one == Expr::Number(1.0)
                                 && matches!(&**length, Expr::LengthOf(measured) if **measured == **whole))
                     {
-                        self.gen_drop_last(slot)?;
-                        return self.check_failed();
+                        return self.gen_drop_last(slot);
                     }
                     let from = self.gen_expr(from)?;
                     let to = self.gen_expr(to)?;
@@ -5036,11 +5051,12 @@ impl<'a, 'm> Gen<'a, 'm> {
                     if let Expr::Index(..) | Expr::Field(..) = &**rhs {
                         let piece = self.alloc_temp("piece")?;
                         self.hand_value_bare(piece, rhs, true)?;
-                        self.gen_add_into(self.fn_add_take, slot, piece)?;
+                        let numbers = !self.layouts.not_numbers.contains(&slot_key_expr(lhs));
+                        self.gen_add_into(self.fn_add_take, slot, piece, numbers)?;
                         if let Some(at) = self.temps.iter().rposition(|(ptr, _, _)| *ptr == piece) {
                             self.temps[at].2 = true;
                         }
-                        return self.check_failed();
+                        return Ok(());
                     }
                     let piece = self.gen_expr(rhs)?;
                     // A part just computed into a temporary is handed over,
@@ -5055,11 +5071,15 @@ impl<'a, 'm> Gen<'a, 'm> {
                     } else {
                         self.fn_add_into
                     };
-                    self.gen_add_into(helper, slot, piece)?;
+                    // A list or object literal, or a variable known never to
+                    // hold a number, cannot be added as one.
+                    let numbers = !matches!(&**rhs, Expr::Array(..) | Expr::Object(..))
+                        && !self.layouts.not_numbers.contains(&slot_key_expr(lhs));
+                    self.gen_add_into(helper, slot, piece, numbers)?;
                     if let Some(at) = temp {
                         self.temps[at].2 = true;
                     }
-                    return self.check_failed();
+                    return Ok(());
                 }
             }
         }
@@ -5131,6 +5151,9 @@ impl<'a, 'm> Gen<'a, 'm> {
             .temps
             .iter()
             .rposition(|(ptr, count, _)| *ptr == value_ptr && *count == 1);
+        if let Some(moved) = last_whole {
+            self.shape_facts.remove(&slot_key(moved));
+        }
         let helper = if temp.is_some() || last_whole == Some(value_ptr) {
             self.fn_move
         } else {
@@ -5567,7 +5590,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         order: &[String],
         at: usize,
         bail: BasicBlock<'a>,
-    ) -> Result<PointerValue<'a>, String> {
+    ) -> Result<(PointerValue<'a>, PointerValue<'a>), String> {
         let shape = self.shape_keys(order);
         let function = self.current_function();
         let check = self.context.append_basic_block(function, "shapecheck");
@@ -5608,7 +5631,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             .map_err(|e| e.to_string())?;
         b.position_at_end(fast);
         let items = self.list_items(keys)?;
-        self.slot_at(items, at as u64, "shapedslot")
+        Ok((self.slot_at(items, at as u64, "shapedslot")?, keys))
     }
 
     /// A read-only `CodeValue` slot holding the literal `text` — tag String,
@@ -5722,6 +5745,26 @@ impl<'a, 'm> Gen<'a, 'm> {
 
     /// Searches the scope stack innermost-to-outermost, returning the
     /// first match — the permanent slot for `name`, wherever it lives.
+    /// Drops what is known of `name`'s slot (`shape_facts`).
+    fn forget_name(&mut self, name: &str) {
+        if let Some(slot) = self.lookup(name) {
+            self.shape_facts.remove(&slot_key(slot));
+        }
+    }
+
+    /// Drops what is known of every variable `stmts` may write, and
+    /// everything when they hold anything but assignments and `if`s.
+    fn forget_written(&mut self, stmts: &[Stmt]) {
+        for stmt in stmts {
+            match stmt {
+                Stmt::Assign { name, .. } => self.forget_name(name),
+                Stmt::If { body, .. } => self.forget_written(body),
+                Stmt::Assert(_) | Stmt::Break | Stmt::Continue => {}
+                _ => self.shape_facts.clear(),
+            }
+        }
+    }
+
     fn lookup(&self, name: &str) -> Option<PointerValue<'a>> {
         self.env
             .iter()
@@ -5754,11 +5797,16 @@ impl<'a, 'm> Gen<'a, 'm> {
             .map_err(|e| e.to_string())?;
 
         self.builder.position_at_end(then_bb);
+        // After the `if`, only what was known before it, less what the body
+        // may have written: the body may not have run.
+        let known = self.shape_facts.clone();
         self.env.push(HashMap::new());
         for stmt in body {
             self.gen_stmt(stmt)?;
         }
         self.env.pop();
+        self.shape_facts = known;
+        self.forget_written(body);
         self.builder
             .build_unconditional_branch(after_bb)
             .map_err(|e| e.to_string())?;
@@ -5976,7 +6024,24 @@ impl<'a, 'm> Gen<'a, 'm> {
                     .cloned();
                 let layout = layout.filter(|_| self.hot());
                 if let (Some((order, at)), Some(bail)) = (&layout, self.bail()) {
-                    return self.shaped_slot_or(base, order, *at, bail);
+                    // A variable checked earlier in this iteration and not
+                    // written since: its block, no check.
+                    let variable = matches!(&**obj, Expr::Ident(name)
+                        if self.lookup(name) == Some(base));
+                    if variable {
+                        if let Some((known, keys)) = self.shape_facts.get(&slot_key(base)) {
+                            if known == order {
+                                let items = self.list_items(*keys)?;
+                                return self.slot_at(items, *at as u64, "shapedslot");
+                            }
+                        }
+                    }
+                    let (slot, keys) = self.shaped_slot_or(base, order, *at, bail)?;
+                    if variable {
+                        self.shape_facts
+                            .insert(slot_key(base), (order.clone(), keys));
+                    }
+                    return Ok(slot);
                 }
                 let fast = match layout {
                     Some((order, at)) => Some(self.shaped_slot(base, &order, at)?),
@@ -6317,19 +6382,40 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// the same addition, in the same order, those functions begin with. A
     /// number holds nothing on the heap, so nothing is released and a
     /// number temporary needs no clearing.
+    ///
+    /// `numbers` false skips the attempt to add two numbers: `infer.rs`
+    /// knows the variable never holds one (a hint only; the call still
+    /// adds anything). Checks for a failure on the paths that call, so
+    /// the caller does not.
     fn gen_add_into(
         &mut self,
         helper: FunctionValue<'a>,
         slot: PointerValue<'a>,
         piece: PointerValue<'a>,
+        numbers: bool,
     ) -> Result<(), String> {
         if !self.hot() {
             self.builder
                 .build_call(helper, &[slot.into(), piece.into()], "")
                 .map_err(|e| e.to_string())?;
-            return Ok(());
+            return self.check_failed();
         }
         let function = self.current_function();
+        if !numbers {
+            let done = self.context.append_basic_block(function, "added");
+            if helper == self.fn_add_take && !self.wasm {
+                self.append_in_line(slot, piece, done)?;
+            }
+            self.builder
+                .build_call(helper, &[slot.into(), piece.into()], "")
+                .map_err(|e| e.to_string())?;
+            self.check_failed()?;
+            self.builder
+                .build_unconditional_branch(done)
+                .map_err(|e| e.to_string())?;
+            self.builder.position_at_end(done);
+            return Ok(());
+        }
         let left = self.has_tag(slot, 0)?;
         let right = self.has_tag(piece, 0)?;
         let both = self
@@ -6363,6 +6449,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         self.builder
             .build_call(helper, &[slot.into(), piece.into()], "")
             .map_err(|e| e.to_string())?;
+        self.check_failed()?;
         self.builder
             .build_unconditional_branch(done)
             .map_err(|e| e.to_string())?;
@@ -6479,7 +6566,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             self.builder
                 .build_call(self.fn_take_last, &[out.into(), source.into()], "")
                 .map_err(|e| e.to_string())?;
-            return Ok(());
+            return self.check_failed();
         }
         let function = self.current_function();
         let slow = self.context.append_basic_block(function, "takeslow");
@@ -6511,6 +6598,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         self.builder
             .build_call(self.fn_take_last, &[out.into(), source.into()], "")
             .map_err(|e| e.to_string())?;
+        self.check_failed()?;
         self.builder
             .build_unconditional_branch(done)
             .map_err(|e| e.to_string())?;
@@ -6526,7 +6614,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             self.builder
                 .build_call(self.fn_drop_last, &[slot.into()], "")
                 .map_err(|e| e.to_string())?;
-            return Ok(());
+            return self.check_failed();
         }
         let function = self.current_function();
         let slow = self.context.append_basic_block(function, "dropslow");
@@ -6563,6 +6651,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         self.builder
             .build_call(self.fn_drop_last, &[slot.into()], "")
             .map_err(|e| e.to_string())?;
+        self.check_failed()?;
         self.builder
             .build_unconditional_branch(done)
             .map_err(|e| e.to_string())?;
@@ -8168,8 +8257,10 @@ impl<'a, 'm> Gen<'a, 'm> {
             .map_err(|e| e.to_string())?;
 
         self.builder.position_at_end(rhs_bb);
+        let known = self.shape_facts.clone();
         let rhs = self.gen_operand(rhs)?;
         let rhs_bool = self.condition(rhs, op_name)?;
+        self.shape_facts = known;
         let rhs_end = self.builder.get_insert_block().expect("in a block");
         self.builder
             .build_unconditional_branch(merge_bb)
@@ -8835,6 +8926,11 @@ fn trace_target_name(target: &EmitTarget) -> String {
 }
 
 /// A slot pointer as a key for `likely_numbers`.
+/// An expression's identity: its address, as `infer.rs` records reads.
+fn slot_key_expr(expr: &Expr) -> usize {
+    expr as *const Expr as usize
+}
+
 fn slot_key(ptr: PointerValue<'_>) -> usize {
     use inkwell::values::AsValueRef;
     ptr.as_value_ref() as usize
@@ -8875,7 +8971,13 @@ fn mark_rare_paths<'a>(context: &'a Context, module: &Module<'a>) {
     };
     let rare = |block: inkwell::basic_block::BasicBlock| {
         let name = block.get_name().to_string_lossy();
-        name.starts_with("bail") || name.starts_with("elementheld")
+        // The calls behind an in-line list operation: a list that is
+        // shared, full, empty or not a list at all.
+        name.starts_with("bail")
+            || name.starts_with("elementheld")
+            || name.starts_with("appendslow")
+            || name.starts_with("takeslow")
+            || name.starts_with("dropslow")
     };
     let mut function = module.get_first_function();
     while let Some(f) = function {
