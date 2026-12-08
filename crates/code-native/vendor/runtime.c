@@ -592,27 +592,9 @@ void code_release(CodeValue *v) {
     if (!v->heap) {
         return;
     }
-    CodeHeader *own = header_of(held_block(v));
-    if (--own->rc != 0) {
+    if (--header_of(held_block(v))->rc != 0) {
         return;
     }
-    /* A block with nothing on the heap inside (text, a leaf, a node whose
-     * parts were moved out on their last read) goes without the work
-     * stack: one freed a node in binary_trees' walk. */
-    if (v->tag == CODE_ARRAY || v->tag == CODE_OBJECT) {
-        CodeValue *child = (CodeValue *)(v->list + 1);
-        CodeValue *end = slot_at(child, v->list->len);
-        for (; child < end; child = slot_at(child, 1)) {
-            if (child->heap) goto deep;
-        }
-        if (v->tag == CODE_OBJECT && (own->text_length & 1)) {
-            drop_object_index(v);
-        }
-    }
-    block_free(own);
-    code_blocks_add(-1);
-    return;
-deep:;
 
     /* The work stack lives in locals for the loop and goes back to the
      * thread's on the way out: nothing in the loop releases anything else. */
@@ -1013,28 +995,6 @@ void code_move(CodeValue *out, CodeValue *src) {
     code_release(out);
     *out = *src;
     memset(src, 0, sizeof *src);
-}
-
-/* `out`, holding nothing, takes `part`, a field or an element of `owner`
- * read for the last time (`src/last_use.rs`). When nothing else holds
- * `owner`'s block and `part` lies in it, the value moves and its place
- * becomes null: no count raised now and lowered when `owner` goes. Anything
- * else (a shared block, a part found elsewhere) is a copy. Not in
- * `code_abi.h`: only codegen calls it. */
-void code_take_part(CodeValue *out, CodeValue *owner, CodeValue *part) {
-    CodeValue value = *part;
-    if (owner->heap && (owner->tag == CODE_ARRAY || owner->tag == CODE_OBJECT)
-        && header_of(owner->list)->rc == 1) {
-        CodeValue *first = (CodeValue *)(owner->list + 1);
-        if (part >= first && part < slot_at(first, owner->list->len)) {
-            *out = value;
-            part->tag = CODE_NULL;
-            part->heap = 0;
-            return;
-        }
-    }
-    code_retain(&value);
-    *out = value;
 }
 
 /* The wrong *kind* of operand for `.`/`[]` is a runtime error; a member

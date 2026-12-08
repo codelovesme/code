@@ -127,14 +127,17 @@ design.
   until the in-line list operations' slow paths were weighted rare, so
   LLVM no longer lays the call out as the fall-through. With the weights
   it is ~2 ms faster.
-- Stage 1, shapes: done (`shape_facts` in `codegen.rs`). `node` is checked
-  once a step instead of three times: −13 M instructions, ~1 ms.
-- Stage 1, lists: not done. Its slow paths still call and join back in,
-  so a fact about `stack` does not survive the statement that writes it.
+- Stage 1, shapes: built, measured, then reverted (owner, 2026-12-08).
+  `node` was checked once a step instead of three times: −13 M
+  instructions but only ~1 ms, for ~70 lines whose mistakes would be
+  miscompiles. The code is in 175d0bc4.
+- Stage 1, lists: not tried, for the same reason.
+- Rule since 2026-12-08: a change under 10% is weighed against the code
+  it adds, and the owner decides whether it stays.
 
 ## Order of work
 
-1. Stage 1 for lists (`stack`) and shapes (`node`), measured on
-   binary_trees, points, dictionary and Aquarium's wasm size.
-2. Stage 2, measured the same way.
-3. Re-measure the gap to C, then decide on stage 3 with the owner.
+1. ~~Stage 1~~ (reverted) and stage 2 (kept).
+2. Stage 3, the owner agreed on 2026-12-08: first, which inferences codegen
+   may trust and why (values from modules and inbound particles never),
+   then a build that keeps every check and asserts the trusted ones.

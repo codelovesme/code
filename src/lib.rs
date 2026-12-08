@@ -11,7 +11,6 @@ pub mod infer;
 pub mod interpreter;
 pub mod introspection;
 mod kinds;
-mod last_use;
 pub mod lexer;
 pub mod loader;
 #[cfg(feature = "install")]
