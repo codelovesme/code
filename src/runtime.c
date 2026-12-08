@@ -1323,9 +1323,13 @@ void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
             double n = index->number;
             long long i = (long long)n;
             if ((double)i == n && i >= 0) {
-                size_t begin = char_offset(arr->str, i);
-                if (arr->str[begin]) {
-                    size_t end = char_offset(arr->str, i + 1);
+                /* The same forward walk a range takes, eight bytes at a
+                 * time, rather than one character at a time from the start. */
+                const unsigned char *text = (const unsigned char *)arr->str;
+                size_t bytes = text_length(arr), seen = 0;
+                size_t begin = seek_char(text, bytes, 0, &seen, (size_t)i);
+                if (begin < bytes) {
+                    size_t end = seek_char(text, bytes, begin, &seen, (size_t)i + 1);
                     str_owned_n(out, arr->str + begin, end - begin);
                     return;
                 }
@@ -5064,6 +5068,12 @@ void code_to_text(CodeValue *out, const CodeValue *v) {
 /* All expressions are evaluated before rendering or changing the destination.
  * A single builder replaces per-part strings and repeated concatenation. */
 void code_text_parts(CodeValue *out, const CodeValue *const *parts, long long count) {
+    /* `"$name"` with `name` a text is that text, character for character:
+     * shared, not rebuilt — the usual shape of a computed key. */
+    if (count == 1 && parts[0]->tag == CODE_STR) {
+        code_copy(out, parts[0]);
+        return;
+    }
     TextBuf t = {NULL, 0, 0};
     for (long long i = 0; i < count; i++) render_text(&t, parts[i]);
     finish_text(out, &t, 0);
