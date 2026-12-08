@@ -5801,6 +5801,35 @@ failed:
     fail(msg);
 }
 
+/* `name = name + { key = value }`, one field: what `code_add_into` with that
+ * one-field object answers, without building the object. An object held
+ * alone gets the field where it stands, as `code_set_at` sets a last step —
+ * and as `grow_object_in_place` would. Anything else, a shared object
+ * included, builds the object and adds it as before. Same arguments as
+ * `code_set_at`, with one key. */
+void code_add_field(CodeValue *target, const CodeValue *const *keys, long long count,
+                    const CodeValue *value, const long long *hashes, long long *guesses,
+                    const void *const *shapes, const long long *slots) {
+    const CodeValue *key = keys[0];
+    if (key->tag != CODE_STR) {
+        char msg[128];
+        snprintf(msg, sizeof msg, "a field is named by a string, found %s %s",
+                 article_for(key), type_name(key));
+        fail(msg);
+        return;
+    }
+    if (count == 1 && target->tag == CODE_OBJECT && held_alone(target)) {
+        code_set_at(target, keys, 1, value, hashes, guesses, shapes, slots);
+        return;
+    }
+    CodeValue one;
+    memset(&one, 0, sizeof one);
+    const char *name = key->str;
+    code_object(&one, &name, (void *)value, 1);
+    code_add_into(target, &one);
+    code_release(&one);
+}
+
 /* Every failing branch below leaves `out` exactly as it found it, rather than
  * writing a placeholder. That is safe and deliberate: `out` is either a
  * zero-initialized slot or still holds its previous value, so it is a valid

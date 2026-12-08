@@ -522,6 +522,7 @@ pub(crate) fn compile_to_object_traced(
         ),
         None,
     );
+    let fn_add_field = module.add_function("code_add_field", fn_set_at.get_type(), None);
     let fn_field = module.add_function(
         "code_field",
         void_ty.fn_type(
@@ -1033,6 +1034,7 @@ pub(crate) fn compile_to_object_traced(
         fn_add_take,
         fn_take_last,
         fn_set_at,
+        fn_add_field,
         fn_slice_into,
         fn_drop_last,
         fn_slice_to_end,
@@ -1415,6 +1417,8 @@ struct Gen<'a, 'm> {
     fn_take_last: FunctionValue<'a>,
     /// `runtime.c`'s `code_set_at` — `xs[i] = v`, `fish.x = v`.
     fn_set_at: FunctionValue<'a>,
+    /// `runtime.c`'s `code_add_field` — `name = name + { key = value }`.
+    fn_add_field: FunctionValue<'a>,
     /// `runtime.c`'s `code_slice_into` — `name = name[from, to)`.
     fn_slice_into: FunctionValue<'a>,
     /// `name = name[0, length - 1)`: `code_drop_last`.
@@ -4999,7 +5003,13 @@ impl<'a, 'm> Gen<'a, 'm> {
         {
             if let (Expr::Ident(read), Some(slot)) = (&**base, self.lookup(name)) {
                 if read == name && !self.scalar_slots.contains_key(&slot) {
-                    return self.gen_set_at(value as *const Expr as usize, slot, path, part);
+                    return self.gen_set_at(
+                        self.fn_set_at,
+                        value as *const Expr as usize,
+                        slot,
+                        path,
+                        part,
+                    );
                 }
             }
         }
@@ -5027,28 +5037,45 @@ impl<'a, 'm> Gen<'a, 'm> {
                         }
                         return Ok(());
                     }
-                    let piece = self.gen_expr(rhs)?;
-                    // A part just computed into a temporary is handed over,
-                    // as `gen_assign` moves one; `code_add_take` leaves it
-                    // empty, so its clear is skipped.
-                    let temp = self
-                        .temps
-                        .iter()
-                        .rposition(|(ptr, count, _)| *ptr == piece && *count == 1);
-                    let helper = if temp.is_some() {
-                        self.fn_add_take
-                    } else {
-                        self.fn_add_into
-                    };
-                    // A list or object literal, or a variable known never to
-                    // hold a number, cannot be added as one.
-                    let numbers = !matches!(&**rhs, Expr::Array(..) | Expr::Object(..))
-                        && !self.layouts.not_numbers.contains(&slot_key_expr(lhs));
-                    self.gen_add_into(helper, slot, piece, numbers)?;
-                    if let Some(at) = temp {
-                        self.temps[at].2 = true;
+                    // `name = name + { key = value }` on an object: the
+                    // field goes in where it stands when the object is held
+                    // alone, as `name[key] = value` puts it (`code_add_field`).
+                    // A list still takes the literal, its shape and all.
+                    if let Expr::Object(fields) = &**rhs {
+                        if let [(key, part)] = fields.as_slice() {
+                            let key = match key {
+                                FieldKey::Literal(name) => Expr::Str(name.clone()),
+                                FieldKey::Computed(expr) => expr.clone(),
+                            };
+                            let function = self.current_function();
+                            let field = self.context.append_basic_block(function, "addfield");
+                            let grow = self.context.append_basic_block(function, "addpiece");
+                            let done = self.context.append_basic_block(function, "addedfield");
+                            let object = self.has_tag(slot, 5)?;
+                            self.builder
+                                .build_conditional_branch(object, field, grow)
+                                .map_err(|e| e.to_string())?;
+                            self.builder.position_at_end(field);
+                            self.gen_set_at(
+                                self.fn_add_field,
+                                &**rhs as *const Expr as usize,
+                                slot,
+                                std::slice::from_ref(&key),
+                                part,
+                            )?;
+                            self.builder
+                                .build_unconditional_branch(done)
+                                .map_err(|e| e.to_string())?;
+                            self.builder.position_at_end(grow);
+                            self.gen_grow_by(slot, lhs, rhs)?;
+                            self.builder
+                                .build_unconditional_branch(done)
+                                .map_err(|e| e.to_string())?;
+                            self.builder.position_at_end(done);
+                            return Ok(());
+                        }
                     }
-                    return Ok(());
+                    return self.gen_grow_by(slot, lhs, rhs);
                 }
             }
         }
@@ -5129,6 +5156,7 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// (`code_set_at`): the keys into a slot buffer, then the value.
     fn gen_set_at(
         &mut self,
+        call: FunctionValue<'a>,
         site: usize,
         target: PointerValue<'a>,
         path: &[Expr],
@@ -5147,7 +5175,12 @@ impl<'a, 'm> Gen<'a, 'm> {
         // A scalar written where every step is a list index or a field whose
         // slot is known: straight in, when each level is held alone and the
         // slot holds nothing on the heap; `code_set_at` otherwise.
-        let merge = match self.shaped_write(site, target, path, &key_vals, value_val)? {
+        let shaped = if call == self.fn_set_at {
+            self.shaped_write(site, target, path, &key_vals, value_val)?
+        } else {
+            None
+        };
+        let merge = match shaped {
             Some(Written::Done) => return Ok(()),
             Some(Written::Slow(merge)) => Some(merge),
             None => None,
@@ -5221,7 +5254,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         let value = self.box_val(value_val)?;
         self.builder
             .build_call(
-                self.fn_set_at,
+                call,
                 &[
                     target.into(),
                     keys.into(),
@@ -6302,6 +6335,38 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// knows the variable never holds one (a hint only; the call still
     /// adds anything). Checks for a failure on the paths that call, so
     /// the caller does not.
+    /// `name = name + rhs` where `rhs` is computed into a temporary and
+    /// grown in: the general case of the statement `gen_assign` fuses.
+    fn gen_grow_by(
+        &mut self,
+        slot: PointerValue<'a>,
+        lhs: &Expr,
+        rhs: &Expr,
+    ) -> Result<(), String> {
+        let piece = self.gen_expr(rhs)?;
+        // A part just computed into a temporary is handed over,
+        // as `gen_assign` moves one; `code_add_take` leaves it
+        // empty, so its clear is skipped.
+        let temp = self
+            .temps
+            .iter()
+            .rposition(|(ptr, count, _)| *ptr == piece && *count == 1);
+        let helper = if temp.is_some() {
+            self.fn_add_take
+        } else {
+            self.fn_add_into
+        };
+        // A list or object literal, or a variable known never to
+        // hold a number, cannot be added as one.
+        let numbers = !matches!(rhs, Expr::Array(..) | Expr::Object(..))
+            && !self.layouts.not_numbers.contains(&slot_key_expr(lhs));
+        self.gen_add_into(helper, slot, piece, numbers)?;
+        if let Some(at) = temp {
+            self.temps[at].2 = true;
+        }
+        Ok(())
+    }
+
     fn gen_add_into(
         &mut self,
         helper: FunctionValue<'a>,
@@ -7798,7 +7863,13 @@ impl<'a, 'm> Gen<'a, 'm> {
                 self.builder
                     .build_call(self.fn_copy, &[out.into(), base.into()], "")
                     .map_err(|e| e.to_string())?;
-                self.gen_set_at(expr as *const Expr as usize, out, path, value)?;
+                self.gen_set_at(
+                    self.fn_set_at,
+                    expr as *const Expr as usize,
+                    out,
+                    path,
+                    value,
+                )?;
                 Ok(out)
             }
             Expr::Array(items) => {

@@ -1,0 +1,44 @@
+| `name = name + { key = value }` with one field is compiled without
+| building the one-field object (`code_add_field`): an object held alone
+| gets the field where it stands. Every answer must be the one the plain
+| `+` gives, whoever else holds the value.
+
+| A new field goes on the end; a field that is there keeps its place.
+o = { a = 1, b = 2 }
+o = o + { c = 3 }
+assert o = { a = 1, b = 2, c = 3 }
+o = o + { a = 10 }
+assert o = { a = 10, b = 2, c = 3 }
+assert "$o" = "{\"a\":10,\"b\":2,\"c\":3}"
+o += { b = 20 }
+assert o = { a = 10, b = 20, c = 3 }
+
+| Computed keys, the shape of a counter table.
+counts = {}
+loop name over ["x", "y", "x", "z", "x"]
+    if counts[name] = null, counts = counts + { "$name" = 0 }
+    counts = counts + { "$name" = counts[name] + 1 }
+assert counts = { x = 3, y = 1, z = 1 }
+
+| A value someone else holds is not changed under them.
+p = { a = 1 }
+q = p
+p = p + { a = 2 }
+p = p + { b = 3 }
+assert q = { a = 1 }
+assert p = { a = 2, b = 3 }
+
+| The object itself as the new value, and as a field's value it already has.
+s = { a = 1 }
+s = s + { self = s }
+assert s = { a = 1, self = { a = 1 } }
+s = s + { self = s }
+assert s = { a = 1, self = { a = 1, self = { a = 1 } } }
+
+| Not an object: a list takes the object as an element, as before.
+l = [{ b = 0 }]
+l = l + { a = 1 }
+assert l = [{ b = 0 }, { a = 1 }]
+e = []
+e = e + { k = "v" }
+assert e = [{ k = "v" }]
