@@ -873,6 +873,7 @@ static const char *copy_own_key(char **chars, const char *key) {
  * one refcount, one free. */
 static void build_object(CodeValue *out, const char **keys, void *values, long long len,
                          int keys_hashed);
+static void keep_each_field_once(CodeValue *obj);
 
 void code_object(CodeValue *out, const char **keys, void *values, long long len) {
     build_object(out, keys, values, len, 0);
@@ -958,6 +959,53 @@ static void build_object(CodeValue *out, const char **keys, void *values, long l
     out->tag = CODE_OBJECT;
     out->heap = len > 0;
     out->list = list;
+    /* Keys that come with their hash come from an object: once each. */
+    if (len > 1 && !keys_hashed) {
+        keep_each_field_once(out);
+    }
+}
+
+/* An object has each field once. A literal's written names are told apart
+ * by the parser, but a name built while running (`{ "$a" = 1, "$b" = 2 }`),
+ * a JSON text or a module may give one twice: the later value takes the
+ * earlier one's place, as `+` would put it, the interpreter's rule too
+ * (`ObjectFields::put`). `field_position` answers a name's first place, so
+ * a field found anywhere else is a repeat; with none, nothing more is done. */
+static void keep_each_field_once(CodeValue *obj) {
+    long long len = LEN(obj);
+    const char **keys = KEYS(obj);
+    long long i = 1;
+    while (i < len && field_position(obj, keys[i], stored_hash(keys[i])) == i) i++;
+    if (i == len) {
+        /* As built: an index the look made is the reader's to make, and
+         * a caller may still set the shape word it would sit in. */
+        drop_object_index(obj);
+        return;
+    }
+    long long *place = malloc((size_t)len * sizeof(long long));
+    const char **kept = malloc((size_t)len * sizeof(const char *));
+    void *values = malloc((size_t)len * CODE_VALUE_SLOT_SIZE);
+    if (!place || !kept || !values) code_runtime_error("out of memory");
+    long long n = 0;
+    for (i = 0; i < len; i++) {
+        long long first = field_position(obj, keys[i], stored_hash(keys[i]));
+        if (first == i) {
+            place[i] = n;
+            kept[n] = keys[i];
+            *slot_at(values, n) = *slot_at(ITEMS(obj), i);
+            n++;
+        } else {
+            *slot_at(values, place[first]) = *slot_at(ITEMS(obj), i);
+        }
+    }
+    CodeValue once;
+    memset(&once, 0, sizeof once);
+    build_object(&once, kept, values, n, 1); /* retains what it keeps */
+    code_release(obj);
+    *obj = once;
+    free(place);
+    free(kept);
+    free(values);
 }
 
 /* The characters of a Str, for use as an object key by generated code.
