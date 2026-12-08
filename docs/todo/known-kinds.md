@@ -138,6 +138,8 @@ design.
 ## Order of work
 
 1. ~~Stage 1~~ (reverted) and stage 2 (kept).
-2. Stage 3, the owner agreed on 2026-12-08: first, which inferences codegen
-   may trust and why (values from modules and inbound particles never),
-   then a build that keeps every check and asserts the trusted ones.
+2. Stage 3: not to be built. The owner's rule (2026-12-08): performance
+   never at the cost of sustainability, reliability or availability. A
+   skipped check that a wrong inference would turn into a crash breaks
+   reliability, however good the proof. Its ceiling was measured and
+   logged (points −27%, binary_trees −2.5%) so nobody needs to try it.
