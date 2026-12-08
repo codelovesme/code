@@ -59,6 +59,8 @@ changes moved many baselines.
 | 2026-12-07 | `release_if_heap`, native only: a count above 1 is lowered in line; only the last reference calls `code_release`/`code_clear` | small gain | **kept** | |
 | 2026-12-07 | Release queue: lower children's counts lazily instead of recursing | L1 misses 10.26 → 9.80 M but ~3% slower (a serial dependency chain) | **rejected** | |
 | 2026-12-07 | `__builtin_prefetch` 8 elements ahead in release's loop | no change | **rejected** | |
+| 2026-12-08 | Move on last read (`src/last_use.rs`): liveness by name and by part (`x`, `x.f`, `x[…]`, `length`) over a body's statements; a read after which its variable, or the part read, is not read again moves into its destination when the owner's block has no other holder at run time (`code_take_part`, in line for a field at its known slot), its place left null. Locals only; one read of the variable per statement; only where nothing after it can redo the statement. Moves at `y += x.f`, list and object literal items, and `y = x` | binary_trees depth 12 × 200: L1 misses 9.8 → 8.1 M, mispredicts 2.1 → 1.1 M; but 554 → 601 M instructions (a node now freed one at a time in the walk) and ~3% slower | **kept with the next line** | the walk frees the tree as it goes, so C's separate release walk has no counterpart |
+| 2026-12-08 | `code_release`: a block with nothing on the heap inside is freed without the work stack | with the moves: 601 → 572 M instructions (mispredicts back to 1.9 M, L1 misses stay 8.1 M); ~80.5 → ~79.5 ms (pinned, 2 × 15 rounds); Aquarium wasm 928,886 → 929,403 B; workloads unchanged | **kept** | |
 
 ## What is left after 2026-12-07
 
@@ -104,6 +106,17 @@ last time, so the element can be moved rather than shared. That is an
 analysis, not a runtime change: design it first. The two runtime calls of
 a pop (`code_take_last`, `code_drop_last`, ~30 instructions each) could go
 in line for a few percent.
+
+binary_trees on 2026-12-08, after the moves: the build alone is ~56 ms
+vs C's ~52, near C. The walk is what is left: ~21 ms vs C's ~3 ms for the
+walk and the release together, and it is not cache misses any more (the
+full program misses no more than the build alone). It is instructions:
+~120 a node against C's ~10. Every read checks a kind (`stack` a list,
+`node` an object of the expected shape, held alone, with room), each `+=`
+first tries adding two numbers, and every slot is a global reloaded after
+each call. Closing that needs the compiler to know the kinds (`stack` is
+always a list of `{ l, r }` objects) and leave the checks out, or hoist them
+out of the loop: a typed-lowering design, not another runtime change.
 
 Aquarium after 2026-12-07 (Chrome's JS self-profiler, 30 fish): 80% of a
 frame is the `canvas` module — the particle written as JSON in wasm,

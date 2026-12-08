@@ -450,6 +450,14 @@ pub(crate) fn compile_to_object_traced(
         None,
     );
     let fn_take_last = module.add_function("code_take_last", fn_add_into.get_type(), None);
+    let fn_take_part = module.add_function(
+        "code_take_part",
+        void_ty.fn_type(
+            &[i8_ptr_ty.into(), i8_ptr_ty.into(), i8_ptr_ty.into()],
+            false,
+        ),
+        None,
+    );
     let fn_operand_number = module.add_function(
         "code_operand_number",
         f64_ty.fn_type(
@@ -1032,6 +1040,7 @@ pub(crate) fn compile_to_object_traced(
         fn_add_into,
         fn_add_take,
         fn_take_last,
+        fn_take_part,
         fn_set_at,
         fn_slice_into,
         fn_drop_last,
@@ -1109,6 +1118,7 @@ pub(crate) fn compile_to_object_traced(
         layouts: Default::default(),
         shapes: HashMap::new(),
         take_last_sites: take_last_sites(&program.statements),
+        last_reads: crate::last_use::last_reads(&program.statements),
         str_constants: HashMap::new(),
         likely_numbers: std::collections::HashSet::new(),
         mostly_empty: std::collections::HashSet::new(),
@@ -1413,6 +1423,7 @@ struct Gen<'a, 'm> {
     /// moves in rather than being retained and then cleared (ticket 126).
     fn_add_take: FunctionValue<'a>,
     fn_take_last: FunctionValue<'a>,
+    fn_take_part: FunctionValue<'a>,
     /// `runtime.c`'s `code_set_at` — `xs[i] = v`, `fish.x = v`.
     fn_set_at: FunctionValue<'a>,
     /// `runtime.c`'s `code_slice_into` — `name = name[from, to)`.
@@ -1592,6 +1603,9 @@ struct Gen<'a, 'm> {
     /// `code_object_literal`, and its address is the objects' shape.
     shapes: HashMap<Vec<String>, PointerValue<'a>>,
     take_last_sites: HashSet<usize>,
+    /// Reads after which their variable, or the part read, is not read
+    /// again (`last_use.rs`): they may move instead of copying.
+    last_reads: HashSet<usize>,
     /// One read-only value slot per string literal (`str_constant`).
     str_constants: HashMap<String, PointerValue<'a>>,
     /// Slots read where the program only ever puts a number (or null):
@@ -5021,7 +5035,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                     // over: no `code_copy`.
                     if let Expr::Index(..) | Expr::Field(..) = &**rhs {
                         let piece = self.alloc_temp("piece")?;
-                        self.hand_value_bare(piece, rhs)?;
+                        self.hand_value_bare(piece, rhs, true)?;
                         self.gen_add_into(self.fn_add_take, slot, piece)?;
                         if let Some(at) = self.temps.iter().rposition(|(ptr, _, _)| *ptr == piece) {
                             self.temps[at].2 = true;
@@ -5050,6 +5064,15 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
         }
         let site = value as *const Expr as usize;
+        // `level = up` where `up` is not read again: its value moves.
+        let last_whole = match value {
+            Expr::Ident(read) if self.last_reads.contains(&site) => {
+                self.lookup(read).filter(|slot| {
+                    !self.scalar_slots.contains_key(slot) && !self.split_answers.contains_key(slot)
+                })
+            }
+            _ => None,
+        };
         let value = self.gen_operand(value)?;
         let slot = match self.lookup(name) {
             Some(existing) => existing,
@@ -5108,7 +5131,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             .temps
             .iter()
             .rposition(|(ptr, count, _)| *ptr == value_ptr && *count == 1);
-        let helper = if temp.is_some() {
+        let helper = if temp.is_some() || last_whole == Some(value_ptr) {
             self.fn_move
         } else {
             self.fn_copy
@@ -6981,6 +7004,90 @@ impl<'a, 'm> Gen<'a, 'm> {
         Ok(())
     }
 
+    /// The slot of the variable `x` when `value` is `x.f` or `x[e]` read
+    /// for the last time (`last_use.rs`) and `x` is an ordinary slot: not a
+    /// plain number, not an answer kept as fields.
+    fn last_read_owner(&self, value: &Expr) -> Option<PointerValue<'a>> {
+        if !self.last_reads.contains(&(value as *const Expr as usize)) {
+            return None;
+        }
+        let (Expr::Field(base, _) | Expr::Index(base, _)) = value else {
+            return None;
+        };
+        let Expr::Ident(name) = &**base else {
+            return None;
+        };
+        let slot = self.lookup(name)?;
+        if self.scalar_slots.contains_key(&slot) || self.split_answers.contains_key(&slot) {
+            return None;
+        }
+        Some(slot)
+    }
+
+    /// `part` of the value in `owner` into `dest`, a slot holding nothing:
+    /// moved when nothing else holds `owner`'s block (its place left null),
+    /// else copied with its count raised. `in_place` says `part` is known
+    /// to lie in that block (a field at its known slot); native code then
+    /// decides in line, anything else asks `code_take_part`.
+    fn take_part(
+        &mut self,
+        dest: PointerValue<'a>,
+        owner: PointerValue<'a>,
+        part: PointerValue<'a>,
+        in_place: bool,
+    ) -> Result<(), String> {
+        if !in_place || self.wasm {
+            self.builder
+                .build_call(
+                    self.fn_take_part,
+                    &[dest.into(), owner.into(), part.into()],
+                    "",
+                )
+                .map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+        self.copy_words(dest, part)?;
+        let function = self.current_function();
+        let held = self.context.append_basic_block(function, "ownerheld");
+        let alone = self.context.append_basic_block(function, "owneralone");
+        let shared = self.context.append_basic_block(function, "ownershared");
+        let done = self.context.append_basic_block(function, "taken");
+        let heap = self.holds_heap(owner)?;
+        self.builder
+            .build_conditional_branch(heap, held, shared)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(held);
+        let block = self.load_list(owner)?;
+        let count = self.block_word_i32(block, -16)?;
+        let one = self
+            .builder
+            .build_int_compare(
+                IntPredicate::EQ,
+                count,
+                self.i32_ty.const_int(1, false),
+                "ownerone",
+            )
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_conditional_branch(one, alone, shared)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(alone);
+        // Null: the tag 3, nothing on the heap, in the slot's first word.
+        self.builder
+            .build_store(part, self.i64_ty.const_int(3, false))
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(shared);
+        self.retain_in_line(dest)?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        Ok(())
+    }
+
     /// One value into a slot known to hold nothing on the heap (a cleared
     /// scratch slot, such as an object literal's), with no runtime call: a
     /// number is two stores, a temporary's value moves (its sixteen bytes,
@@ -6988,12 +7095,37 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// field, read where it stands through `gen_peek`) is copied with its
     /// count raised in line. binary_trees' `up += { l = level[j], r =
     /// level[j + 1] }` was nine calls a node.
-    fn hand_value_bare(&mut self, dest: PointerValue<'a>, value: &Expr) -> Result<(), String> {
+    ///
+    /// With `take`, a field or an element read for the last time
+    /// (`last_use.rs`) moves when its owner's block has no other holder
+    /// (`take_part`). Callers pass it only where nothing after this value
+    /// can send the statement to a loop's generic version to be redone.
+    fn hand_value_bare(
+        &mut self,
+        dest: PointerValue<'a>,
+        value: &Expr,
+        take: bool,
+    ) -> Result<(), String> {
         if let Expr::Null = value {
             let null = self.null_constant();
             return self.copy_words(dest, null);
         }
         let value_mark = self.temps.len();
+        if take {
+            if let Some(owner) = self.last_read_owner(value) {
+                let part = self.gen_peek(value)?;
+                let in_place = matches!(value, Expr::Field(..))
+                    && self.bail.is_some()
+                    && self.hot()
+                    && self
+                        .layouts
+                        .fields
+                        .contains_key(&(value as *const Expr as usize));
+                self.take_part(dest, owner, part, in_place)?;
+                self.clear_temps_from(value_mark)?;
+                return self.bound_block();
+            }
+        }
         let val = match value {
             Expr::Index(..) | Expr::Field(..) => Val::Boxed(self.gen_peek(value)?),
             _ => self.gen_operand(value)?,
@@ -7779,6 +7911,16 @@ impl<'a, 'm> Gen<'a, 'm> {
                 let buf = self.alloc_temp_buffer(len, "arrbuf")?;
                 for (i, item) in items.iter().enumerate() {
                     let item_mark = self.temps.len();
+                    if self.bail.is_none() {
+                        if let Some(owner) = self.last_read_owner(item) {
+                            let part = self.gen_peek(item)?;
+                            let dest = self.slot_at(buf, i as u64, "arrelem")?;
+                            self.take_part(dest, owner, part, false)?;
+                            self.clear_temps_from(item_mark)?;
+                            self.bound_block()?;
+                            continue;
+                        }
+                    }
                     let item_ptr = self.gen_expr(item)?;
                     let dest = self.slot_at(buf, i as u64, "arrelem")?;
                     self.builder
@@ -7873,7 +8015,8 @@ impl<'a, 'm> Gen<'a, 'm> {
                     // `code_object_template`), so the value goes in with no
                     // call (`hand_value_bare`).
                     let dest = self.slot_at(values_buf, i as u64, "objelem")?;
-                    self.hand_value_bare(dest, value)?;
+                    let take = self.bail.is_none();
+                    self.hand_value_bare(dest, value, take)?;
                 }
 
                 let out = self.alloc_temp("obj")?;
