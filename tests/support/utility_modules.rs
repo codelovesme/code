@@ -83,8 +83,7 @@ if (moduleName === 'length') {
   // Imports capture this function at instantiation.
   host.env.code_web_ask = (...args) => {
     if (args[5] !== -1n) {
-      const p = JSON.parse(new TextDecoder().decode(new Uint8Array(
-        instance.exports.memory.buffer, Number(args[2]), Number(args[3]))));
+      const p = host.question(Number(args[2]), Number(args[3]));
       if (p._class === 'Length') throw new Error('Length crossed the JSON bridge');
       pageCalls++;
     }

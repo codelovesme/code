@@ -995,6 +995,8 @@ mod compile {
                 .arg("--export=code_event_text_reserve")
                 .arg("--export=code_web_answer_reserve")
                 .arg("--export=code_web_answer_capacity")
+                // The page asks for questions in binary (`code_web_wire`).
+                .arg("--export=code_web_wire")
                 .arg("--export-memory")
                 .arg("--allow-undefined")
                 // A wasm module is something a browser downloads, and the

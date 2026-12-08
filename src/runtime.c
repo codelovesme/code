@@ -3706,9 +3706,171 @@ static long long code_web_asked_cap = 0;
 static char *code_web_answer_buf = NULL;
 static long long code_web_answer_cap = 0;
 
-/* Writes `v` as JSON into the question buffer and answers its length, or a
- * negative number when it could not. */
+/* ---- The question in binary (2026-12-08) ----------------------------------
+ *
+ * Aquarium sent its page ~76 KB of JSON a frame, four fifths of it numbers:
+ * each written out as text here, the text decoded and parsed there. Writing
+ * the same value as bytes skips both. The page turns it on by calling
+ * `code_web_wire(1)` once it can read it. A page that never calls it (one
+ * older than this, hosting a newer program) keeps getting JSON.
+ *
+ * The page must read exactly what `JSON.parse` would have made of the JSON.
+ * So anything that JSON could not carry goes as JSON, and the page fails on
+ * it the same way: a number that is not finite (written `NaN`, `inf`), a
+ * control character other than a newline or a tab (written raw), a question
+ * that is not an object.
+ *
+ * Little-endian, after a first byte of 1 (JSON never starts with it):
+ *   0 number: 8 bytes        1 text: u32 length, its UTF-8 bytes
+ *   2 false  3 true  4 null  5 list: u32 count, the values
+ *   6 object: u32 count, then each key (u32 length, bytes) and its value
+ *   7 list of numbers only: u32 count, one byte n, n bytes of padding so the
+ *     numbers sit on 8 bytes in the buffer, then the numbers, 8 bytes each */
+
+static int code_web_wire_binary = 0;
+
+/* Asked by the page: may questions come as binary of `version`? Answers 1
+ * when they will from now on. */
+int code_web_wire(int version) {
+    code_web_wire_binary = version == 1;
+    return code_web_wire_binary;
+}
+
+typedef struct {
+    const CodeValue *value;
+    const char *key;
+} WireStep;
+
+static WireStep *wire_steps = NULL;
+static size_t wire_steps_cap = 0;
+
+/* Room for `n` more bytes at `at`; 0 when there is none. Doubling, since
+ * the question is written a few bytes at a time. */
+static int wire_room(long long at, long long n) {
+    long long need = at + n;
+    if (need <= code_web_asked_cap && code_web_asked_buf) return 1;
+    long long ask = need < 2 * code_web_asked_cap ? 2 * code_web_asked_cap : need;
+    char *buf = code_web_grow(&code_web_asked_buf, &code_web_asked_cap, ask);
+    return buf && need <= code_web_asked_cap;
+}
+
+static int wire_bytes(long long *at, const void *bytes, long long n) {
+    if (!wire_room(*at, n)) return 0;
+    memcpy(code_web_asked_buf + *at, bytes, (size_t)n);
+    *at += n;
+    return 1;
+}
+
+static int wire_u32(long long *at, long long n) {
+    unsigned char b[4] = {(unsigned char)n, (unsigned char)(n >> 8), (unsigned char)(n >> 16),
+                          (unsigned char)(n >> 24)};
+    return n >= 0 && n <= 0xffffffffLL && wire_bytes(at, b, 4);
+}
+
+static int wire_number(long long *at, double d) {
+    /* `d != d` and the bounds: NaN and the infinities, which JSON cannot
+     * carry. Native and wasm are both little-endian. */
+    if (d != d || d > 1.7976931348623157e308 || d < -1.7976931348623157e308) return 0;
+    return wire_bytes(at, &d, 8);
+}
+
+/* A text JSON would carry: no control character but a newline and a tab,
+ * which `text_push_json_string` escapes; any other is written raw, and the
+ * page's `JSON.parse` refuses it. */
+static int wire_text(long long *at, const char *s) {
+    size_t n = strlen(s);
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c < 0x20 && c != '\n' && c != '\t') return 0;
+    }
+    return wire_u32(at, (long long)n) && wire_bytes(at, s, (long long)n);
+}
+
+/* `v` as binary into the question buffer; its length, or 0 when it has to go
+ * as JSON instead. */
+static long long wire_write(const CodeValue *v) {
+    if (v->tag != CODE_OBJECT) return 0;
+    long long at = 0;
+    unsigned char one = 1;
+    if (!wire_bytes(&at, &one, 1)) return 0;
+    size_t len = 0;
+    wire_steps = grow(wire_steps, &wire_steps_cap, 1, sizeof(WireStep));
+    wire_steps[len++] = (WireStep){v, NULL};
+    while (len > 0) {
+        WireStep step = wire_steps[--len];
+        if (step.key && !wire_text(&at, step.key)) return 0;
+        const CodeValue *current = step.value;
+        unsigned char tag;
+        switch (current->tag) {
+        case CODE_NUMBER:
+            tag = 0;
+            if (!wire_bytes(&at, &tag, 1) || !wire_number(&at, current->number)) return 0;
+            break;
+        case CODE_STR:
+            tag = 1;
+            if (!wire_bytes(&at, &tag, 1) || !wire_text(&at, current->str ? current->str : "")) return 0;
+            break;
+        case CODE_BOOL:
+            tag = current->boolean ? 3 : 2;
+            if (!wire_bytes(&at, &tag, 1)) return 0;
+            break;
+        case CODE_NULL:
+            tag = 4;
+            if (!wire_bytes(&at, &tag, 1)) return 0;
+            break;
+        case CODE_ARRAY: {
+            long long n = LEN(current);
+            int numbers = n > 0;
+            for (long long i = 0; numbers && i < n; i++) {
+                numbers = slot_at(ITEMS(current), i)->tag == CODE_NUMBER;
+            }
+            if (numbers) {
+                tag = 7;
+                if (!wire_bytes(&at, &tag, 1) || !wire_u32(&at, n) || !wire_room(at, 1)) return 0;
+                /* The padding is counted from the buffer's own address: the
+                 * page views the numbers in place when they are aligned. */
+                unsigned char pad =
+                    (unsigned char)((8 - (((uintptr_t)code_web_asked_buf + (uintptr_t)at + 1) & 7)) & 7);
+                unsigned char zeros[8] = {0};
+                if (!wire_bytes(&at, &pad, 1) || !wire_bytes(&at, zeros, pad)) return 0;
+                for (long long i = 0; i < n; i++) {
+                    if (!wire_number(&at, slot_at(ITEMS(current), i)->number)) return 0;
+                }
+                break;
+            }
+            tag = 5;
+            if (!wire_bytes(&at, &tag, 1) || !wire_u32(&at, n)) return 0;
+            wire_steps = grow(wire_steps, &wire_steps_cap, len + (size_t)n, sizeof(WireStep));
+            for (long long i = n - 1; i >= 0; i--) {
+                wire_steps[len++] = (WireStep){slot_at(ITEMS(current), i), NULL};
+            }
+            break;
+        }
+        case CODE_OBJECT: {
+            long long n = LEN(current);
+            tag = 6;
+            if (!wire_bytes(&at, &tag, 1) || !wire_u32(&at, n)) return 0;
+            wire_steps = grow(wire_steps, &wire_steps_cap, len + (size_t)n, sizeof(WireStep));
+            for (long long i = n - 1; i >= 0; i--) {
+                wire_steps[len++] = (WireStep){slot_at(ITEMS(current), i), KEYS(current)[i]};
+            }
+            break;
+        }
+        default:
+            return 0;
+        }
+    }
+    return at;
+}
+
+/* Writes `v` into the question buffer and answers its length, or a negative
+ * number when it could not: as binary when the page reads it and the value
+ * allows (`wire_write`), as JSON otherwise. */
 long long code_web_asked_write(const CodeValue *v) {
+    if (code_web_wire_binary) {
+        long long written = wire_write(v);
+        if (written > 0) return written;
+    }
     CodeValue text = {0};
     code_to_text(&text, v);
     if (text.tag != CODE_STR || !text.str) {
