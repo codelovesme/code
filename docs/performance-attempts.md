@@ -74,6 +74,12 @@ changes moved many baselines.
 
 ## What is left after 2026-12-07
 
+Done since (2026-12-08, rows above): Aquarium's page questions go in binary
+(−12% a frame) and `math` answers inside its wasm (−6%, the owner's call);
+move on last read for binary_trees was tried and reverted (~1% for ~600
+lines); known kinds stage 3 was rejected (no proof, a wrong guess crashes).
+Still open below: document_1m (a string view) and binary_trees' cache misses.
+
 snapshots' inner loop now keeps `total` in a register (64 ms, C 40 ms).
 What remains is reading 16-byte slots where C reads 8-byte doubles, the
 tag and heap checks, and copying each element into `x`'s slot. Storing
