@@ -25,6 +25,43 @@ emit Parse { text = "{ oops" } to j get bad
 assert bad ∈ Exception
 assert bad.source = "json"
 
+| JSON's grammar and nothing more: the reader is the runtime's own, the same
+| one a page uses, so these are refused on every backend alike.
+emit Parse { text = "01" } to j get leading_zero
+assert leading_zero ∈ Exception
+emit Parse { text = "1." } to j get bare_point
+assert bare_point ∈ Exception
+emit Parse { text = "[1,]" } to j get trailing_comma
+assert trailing_comma ∈ Exception
+emit Parse { text = "[1] [2]" } to j get two_values
+assert two_values ∈ Exception
+emit Parse { text = "\"a\tb\"" } to j get raw_tab
+assert raw_tab ∈ Exception
+emit Parse { text = "  [1]\n" } to j get spaced
+assert spaced.value = [1]
+
+| A key written twice keeps its first place and its last value, as
+| JSON.parse does.
+emit Parse { text = "{\"a\":1,\"b\":2,\"a\":3}" } to j get twice
+assert twice.value.a = 3
+emit Stringify { value = twice.value } to j get twice_text
+assert twice_text.value = "{\"a\":3,\"b\":2}"
+
+| Nesting is bounded: 512 levels read, 513 are refused rather than followed.
+opens = ""
+closes = ""
+depth = 0
+loop
+    opens = "$opens["
+    closes = "$closes]"
+    depth += 1
+    if depth = 512
+        break
+emit Parse { text = "$opens$closes" } to j get deepest
+assert deepest ∈ ParseResult
+emit Parse { text = "[$opens$closes]" } to j get too_deep
+assert too_deep ∈ Exception
+
 | A missing / wrong-typed field is the same as any other bad input.
 emit Parse {} to j get missing
 assert missing ∈ Exception

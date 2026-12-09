@@ -255,6 +255,8 @@ extern "C" {
     fn code_number(out: *mut CodeValue, n: f64);
     fn code_str(out: *mut CodeValue, s: *const c_char);
     fn code_str_owned(out: *mut CodeValue, s: *const c_char);
+    fn code_json_parse(text: *const c_char, len: i64, out: *mut CodeValue) -> i64;
+    fn code_json_text(out: *mut CodeValue, v: *const CodeValue, flags: c_int);
     fn code_bool(out: *mut CodeValue, b: c_int);
     fn code_null(out: *mut CodeValue);
     fn code_array(out: *mut CodeValue, items: *mut c_void, len: i64);
@@ -341,6 +343,26 @@ pub fn borrowed_str(out: &mut CodeValue, s: &'static CStr) {
 pub fn owned_str(out: &mut CodeValue, s: &str) {
     let c = cstr(s);
     unsafe { code_str_owned(out, c.as_ptr()) }
+}
+
+/// Read `text` as one JSON value into `out` — the runtime's strict reader,
+/// the same on a machine and in a page. `Err` carries the byte offset where
+/// reading stopped; `out` is then untouched.
+pub fn json_parse(out: &mut CodeValue, text: &str) -> Result<(), usize> {
+    let at = unsafe { code_json_parse(text.as_ptr().cast(), text.len() as i64, out) };
+    if at < 0 {
+        Ok(())
+    } else {
+        Err(at as usize)
+    }
+}
+
+/// Write `v` as JSON text into `out`, through the runtime's writer: `pretty`
+/// indents two spaces a level, `without_class` leaves out every `_class`
+/// field at any depth.
+pub fn json_text(out: &mut CodeValue, v: &CodeValue, pretty: bool, without_class: bool) {
+    let flags = (pretty as c_int) | ((without_class as c_int) << 1);
+    unsafe { code_json_text(out, v, flags) }
 }
 
 /// Write a Bool into `out`.

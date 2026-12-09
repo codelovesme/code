@@ -3,7 +3,7 @@
 //! binary"; `web/runtime.mjs`, `readWire`).
 //!
 //! One program asks `canvas` with every kind of value a particle can carry,
-//! and once with a text JSON cannot carry. The page runs it twice: as built,
+//! and once with a text binary does not carry (a raw control character). The page runs it twice: as built,
 //! where the page turns binary on, and as a page older than binary would,
 //! which never asks for it. What the page half receives, and what the
 //! program reads back, must be the same both times.
@@ -47,9 +47,10 @@ fn a_binary_question_reads_as_its_json_would() {
     let dir = temp_dir("parity");
     let from = modules::build_wasm32_a("canvas");
     fs::copy(&from, dir.join("canvas.a")).expect("copy canvas.a");
-    // `<BELL>` becomes a raw control character inside the text: JSON carries it
-    // unescaped, the page's `JSON.parse` refuses it, and the program reads
-    // an Exception. Binary must not quietly accept what JSON refused.
+    // `<BELL>` becomes a raw control character inside the text. Binary does
+    // not carry one, so that question goes as JSON either way — escaped
+    // (`\u0001`) since 2.38, where it once went raw and the page's
+    // `JSON.parse` refused it. Both pages must now receive it, and the same.
     let source = r#"
 link "canvas.a" as canvas
 zero = 0
@@ -96,9 +97,9 @@ emit Keep {
     deep = deep
 } to canvas get kept
 assert kept.ok
-emit Keep { name = "control", text = "bell:<BELL>:end" } to canvas get refused
+emit Keep { name = "control", text = "bell:<BELL>:end" } to canvas get control
 Status {} =>
-    return StatusResult { kept = kept.ok, refused = refused ∈ Exception }
+    return StatusResult { kept = kept.ok, control = control.ok }
 "#;
     fs::write(dir.join("wire.code"), source.replace("<BELL>", "\u{1}")).expect("write the program");
     code::compile_file(
@@ -156,7 +157,7 @@ async function run(binary) {
 const binary = await run(true);
 const json = await run(false);
 const fail = (why) => { console.error(why); process.exit(1); };
-if (json.seen.length !== 1) fail(`the JSON page should see one question, saw ${json.seen.length}`);
+if (json.seen.length !== 2) fail(`the JSON page should see both questions, saw ${json.seen.length}`);
 if (binary.seen.length !== json.seen.length) fail(`binary saw ${binary.seen.length} questions, JSON ${json.seen.length}`);
 for (let i = 0; i < json.seen.length; i++) {
   if (binary.seen[i] !== json.seen[i]) {
@@ -168,8 +169,9 @@ for (let i = 0; i < json.seen.length; i++) {
 }
 if (binary.status !== json.status) fail(`the program read back ${binary.status} with binary, ${json.status} with JSON`);
 const status = JSON.parse(json.status);
-if (!(status.kept === true && status.refused === true)) fail(`unexpected status ${json.status}`);
-if (binary.jsonQuestions !== 1) fail(`with binary on, only the refused question should go as JSON, ${binary.jsonQuestions} did`);
+if (!(status.kept === true && status.control === true)) fail(`unexpected status ${json.status}`);
+if (!json.seen[1].includes('"text":"bell:\\u0001:end"')) fail(`the control character did not arrive: ${json.seen[1]}`);
+if (binary.jsonQuestions !== 1) fail(`with binary on, only the control-character question should go as JSON, ${binary.jsonQuestions} did`);
 if (json.jsonQuestions !== 2) fail(`the JSON page should parse both questions, parsed ${json.jsonQuestions}`);
 const seen = json.seen[0];
 for (const want of ['"<-0>"', '"<own __proto__>"', "çay ☕ 🐟", '"many":[0,0.14285714285714285']) {

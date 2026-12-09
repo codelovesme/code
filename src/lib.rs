@@ -227,7 +227,7 @@ mod compile {
     /// `page.mjs` sits beside its Rust — so this table is a list of which
     /// modules have a page half at all, not a second implementation of
     /// them. A module whose wasm answers everything itself (`math`, `strings`,
-    /// `arrays`) has no page half and is not listed.
+    /// `arrays`, `json`) has no page half and is not listed.
     ///
     /// Embedded rather than read out of the archive the program linked, which
     /// is the honest limit here: **a module from outside this repository
@@ -248,7 +248,6 @@ mod compile {
         ),
         ("dom", include_str!("../crates/modules/dom/page.mjs")),
         ("guest", include_str!("../crates/modules/guest/page.mjs")),
-        ("json", include_str!("../crates/modules/json/page.mjs")),
         (
             "net_client",
             include_str!("../crates/modules/net_client/page.mjs"),

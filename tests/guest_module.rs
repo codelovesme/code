@@ -588,11 +588,12 @@ check("the page's own address did not come back whole",
 
 /// `json` in a browser: text that `storage` kept comes back as a value.
 ///
-/// The module's machine half is `serde_json`; the page's is `JSON`. What is
-/// asserted here is the contract they share — `_class` dropped on the way
-/// out and nothing else, a whole number written whole, text that is not JSON
-/// answered as an `Exception` — and the round trip through `storage` that a
-/// page needed this half for: keep a value as text, read it back, use it.
+/// Since 2.38 the module answers inside the page's wasm with the runtime's
+/// own reader and writer; the page has no `json` half to ask. What is
+/// asserted here is the contract — `_class` dropped on the way out and
+/// nothing else, a whole number written whole, text that is not JSON (by
+/// JSON's own grammar) answered as an `Exception` — and the round trip
+/// through `storage` that a page needs: keep a value as text, read it back.
 #[test]
 fn json_reads_back_what_storage_kept() {
     if !tool_exists("node") || !wasm_target_installed() {
@@ -675,6 +676,31 @@ const bad = host.ask({ _class: "Read", text: "{not json" });
 check("bad text was not an Exception", [bad._class, bad.source], ["Exception", "json"]);
 const missing = host.ask({ _class: "Read", text: null });
 check("a missing text was not an Exception", [missing._class, missing.source], ["Exception", "json"]);
+
+// JSON's grammar, not more: what JSON.parse refuses, this refuses too.
+for (const text of ["01", "1.", ".5", "1e", "[1,]", "{\"a\":1}x", "\"a\tb\"", "[1] [2]", "", "  ", "\"\\u0000\""]) {
+  check(`${JSON.stringify(text)} was read`, host.ask({ _class: "Read", text })._class, "Exception");
+}
+check("a deep document was not refused",
+  host.ask({ _class: "Read", text: "[".repeat(100000) + "]".repeat(100000) })._class, "Exception");
+check("512 levels were refused",
+  host.ask({ _class: "Read", text: "[".repeat(512) + "]".repeat(512) })._class, "ParseResult");
+check("half a surrogate pair did not read as U+FFFD",
+  host.ask({ _class: "Read", text: '"\\ud800x"' }).value, "\ufffdx");
+check("escapes did not read back",
+  host.ask({ _class: "Read", text: '" \\" \\\\ \\/ \\b \\f \\n \\r \\t \\u00e9 \\ud83d\\ude00 "' }).value,
+  ' " \\ / \b \f \n \r \t é 😀 ');
+check("numbers did not read as JSON reads them",
+  host.ask({ _class: "Read", text: "[0, -0.5, 1e3, 2E-2, 1.5e+2]" }).value, [0, -0.5, 1000, 0.02, 150]);
+
+// Out, every control character escaped the way JSON.stringify escapes it.
+const control = Array.from({ length: 32 }, (_, i) => String.fromCharCode(i)).join("").slice(1) + '"\\é😀';
+check("text was not written as JSON.stringify writes it",
+  host.ask({ _class: "Pretty", value: [control, { k: control }] }).value,
+  JSON.stringify([control, { k: control }], null, 2));
+check("empty containers were not written whole",
+  host.ask({ _class: "Pretty", value: { a: [], b: {}, c: { _class: "Gone" } } }).value,
+  '{\n  "a": [],\n  "b": {},\n  "c": {}\n}');
 "#,
     )
     .expect("write the probe");
@@ -686,7 +712,7 @@ check("a missing text was not an Exception", [missing._class, missing.source], [
         .expect("run the probe under node");
     assert!(
         output.status.success(),
-        "json's page half did not hold: {}",
+        "json in a page did not hold: {}",
         String::from_utf8_lossy(&output.stderr)
     );
 

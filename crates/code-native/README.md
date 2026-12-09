@@ -280,7 +280,12 @@ pub unsafe extern "C" fn code_module_dispatch(out: *mut CodeValue, particle: *co
 }
 ```
 
-`math`, `strings` and `arrays` in the main repo are built this way.
+`math`, `strings`, `arrays` and `json` in the main repo are built this way.
+
+`json_parse` and `json_text` are the runtime's JSON reader and writer (strict,
+at most 512 levels deep; `_class` left out and pretty-printing on request),
+the ones a page's events and answers already travel through — so a module
+that reads or writes JSON needs no library of its own, on either target.
 
 ## Safety
 

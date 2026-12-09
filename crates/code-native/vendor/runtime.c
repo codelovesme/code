@@ -3226,10 +3226,18 @@ long long code_event_text_capacity(void) {
 
 /* ---- A JSON reader, for that one job -------------------------------------
  *
- * Small on purpose. It reads what `JSON.stringify` writes and nothing more:
- * no comments, no trailing commas, no NaN. What it does not understand it
- * refuses, and a refused event is one the program never hears about — better
- * than a particle assembled out of a guess.
+ * Small on purpose, and strict: JSON's grammar and nothing more — no comments,
+ * no trailing commas, no NaN, no leading zeros, no raw control characters in
+ * a string, nothing after the value. What it does not understand it refuses,
+ * and a refused event is one the program never hears about — better than a
+ * particle assembled out of a guess. The `json` module's `Parse` is this
+ * reader too (`code_json_parse`), on a machine and in a page alike.
+ *
+ * Nesting deeper than CODE_JSON_DEPTH is refused rather than followed: the
+ * reader recurses, and a document of ten thousand `[` would otherwise run the
+ * stack out — in a page, ending the program. A text holding `\u0000` is refused
+ * too, since a text here ends at its first zero byte; half a surrogate pair
+ * reads as U+FFFD, the character for one that cannot be spelled.
  *
  * Numbers go through the same `number_parse` the language itself uses — which
  * on a freestanding build is a question asked of the host — so a number
@@ -3237,10 +3245,13 @@ long long code_event_text_capacity(void) {
 
 static double number_parse(const char *text, size_t len);
 
+#define CODE_JSON_DEPTH 512
+
 typedef struct {
     const char *at;
     const char *end;
     int failed;
+    int depth;
 } JsonReader;
 
 static int json_value(JsonReader *r, CodeValue *out);
@@ -3320,6 +3331,9 @@ static char *json_string(JsonReader *r) {
             *w = 0;
             return text;
         }
+        if ((unsigned char)c < 0x20) {
+            break;
+        }
         if (c != '\\') {
             *w++ = c;
             continue;
@@ -3362,7 +3376,12 @@ static char *json_string(JsonReader *r) {
                 r->failed = 0;
                 r->at = save;
             }
-            json_utf8(&w, cp);
+            if (cp == 0) {
+                free(text);
+                r->failed = 1;
+                return NULL;
+            }
+            json_utf8(&w, cp >= 0xD800 && cp <= 0xDFFF ? 0xFFFD : cp);
             break;
         }
         default:
@@ -3511,13 +3530,16 @@ static int json_value(JsonReader *r, CodeValue *out) {
         return 0;
     }
     char c = *r->at;
-    if (c == '{') {
+    if (c == '{' || c == '[') {
+        if (r->depth >= CODE_JSON_DEPTH) {
+            r->failed = 1;
+            return 0;
+        }
         r->at++;
-        return json_object(r, out);
-    }
-    if (c == '[') {
-        r->at++;
-        return json_array(r, out);
+        r->depth++;
+        int read = c == '{' ? json_object(r, out) : json_array(r, out);
+        r->depth--;
+        return read;
     }
     if (c == '"') {
         char *text = json_string(r);
@@ -3549,32 +3571,40 @@ static int json_value(JsonReader *r, CodeValue *out) {
         if (*r->at == '-') {
             r->at++;
         }
-        while (r->at < r->end && *r->at >= '0' && *r->at <= '9') {
+        /* JSON's own number grammar: an integer part with no leading zero,
+         * then a fraction and an exponent each with at least one digit. */
+        if (r->at < r->end && *r->at == '0') {
             r->at++;
+        } else if (r->at < r->end && *r->at >= '1' && *r->at <= '9') {
+            while (r->at < r->end && *r->at >= '0' && *r->at <= '9') {
+                r->at++;
+            }
+        } else {
+            r->failed = 1;
+            return 0;
         }
         if (r->at < r->end && *r->at == '.') {
             r->at++;
+            if (r->at >= r->end || *r->at < '0' || *r->at > '9') {
+                r->failed = 1;
+                return 0;
+            }
             while (r->at < r->end && *r->at >= '0' && *r->at <= '9') {
                 r->at++;
             }
         }
         if (r->at < r->end && (*r->at == 'e' || *r->at == 'E')) {
-            const char *exp = r->at;
             r->at++;
             if (r->at < r->end && (*r->at == '+' || *r->at == '-')) {
                 r->at++;
             }
-            if (r->at < r->end && *r->at >= '0' && *r->at <= '9') {
-                while (r->at < r->end && *r->at >= '0' && *r->at <= '9') {
-                    r->at++;
-                }
-            } else {
-                r->at = exp;
+            if (r->at >= r->end || *r->at < '0' || *r->at > '9') {
+                r->failed = 1;
+                return 0;
             }
-        }
-        if (r->at == start || (r->at == start + 1 && *start == '-')) {
-            r->failed = 1;
-            return 0;
+            while (r->at < r->end && *r->at >= '0' && *r->at <= '9') {
+                r->at++;
+            }
         }
         code_number(out, number_parse(start, (size_t)(r->at - start)));
         return 1;
@@ -3605,7 +3635,7 @@ static int code_event_read(long long len, CodeValue *out) {
     }
     code_event_buf[len] = 0;
 
-    JsonReader reader = {code_event_buf, code_event_buf + len, 0};
+    JsonReader reader = {code_event_buf, code_event_buf + len, 0, 0};
     CodeValue particle = {0};
     if (!json_value(&reader, &particle) || reader.failed) {
         code_release(&particle);
@@ -3661,7 +3691,6 @@ void code_event_fire(long long len) {
  * after dispatch returns. A synchronous guest/host callback may therefore
  * reuse or grow the buffer while this call is running. The JavaScript host
  * must reread its address after the call, never keep the incoming pointer. */
-void code_to_text(CodeValue *out, const CodeValue *v);
 
 long long code_event_ask(long long len) {
     CodeValue particle = {0};
@@ -3673,7 +3702,7 @@ long long code_event_ask(long long len) {
     /* A trace may be larger than the event that caused it. Serialize once,
      * then reserve the answer's room instead of silently dropping it. */
     CodeValue text = {0};
-    code_to_text(&text, &answer);
+    code_json_text(&text, &answer, 0);
     long long written = text.tag == CODE_STR && text.str ? (long long)strlen(text.str) : 0;
     if (written > 0) {
         code_event_text_reserve(written);
@@ -3694,26 +3723,24 @@ long long code_event_ask(long long len) {
  * module doing that for itself is the same code five times, each with its own
  * ideas about what a fraction looks like.
  *
- * So the runtime does it. `code_json_write` is what `to text` already does to
- * a value; `code_json_read` is the reader the event path already needed. Both
- * were here, neither was reachable.
+ * So the runtime does it. `code_json_write` is the JSON writer the page's
+ * wire uses (`code_json_text`); `code_json_read` is the reader the event path
+ * already needed. Both were here, neither was reachable.
  *
  * A module that never leaves the machine has no use for either — `mongodb`
  * and `jwt` speak to libraries, not to bytes. */
 
-/* Defined further down, with the rest of value-to-text: `to text` and this
- * write the same bytes, which is the point of borrowing it. */
-void code_to_text(CodeValue *out, const CodeValue *v);
-
 /* Writes `v` as JSON into `out`, and answers how many bytes that took, or a
  * negative number when it would not fit. `cap` includes room for the
- * terminating zero this writes. */
+ * terminating zero this writes. The same bytes as `code_json_text` — `to
+ * text` once, until a text was found to need quoting at the top and every
+ * control character escaped before a page's `JSON.parse` would take it. */
 long long code_json_write(const CodeValue *v, char *out, long long cap) {
     if (!out || cap <= 0) {
         return -1;
     }
     CodeValue text = {0};
-    code_to_text(&text, v);
+    code_json_text(&text, v, 0);
     if (text.tag != CODE_STR || !text.str) {
         code_release(&text);
         return -1;
@@ -3826,9 +3853,8 @@ static int wire_number(long long *at, double d) {
     return wire_bytes(at, &d, 8);
 }
 
-/* A text JSON would carry: no control character but a newline and a tab,
- * which `text_push_json_string` escapes; any other is written raw, and the
- * page's `JSON.parse` refuses it. */
+/* A text the binary wire carries: no control character but a newline and a
+ * tab. Any other goes as JSON instead, which escapes it. */
 static int wire_text(long long *at, const char *s) {
     size_t n = strlen(s);
     for (size_t i = 0; i < n; i++) {
@@ -3924,7 +3950,7 @@ long long code_web_asked_write(const CodeValue *v) {
         if (written > 0) return written;
     }
     CodeValue text = {0};
-    code_to_text(&text, v);
+    code_json_text(&text, v, 0);
     if (text.tag != CODE_STR || !text.str) {
         code_release(&text);
         return -1;
@@ -3956,26 +3982,36 @@ long long code_web_answer_capacity(void) {
 
 char *code_web_answer_text(void) { return code_web_answer_buf; }
 
-/* Reads `len` bytes of JSON into `out`. Non-zero when it was JSON, zero when
- * it was not — and then `out` is untouched, because half a value is worse
- * than none.
+/* Reads `len` bytes of JSON into `out`: -1 when they were one JSON value,
+ * otherwise the offset where reading stopped — and then `out` is untouched,
+ * because half a value is worse than none. `code_json_read` is the same
+ * answered as non-zero or zero.
  *
- * What `JSON.stringify` writes and nothing more: no comments, no trailing
- * commas. Numbers go through the same reader the language uses, so one
- * spelled by a page and one spelled here agree. */
-int code_json_read(const char *text, long long len, CodeValue *out) {
-    if (!text || len <= 0 || !out) {
+ * JSON's grammar and nothing more (see the reader above). Numbers go through
+ * the same reader the language uses, so one spelled by a page and one spelled
+ * here agree. */
+long long code_json_parse(const char *text, long long len, CodeValue *out) {
+    if (!text || len < 0 || !out) {
         return 0;
     }
-    JsonReader reader = {text, text + len, 0};
+    JsonReader reader = {text, text + len, 0, 0};
     CodeValue value = {0};
-    if (!json_value(&reader, &value) || reader.failed) {
+    int read = json_value(&reader, &value) && !reader.failed;
+    if (read) {
+        json_space(&reader);
+        read = reader.at == reader.end;
+    }
+    if (!read) {
         code_release(&value);
-        return 0;
+        return (long long)(reader.at - text);
     }
     code_release(out);
     *out = value;
-    return 1;
+    return -1;
+}
+
+int code_json_read(const char *text, long long len, CodeValue *out) {
+    return len > 0 && code_json_parse(text, len, out) < 0;
 }
 
 #ifdef CODE_WASM
@@ -5134,6 +5170,161 @@ void code_to_text(CodeValue *out, const CodeValue *v) {
     finish_text(out, &t, 0);
 }
 
+/* ---- JSON text, for the `json` module -------------------------------------
+ *
+ * `to text` is the language's own spelling, and a top-level text is itself,
+ * unquoted. This is JSON proper: a text is always quoted, every control
+ * character is escaped (`\b \f \n \r \t`, the rest `\u00xx`, as
+ * `JSON.stringify` and serde_json write them), a number JSON cannot spell is
+ * `null`, and numbers are otherwise written as `to text` writes them.
+ * `CODE_JSON_PRETTY` lays nesting out two spaces a level, `"key": value`;
+ * `CODE_JSON_NO_CLASS` leaves every `_class` field out, at any depth. One
+ * writer for both places `json` runs, on a machine and in a page. */
+
+static void json_text_string(TextBuf *t, const char *s) {
+    static const char hex[] = "0123456789abcdef";
+    text_push(t, "\"", 1);
+    const char *run = s;
+    for (const char *p = s; *p; p++) {
+        unsigned char c = (unsigned char)*p;
+        const char *escape = NULL;
+        char spelled[6];
+        switch (c) {
+        case '"': escape = "\\\""; break;
+        case '\\': escape = "\\\\"; break;
+        case '\b': escape = "\\b"; break;
+        case '\f': escape = "\\f"; break;
+        case '\n': escape = "\\n"; break;
+        case '\r': escape = "\\r"; break;
+        case '\t': escape = "\\t"; break;
+        default:
+            if (c >= 0x20) {
+                continue;
+            }
+            spelled[0] = '\\';
+            spelled[1] = 'u';
+            spelled[2] = '0';
+            spelled[3] = '0';
+            spelled[4] = hex[c >> 4];
+            spelled[5] = hex[c & 15];
+        }
+        text_push(t, run, (size_t)(p - run));
+        if (escape) {
+            text_push_str(t, escape);
+        } else {
+            text_push(t, spelled, 6);
+        }
+        run = p + 1;
+    }
+    text_push_str(t, run);
+    text_push(t, "\"", 1);
+}
+
+/* A step of the JSON work stack: a value to write at `depth`, a key, a
+ * line break and indent to `depth` (only when pretty), or literal text. */
+typedef enum { JSON_VALUE, JSON_KEY, JSON_BREAK, JSON_TEXT } JsonStepKind;
+
+typedef struct {
+    JsonStepKind kind;
+    const CodeValue *value;
+    const char *text;
+    long long depth;
+} JsonStep;
+
+static void json_text_render(TextBuf *t, const CodeValue *v, int flags) {
+    int pretty = (flags & CODE_JSON_PRETTY) != 0;
+    int no_class = (flags & CODE_JSON_NO_CLASS) != 0;
+    JsonStep *steps = NULL;
+    size_t cap = 0;
+    size_t len = 0;
+    steps = grow(steps, &cap, 1, sizeof(JsonStep));
+    steps[len++] = (JsonStep){JSON_VALUE, v, NULL, 0};
+    while (len > 0) {
+        JsonStep step = steps[--len];
+        if (step.kind == JSON_TEXT) {
+            text_push_str(t, step.text);
+            continue;
+        }
+        if (step.kind == JSON_KEY) {
+            json_text_string(t, step.text);
+            text_push_str(t, pretty ? ": " : ":");
+            continue;
+        }
+        if (step.kind == JSON_BREAK) {
+            if (pretty) {
+                text_push(t, "\n", 1);
+                for (long long i = 0; i < step.depth; i++) {
+                    text_push(t, "  ", 2);
+                }
+            }
+            continue;
+        }
+        const CodeValue *current = step.value;
+        long long depth = step.depth;
+        switch (current->tag) {
+        case CODE_NUMBER:
+            if (current->number - current->number != 0) {
+                text_push_str(t, "null");   /* NaN or an infinity */
+            } else {
+                text_push_number(t, current->number);
+            }
+            break;
+        case CODE_STR:
+            json_text_string(t, current->str ? current->str : "");
+            break;
+        case CODE_BOOL:
+            text_push_str(t, current->boolean ? "true" : "false");
+            break;
+        case CODE_NULL:
+            text_push_str(t, "null");
+            break;
+        case CODE_ARRAY:
+        case CODE_OBJECT: {
+            int object = current->tag == CODE_OBJECT;
+            long long n = LEN(current);
+            /* The first field written, so it alone has no comma before it. */
+            long long first = -1;
+            for (long long i = 0; i < n && first < 0; i++) {
+                if (!(object && no_class && strcmp(KEYS(current)[i], "_class") == 0)) {
+                    first = i;
+                }
+            }
+            if (first < 0) {
+                text_push_str(t, object ? "{}" : "[]");
+                break;
+            }
+            text_push_str(t, object ? "{" : "[");
+            steps = grow(steps, &cap, len + 2, sizeof(JsonStep));
+            steps[len++] = (JsonStep){JSON_TEXT, NULL, object ? "}" : "]", 0};
+            steps[len++] = (JsonStep){JSON_BREAK, NULL, NULL, depth};
+            /* Pushed last to first, so they pop in order. */
+            for (long long i = n - 1; i >= first; i--) {
+                if (object && no_class && strcmp(KEYS(current)[i], "_class") == 0) {
+                    continue;
+                }
+                steps = grow(steps, &cap, len + 4, sizeof(JsonStep));
+                steps[len++] = (JsonStep){JSON_VALUE, slot_at(ITEMS(current), i), NULL, depth + 1};
+                if (object) {
+                    steps[len++] = (JsonStep){JSON_KEY, NULL, KEYS(current)[i], 0};
+                }
+                steps[len++] = (JsonStep){JSON_BREAK, NULL, NULL, depth + 1};
+                if (i > first) {
+                    steps[len++] = (JsonStep){JSON_TEXT, NULL, ",", 0};
+                }
+            }
+            break;
+        }
+        }
+    }
+    free(steps);
+}
+
+void code_json_text(CodeValue *out, const CodeValue *v, int flags) {
+    TextBuf t = {NULL, 0, 0};
+    json_text_render(&t, v, flags);
+    finish_text(out, &t, 0);
+}
+
 /* All expressions are evaluated before rendering or changing the destination.
  * A single builder replaces per-part strings and repeated concatenation. */
 void code_text_parts(CodeValue *out, const CodeValue *const *parts, long long count) {
@@ -6268,19 +6459,8 @@ static long long trace_depth;
 static FILE *trace_file;
 
 static char *trace_json(const CodeValue *v) {
-    if (v->tag == CODE_STR) {
-        TextBuf t = {NULL, 0, 0};
-        text_push_json_string(&t, v->str);
-        t.buf[t.len] = '\0';
-        char *result = strdup(t.buf);
-        CodeValue text = {0};
-        finish_text(&text, &t, 0);
-        code_release(&text);
-        if (!result) code_runtime_error("cannot allocate execution trace");
-        return result;
-    }
     CodeValue text = {0};
-    code_to_text(&text, v);
+    code_json_text(&text, v, 0);
     char *result = strdup(text.str);
     code_release(&text);
     if (!result) code_runtime_error("cannot allocate execution trace");

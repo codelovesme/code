@@ -813,13 +813,15 @@ divisor-sign Mod, Abs/Min/Max, strict decimal Parse and Sqrt/Pow/Sin/Cos/Ln/Exp.
 `Double`/`Sum` remain; invalid/non-finite operands or results return Exception.
 Round ties away from zero. Read `crates/modules/math/README.md` for contracts.
 
-`math`, `strings` and `arrays` have no page half (2.38, owner's call: a pure
-module never calls JavaScript). Each is one dispatch over `code-native`,
+`math`, `strings`, `arrays` and `json` have no page half (2.38, owner's call:
+a pure module never calls JavaScript). Each is one dispatch over `code-native`,
 compiled for the machine and, `no_std`, for wasm32 under its `<name>_`
 export prefix (`export_name` per target); `code-native` makes the runtime's
 heap (`code_wasm_alloc`/`_free`/`_realloc`, `runtime.c` under `CODE_WASM`)
 its global allocator there, and has the panic handler. Nothing in them can
-ask the page. Strings adds Unicode-scalar
+ask the page. `json` is the runtime's own strict reader and writer
+(`code_json_parse`/`code_json_text`), the same bytes the page's events and
+answers travel as — no serde_json any more. Strings adds Unicode-scalar
 Length; successful ASCII case/trim and single-scalar separators stay compatible.
 New stateless `time` provides Timestamp (whole Unix seconds) and TimezoneOffset
 (minutes east of UTC). Keep `timer` separate: Delay/Cancel own pending work.
