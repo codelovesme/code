@@ -38,20 +38,32 @@
 
 #![cfg_attr(target_arch = "wasm32", no_std)]
 
-#[cfg(not(target_arch = "wasm32"))]
-mod machine {
+extern crate alloc;
+
+/// One module for both places: the same handlers answer on a machine and,
+/// built for wasm32, inside a page's program — there is no JavaScript half.
+/// A page build exports under the `strings_` prefix a linked `.a` is found by.
+mod handlers {
+    use alloc::borrow::{Cow, ToOwned};
+    use alloc::format;
+    use alloc::string::String;
+    use alloc::vec::Vec;
     use code_native::*;
-    use std::borrow::Cow;
 
     /// The ABI version this module speaks. Must equal `CODE_ABI_VERSION` or the
     /// host refuses to load us.
-    #[no_mangle]
+    #[cfg_attr(not(target_arch = "wasm32"), export_name = "code_module_abi_version")]
+    #[cfg_attr(
+        target_arch = "wasm32",
+        export_name = "strings_code_module_abi_version"
+    )]
     pub extern "C" fn code_module_abi_version() -> u32 {
         CODE_ABI_VERSION
     }
 
     /// This module keeps no state, so every link of it may share one instance
     /// (`code_abi.h` item 12, ticket 177).
+    #[cfg(not(target_arch = "wasm32"))]
     #[no_mangle]
     pub extern "C" fn code_module_stateless() -> core::ffi::c_int {
         1
@@ -59,6 +71,7 @@ mod machine {
 
     /// # Safety
     /// The view and callbacks are immutable and valid only during this call.
+    #[cfg(not(target_arch = "wasm32"))]
     #[no_mangle]
     pub unsafe extern "C" fn code_module_dispatch_borrowed_v1(
         out: *mut CodeValue,
@@ -92,7 +105,8 @@ mod machine {
     /// Both pointers must be valid for reads/writes respectively for the
     /// duration of the call, and refer to values laid out per `code_abi.h` —
     /// the host guarantees this on every dispatch (see `native.rs`).
-    #[no_mangle]
+    #[cfg_attr(not(target_arch = "wasm32"), export_name = "code_module_dispatch")]
+    #[cfg_attr(target_arch = "wasm32", export_name = "strings_code_module_dispatch")]
     pub unsafe extern "C" fn code_module_dispatch(out: *mut CodeValue, particle: *const CodeValue) {
         let particle = &*particle;
         // `guarded` so a panic anywhere below becomes an `Exception` rather than
@@ -334,9 +348,7 @@ mod machine {
         match find_field(particle, field) {
             None if default.is_some() => Ok(default.unwrap()),
             value => value
-                .and_then(read_number)
-                .filter(|n| n.is_finite() && n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0)
-                .map(|n| n as i64)
+                .and_then(read_safe_integer)
                 .ok_or_else(|| format!("{class} requires a safe integer '{field}' field")),
         }
     }
@@ -462,18 +474,3 @@ mod machine {
         }
     }
 }
-
-#[cfg(target_arch = "wasm32")]
-include!("../../browser_half.rs");
-#[cfg(target_arch = "wasm32")]
-include!("../../browser_local.rs");
-#[cfg(target_arch = "wasm32")]
-include!("../../browser_length.rs");
-#[cfg(target_arch = "wasm32")]
-browser_length_half!(
-    "strings",
-    1,
-    br#"{"_class":"Exception","source":"strings","message":"Length requires a string 'value'","innerException":null}"#,
-    strings_code_module_abi_version,
-    strings_code_module_dispatch
-);

@@ -813,9 +813,13 @@ divisor-sign Mod, Abs/Min/Max, strict decimal Parse and Sqrt/Pow/Sin/Cos/Ln/Exp.
 `Double`/`Sum` remain; invalid/non-finite operands or results return Exception.
 Round ties away from zero. Read `crates/modules/math/README.md` for contracts.
 
-`math` and `strings` now have browser halves. Math's is all wasm, with no
-`page.mjs`: it includes `browser_value.rs` and `browser_local.rs`, never
-`browser_half.rs`, so nothing in it can ask the page. Strings adds Unicode-scalar
+`math`, `strings` and `arrays` have no page half (2.38, owner's call: a pure
+module never calls JavaScript). Each is one dispatch over `code-native`,
+compiled for the machine and, `no_std`, for wasm32 under its `<name>_`
+export prefix (`export_name` per target); `code-native` makes the runtime's
+heap (`code_wasm_alloc`/`_free`/`_realloc`, `runtime.c` under `CODE_WASM`)
+its global allocator there, and has the panic handler. Nothing in them can
+ask the page. Strings adds Unicode-scalar
 Length; successful ASCII case/trim and single-scalar separators stay compatible.
 New stateless `time` provides Timestamp (whole Unix seconds) and TimezoneOffset
 (minutes east of UTC). Keep `timer` separate: Delay/Cancel own pending work.
@@ -897,15 +901,11 @@ published packages are self-contained. Views/text are immutable, synchronous,
 thread-confined borrows; results still belong to the module and are copied/
 released. Ordinary dispatch remains required, including for older hosts.
 
-Arrays/strings compile a local wasm Length handler. It first asks the existing
-code_web_ask import for permission using a no-particle preflight (capacity -1).
-Only the positive grant outside wasm32 buffer-length range permits local work.
-Other replies, older hosts and custom guards without explicit permission use
-ordinary JSON dispatch. The guest guard settles Offer in its existing cache;
-Offered/Denied must never be bypassed. Keep the override/denial and one-Offer
-guest regression when changing this. Other handlers still use browser_half.
-Array elements are not traversed for local Length; Unicode text is still
-scanned. The separate code-wasm interpreter JSON callback API is unchanged.
+In a page, arrays and strings answer every handler in their own wasm since
+2.38 (see "Utility modules"); the preflight (capacity -1) that once let Length
+alone run there is gone, and the page tells a build older than 2.38 that asks
+it no. A host can no longer keep, offer or deny math, strings or arrays to a
+guest: they reach nothing outside the program.
 
 ## Releases
 
@@ -977,7 +977,7 @@ each other's way:
 Generated wasm hosts enable unanswered-module console warnings for development
 builds only. The host bundle's build mode governs its hosted programs too.
 Warnings name the module and particle class, never the particle payload, and
-leave the existing null result intact. Optional local-dispatch preflights are
-not unanswered calls and never warn. Release hosts retain silent behavior;
+leave the existing null result intact. An older build's local-dispatch preflight
+is answered no and never warns. Release hosts retain silent behavior;
 `web_host_source` used by embedders retains its quiet default. Shell/guest
 manifest auditing belongs to Euglena, not this runtime.

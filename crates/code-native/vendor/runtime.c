@@ -3978,6 +3978,27 @@ int code_json_read(const char *text, long long len, CodeValue *out) {
     return 1;
 }
 
+#ifdef CODE_WASM
+/* Memory for a browser module's own work: the runtime's allocator, under
+ * names a module can link to (`malloc` here is the shim's and static). A
+ * Rust module built on `code-native` makes these its global allocator, so
+ * one heap serves the runtime and every module linked into the page, and a
+ * module's text or list is built in that heap before it becomes a value.
+ * Running out of memory ends the program here as it does for the runtime's
+ * own values (`code_wasm_big_alloc`). */
+void *code_wasm_alloc(long long bytes) {
+    return malloc(bytes < 0 ? 0 : (size_t)bytes);
+}
+
+void code_wasm_free(void *ptr) {
+    free(ptr);
+}
+
+void *code_wasm_realloc(void *ptr, long long bytes) {
+    return realloc(ptr, bytes < 0 ? 0 : (size_t)bytes);
+}
+#endif
+
 /* The module's *name*, from whatever path the guest was compiled with.
  *
  * A host's handler wants to say `if name = "net_server"`. What arrives is a

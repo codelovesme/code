@@ -1,5 +1,6 @@
-// The default wasm half of a browser module. Arrays/strings additionally
-// include browser_length.rs for their pure Length handler.
+// The default wasm half of a browser module whose work is the page's (dom,
+// storage, timer, …). A module whose work is pure (math, strings, arrays) has
+// no page half: its Rust answers in wasm over `code-native`, as on a machine.
 //
 // **A module speaks particles, in both directions.** Toward the language
 // that has always been true; toward the page it was not — a module used to
@@ -25,7 +26,18 @@
 // `Get` actually *means* — is written once, in the only language that can
 // reach a page, instead of half in Rust and half in JavaScript.
 
-include!("browser_value.rs");
+/// `CodeTag`'s `CODE_NULL`.
+const NULL_TAG: i32 = 3;
+
+/// `code_abi.h`'s `CodeValue` (ABI version 2): a tag, `heap`, and one
+/// 8-byte payload. Only ever written whole here (`null`), and handed to the
+/// runtime by pointer.
+#[repr(C)]
+pub struct CodeValue {
+    pub tag: i32,
+    pub heap: i32,
+    pub payload: u64,
+}
 
 extern "C" {
     /// The one door from any browser module to the page: a particle in as
@@ -42,6 +54,9 @@ extern "C" {
         out: *mut u8,
         cap: i64,
     ) -> i64;
+    /// The runtime's own, so a particle is spelled on the wire exactly as the
+    /// language spells it — a number included.
+    fn code_json_read(text: *const u8, len: i64, out: *mut CodeValue) -> i32;
     /// The two buffers, kept by the runtime because `no_std` means no
     /// allocator here, and a fixed array of one's own was what a `Send`
     /// with a recording inside did not fit — and answered null for it. The
@@ -49,6 +64,22 @@ extern "C" {
     fn code_web_asked_write(v: *const CodeValue) -> i64;
     fn code_web_asked_text() -> *const u8;
     fn code_web_answer_text() -> *const u8;
+}
+
+/// Writes null into `out` — what a module answers for a class it does not
+/// handle, which is not an error: the particle may have been meant for
+/// something else entirely.
+///
+/// # Safety
+///
+/// `out` must be a valid `CodeValue` slot.
+pub unsafe fn null(out: *mut CodeValue) {
+    let mut value = CodeValue {
+        tag: NULL_TAG,
+        heap: 0,
+        payload: 0,
+    };
+    core::ptr::copy_nonoverlapping(&mut value as *mut CodeValue, out, 1);
 }
 
 /// Hands `particle` to the page under `name` and writes back what it
@@ -115,4 +146,9 @@ macro_rules! browser_half {
             ask_the_page($name, out, particle)
         }
     };
+}
+
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {
+    core::arch::wasm32::unreachable()
 }

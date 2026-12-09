@@ -58,13 +58,15 @@ space, tab, newline, carriage return, form feed and vertical tab, leaving
 non-breaking spaces intact. Full Unicode case folding is separate work.
 
 Length now lives in strings for text and arrays for lists; core Length is
-removed in unreleased source. Index-context length remains in the language. Link strings in a browser shell as well as
-in any guest that calls it; its page.mjs is bundled into generated host.mjs.
+removed in unreleased source. Index-context length remains in the language.
+
+In a browser the same Rust answers inside the page's wasm, over `code-native`
+built `no_std` with the runtime's heap (2.38): there is no JavaScript half, and
+a page is never asked, whoever hosts the program. A browser program built
+before 2.38 asks its page for strings and gets no answer from a 2.38 page, so
+it is rebuilt with its host.
 
 The native interpreter can read Length's text through the optional borrowed
-metadata API, without copying it into the module. Compiled wasm implements
-Length locally when its host permits it; overrides, denials and older hosts
-retain ordinary dispatch. Counting Unicode scalars still scans the UTF-8 text;
-this is not constant-time string Length. Other handlers and the separate
-code-wasm interpreter's JSON callback bridge are unchanged. Existing native
+metadata API, without copying it into the module. Counting Unicode scalars
+still scans the UTF-8 text; this is not constant-time string Length. Existing
 interior-NUL transport limitations are retained, not a new string contract.

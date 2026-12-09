@@ -226,8 +226,8 @@ mod compile {
     /// A module is two pieces of code and keeps them together — its
     /// `page.mjs` sits beside its Rust — so this table is a list of which
     /// modules have a page half at all, not a second implementation of
-    /// them. A module whose wasm answers everything itself (`math`) has no
-    /// page half and is not listed.
+    /// them. A module whose wasm answers everything itself (`math`, `strings`,
+    /// `arrays`) has no page half and is not listed.
     ///
     /// Embedded rather than read out of the archive the program linked, which
     /// is the honest limit here: **a module from outside this repository
@@ -237,7 +237,6 @@ mod compile {
     /// asset beside the archive, which is release, install and lockfile work
     /// nobody needs yet.
     const WEB_MODULE_PARTS: &[(&str, &str)] = &[
-        ("arrays", include_str!("../crates/modules/arrays/page.mjs")),
         ("canvas", include_str!("../crates/modules/canvas/page.mjs")),
         (
             "clipboard",
@@ -275,10 +274,6 @@ mod compile {
         (
             "storage",
             include_str!("../crates/modules/storage/page.mjs"),
-        ),
-        (
-            "strings",
-            include_str!("../crates/modules/strings/page.mjs"),
         ),
         ("time", include_str!("../crates/modules/time/page.mjs")),
         ("timer", include_str!("../crates/modules/timer/page.mjs")),

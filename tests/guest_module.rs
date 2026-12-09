@@ -62,7 +62,9 @@ link "timer.a" as clock
 length_offers = 0
 
 | Asked once, the first time a guest reaches for a module. `notes` is not
-| mentioned at all, so it keeps its own of everything.
+| mentioned at all, so it keeps its own of everything. arrays and strings
+| answer in the guest's own wasm, so their lines here are never reached: the
+| test holds that.
 Offer { app, name } =>
     if name = "arrays" or name = "strings"
         length_offers = length_offers + 1
@@ -288,10 +290,12 @@ check("what the guest reached did not go the way the host said", lines, [
 lines.length = 0;
 host.ask({ _class: 'ProbeLength', app: 'mail' });
 await settle();
-check('Length bypassed the host override or denial', lines,
-  ['mail: array: /length-from-host, text: Exception']);
-check('preflight and dispatch must share one Offer cache',
-  host.ask({ _class: 'LengthOffers' }).value, 2);
+// arrays and strings answer in the guest's own wasm (2.38): the host's
+// Offered and Denied above never reach them, and it is never even asked.
+check('a pure module went to the host', lines,
+  ['mail: array: 3, text: LengthResult']);
+check('the host was asked about a pure module',
+  host.ask({ _class: 'LengthOffers' }).value, 0);
 
 check("a second copy of the same guest was not refused",
   host.ask({ _class: "Open", app: "mail", url: "mail.wasm", into: "#panel" }),
@@ -318,8 +322,8 @@ host.ask({ _class: 'ProbeLength', app: 'notes' });
 await settle();
 check('unoffered Length did not use its own modules', lines,
   ['notes: array: 3, text: LengthResult']);
-check('each guest settles each Length module once',
-  host.ask({ _class: 'LengthOffers' }).value, 4);
+check('the host was asked about a pure module for a second guest',
+  host.ask({ _class: 'LengthOffers' }).value, 0);
 check("two guests did not draw in two containers", [drawn(panel), drawn(side)], ["hello", "hello"]);
 // Under the key it asked for, in the store the shell reads: a guest is not
 // kept apart from what a shell signed in with, any more than it would be

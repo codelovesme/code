@@ -289,9 +289,6 @@
       const answer = ctx.ask({ _class: "Module", app, name: module, particle });
       return isParticle(answer) ? answer : null;
     };
-    // Settle Offer through exactly the same cache as full particle dispatch.
-    // Offered/Denied still go through the host; only its own module runs here.
-    guard.canUseLocal = (module) => verdictFor(module) === "its own";
     return guard;
   };
 

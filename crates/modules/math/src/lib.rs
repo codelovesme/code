@@ -1,11 +1,13 @@
 //! Stateless numeric utilities. See ../README.md for contracts and errors.
 //!
-//! The rules are written once (`rules`) and both halves answer with them:
-//! the machine half over `code-native`, the browser half inside the page's
-//! wasm. There is no JavaScript half: a page is never asked. The functions come
+//! The rules are written once (`rules`) and one dispatch answers with them
+//! over `code-native`, on a machine and inside a page's wasm. There is no
+//! JavaScript half: a page is never asked. The functions come
 //! from `libm` on every platform, so a sine is the same number in a browser
 //! and on a machine.
 #![cfg_attr(target_arch = "wasm32", no_std)]
+
+extern crate alloc;
 
 /// What each class answers, and how it refuses: the one copy of the rules.
 mod rules {
@@ -351,18 +353,22 @@ mod rule_tests {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-mod machine {
+/// One dispatch for both places: on a machine, and built for wasm32 inside a
+/// page's program under the `math_` prefix a linked `.a` is found by.
+mod handlers {
     use super::rules;
+    use alloc::string::String;
     use code_native::*;
 
-    #[no_mangle]
+    #[cfg_attr(not(target_arch = "wasm32"), export_name = "code_module_abi_version")]
+    #[cfg_attr(target_arch = "wasm32", export_name = "math_code_module_abi_version")]
     pub extern "C" fn code_module_abi_version() -> u32 {
         CODE_ABI_VERSION
     }
 
     /// This module keeps no state, so every link of it may share one instance
     /// (`code_abi.h` item 12, ticket 177).
+    #[cfg(not(target_arch = "wasm32"))]
     #[no_mangle]
     pub extern "C" fn code_module_stateless() -> core::ffi::c_int {
         1
@@ -382,14 +388,24 @@ mod machine {
                 .filter(|v| v.tag == CodeTag::Array)
                 .map(|items| array_elems(items).map(read_number))
         }
+        #[cfg(not(target_arch = "wasm32"))]
         fn decimal_number(&self, text: &str) -> Option<f64> {
             text.parse::<f64>().ok()
+        }
+        /// The page's reader, which the language's own numbers use there.
+        #[cfg(target_arch = "wasm32")]
+        fn decimal_number(&self, text: &str) -> Option<f64> {
+            extern "C" {
+                fn code_host_number_parse(text: *const u8, len: u32) -> f64;
+            }
+            Some(unsafe { code_host_number_parse(text.as_ptr(), text.len() as u32) })
         }
     }
 
     /// # Safety
     /// Both pointers must be valid ABI values for the duration of dispatch.
-    #[no_mangle]
+    #[cfg_attr(not(target_arch = "wasm32"), export_name = "code_module_dispatch")]
+    #[cfg_attr(target_arch = "wasm32", export_name = "math_code_module_dispatch")]
     pub unsafe extern "C" fn code_module_dispatch(out: *mut CodeValue, particle: *const CodeValue) {
         let particle = &*particle;
         guarded(&mut *out, "math", |out| {
@@ -451,155 +467,6 @@ mod machine {
             ] {
                 assert!(!rules::decimal(text), "{text}");
             }
-        }
-    }
-}
-
-/// The browser half: the same rules, answered inside the page's wasm. Math
-/// has no page half: nothing here asks the page, whoever hosts the program.
-#[cfg(target_arch = "wasm32")]
-mod page {
-    include!("../../browser_value.rs");
-    include!("../../browser_local.rs");
-    use super::rules;
-
-    struct Wasm(*const CodeValue);
-
-    impl rules::Particle for Wasm {
-        fn number(&self, name: &str) -> Option<f64> {
-            unsafe { field(self.0, name).and_then(|v| number_of(v)) }
-        }
-        fn text(&self, name: &str) -> Option<&str> {
-            unsafe {
-                let v = field(self.0, name)?;
-                if (*v).tag != 1 || pointer::<u8>(v).is_null() {
-                    return None;
-                }
-                core::str::from_utf8(text(v)?).ok()
-            }
-        }
-        fn numbers(&self, name: &str) -> Option<impl Iterator<Item = Option<f64>>> {
-            unsafe {
-                let list = field(self.0, name)?;
-                Some(items(list)?.map(|v| number_of(v)))
-            }
-        }
-        fn decimal_number(&self, text: &str) -> Option<f64> {
-            // The page's reader, which the language's own numbers use here.
-            Some(unsafe { code_host_number_parse(text.as_ptr(), text.len() as u32) })
-        }
-    }
-
-    extern "C" {
-        fn code_host_number_parse(text: *const u8, len: u32) -> f64;
-    }
-
-    /// The text of `class` when the particle has one.
-    unsafe fn class_of<'a>(p: *const CodeValue) -> Option<&'a str> {
-        let class = field(p, "_class")?;
-        if (*class).tag != 1 || pointer::<u8>(class).is_null() {
-            return None;
-        }
-        core::str::from_utf8(text(class)?).ok()
-    }
-
-    /// Room for an Exception's JSON: the message is at most a class name
-    /// and a sentence.
-    struct Json {
-        bytes: [u8; 256],
-        len: usize,
-    }
-
-    impl core::fmt::Write for Json {
-        fn write_str(&mut self, s: &str) -> core::fmt::Result {
-            for &b in s.as_bytes() {
-                // Escaped as JSON needs; the messages hold neither today.
-                let escaped: &[u8] = match b {
-                    b'"' => b"\\\"",
-                    b'\\' => b"\\\\",
-                    _ => core::slice::from_ref(&b),
-                };
-                self.raw(escaped);
-            }
-            Ok(())
-        }
-    }
-
-    impl Json {
-        /// Bytes as they are; past the room they are left off, never a
-        /// panic (which would bring its formatting into every page).
-        fn raw(&mut self, s: &[u8]) {
-            for &b in s {
-                if let Some(slot) = self.bytes.get_mut(self.len) {
-                    *slot = b;
-                    self.len += 1;
-                }
-            }
-        }
-    }
-
-    unsafe fn answer(
-        out: *mut CodeValue,
-        class: &str,
-        answer_class: &'static core::ffi::CStr,
-        particle: *const CodeValue,
-    ) {
-        match rules::evaluate(class, &Wasm(particle)) {
-            Ok(value) => {
-                let mut slots = [
-                    CodeValue {
-                        tag: 3,
-                        heap: 0,
-                        payload: 0,
-                    },
-                    CodeValue {
-                        tag: 3,
-                        heap: 0,
-                        payload: 0,
-                    },
-                ];
-                code_str(&mut slots[0], answer_class.as_ptr().cast());
-                code_number(&mut slots[1], value);
-                let keys = [
-                    c"_class".as_ptr().cast::<u8>(),
-                    c"value".as_ptr().cast::<u8>(),
-                ];
-                code_object(out, keys.as_ptr(), slots.as_mut_ptr(), 2);
-                code_release(&mut slots[0]);
-                code_release(&mut slots[1]);
-            }
-            Err(refusal) => {
-                // The machine half's `exception`, field for field.
-                let mut json = Json {
-                    bytes: [0; 256],
-                    len: 0,
-                };
-                json.raw(br#"{"_class":"Exception","source":"math","message":""#);
-                let _ = rules::describe(class, &refusal, &mut json);
-                json.raw(br#"","innerException":null}"#);
-                code_null(out);
-                code_json_read(json.bytes.as_ptr(), json.len as i64, out);
-            }
-        }
-    }
-
-    #[no_mangle]
-    pub extern "C" fn math_code_module_abi_version() -> u32 {
-        2
-    }
-
-    /// # Safety
-    /// Pointers are initialized ABI 2 values valid during dispatch.
-    #[no_mangle]
-    pub unsafe extern "C" fn math_code_module_dispatch(
-        out: *mut CodeValue,
-        particle: *const CodeValue,
-    ) {
-        let class = class_of(particle).unwrap_or("");
-        match rules::result_class(class) {
-            Some(answer_class) => answer(out, class, answer_class, particle),
-            // Not one of math's classes: null, as the machine half answers.
-            None => null(out),
         }
     }
 }
