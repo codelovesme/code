@@ -1,6 +1,24 @@
 // Included only by arrays/strings, after browser_local.rs. These pure
 // handlers need no page service. Keep all other handlers on the ordinary
 // browser_half dispatch path.
+/// Whether the page lets this module answer here instead of asking it.
+///
+/// Capacity -1 is an optional host preflight, never a particle. The grant is
+/// larger than any wasm32 buffer length; it cannot be confused with an old
+/// host's JSON length or any negative "no answer" return. A page older than
+/// the preflight, or a host that keeps this module's calls for itself (a
+/// guest's guard), says no, and the module asks the page as it always did.
+unsafe fn may_answer_here(name: &str) -> bool {
+    code_web_ask(
+        name.as_ptr(),
+        name.len() as i64,
+        core::ptr::null(),
+        0,
+        core::ptr::null_mut(),
+        -1,
+    ) == 0x1_4c4f4341
+}
+
 #[inline(always)]
 unsafe fn is_length(p: *const CodeValue) -> bool {
     let Some(class) = field(p, "_class") else {

@@ -1,8 +1,9 @@
 // What a browser module's wasm half needs to answer a pure handler itself,
-// without asking its page: reading the particle it was given, building the
-// answer, and asking the page whether it may. Included after browser_half.rs
-// by the modules that answer something locally (arrays and strings for
-// `Length`, math for all of its classes).
+// without asking its page: reading the particle it was given and building
+// the answer. Included after browser_value.rs (which browser_half.rs brings)
+// by the modules that answer something locally: arrays and strings for
+// `Length`, after asking the page whether they may (`may_answer_here`, in
+// browser_length.rs), and math for all of its classes, with no page at all.
 
 use core::ffi::CStr;
 
@@ -56,24 +57,6 @@ extern "C" {
     fn code_str(out: *mut CodeValue, text: *const u8);
     fn code_object(out: *mut CodeValue, keys: *const *const u8, values: *mut CodeValue, len: i64);
     fn code_release(value: *mut CodeValue);
-}
-
-/// Whether the page lets this module answer here instead of asking it.
-///
-/// Capacity -1 is an optional host preflight, never a particle. The grant is
-/// larger than any wasm32 buffer length; it cannot be confused with an old
-/// host's JSON length or any negative "no answer" return. A page older than
-/// the preflight, or a host that keeps this module's calls for itself (a
-/// guest's guard), says no, and the module asks the page as it always did.
-unsafe fn may_answer_here(name: &str) -> bool {
-    code_web_ask(
-        name.as_ptr(),
-        name.len() as i64,
-        core::ptr::null(),
-        0,
-        core::ptr::null_mut(),
-        -1,
-    ) == 0x1_4c4f4341
 }
 
 /// The bytes of a text.

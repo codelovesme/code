@@ -122,8 +122,10 @@ Miss one of these and it half-exists:
 `src/module_install.rs` FIRST_PARTY · `.github/workflows/publish-modules.yml`
 (dogfood case + handlers case + `setup` alternation — there are no module
 lists to edit any more: every matrix comes from the `plan` job, which reads
-`crates/modules/`, and a `page.mjs` is what sends a module to the wasm32
-build; `tests/first_party_modules.rs` holds the workflow to that) ·
+`crates/modules/`, and a `cfg(target_arch = "wasm32")` dependency section in
+the module's Cargo.toml is what sends it to the wasm32 build — not `page.mjs`,
+which `math` does not have; `tests/first_party_modules.rs` holds the workflow
+to that) ·
 `tests/run_language_tests.rs` stem list + doc comment ·
 `crates/modules/<name>/README.md` · `README.md` (2 spots) ·
 `docs/todo/community-modules.md` · `.github/workflows/ci.yml` services if it
@@ -811,7 +813,9 @@ divisor-sign Mod, Abs/Min/Max, strict decimal Parse and Sqrt/Pow/Sin/Cos/Ln/Exp.
 `Double`/`Sum` remain; invalid/non-finite operands or results return Exception.
 Round ties away from zero. Read `crates/modules/math/README.md` for contracts.
 
-`math` and `strings` now have browser halves. Strings adds Unicode-scalar
+`math` and `strings` now have browser halves. Math's is all wasm, with no
+`page.mjs`: it includes `browser_value.rs` and `browser_local.rs`, never
+`browser_half.rs`, so nothing in it can ask the page. Strings adds Unicode-scalar
 Length; successful ASCII case/trim and single-scalar separators stay compatible.
 New stateless `time` provides Timestamp (whole Unix seconds) and TimezoneOffset
 (minutes east of UTC). Keep `timer` separate: Delay/Cancel own pending work.

@@ -2,11 +2,12 @@
 
 Stateless first-party module, in the existing Code repository. The rules are
 written once in Rust (`src/lib.rs`, `rules`) and both halves answer with them:
-the machine half, and the browser half inside the page's wasm without asking
-the page. `libm` supplies the functions on every platform, so results are the
-same in a browser and on a machine. `page.mjs` still answers for programs
-built before 2.38, whose browser half asks the page, and for a host that keeps
-math's calls for itself. The
+the machine half, and the browser half inside the page's wasm. There is no
+JavaScript half: a page is never asked, whoever hosts the program, so a host
+cannot keep or deny math's calls. `libm` supplies the functions on every
+platform, so results are the same in a browser and on a machine. A browser
+program built before 2.38 asks its page for math; a page built with 2.38 or
+later has no answer for it, so rebuild such a program with its host. The
 expanded API and browser half are unreleased; existing Double/Sum remain.
 
 ```code

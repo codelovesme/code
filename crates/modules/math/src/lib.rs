@@ -2,7 +2,7 @@
 //!
 //! The rules are written once (`rules`) and both halves answer with them:
 //! the machine half over `code-native`, the browser half inside the page's
-//! wasm, without asking the page (since 2026-12-08). The functions come
+//! wasm. There is no JavaScript half: a page is never asked. The functions come
 //! from `libm` on every platform, so a sine is the same number in a browser
 //! and on a machine.
 #![cfg_attr(target_arch = "wasm32", no_std)]
@@ -202,6 +202,155 @@ mod rules {
     }
 }
 
+/// The rules' edge cases, read the way either half reads a particle: what the
+/// page half's JavaScript once checked, now that there is none.
+#[cfg(test)]
+mod rule_tests {
+    use super::rules::{self, Particle};
+
+    enum V {
+        N(f64),
+        T(&'static str),
+        L(Vec<V>),
+        B,
+        Null,
+    }
+
+    struct P(Vec<(&'static str, V)>);
+
+    impl P {
+        fn get(&self, name: &str) -> Option<&V> {
+            self.0.iter().find(|(n, _)| *n == name).map(|(_, v)| v)
+        }
+    }
+
+    fn as_number(v: &V) -> Option<f64> {
+        match v {
+            V::N(n) => Some(*n),
+            _ => None,
+        }
+    }
+
+    impl Particle for P {
+        fn number(&self, name: &str) -> Option<f64> {
+            self.get(name).and_then(as_number)
+        }
+        fn text(&self, name: &str) -> Option<&str> {
+            match self.get(name)? {
+                V::T(t) => Some(t),
+                _ => None,
+            }
+        }
+        fn numbers(&self, name: &str) -> Option<impl Iterator<Item = Option<f64>>> {
+            match self.get(name)? {
+                V::L(items) => Some(items.iter().map(as_number)),
+                _ => None,
+            }
+        }
+        fn decimal_number(&self, text: &str) -> Option<f64> {
+            text.parse().ok()
+        }
+    }
+
+    fn refused(class: &str, particle: P) -> String {
+        match rules::evaluate(class, &particle) {
+            Ok(value) => panic!("{class} answered {value}"),
+            Err(refusal) => {
+                let mut message = String::new();
+                rules::describe(class, &refusal, &mut message).unwrap();
+                message
+            }
+        }
+    }
+
+    fn answered(class: &str, particle: P) -> f64 {
+        rules::evaluate(class, &particle).unwrap_or_else(|_| panic!("{class} refused"))
+    }
+
+    fn not_a_number() -> [V; 6] {
+        [
+            V::N(f64::NAN),
+            V::N(f64::INFINITY),
+            V::N(f64::NEG_INFINITY),
+            V::Null,
+            V::B,
+            V::T("2"),
+        ]
+    }
+
+    #[test]
+    fn operands_that_are_not_finite_numbers_are_refused() {
+        for v in not_a_number() {
+            assert_eq!(
+                refused("Floor", P(vec![("value", v)])),
+                "Floor requires a numeric 'value'"
+            );
+        }
+        for v in not_a_number() {
+            let p = P(vec![("value", V::N(2.0)), ("exponent", v)]);
+            assert_eq!(refused("Pow", p), "Pow requires a numeric 'exponent'");
+        }
+        for v in not_a_number() {
+            let p = P(vec![("value", V::L(vec![V::N(1.0), v]))]);
+            assert_eq!(refused("Sum", p), "Sum requires an array of numbers");
+        }
+    }
+
+    #[test]
+    fn results_that_overflow_are_refused() {
+        let max = || V::N(f64::MAX);
+        assert_eq!(
+            refused("Double", P(vec![("value", max())])),
+            "Double result must be finite"
+        );
+        let sum = P(vec![("value", V::L(vec![max(), max()]))]);
+        assert_eq!(refused("Sum", sum), "Sum result must be finite");
+        let div = P(vec![
+            ("value", max()),
+            ("by", V::N(f64::MIN_POSITIVE * f64::EPSILON)),
+        ]);
+        assert_eq!(refused("Div", div), "Div result must be finite");
+    }
+
+    #[test]
+    fn parse_reads_strict_decimal_text_only() {
+        for text in [
+            "1\n", "1\r\n", " 1", "1 ", "0x20", "NaN", "Infinity", "", "+", ".",
+        ] {
+            assert_eq!(
+                refused("Parse", P(vec![("text", V::T(text))])),
+                "Parse requires decimal text"
+            );
+        }
+    }
+
+    #[test]
+    fn round_goes_half_away_from_zero_and_zero_is_never_negative() {
+        for (n, wanted) in [
+            (-2.5, -3.0),
+            (-0.5, -1.0),
+            (-0.49999999999999994, 0.0),
+            (0.49999999999999994, 0.0),
+            (2.5, 3.0),
+        ] {
+            assert_eq!(
+                answered("Round", P(vec![("value", V::N(n))])),
+                wanted,
+                "{n}"
+            );
+        }
+        for class in ["Round", "Trunc", "Sin", "Abs"] {
+            let value = answered(class, P(vec![("value", V::N(-0.0))]));
+            assert!(value == 0.0 && value.is_sign_positive(), "{class}");
+        }
+    }
+
+    #[test]
+    fn a_class_math_does_not_have_gets_no_answer_class() {
+        assert!(rules::result_class("Unknown").is_none());
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 mod machine {
     use super::rules;
@@ -306,12 +455,11 @@ mod machine {
     }
 }
 
-/// The browser half: the same rules, answered inside the page's wasm when
-/// the page lets it (`may_answer_here`), and asked of the page otherwise,
-/// as before — a guest's host may keep a module's calls for itself.
+/// The browser half: the same rules, answered inside the page's wasm. Math
+/// has no page half: nothing here asks the page, whoever hosts the program.
 #[cfg(target_arch = "wasm32")]
 mod page {
-    include!("../../browser_half.rs");
+    include!("../../browser_value.rs");
     include!("../../browser_local.rs");
     use super::rules;
 
@@ -447,13 +595,11 @@ mod page {
         out: *mut CodeValue,
         particle: *const CodeValue,
     ) {
-        if let Some(class) = class_of(particle) {
-            if let Some(answer_class) = rules::result_class(class) {
-                if may_answer_here("math") {
-                    return answer(out, class, answer_class, particle);
-                }
-            }
+        let class = class_of(particle).unwrap_or("");
+        match rules::result_class(class) {
+            Some(answer_class) => answer(out, class, answer_class, particle),
+            // Not one of math's classes: null, as the machine half answers.
+            None => null(out),
         }
-        ask_the_page("math", out, particle)
     }
 }

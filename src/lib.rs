@@ -225,8 +225,9 @@ mod compile {
     ///
     /// A module is two pieces of code and keeps them together — its
     /// `page.mjs` sits beside its Rust — so this table is a list of which
-    /// modules have a browser half at all, not a second implementation of
-    /// them.
+    /// modules have a page half at all, not a second implementation of
+    /// them. A module whose wasm answers everything itself (`math`) has no
+    /// page half and is not listed.
     ///
     /// Embedded rather than read out of the archive the program linked, which
     /// is the honest limit here: **a module from outside this repository
@@ -275,7 +276,6 @@ mod compile {
             "storage",
             include_str!("../crates/modules/storage/page.mjs"),
         ),
-        ("math", include_str!("../crates/modules/math/page.mjs")),
         (
             "strings",
             include_str!("../crates/modules/strings/page.mjs"),
