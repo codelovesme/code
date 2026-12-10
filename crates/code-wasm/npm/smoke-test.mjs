@@ -72,7 +72,7 @@ const modules = {
 check(
   "run_with_modules: dispatch",
   mod.run_with_modules(
-    'link "m" as m\nemit Double { _class = "Double", value = 21 } to m get n\nassert n = { _class = "DoubleResult", value = 42 }\n',
+    'link "m" as m\nemit Double { value = 21 } to m get n\nassert n = { _class = "DoubleResult", value = 42 }\n',
     modules,
   ),
   "",

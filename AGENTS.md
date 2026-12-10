@@ -821,7 +821,9 @@ heap (`code_wasm_alloc`/`_free`/`_realloc`, `runtime.c` under `CODE_WASM`)
 its global allocator there, and has the panic handler. Nothing in them can
 ask the page. `json` is the runtime's own strict reader and writer
 (`code_json_parse`/`code_json_text`), the same bytes the page's events and
-answers travel as — no serde_json any more. Strings adds Unicode-scalar
+answers travel as — no serde_json any more. A browser build refuses one of
+the four from before 2.38 (it would ask a page that no longer answers;
+`refuse_module_that_asks_for_a_removed_page_half`). Strings adds Unicode-scalar
 Length; successful ASCII case/trim and single-scalar separators stay compatible.
 New stateless `time` provides Timestamp (whole Unix seconds) and TimezoneOffset
 (minutes east of UTC). Keep `timer` separate: Delay/Cancel own pending work.
