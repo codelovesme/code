@@ -14,14 +14,14 @@ dependencies = [
 
 [[package]]
 name = "code-native"
-version = "2.37.2"
+version = "2.38.0"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "dom"
-version = "2.37.2"
+version = "2.38.0"
 dependencies = [
  "code-native",
 ]
