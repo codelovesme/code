@@ -283,7 +283,14 @@ void code_take_failure(CodeValue *out) {
  * actually test. */
 
 typedef struct {
-    long long rc;
+    /* References. 32 bits: a block held by two billion slots would need
+     * 32 GiB of slots first. Generated code reads it (codegen's in-place
+     * list writes check it is 1) as the i32 at payload - 16. */
+    int rc;
+    /* Native: the block's size class in the small-block pool; for a
+     * malloc'd block MALLOC_ROOM plus its size in 16-byte units, or 0 when
+     * that does not fit (see "Small blocks"). Unused in wasm. */
+    unsigned int pool_class;
     /* A string block's byte length plus one in its low 58 bits, with a
      * capacity exponent in its high six bits (see `remember_text`), 0
      * until then (`text_length`). An object block's *shape*: the address of
@@ -334,11 +341,143 @@ static void drop_object_index(const CodeValue *v);
  * (`code_native_close`). */
 static long long live_blocks = 0;
 
-#define code_blocks_add(n) (void)__atomic_add_fetch(&live_blocks, (n), __ATOMIC_RELAXED)
+/* Counted only when CODE_CHECK_LEAKS is set (the test harness sets it for
+ * every fixture): an atomic add on every allocation and every free was a
+ * tenth of binary_trees' time (2026-12-07), for a number nothing else
+ * reads. Decided on first use, before any block exists, and the same for the
+ * whole run. */
+static int blocks_counted_flag = -1;
+
+static int blocks_counted(void) {
+    int counted = __atomic_load_n(&blocks_counted_flag, __ATOMIC_RELAXED);
+    if (__builtin_expect(counted < 0, 0)) {
+        counted = getenv("CODE_CHECK_LEAKS") != NULL;
+        __atomic_store_n(&blocks_counted_flag, counted, __ATOMIC_RELAXED);
+    }
+    return counted;
+}
+
+#define code_blocks_add(n) \
+    (blocks_counted() ? (void)__atomic_add_fetch(&live_blocks, (n), __ATOMIC_RELAXED) : (void)0)
 #define code_blocks_read() __atomic_load_n(&live_blocks, __ATOMIC_RELAXED)
 
-static void *heap_alloc(size_t bytes) {
-    CodeHeader *h = malloc(sizeof(CodeHeader) + bytes);
+/* ---- Small blocks ------------------------------------------------------
+ *
+ * Every list, object and text is a block, and most are small: a two-field
+ * object was 92 bytes. Allocating and freeing each through malloc cost about
+ * 370 instructions a block (binary_trees, 2026-12-07) — as much as C pays,
+ * and the whole of what C's version of that benchmark costs. A block of up
+ * to POOL_MAX bytes now comes from a free list per size, 16 bytes apart,
+ * carved out of 16 KiB chunks kept for the program's life, one size to a
+ * chunk and every chunk on a 64-byte line, so each 64-byte block is one
+ * cache line (binary_trees: L1 misses −26%); a bigger one is malloc's as
+ * before.
+ *
+ * A block's size class is in its header (`pool_class`; a malloc'd block's
+ * size there instead, see MALLOC_ROOM), so a block is exactly its header
+ * and payload: a two-field object is 64 bytes, one cache line (it was 80
+ * with an 8-byte tag in front, and 112 with its keys copied in;
+ * binary_trees, 2026-12-07). The module ABI is
+ * unchanged: a module has its own copy of this runtime and frees only what
+ * it allocated (code_abi.h), so no block crosses between two pools.
+ *
+ * The lists are per thread: a module's own thread allocates and frees as
+ * the program's does. A block freed on another thread than the one that
+ * made it simply joins that thread's list.
+ *
+ * wasm has its own small-block allocator in `wasm_shim.h`, under `malloc`;
+ * this is only for native builds. */
+#ifndef CODE_WASM
+#define POOL_CLASSES 32
+#define POOL_MAX ((size_t)POOL_CLASSES * 16)
+#define POOL_CHUNK ((size_t)16 * 1024)
+static __thread void *pool_free[POOL_CLASSES + 1];
+static __thread char *pool_at[POOL_CLASSES + 1];
+static __thread char *pool_end[POOL_CLASSES + 1];
+
+/* A malloc'd block's `pool_class`: this bit, and its size in 16-byte
+ * units, so growing a long list need not ask malloc how big it is each
+ * time (`malloc_usable_size` was a twentieth of binary_trees). */
+#define MALLOC_ROOM 0x80000000u
+
+static unsigned int block_class(const CodeHeader *h) {
+    unsigned int cls = h->pool_class;
+    return cls & MALLOC_ROOM ? 0 : cls;
+}
+
+static unsigned int malloc_room_mark(size_t bytes) {
+    size_t units = bytes >> 4;
+    return units < MALLOC_ROOM ? MALLOC_ROOM | (unsigned int)units : 0;
+}
+
+static CodeHeader *block_carve(size_t bytes);
+
+/* A block for a header and `bytes` after it (`bytes` counts the header),
+ * its `pool_class` set. A freed block of the size, when there is one, with
+ * no call; otherwise `block_carve`. */
+static inline CodeHeader *block_new(size_t bytes) {
+    if (bytes <= POOL_MAX) {
+        unsigned int cls = (unsigned int)((bytes + 15) >> 4);
+        CodeHeader *h = pool_free[cls];
+        if (h) {
+            pool_free[cls] = *(void **)h;
+            h->pool_class = cls;
+            return h;
+        }
+    }
+    return block_carve(bytes);
+}
+
+static __attribute__((noinline)) CodeHeader *block_carve(size_t bytes) {
+    CodeHeader *h;
+    if (bytes <= POOL_MAX) {
+        unsigned int cls = (unsigned int)((bytes + 15) >> 4);
+        size_t size = (size_t)cls << 4;
+        if ((size_t)(pool_end[cls] - pool_at[cls]) < size) {
+            /* On a 64-byte line, so a 64-byte block is one line. Chunks
+             * are never freed, so the start malloc gave is not kept. */
+            char *chunk = malloc(POOL_CHUNK + 64);
+            if (!chunk) {
+                return NULL;
+            }
+            chunk = (char *)(((uintptr_t)chunk + 63) & ~(uintptr_t)63);
+            pool_at[cls] = chunk;
+            pool_end[cls] = chunk + POOL_CHUNK;
+        }
+        h = (CodeHeader *)pool_at[cls];
+        pool_at[cls] += size;
+        h->pool_class = cls;
+        return h;
+    }
+    bytes = (bytes + 15) & ~(size_t)15;
+    h = malloc(bytes);
+    if (!h) {
+        return NULL;
+    }
+    h->pool_class = malloc_room_mark(bytes);
+    return h;
+}
+
+static void block_free(CodeHeader *h) {
+    unsigned int cls = block_class(h);
+    if (cls) {
+        *(void **)h = pool_free[cls];
+        pool_free[cls] = h;
+        return;
+    }
+    free(h);
+}
+#else
+static CodeHeader *block_new(size_t bytes) {
+    return malloc(bytes);
+}
+static void block_free(CodeHeader *h) {
+    free(h);
+}
+#endif
+
+static inline void *heap_alloc(size_t bytes) {
+    CodeHeader *h = block_new(sizeof(CodeHeader) + bytes);
     if (!h) {
         code_runtime_error("out of memory");
     }
@@ -442,35 +581,55 @@ static CODE_THREAD_LOCAL size_t dead_cap = 0;
 /* Does NOT clear `v->heap` afterwards: every caller overwrites the slot
  * immediately, and leaving the field alone is what makes `code_copy`'s
  * self-assignment case (`x = x`) work — see its comment. */
+/* A value on the heap's block: a text's characters, a list's or an
+ * object's `CodeList`, the one pointer the payload holds for all three
+ * (`heap_block` with the switch left out, for the loop below). */
+static void *held_block(const CodeValue *v) {
+    return (void *)v->list;
+}
+
 void code_release(CodeValue *v) {
     if (!v->heap) {
         return;
     }
-    if (--header_of(heap_block(v))->rc != 0) {
+    if (--header_of(held_block(v))->rc != 0) {
         return;
     }
 
+    /* The work stack lives in locals for the loop and goes back to the
+     * thread's on the way out: nothing in the loop releases anything else. */
+    CodeValue *stack = dead;
+    size_t cap = dead_cap;
+    if (cap == 0) {
+        stack = grow(stack, &cap, 1, sizeof(CodeValue));
+    }
     size_t len = 0;
-    dead = grow(dead, &dead_cap, len + 1, sizeof(CodeValue));
-    dead[len++] = *v;
+    stack[len++] = *v;
 
     while (len > 0) {
-        CodeValue current = dead[--len];
+        CodeValue current = stack[--len];
         /* Children are read out *before* the block is freed, and only the
          * ones whose own count reaches zero are queued. */
         if (current.tag == CODE_ARRAY || current.tag == CODE_OBJECT) {
-            for (long long i = 0; i < LEN(&current); i++) {
-                const CodeValue *child = slot_at(ITEMS(&current), i);
-                if (child->heap && --header_of(heap_block(child))->rc == 0) {
-                    dead = grow(dead, &dead_cap, len + 1, sizeof(CodeValue));
-                    dead[len++] = *child;
+            CodeValue *child = (CodeValue *)(current.list + 1);
+            CodeValue *end = slot_at(child, current.list->len);
+            for (; child < end; child = slot_at(child, 1)) {
+                if (child->heap && --header_of(held_block(child))->rc == 0) {
+                    if (len == cap) {
+                        stack = grow(stack, &cap, len + 1, sizeof(CodeValue));
+                    }
+                    stack[len++] = *child;
                 }
             }
+            if (current.tag == CODE_OBJECT && (header_of(current.list)->text_length & 1)) {
+                drop_object_index(&current);
+            }
         }
-        if (current.tag == CODE_OBJECT) drop_object_index(&current);
-        free(header_of(heap_block(&current)));
+        block_free(header_of(held_block(&current)));
         code_blocks_add(-1);
     }
+    dead = stack;
+    dead_cap = cap;
 }
 
 /* `code_release`, plus blanking the slot afterwards.
@@ -714,6 +873,7 @@ static const char *copy_own_key(char **chars, const char *key) {
  * one refcount, one free. */
 static void build_object(CodeValue *out, const char **keys, void *values, long long len,
                          int keys_hashed);
+static void keep_each_field_once(CodeValue *obj);
 
 void code_object(CodeValue *out, const char **keys, void *values, long long len) {
     build_object(out, keys, values, len, 0);
@@ -721,40 +881,47 @@ void code_object(CodeValue *out, const char **keys, void *values, long long len)
 
 /* `code_object` for an object literal whose every key the compiler wrote
  * down with its hash in front (`[hash][characters\0]`, `keys[i]` at the
- * characters), so building one does not hash its keys again. `keys` is one
- * constant per distinct key list in the program, so its address is the
- * object's shape: a `.field` read the compiler knows the shape of checks the
- * object still has it and reads the slot directly (codegen's `gen_peek`). */
+ * characters). `keys` is one constant per distinct key list in the program,
+ * so its address is the object's shape: a `.field` read the compiler knows
+ * the shape of checks the object still has it and reads the slot directly
+ * (codegen's `gen_peek`). The object keeps that constant as its key list
+ * rather than a copy in its own block: a `{ l, r }` is its two slots and
+ * nothing else, 80 bytes where it was 112 (binary_trees spends its time
+ * missing the cache, 2026-12-07). Anything that adds a key moves the object
+ * to a block of its own first (`grow_object_in_place`); a module is handed
+ * a copy with keys of its own (`code_native_copy_in`). */
 void code_object_literal(CodeValue *out, const char **keys, void *values, long long len) {
-    build_object(out, keys, values, len, 1);
+    CodeList *list = NULL;
     if (len > 0) {
-        header_of(out->list)->text_length = (long long)(size_t)keys;
+        list = list_alloc(len, 0);
+        list->keys = keys;
+        void *items = list + 1;
+        for (long long i = 0; i < len; i++) {
+            const CodeValue *src = slot_at(values, i);
+            code_retain(src);
+            *slot_at(items, i) = *src;
+        }
+        header_of(list)->text_length = (long long)(size_t)keys;
     }
+    code_release(out);
+    out->tag = CODE_OBJECT;
+    out->heap = len > 0;
+    out->list = list;
 }
 
-/* A hot literal's key run is a compiler-built template: u32 character
- * offsets, then [hash][characters\0] for every key. Copy the run once and
- * relocate its pointers; neither strlen nor hashing is needed per object.
+/* A hot literal: `code_object_literal`, keys shared the same way.
  *
  * The values are taken, not copied: `values` is the literal's own scratch,
  * which the compiler fills and does not clear afterwards, so each value's
  * reference moves into the object and its scratch slot is left zeroed
  * (ticket 126: a retain here and a release of the scratch per field). */
-void code_object_template(CodeValue *out, const char **shape, void *values, long long len,
-                          const unsigned char *data, long long bytes) {
+void code_object_template(CodeValue *out, const char **shape, void *values, long long len) {
     CodeList *list = NULL;
     if (len > 0) {
-        size_t offsets = (size_t)len * sizeof(unsigned int);
-        size_t chars_bytes = (size_t)bytes - offsets;
-        list = list_alloc(len, (size_t)len * sizeof(const char *) + chars_bytes);
+        list = list_alloc(len, 0);
         void *items = list + 1;
-        list->keys = (const char **)((char *)items + (size_t)len * CODE_VALUE_SLOT_SIZE);
-        char *chars = (char *)(list->keys + len);
-        memcpy(chars, data + offsets, chars_bytes);
+        list->keys = shape;
         for (long long i = 0; i < len; i++) {
-            unsigned int offset;
-            memcpy(&offset, data + (size_t)i * sizeof offset, sizeof offset);
-            list->keys[i] = chars + offset;
             CodeValue *src = slot_at(values, i);
             *slot_at(items, i) = *src;
             memset(src, 0, sizeof *src);
@@ -792,6 +959,53 @@ static void build_object(CodeValue *out, const char **keys, void *values, long l
     out->tag = CODE_OBJECT;
     out->heap = len > 0;
     out->list = list;
+    /* Keys that come with their hash come from an object: once each. */
+    if (len > 1 && !keys_hashed) {
+        keep_each_field_once(out);
+    }
+}
+
+/* An object has each field once. A literal's written names are told apart
+ * by the parser, but a name built while running (`{ "$a" = 1, "$b" = 2 }`),
+ * a JSON text or a module may give one twice: the later value takes the
+ * earlier one's place, as `+` would put it, the interpreter's rule too
+ * (`ObjectFields::put`). `field_position` answers a name's first place, so
+ * a field found anywhere else is a repeat; with none, nothing more is done. */
+static void keep_each_field_once(CodeValue *obj) {
+    long long len = LEN(obj);
+    const char **keys = KEYS(obj);
+    long long i = 1;
+    while (i < len && field_position(obj, keys[i], stored_hash(keys[i])) == i) i++;
+    if (i == len) {
+        /* As built: an index the look made is the reader's to make, and
+         * a caller may still set the shape word it would sit in. */
+        drop_object_index(obj);
+        return;
+    }
+    long long *place = malloc((size_t)len * sizeof(long long));
+    const char **kept = malloc((size_t)len * sizeof(const char *));
+    void *values = malloc((size_t)len * CODE_VALUE_SLOT_SIZE);
+    if (!place || !kept || !values) code_runtime_error("out of memory");
+    long long n = 0;
+    for (i = 0; i < len; i++) {
+        long long first = field_position(obj, keys[i], stored_hash(keys[i]));
+        if (first == i) {
+            place[i] = n;
+            kept[n] = keys[i];
+            *slot_at(values, n) = *slot_at(ITEMS(obj), i);
+            n++;
+        } else {
+            *slot_at(values, place[first]) = *slot_at(ITEMS(obj), i);
+        }
+    }
+    CodeValue once;
+    memset(&once, 0, sizeof once);
+    build_object(&once, kept, values, n, 1); /* retains what it keeps */
+    code_release(obj);
+    *obj = once;
+    free(place);
+    free(kept);
+    free(values);
 }
 
 /* The characters of a Str, for use as an object key by generated code.
@@ -938,6 +1152,54 @@ static void str_owned_n(CodeValue *out, const char *s, size_t n) {
 
 /* How many elements a value has — the `length` an index may name. Must match
  * interpreter.rs's `Expr::LengthOf` arm, kinds and message alike. */
+static size_t text_length(const CodeValue *v);
+
+/* Continuation bytes (10xxxxxx) among the eight bytes at `p`: bit 7 set and
+ * bit 6 clear, moved to each byte's low bit and summed into the high byte by
+ * the multiply, whatever the byte order. memcpy: no alignment assumed. */
+static unsigned continuation_bytes(const unsigned char *p) {
+    unsigned long long word;
+    memcpy(&word, p, 8);
+    unsigned long long continuation = (word & ~(word << 1) & 0x8080808080808080ULL) >> 7;
+    return (unsigned)((continuation * 0x0101010101010101ULL) >> 56);
+}
+
+/* From `offset`, a character boundary `*seen` characters into the `n` bytes
+ * at `s`, to the boundary `target` characters in, or `n` if the text is
+ * shorter; `*seen` follows. The same boundaries as stepping one character
+ * at a time (one byte, then its continuation bytes), so a text that starts
+ * with a stray continuation byte still counts it as a character; whole
+ * words of eight bytes are skipped while the target is past them. */
+static size_t seek_char(const unsigned char *s, size_t n, size_t offset,
+                        size_t *seen, size_t target) {
+    if (*seen >= target || offset >= n) {
+        return offset;
+    }
+    /* Every character is at least a byte: if the bytes left cannot hold
+     * the characters asked for, the answer is the end, with nothing read. */
+    if (target - *seen >= n - offset) {
+        return n;
+    }
+    if (offset == 0 && (s[0] & 0xC0) == 0x80) {
+        offset = 1;
+        while (offset < n && (s[offset] & 0xC0) == 0x80) offset++;
+        if (++*seen >= target) return offset;
+    }
+    while (n - offset >= 8) {
+        size_t starts = 8 - continuation_bytes(s + offset);
+        if (*seen + starts > target) break;
+        *seen += starts;
+        offset += 8;
+    }
+    for (; offset < n; offset++) {
+        if ((s[offset] & 0xC0) != 0x80) {
+            if (*seen == target) return offset;
+            ++*seen;
+        }
+    }
+    return n;
+}
+
 void code_length_of(CodeValue *out, const CodeValue *value) {
     if (value->tag == CODE_ARRAY || value->tag == CODE_OBJECT) {
         code_number(out, (double)LEN(value));
@@ -951,15 +1213,11 @@ void code_length_of(CodeValue *out, const CodeValue *value) {
          * unsigned. memcpy avoids alignment/aliasing assumptions, and the
          * strlen bound means no word load reaches the NUL or reads past it.
          * Keep NUL-terminated behavior without adding cache/header state. */
-        size_t remaining = strlen(value->str);
+        size_t remaining = text_length(value);
         size_t chars = remaining;
         const unsigned char *p = (const unsigned char *)value->str;
         while (remaining >= 8) {
-            unsigned long long word;
-            memcpy(&word, p, 8);
-            unsigned long long continuation =
-                (word & ~(word << 1) & 0x8080808080808080ULL) >> 7;
-            chars -= (size_t)((continuation * 0x0101010101010101ULL) >> 56);
+            chars -= continuation_bytes(p);
             p += 8;
             remaining -= 8;
         }
@@ -1013,19 +1271,11 @@ void code_slice(CodeValue *out, const CodeValue *value, const CodeValue *from,
                 code_str(out, "");
                 return;
             }
-            size_t offset = 0, seen = 0;
-            while (value->str[offset] && seen < lo) {
-                offset++;
-                while ((value->str[offset] & 0xC0) == 0x80) offset++;
-                seen++;
-            }
-            size_t begin = offset;
-            while (value->str[offset] && seen < hi) {
-                offset++;
-                while ((value->str[offset] & 0xC0) == 0x80) offset++;
-                seen++;
-            }
-            str_owned_n(out, value->str + begin, offset - begin);
+            const unsigned char *text = (const unsigned char *)value->str;
+            size_t n = text_length(value), seen = 0;
+            size_t begin = seek_char(text, n, 0, &seen, lo);
+            size_t end = seek_char(text, n, begin, &seen, hi);
+            str_owned_n(out, value->str + begin, end - begin);
             return;
         }
         /* Characters, not bytes, and the same clamping an array gets. */
@@ -1068,6 +1318,27 @@ void code_slice(CodeValue *out, const CodeValue *value, const CodeValue *from,
     code_array(out, (char *)ITEMS(value) + (size_t)start * CODE_VALUE_SLOT_SIZE, stop - start);
 }
 
+/* `value[from, length)`, which is `code_slice` with `length` as its end.
+ * A list's length is at hand; a text's would be a walk over all of it, so
+ * its byte count stands in for it: never fewer than its characters, and a
+ * range past the end answers the part that is there, so the part is the
+ * same. Anything else measures its length as before, failing (or not) the
+ * same way. */
+void code_slice_to_end(CodeValue *out, const CodeValue *value, const CodeValue *from) {
+    CodeValue to;
+    memset(&to, 0, sizeof to);
+    if (value->tag == CODE_STR) {
+        code_number(&to, (double)text_length(value));
+    } else {
+        code_length_of(&to, value);
+        if (code_failed) {
+            return;
+        }
+    }
+    code_slice(out, value, from, &to);
+    code_release(&to);
+}
+
 void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
     if (arr->tag == CODE_ARRAY) {
         if (index->tag == CODE_NUMBER) {
@@ -1100,9 +1371,13 @@ void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
             double n = index->number;
             long long i = (long long)n;
             if ((double)i == n && i >= 0) {
-                size_t begin = char_offset(arr->str, i);
-                if (arr->str[begin]) {
-                    size_t end = char_offset(arr->str, i + 1);
+                /* The same forward walk a range takes, eight bytes at a
+                 * time, rather than one character at a time from the start. */
+                const unsigned char *text = (const unsigned char *)arr->str;
+                size_t bytes = text_length(arr), seen = 0;
+                size_t begin = seek_char(text, bytes, 0, &seen, (size_t)i);
+                if (begin < bytes) {
+                    size_t end = seek_char(text, bytes, begin, &seen, (size_t)i + 1);
                     str_owned_n(out, arr->str + begin, end - begin);
                     return;
                 }
@@ -2951,10 +3226,18 @@ long long code_event_text_capacity(void) {
 
 /* ---- A JSON reader, for that one job -------------------------------------
  *
- * Small on purpose. It reads what `JSON.stringify` writes and nothing more:
- * no comments, no trailing commas, no NaN. What it does not understand it
- * refuses, and a refused event is one the program never hears about — better
- * than a particle assembled out of a guess.
+ * Small on purpose, and strict: JSON's grammar and nothing more — no comments,
+ * no trailing commas, no NaN, no leading zeros, no raw control characters in
+ * a string, nothing after the value. What it does not understand it refuses,
+ * and a refused event is one the program never hears about — better than a
+ * particle assembled out of a guess. The `json` module's `Parse` is this
+ * reader too (`code_json_parse`), on a machine and in a page alike.
+ *
+ * Nesting deeper than CODE_JSON_DEPTH is refused rather than followed: the
+ * reader recurses, and a document of ten thousand `[` would otherwise run the
+ * stack out — in a page, ending the program. A text holding `\u0000` is refused
+ * too, since a text here ends at its first zero byte; half a surrogate pair
+ * reads as U+FFFD, the character for one that cannot be spelled.
  *
  * Numbers go through the same `number_parse` the language itself uses — which
  * on a freestanding build is a question asked of the host — so a number
@@ -2962,10 +3245,13 @@ long long code_event_text_capacity(void) {
 
 static double number_parse(const char *text, size_t len);
 
+#define CODE_JSON_DEPTH 512
+
 typedef struct {
     const char *at;
     const char *end;
     int failed;
+    int depth;
 } JsonReader;
 
 static int json_value(JsonReader *r, CodeValue *out);
@@ -3045,6 +3331,9 @@ static char *json_string(JsonReader *r) {
             *w = 0;
             return text;
         }
+        if ((unsigned char)c < 0x20) {
+            break;
+        }
         if (c != '\\') {
             *w++ = c;
             continue;
@@ -3087,7 +3376,12 @@ static char *json_string(JsonReader *r) {
                 r->failed = 0;
                 r->at = save;
             }
-            json_utf8(&w, cp);
+            if (cp == 0) {
+                free(text);
+                r->failed = 1;
+                return NULL;
+            }
+            json_utf8(&w, cp >= 0xD800 && cp <= 0xDFFF ? 0xFFFD : cp);
             break;
         }
         default:
@@ -3236,13 +3530,16 @@ static int json_value(JsonReader *r, CodeValue *out) {
         return 0;
     }
     char c = *r->at;
-    if (c == '{') {
+    if (c == '{' || c == '[') {
+        if (r->depth >= CODE_JSON_DEPTH) {
+            r->failed = 1;
+            return 0;
+        }
         r->at++;
-        return json_object(r, out);
-    }
-    if (c == '[') {
-        r->at++;
-        return json_array(r, out);
+        r->depth++;
+        int read = c == '{' ? json_object(r, out) : json_array(r, out);
+        r->depth--;
+        return read;
     }
     if (c == '"') {
         char *text = json_string(r);
@@ -3274,32 +3571,40 @@ static int json_value(JsonReader *r, CodeValue *out) {
         if (*r->at == '-') {
             r->at++;
         }
-        while (r->at < r->end && *r->at >= '0' && *r->at <= '9') {
+        /* JSON's own number grammar: an integer part with no leading zero,
+         * then a fraction and an exponent each with at least one digit. */
+        if (r->at < r->end && *r->at == '0') {
             r->at++;
+        } else if (r->at < r->end && *r->at >= '1' && *r->at <= '9') {
+            while (r->at < r->end && *r->at >= '0' && *r->at <= '9') {
+                r->at++;
+            }
+        } else {
+            r->failed = 1;
+            return 0;
         }
         if (r->at < r->end && *r->at == '.') {
             r->at++;
+            if (r->at >= r->end || *r->at < '0' || *r->at > '9') {
+                r->failed = 1;
+                return 0;
+            }
             while (r->at < r->end && *r->at >= '0' && *r->at <= '9') {
                 r->at++;
             }
         }
         if (r->at < r->end && (*r->at == 'e' || *r->at == 'E')) {
-            const char *exp = r->at;
             r->at++;
             if (r->at < r->end && (*r->at == '+' || *r->at == '-')) {
                 r->at++;
             }
-            if (r->at < r->end && *r->at >= '0' && *r->at <= '9') {
-                while (r->at < r->end && *r->at >= '0' && *r->at <= '9') {
-                    r->at++;
-                }
-            } else {
-                r->at = exp;
+            if (r->at >= r->end || *r->at < '0' || *r->at > '9') {
+                r->failed = 1;
+                return 0;
             }
-        }
-        if (r->at == start || (r->at == start + 1 && *start == '-')) {
-            r->failed = 1;
-            return 0;
+            while (r->at < r->end && *r->at >= '0' && *r->at <= '9') {
+                r->at++;
+            }
         }
         code_number(out, number_parse(start, (size_t)(r->at - start)));
         return 1;
@@ -3330,7 +3635,7 @@ static int code_event_read(long long len, CodeValue *out) {
     }
     code_event_buf[len] = 0;
 
-    JsonReader reader = {code_event_buf, code_event_buf + len, 0};
+    JsonReader reader = {code_event_buf, code_event_buf + len, 0, 0};
     CodeValue particle = {0};
     if (!json_value(&reader, &particle) || reader.failed) {
         code_release(&particle);
@@ -3386,7 +3691,6 @@ void code_event_fire(long long len) {
  * after dispatch returns. A synchronous guest/host callback may therefore
  * reuse or grow the buffer while this call is running. The JavaScript host
  * must reread its address after the call, never keep the incoming pointer. */
-void code_to_text(CodeValue *out, const CodeValue *v);
 
 long long code_event_ask(long long len) {
     CodeValue particle = {0};
@@ -3398,7 +3702,7 @@ long long code_event_ask(long long len) {
     /* A trace may be larger than the event that caused it. Serialize once,
      * then reserve the answer's room instead of silently dropping it. */
     CodeValue text = {0};
-    code_to_text(&text, &answer);
+    code_json_text(&text, &answer, 0);
     long long written = text.tag == CODE_STR && text.str ? (long long)strlen(text.str) : 0;
     if (written > 0) {
         code_event_text_reserve(written);
@@ -3419,26 +3723,24 @@ long long code_event_ask(long long len) {
  * module doing that for itself is the same code five times, each with its own
  * ideas about what a fraction looks like.
  *
- * So the runtime does it. `code_json_write` is what `to text` already does to
- * a value; `code_json_read` is the reader the event path already needed. Both
- * were here, neither was reachable.
+ * So the runtime does it. `code_json_write` is the JSON writer the page's
+ * wire uses (`code_json_text`); `code_json_read` is the reader the event path
+ * already needed. Both were here, neither was reachable.
  *
  * A module that never leaves the machine has no use for either — `mongodb`
  * and `jwt` speak to libraries, not to bytes. */
 
-/* Defined further down, with the rest of value-to-text: `to text` and this
- * write the same bytes, which is the point of borrowing it. */
-void code_to_text(CodeValue *out, const CodeValue *v);
-
 /* Writes `v` as JSON into `out`, and answers how many bytes that took, or a
  * negative number when it would not fit. `cap` includes room for the
- * terminating zero this writes. */
+ * terminating zero this writes. The same bytes as `code_json_text` — `to
+ * text` once, until a text was found to need quoting at the top and every
+ * control character escaped before a page's `JSON.parse` would take it. */
 long long code_json_write(const CodeValue *v, char *out, long long cap) {
     if (!out || cap <= 0) {
         return -1;
     }
     CodeValue text = {0};
-    code_to_text(&text, v);
+    code_json_text(&text, v, 0);
     if (text.tag != CODE_STR || !text.str) {
         code_release(&text);
         return -1;
@@ -3483,11 +3785,172 @@ static long long code_web_asked_cap = 0;
 static char *code_web_answer_buf = NULL;
 static long long code_web_answer_cap = 0;
 
-/* Writes `v` as JSON into the question buffer and answers its length, or a
- * negative number when it could not. */
+/* ---- The question in binary (2026-12-08) ----------------------------------
+ *
+ * Aquarium sent its page ~76 KB of JSON a frame, four fifths of it numbers:
+ * each written out as text here, the text decoded and parsed there. Writing
+ * the same value as bytes skips both. The page turns it on by calling
+ * `code_web_wire(1)` once it can read it. A page that never calls it (one
+ * older than this, hosting a newer program) keeps getting JSON.
+ *
+ * The page must read exactly what `JSON.parse` would have made of the JSON.
+ * So anything that JSON could not carry goes as JSON, and the page fails on
+ * it the same way: a number that is not finite (written `NaN`, `inf`), a
+ * control character other than a newline or a tab (written raw), a question
+ * that is not an object.
+ *
+ * Little-endian, after a first byte of 1 (JSON never starts with it):
+ *   0 number: 8 bytes        1 text: u32 length, its UTF-8 bytes
+ *   2 false  3 true  4 null  5 list: u32 count, the values
+ *   6 object: u32 count, then each key (u32 length, bytes) and its value
+ *   7 list of numbers only: u32 count, one byte n, n bytes of padding so the
+ *     numbers sit on 8 bytes in the buffer, then the numbers, 8 bytes each */
+
+static int code_web_wire_binary = 0;
+
+/* Asked by the page: may questions come as binary of `version`? Answers 1
+ * when they will from now on. */
+int code_web_wire(int version) {
+    code_web_wire_binary = version == 1;
+    return code_web_wire_binary;
+}
+
+typedef struct {
+    const CodeValue *value;
+    const char *key;
+} WireStep;
+
+static WireStep *wire_steps = NULL;
+static size_t wire_steps_cap = 0;
+
+/* Room for `n` more bytes at `at`; 0 when there is none. Doubling, since
+ * the question is written a few bytes at a time. */
+static int wire_room(long long at, long long n) {
+    long long need = at + n;
+    if (need <= code_web_asked_cap && code_web_asked_buf) return 1;
+    long long ask = need < 2 * code_web_asked_cap ? 2 * code_web_asked_cap : need;
+    char *buf = code_web_grow(&code_web_asked_buf, &code_web_asked_cap, ask);
+    return buf && need <= code_web_asked_cap;
+}
+
+static int wire_bytes(long long *at, const void *bytes, long long n) {
+    if (!wire_room(*at, n)) return 0;
+    memcpy(code_web_asked_buf + *at, bytes, (size_t)n);
+    *at += n;
+    return 1;
+}
+
+static int wire_u32(long long *at, long long n) {
+    unsigned char b[4] = {(unsigned char)n, (unsigned char)(n >> 8), (unsigned char)(n >> 16),
+                          (unsigned char)(n >> 24)};
+    return n >= 0 && n <= 0xffffffffLL && wire_bytes(at, b, 4);
+}
+
+static int wire_number(long long *at, double d) {
+    /* `d != d` and the bounds: NaN and the infinities, which JSON cannot
+     * carry. Native and wasm are both little-endian. */
+    if (d != d || d > 1.7976931348623157e308 || d < -1.7976931348623157e308) return 0;
+    return wire_bytes(at, &d, 8);
+}
+
+/* A text the binary wire carries: no control character but a newline and a
+ * tab. Any other goes as JSON instead, which escapes it. */
+static int wire_text(long long *at, const char *s) {
+    size_t n = strlen(s);
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c < 0x20 && c != '\n' && c != '\t') return 0;
+    }
+    return wire_u32(at, (long long)n) && wire_bytes(at, s, (long long)n);
+}
+
+/* `v` as binary into the question buffer; its length, or 0 when it has to go
+ * as JSON instead. */
+static long long wire_write(const CodeValue *v) {
+    if (v->tag != CODE_OBJECT) return 0;
+    long long at = 0;
+    unsigned char one = 1;
+    if (!wire_bytes(&at, &one, 1)) return 0;
+    size_t len = 0;
+    wire_steps = grow(wire_steps, &wire_steps_cap, 1, sizeof(WireStep));
+    wire_steps[len++] = (WireStep){v, NULL};
+    while (len > 0) {
+        WireStep step = wire_steps[--len];
+        if (step.key && !wire_text(&at, step.key)) return 0;
+        const CodeValue *current = step.value;
+        unsigned char tag;
+        switch (current->tag) {
+        case CODE_NUMBER:
+            tag = 0;
+            if (!wire_bytes(&at, &tag, 1) || !wire_number(&at, current->number)) return 0;
+            break;
+        case CODE_STR:
+            tag = 1;
+            if (!wire_bytes(&at, &tag, 1) || !wire_text(&at, current->str ? current->str : "")) return 0;
+            break;
+        case CODE_BOOL:
+            tag = current->boolean ? 3 : 2;
+            if (!wire_bytes(&at, &tag, 1)) return 0;
+            break;
+        case CODE_NULL:
+            tag = 4;
+            if (!wire_bytes(&at, &tag, 1)) return 0;
+            break;
+        case CODE_ARRAY: {
+            long long n = LEN(current);
+            int numbers = n > 0;
+            for (long long i = 0; numbers && i < n; i++) {
+                numbers = slot_at(ITEMS(current), i)->tag == CODE_NUMBER;
+            }
+            if (numbers) {
+                tag = 7;
+                if (!wire_bytes(&at, &tag, 1) || !wire_u32(&at, n) || !wire_room(at, 1)) return 0;
+                /* The padding is counted from the buffer's own address: the
+                 * page views the numbers in place when they are aligned. */
+                unsigned char pad =
+                    (unsigned char)((8 - (((uintptr_t)code_web_asked_buf + (uintptr_t)at + 1) & 7)) & 7);
+                unsigned char zeros[8] = {0};
+                if (!wire_bytes(&at, &pad, 1) || !wire_bytes(&at, zeros, pad)) return 0;
+                for (long long i = 0; i < n; i++) {
+                    if (!wire_number(&at, slot_at(ITEMS(current), i)->number)) return 0;
+                }
+                break;
+            }
+            tag = 5;
+            if (!wire_bytes(&at, &tag, 1) || !wire_u32(&at, n)) return 0;
+            wire_steps = grow(wire_steps, &wire_steps_cap, len + (size_t)n, sizeof(WireStep));
+            for (long long i = n - 1; i >= 0; i--) {
+                wire_steps[len++] = (WireStep){slot_at(ITEMS(current), i), NULL};
+            }
+            break;
+        }
+        case CODE_OBJECT: {
+            long long n = LEN(current);
+            tag = 6;
+            if (!wire_bytes(&at, &tag, 1) || !wire_u32(&at, n)) return 0;
+            wire_steps = grow(wire_steps, &wire_steps_cap, len + (size_t)n, sizeof(WireStep));
+            for (long long i = n - 1; i >= 0; i--) {
+                wire_steps[len++] = (WireStep){slot_at(ITEMS(current), i), KEYS(current)[i]};
+            }
+            break;
+        }
+        default:
+            return 0;
+        }
+    }
+    return at;
+}
+
+/* Writes `v` into the question buffer and answers its length, or a negative
+ * number when it could not: as binary when the page reads it and the value
+ * allows (`wire_write`), as JSON otherwise. */
 long long code_web_asked_write(const CodeValue *v) {
+    if (code_web_wire_binary) {
+        long long written = wire_write(v);
+        if (written > 0) return written;
+    }
     CodeValue text = {0};
-    code_to_text(&text, v);
+    code_json_text(&text, v, 0);
     if (text.tag != CODE_STR || !text.str) {
         code_release(&text);
         return -1;
@@ -3519,27 +3982,58 @@ long long code_web_answer_capacity(void) {
 
 char *code_web_answer_text(void) { return code_web_answer_buf; }
 
-/* Reads `len` bytes of JSON into `out`. Non-zero when it was JSON, zero when
- * it was not — and then `out` is untouched, because half a value is worse
- * than none.
+/* Reads `len` bytes of JSON into `out`: -1 when they were one JSON value,
+ * otherwise the offset where reading stopped — and then `out` is untouched,
+ * because half a value is worse than none. `code_json_read` is the same
+ * answered as non-zero or zero.
  *
- * What `JSON.stringify` writes and nothing more: no comments, no trailing
- * commas. Numbers go through the same reader the language uses, so one
- * spelled by a page and one spelled here agree. */
-int code_json_read(const char *text, long long len, CodeValue *out) {
-    if (!text || len <= 0 || !out) {
+ * JSON's grammar and nothing more (see the reader above). Numbers go through
+ * the same reader the language uses, so one spelled by a page and one spelled
+ * here agree. */
+long long code_json_parse(const char *text, long long len, CodeValue *out) {
+    if (!text || len < 0 || !out) {
         return 0;
     }
-    JsonReader reader = {text, text + len, 0};
+    JsonReader reader = {text, text + len, 0, 0};
     CodeValue value = {0};
-    if (!json_value(&reader, &value) || reader.failed) {
+    int read = json_value(&reader, &value) && !reader.failed;
+    if (read) {
+        json_space(&reader);
+        read = reader.at == reader.end;
+    }
+    if (!read) {
         code_release(&value);
-        return 0;
+        return (long long)(reader.at - text);
     }
     code_release(out);
     *out = value;
-    return 1;
+    return -1;
 }
+
+int code_json_read(const char *text, long long len, CodeValue *out) {
+    return len > 0 && code_json_parse(text, len, out) < 0;
+}
+
+#ifdef CODE_WASM
+/* Memory for a browser module's own work: the runtime's allocator, under
+ * names a module can link to (`malloc` here is the shim's and static). A
+ * Rust module built on `code-native` makes these its global allocator, so
+ * one heap serves the runtime and every module linked into the page, and a
+ * module's text or list is built in that heap before it becomes a value.
+ * Running out of memory ends the program here as it does for the runtime's
+ * own values (`code_wasm_big_alloc`). */
+void *code_wasm_alloc(long long bytes) {
+    return malloc(bytes < 0 ? 0 : (size_t)bytes);
+}
+
+void code_wasm_free(void *ptr) {
+    free(ptr);
+}
+
+void *code_wasm_realloc(void *ptr, long long bytes) {
+    return realloc(ptr, bytes < 0 ? 0 : (size_t)bytes);
+}
+#endif
 
 /* The module's *name*, from whatever path the guest was compiled with.
  *
@@ -4404,6 +4898,55 @@ static void text_push_number(TextBuf *t, double d) {
         text_push(t, at, (size_t)(end - at));
         return;
     }
+    /* A short decimal — 0.28, 5.2, 0.9611, the alphas, scales and colours a
+     * drawing sends — is written without the search below and, on wasm,
+     * without calling out to the page, which cost Aquarium's frames 28% of
+     * their time (2026-12-07). For each count of decimals k, the nearest
+     * integers c to |d|·10^k are candidates; `c / 10^k == |d|` decides
+     * whether "c·10^-k" reads back as `d`: c and 10^k (k ≤ 22) are exact
+     * doubles, so that one correctly rounded division is what reading the
+     * text would give (Clinger's fast path). The first k that works gives
+     * the fewest digits. Only up to 15 significant digits: two decimals that
+     * short differ by at least 10^-15 of their size, more than the spacing
+     * of doubles there (2^-52), so at most one of them reads back as `d` —
+     * the one the search below would find. */
+    {
+        double a = d < 0 ? -d : d;
+        double scale = 1.0;
+        for (int k = 1; k <= 22; k++) {
+            scale *= 10.0;
+            double v = a * scale;
+            if (v >= 1e15) {
+                break;
+            }
+            unsigned long long near = (unsigned long long)(v + 0.5);
+            unsigned long long found = 0;
+            for (int step = 0; step < 3 && !found; step++) {
+                unsigned long long c = step == 0 ? near : step == 1 ? near + 1 : near - 1;
+                if (c != 0 && (double)c / scale == a) {
+                    found = c;
+                }
+            }
+            if (!found) {
+                continue;
+            }
+            char digits[40];
+            char *end = digits + sizeof digits;
+            char *at = end;
+            for (int i = 0; i < k; i++) {
+                *--at = (char)('0' + found % 10);
+                found /= 10;
+            }
+            *--at = '.';
+            do {
+                *--at = (char)('0' + found % 10);
+                found /= 10;
+            } while (found);
+            if (d < 0) *--at = '-';
+            text_push(t, at, (size_t)(end - at));
+            return;
+        }
+    }
     /* 41 significant digits: more than the 17 any double needs to round-trip,
      * so `full` is the exact expansion as far as the rounding below can care. */
     char exact[80];
@@ -4627,9 +5170,170 @@ void code_to_text(CodeValue *out, const CodeValue *v) {
     finish_text(out, &t, 0);
 }
 
+/* ---- JSON text, for the `json` module -------------------------------------
+ *
+ * `to text` is the language's own spelling, and a top-level text is itself,
+ * unquoted. This is JSON proper: a text is always quoted, every control
+ * character is escaped (`\b \f \n \r \t`, the rest `\u00xx`, as
+ * `JSON.stringify` and serde_json write them), a number JSON cannot spell is
+ * `null`, and numbers are otherwise written as `to text` writes them.
+ * `CODE_JSON_PRETTY` lays nesting out two spaces a level, `"key": value`;
+ * `CODE_JSON_NO_CLASS` leaves every `_class` field out, at any depth. One
+ * writer for both places `json` runs, on a machine and in a page. */
+
+static void json_text_string(TextBuf *t, const char *s) {
+    static const char hex[] = "0123456789abcdef";
+    text_push(t, "\"", 1);
+    const char *run = s;
+    for (const char *p = s; *p; p++) {
+        unsigned char c = (unsigned char)*p;
+        const char *escape = NULL;
+        char spelled[6];
+        switch (c) {
+        case '"': escape = "\\\""; break;
+        case '\\': escape = "\\\\"; break;
+        case '\b': escape = "\\b"; break;
+        case '\f': escape = "\\f"; break;
+        case '\n': escape = "\\n"; break;
+        case '\r': escape = "\\r"; break;
+        case '\t': escape = "\\t"; break;
+        default:
+            if (c >= 0x20) {
+                continue;
+            }
+            spelled[0] = '\\';
+            spelled[1] = 'u';
+            spelled[2] = '0';
+            spelled[3] = '0';
+            spelled[4] = hex[c >> 4];
+            spelled[5] = hex[c & 15];
+        }
+        text_push(t, run, (size_t)(p - run));
+        if (escape) {
+            text_push_str(t, escape);
+        } else {
+            text_push(t, spelled, 6);
+        }
+        run = p + 1;
+    }
+    text_push_str(t, run);
+    text_push(t, "\"", 1);
+}
+
+/* A step of the JSON work stack: a value to write at `depth`, a key, a
+ * line break and indent to `depth` (only when pretty), or literal text. */
+typedef enum { JSON_VALUE, JSON_KEY, JSON_BREAK, JSON_TEXT } JsonStepKind;
+
+typedef struct {
+    JsonStepKind kind;
+    const CodeValue *value;
+    const char *text;
+    long long depth;
+} JsonStep;
+
+static void json_text_render(TextBuf *t, const CodeValue *v, int flags) {
+    int pretty = (flags & CODE_JSON_PRETTY) != 0;
+    int no_class = (flags & CODE_JSON_NO_CLASS) != 0;
+    JsonStep *steps = NULL;
+    size_t cap = 0;
+    size_t len = 0;
+    steps = grow(steps, &cap, 1, sizeof(JsonStep));
+    steps[len++] = (JsonStep){JSON_VALUE, v, NULL, 0};
+    while (len > 0) {
+        JsonStep step = steps[--len];
+        if (step.kind == JSON_TEXT) {
+            text_push_str(t, step.text);
+            continue;
+        }
+        if (step.kind == JSON_KEY) {
+            json_text_string(t, step.text);
+            text_push_str(t, pretty ? ": " : ":");
+            continue;
+        }
+        if (step.kind == JSON_BREAK) {
+            if (pretty) {
+                text_push(t, "\n", 1);
+                for (long long i = 0; i < step.depth; i++) {
+                    text_push(t, "  ", 2);
+                }
+            }
+            continue;
+        }
+        const CodeValue *current = step.value;
+        long long depth = step.depth;
+        switch (current->tag) {
+        case CODE_NUMBER:
+            if (current->number - current->number != 0) {
+                text_push_str(t, "null");   /* NaN or an infinity */
+            } else {
+                text_push_number(t, current->number);
+            }
+            break;
+        case CODE_STR:
+            json_text_string(t, current->str ? current->str : "");
+            break;
+        case CODE_BOOL:
+            text_push_str(t, current->boolean ? "true" : "false");
+            break;
+        case CODE_NULL:
+            text_push_str(t, "null");
+            break;
+        case CODE_ARRAY:
+        case CODE_OBJECT: {
+            int object = current->tag == CODE_OBJECT;
+            long long n = LEN(current);
+            /* The first field written, so it alone has no comma before it. */
+            long long first = -1;
+            for (long long i = 0; i < n && first < 0; i++) {
+                if (!(object && no_class && strcmp(KEYS(current)[i], "_class") == 0)) {
+                    first = i;
+                }
+            }
+            if (first < 0) {
+                text_push_str(t, object ? "{}" : "[]");
+                break;
+            }
+            text_push_str(t, object ? "{" : "[");
+            steps = grow(steps, &cap, len + 2, sizeof(JsonStep));
+            steps[len++] = (JsonStep){JSON_TEXT, NULL, object ? "}" : "]", 0};
+            steps[len++] = (JsonStep){JSON_BREAK, NULL, NULL, depth};
+            /* Pushed last to first, so they pop in order. */
+            for (long long i = n - 1; i >= first; i--) {
+                if (object && no_class && strcmp(KEYS(current)[i], "_class") == 0) {
+                    continue;
+                }
+                steps = grow(steps, &cap, len + 4, sizeof(JsonStep));
+                steps[len++] = (JsonStep){JSON_VALUE, slot_at(ITEMS(current), i), NULL, depth + 1};
+                if (object) {
+                    steps[len++] = (JsonStep){JSON_KEY, NULL, KEYS(current)[i], 0};
+                }
+                steps[len++] = (JsonStep){JSON_BREAK, NULL, NULL, depth + 1};
+                if (i > first) {
+                    steps[len++] = (JsonStep){JSON_TEXT, NULL, ",", 0};
+                }
+            }
+            break;
+        }
+        }
+    }
+    free(steps);
+}
+
+void code_json_text(CodeValue *out, const CodeValue *v, int flags) {
+    TextBuf t = {NULL, 0, 0};
+    json_text_render(&t, v, flags);
+    finish_text(out, &t, 0);
+}
+
 /* All expressions are evaluated before rendering or changing the destination.
  * A single builder replaces per-part strings and repeated concatenation. */
 void code_text_parts(CodeValue *out, const CodeValue *const *parts, long long count) {
+    /* `"$name"` with `name` a text is that text, character for character:
+     * shared, not rebuilt — the usual shape of a computed key. */
+    if (count == 1 && parts[0]->tag == CODE_STR) {
+        code_copy(out, parts[0]);
+        return;
+    }
     TextBuf t = {NULL, 0, 0};
     for (long long i = 0; i < count; i++) render_text(&t, parts[i]);
     finish_text(out, &t, 0);
@@ -4847,18 +5551,30 @@ void code_take_last(CodeValue *out, CodeValue *array) {
 static size_t block_room(void *block) {
     return code_wasm_size_of(block);
 }
-#elif defined(__GLIBC__)
-static size_t block_room(void *block) {
-    return malloc_usable_size(block);
+#else
+#if defined(__GLIBC__)
+static size_t system_room(void *m) {
+    return malloc_usable_size(m);
 }
 #elif defined(__APPLE__)
-static size_t block_room(void *block) {
-    return malloc_size(block);
+static size_t system_room(void *m) {
+    return malloc_size(m);
 }
 #else
-static size_t block_room(void *block) {
-    (void)block;
+static size_t system_room(void *m) {
+    (void)m;
     return 0; /* unknown: grow by exactly what is needed */
+}
+#endif
+static size_t block_room(void *block) {
+    unsigned int cls = ((CodeHeader *)block)->pool_class;
+    if (cls & MALLOC_ROOM) {
+        return (size_t)(cls & ~MALLOC_ROOM) << 4;
+    }
+    if (cls) {
+        return (size_t)cls << 4;
+    }
+    return system_room(block);
 }
 #endif
 
@@ -4870,7 +5586,21 @@ static int held_alone(const CodeValue *v) {
 /* The block behind `payload`, able to hold `bytes`: unchanged when it has the
  * room, otherwise reallocated at least twice as big. Only for a block held
  * alone — it may move. */
-static void *room_for(void *payload, size_t bytes) {
+static void *room_to_grow(void *payload, size_t bytes);
+
+static inline void *room_for(void *payload, size_t bytes) {
+#ifndef CODE_WASM
+    /* The usual case, with no call: a block that already has the room,
+     * its size read from its header. */
+    unsigned int cls = header_of(payload)->pool_class & ~MALLOC_ROOM;
+    if (cls && ((size_t)cls << 4) >= sizeof(CodeHeader) + bytes) {
+        return payload;
+    }
+#endif
+    return room_to_grow(payload, bytes);
+}
+
+static __attribute__((noinline)) void *room_to_grow(void *payload, size_t bytes) {
     CodeHeader *h = header_of(payload);
     size_t want = sizeof(CodeHeader) + bytes;
     size_t have = block_room(h);
@@ -4878,7 +5608,26 @@ static void *room_for(void *payload, size_t bytes) {
         return payload;
     }
     size_t next = have * 2 > want ? have * 2 : want;
+#ifdef CODE_WASM
     CodeHeader *bigger = realloc(h, next);
+#else
+    CodeHeader *bigger;
+    if (block_class(h) == 0) {
+        next = (next + 15) & ~(size_t)15;
+        bigger = realloc(h, next);
+        if (bigger) {
+            bigger->pool_class = malloc_room_mark(next);
+        }
+    } else {
+        bigger = block_new(next);
+        if (bigger) {
+            unsigned int cls = bigger->pool_class;
+            memcpy(bigger, h, have);
+            bigger->pool_class = cls;
+            block_free(h);
+        }
+    }
+#endif
     if (!bigger) {
         code_runtime_error("out of memory");
     }
@@ -4982,17 +5731,33 @@ static int grow_object_in_place(CodeValue *dst, const CodeValue *b) {
         /* Positions survive a move, but a new key invalidates the index. */
         drop_object_index(dst);
         CodeList *base = dst->list;
-        long long fits = ((char *)base->keys - (char *)(base + 1)) / CODE_VALUE_SLOT_SIZE;
-        const char *last = base->keys[base->len - 1];
-        char *used = (char *)last + strlen(last) + 1;
-        long long room = (long long)block_room(header_of(base)) - (long long)sizeof(CodeHeader)
-            - (used - (char *)base);
-        if (base->len + extra > fits || room < (long long)extra_chars) {
+        size_t block_end = block_room(header_of(base)) - sizeof(CodeHeader);
+        /* A literal's keys are the compiler's constant, not in the block
+         * (`code_object_literal`): such an object always moves. */
+        int shared = (char *)base->keys < (char *)(base + 1)
+            || (char *)base->keys >= (char *)base + block_end;
+        long long fits = 0;
+        long long room = 0;
+        char *used = NULL;
+        if (!shared) {
+            fits = ((char *)base->keys - (char *)(base + 1)) / CODE_VALUE_SLOT_SIZE;
+            const char *last = base->keys[base->len - 1];
+            used = (char *)last + strlen(last) + 1;
+            room = (long long)block_end - (used - (char *)base);
+        }
+        if (shared || base->len + extra > fits || room < (long long)extra_chars) {
             /* Move to a bigger block: slots, pointers and characters all
              * with room to spare. */
             long long total = base->len + extra;
             long long cap = total < 4 ? 4 : 2 * total;
-            size_t chars = (size_t)(used - (char *)(base->keys + fits));
+            size_t chars = 0;
+            if (shared) {
+                for (long long i = 0; i < base->len; i++) {
+                    chars += KEY_HASH_BYTES + strlen(base->keys[i]) + 1;
+                }
+            } else {
+                chars = (size_t)(used - (char *)(base->keys + fits));
+            }
             size_t char_room = 2 * (chars + extra_chars) + 16;
             CodeList *moved = heap_alloc(sizeof(CodeList)
                 + (size_t)cap * (CODE_VALUE_SLOT_SIZE + sizeof(const char *)) + char_room);
@@ -5005,7 +5770,7 @@ static int grow_object_in_place(CodeValue *dst, const CodeValue *b) {
             }
             moved->len = base->len;
             moved->keys = keys;
-            free(header_of(base));
+            block_free(header_of(base));
             code_blocks_add(-1);
             dst->list = moved;
         }
@@ -5155,6 +5920,30 @@ void code_slice_into(CodeValue *dst, const CodeValue *from, const CodeValue *to)
     code_move(dst, &cut);
 }
 
+/* `name = name[0, length - 1)`, popping a stack: the last element let go
+ * where it stands when nothing else holds the list. Anything else — a
+ * shared list, one or no elements, a text, a wrong kind — is the statement
+ * as written: `length`, then `code_slice_into`, the same answer and the
+ * same failure. */
+void code_drop_last(CodeValue *dst) {
+    if (dst->tag == CODE_ARRAY && held_alone(dst) && LEN(dst) > 1) {
+        code_release(slot_at(ITEMS(dst), LEN(dst) - 1));
+        dst->list->len -= 1;
+        return;
+    }
+    CodeValue to;
+    memset(&to, 0, sizeof to);
+    code_length_of(&to, dst);
+    if (code_failed) {
+        return;
+    }
+    CodeValue from;
+    memset(&from, 0, sizeof from);
+    code_number(&from, 0);
+    code_number(&to, to.number - 1);
+    code_slice_into(dst, &from, &to);
+}
+
 /* `fishes[5].x = v`: the part of `*target` at `keys` (a slot buffer, one key
  * per step) replaced by `*value`. What `Expr::SetAt` compiles to, and the
  * same rules as interpreter.rs's `set_at`, messages included.
@@ -5272,6 +6061,35 @@ failed:
     fail(msg);
 }
 
+/* `name = name + { key = value }`, one field: what `code_add_into` with that
+ * one-field object answers, without building the object. An object held
+ * alone gets the field where it stands, as `code_set_at` sets a last step —
+ * and as `grow_object_in_place` would. Anything else, a shared object
+ * included, builds the object and adds it as before. Same arguments as
+ * `code_set_at`, with one key. */
+void code_add_field(CodeValue *target, const CodeValue *const *keys, long long count,
+                    const CodeValue *value, const long long *hashes, long long *guesses,
+                    const void *const *shapes, const long long *slots) {
+    const CodeValue *key = keys[0];
+    if (key->tag != CODE_STR) {
+        char msg[128];
+        snprintf(msg, sizeof msg, "a field is named by a string, found %s %s",
+                 article_for(key), type_name(key));
+        fail(msg);
+        return;
+    }
+    if (count == 1 && target->tag == CODE_OBJECT && held_alone(target)) {
+        code_set_at(target, keys, 1, value, hashes, guesses, shapes, slots);
+        return;
+    }
+    CodeValue one;
+    memset(&one, 0, sizeof one);
+    const char *name = key->str;
+    code_object(&one, &name, (void *)value, 1);
+    code_add_into(target, &one);
+    code_release(&one);
+}
+
 /* Every failing branch below leaves `out` exactly as it found it, rather than
  * writing a placeholder. That is safe and deliberate: `out` is either a
  * zero-initialized slot or still holds its previous value, so it is a valid
@@ -5372,6 +6190,25 @@ int code_is_particle(const CodeValue *a, const char *name) {
         return 0;
     }
     return strcmp(class_val->str, name) == 0 ? 1 : 0;
+}
+
+/* The particle's class name hashed the way `key_hash` hashes a key, or 0
+ * for anything that is not a particle. `_code_dispatch_this` switches on it
+ * (codegen.rs's `gen_dispatch_chain`), so finding a handler is one switch
+ * and one compare however many handlers a program has; before 2026-12-07 it
+ * was a `code_is_particle` per handler, in name order. The class is nearly
+ * always the first key, which is looked at before the search. */
+unsigned int code_class_hash(const CodeValue *p) {
+    if (p->tag != CODE_OBJECT) {
+        return 0;
+    }
+    const CodeValue *class_val = LEN(p) > 0 && strcmp(KEYS(p)[0], "_class") == 0
+                                     ? slot_at(ITEMS(p), 0)
+                                     : find_field(p, "_class");
+    if (!class_val || class_val->tag != CODE_STR) {
+        return 0;
+    }
+    return key_hash(class_val->str);
 }
 
 /* ---- `∈` a data type (ticket 123) ---------------------------------------
@@ -5622,19 +6459,8 @@ static long long trace_depth;
 static FILE *trace_file;
 
 static char *trace_json(const CodeValue *v) {
-    if (v->tag == CODE_STR) {
-        TextBuf t = {NULL, 0, 0};
-        text_push_json_string(&t, v->str);
-        t.buf[t.len] = '\0';
-        char *result = strdup(t.buf);
-        CodeValue text = {0};
-        finish_text(&text, &t, 0);
-        code_release(&text);
-        if (!result) code_runtime_error("cannot allocate execution trace");
-        return result;
-    }
     CodeValue text = {0};
-    code_to_text(&text, v);
+    code_json_text(&text, v, 0);
     char *result = strdup(text.str);
     code_release(&text);
     if (!result) code_runtime_error("cannot allocate execution trace");

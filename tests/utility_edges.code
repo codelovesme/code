@@ -1,0 +1,52 @@
+| Edge cases the page halves' JavaScript once checked, now that strings and
+| arrays answer in wasm with the same Rust as on a machine: run on every
+| backend, the browser's included.
+link "native_modules/strings.so" as s
+link "native_modules/arrays.so" as a
+
+emit Length { value = "a😀é" } to s get counted
+assert counted.value = 3
+emit Upper { value = "éclair" } to s get upper
+assert upper.value = "éCLAIR"
+emit Trim { value = "  x  " } to s get trimmed
+assert trimmed.value = "  x  "
+emit Split { value = "a😀😀b", separator = "😀" } to s get split
+assert split.value = ["a", "", "b"]
+emit Join { value = ["a", "b"], separator = "😀" } to s get joined
+assert joined.value = "a😀b"
+emit Pad { value = "", width = 1000001 } to s get too_wide
+assert too_wide ∈ Exception
+emit Slice { value = "😀é", start = 0, end = 9007199254740991 } to s get whole
+assert whole.value = "😀é"
+emit Replace { value = "aaa", search = "aa", replacement = "\$&" } to s get replaced
+assert replaced.value = "\$&a"
+emit Unknown { value = "x" } to s get unknown_text
+assert unknown_text = null
+
+emit Slice { value = [], start = 0.5 } to a get half
+assert half.message = "Slice requires a safe integer 'start' field"
+emit Slice { value = [], end = 9007199254740992 } to a get past
+assert past.message = "Slice requires a safe integer 'end' field"
+items = [{ n = 2, id = "a" }, { n = 1, id = "b" }, { n = 2, id = "c" }]
+emit Sort { value = items, by = "n", descending = true } to a get sorted
+assert sorted.value[0].id = "a"
+assert sorted.value[1].id = "c"
+assert sorted.value[2].id = "b"
+emit Reverse { value = items } to a get reversed
+assert reversed.value[0].id = "c"
+assert items[0].id = "a"
+emit Contains { value = [{ x = 2, y = 1 }], item = { y = 1, x = 2 } } to a get any_order
+assert any_order.value = true
+deep_a = []
+deep_b = []
+depth = 0
+loop
+    deep_a = [deep_a]
+    deep_b = [deep_b]
+    depth += 1
+    if depth = 200
+        break
+emit Contains { value = [deep_a], item = deep_b } to a get deep
+assert deep.value = true
+emit Unknown { value = [1] } to a get unknown_list
+assert unknown_list = null

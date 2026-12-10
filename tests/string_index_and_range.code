@@ -40,3 +40,21 @@ loop i, c over [0, 1, 2, 3, 4, 5, 6, 7, 8]
     if cut = 0
         if rest[i] = "/", cut = i
 assert rest[0, cut) = "auth-web"
+
+| A long text read one character at a time, against the characters it was
+| built from: long plain runs (walked eight bytes at a time), wide
+| characters at shifting offsets around those eight bytes, and a combining
+| mark, which is a character of its own. Thirteen rounds of 42 characters.
+pieces = [["a"], ["b", "c", "d", "e", "f", "g", "h", "i", "j"], ["é"], ["k", "l", "m", "n", "o", "p", "q"], ["中"], ["r", "s", "t", "u", "v", "w", "x", "y", "z", "0"], ["🙂"], ["1", "2", "3", "4", "5", "6", "7", "8"], ["ğ"], ["e"], ["́"], ["x"]]
+chars = []
+long = ""
+loop round over [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    loop piece over pieces
+        loop c over piece
+            long = long + c
+            chars = chars + c
+loop i, c over chars
+    assert long[i] = c
+assert long[546] = null
+assert long[545] = "x"
+assert long[1000] = null

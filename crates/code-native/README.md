@@ -259,6 +259,34 @@ the prefix too if you export it. A working example is
 `code run` refuses a `.a` outright (there is no `dlopen` for an archive), so
 fixtures that link one are `buildonly_*`.
 
+### In a browser
+
+The same crate builds for `wasm32-unknown-unknown` (with `static-module`),
+`no_std`: `core` and `alloc` only. The page's program supplies the runtime,
+and this crate makes the runtime's heap its global allocator
+(`code_wasm_alloc`, `code_wasm_free`, `code_wasm_realloc`), so a `String` or
+`Vec` a module builds lives in the one heap the page's values use. It also
+brings the panic handler; a panic ends the page's program, as there is no
+unwinding to catch (`guarded` just runs its body there). Inbound emissions
+and asking the base are machine-only. One module source then serves both
+places — export under the plain names on a machine and the prefixed ones in
+a page:
+
+```rust
+#[cfg_attr(not(target_arch = "wasm32"), export_name = "code_module_dispatch")]
+#[cfg_attr(target_arch = "wasm32", export_name = "mymath_code_module_dispatch")]
+pub unsafe extern "C" fn code_module_dispatch(out: *mut CodeValue, particle: *const CodeValue) {
+    /* ... */
+}
+```
+
+`math`, `strings`, `arrays` and `json` in the main repo are built this way.
+
+`json_parse` and `json_text` are the runtime's JSON reader and writer (strict,
+at most 512 levels deep; `_class` left out and pretty-printing on request),
+the ones a page's events and answers already travel through — so a module
+that reads or writes JSON needs no library of its own, on either target.
+
 ## Safety
 
 Most of this crate's surface is safe Rust, but `code_module_dispatch` itself

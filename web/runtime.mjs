@@ -64,9 +64,6 @@ const PARTS = [
 /// for a program that *is* the page: nothing comes between it and its own
 /// modules. A program running inside another is given one, which is how its
 /// host decides what it may reach.
-/// A guard may additionally implement canUseLocal(name) returning true only
-/// when the module may answer locally without calling the guard. Without that
-/// explicit permission, pure wasm handlers use ordinary guarded dispatch too.
 ///
 /// All four together are what makes a second world on one page possible: the
 /// `guest` module calls this again, with a document that stops at a
@@ -90,6 +87,98 @@ export function createHost({
   let ask = () => null;
 
   const str = (ptr, len) => dec.decode(new Uint8Array(memory.buffer, ptr, len));
+
+  // Questions in binary (runtime.c, "The question in binary"): on once the
+  // runtime agrees in `start`. `readWire` makes what `JSON.parse` would have
+  // made of the same question written as JSON.
+  let wireBinary = false;
+  // Short texts repeat (keys, ops, colours, module names): found again by a
+  // hash of their bytes and checked byte for byte.
+  const shortTexts = new Map();
+  const shortText = (u8, from, n) => {
+    const to = from + n;
+    if (n > 32) return dec.decode(u8.subarray(from, to));
+    let hash = n;
+    for (let i = from; i < to; i++) {
+      const c = u8[i];
+      if (c >= 0x80) return dec.decode(u8.subarray(from, to));
+      hash = (Math.imul(hash, 31) + c) | 0;
+    }
+    const known = shortTexts.get(hash);
+    if (known !== undefined && known.length === n) {
+      let same = true;
+      for (let i = 0; same && i < n; i++) same = known.charCodeAt(i) === u8[from + i];
+      if (same) return known;
+    }
+    const made = String.fromCharCode.apply(null, u8.subarray(from, to));
+    if (shortTexts.size >= 4096) shortTexts.clear();
+    shortTexts.set(hash, made);
+    return made;
+  };
+  const readWire = (ptr, len) => {
+    const buffer = memory.buffer;
+    const u8 = new Uint8Array(buffer);
+    const view = new DataView(buffer);
+    const end = ptr + len;
+    let at = ptr + 1;
+    const need = (n) => { if (at + n > end) throw new Error("a binary question ended early"); };
+    const u32 = () => { need(4); const n = view.getUint32(at, true); at += 4; return n; };
+    const text = () => {
+      const n = u32();
+      need(n);
+      const from = at;
+      at += n;
+      return shortText(u8, from, n);
+    };
+    const value = () => {
+      need(1);
+      const tag = u8[at++];
+      switch (tag) {
+        case 0: { need(8); const d = view.getFloat64(at, true); at += 8; return d; }
+        case 1: return text();
+        case 2: return false;
+        case 3: return true;
+        case 4: return null;
+        case 5: { const n = u32(); const list = new Array(n); for (let i = 0; i < n; i++) list[i] = value(); return list; }
+        case 6: {
+          const n = u32();
+          const object = {};
+          for (let i = 0; i < n; i++) {
+            const key = text();
+            const v = value();
+            // As JSON.parse does: an own property, never the prototype.
+            if (key === "__proto__") Object.defineProperty(object, key, { value: v, enumerable: true, writable: true, configurable: true });
+            else object[key] = v;
+          }
+          return object;
+        }
+        case 7: {
+          const n = u32();
+          need(1);
+          const pad = u8[at++];
+          need(pad + 8 * n);
+          at += pad;
+          const list = new Array(n);
+          if (at % 8 === 0) {
+            const numbers = new Float64Array(buffer, at, n);
+            for (let i = 0; i < n; i++) list[i] = numbers[i];
+          } else {
+            for (let i = 0; i < n; i++) list[i] = view.getFloat64(at + 8 * i, true);
+          }
+          at += 8 * n;
+          return list;
+        }
+        default: throw new Error(`a binary question has an unknown tag ${tag}`);
+      }
+    };
+    const read = value();
+    if (at !== end) throw new Error("a binary question has bytes left over");
+    return read;
+  };
+  // A module's question, whichever way the runtime wrote it.
+  const readQuestion = (ptr, len) => (wireBinary && len > 0 && new Uint8Array(memory.buffer, ptr, 1)[0] === 1
+    ? readWire(ptr, len)
+    : JSON.parse(str(ptr, len)));
 
   // Only instrumented wasm calls flow_on. Quiet programs keep their original
   // event path; no clocks, steps or root copies are used for them.
@@ -253,18 +342,14 @@ export function createHost({
   // and becomes an `Exception` particle — which is what the language reads a
   // failure as anyway, and what the same module's machine half returns.
   env.code_web_ask = (namePtr, nameLen, jsonPtr, jsonLen, outPtr, cap) => {
-    const name = str(namePtr, Number(nameLen));
-    // Optional preflight for pure handlers implemented by the wasm module.
-    // A guard must explicitly allow it; custom guards keep seeing full calls.
-    // No particle is serialized unless the host actually needs to receive it.
-    if (cap === -1n) {
-      try {
-        return answering.has(name) && (!guard || guard.canUseLocal?.(name) === true) ? 0x1_4c4f4341n : 0n;
-      } catch { return 0n; }
-    }
+    const name = shortText(new Uint8Array(memory.buffer), namePtr, Number(nameLen));
+    // A program built before 2.38 asked first whether its `Length` might be
+    // answered in its own wasm. Nothing asks that now (math, strings and
+    // arrays answer there without asking); the old question is told no.
+    if (cap === -1n) return 0n;
     let result, particle;
     try {
-      particle = JSON.parse(str(jsonPtr, Number(jsonLen)));
+      particle = readQuestion(jsonPtr, Number(jsonLen));
       result = answer_for(name, particle, currentInstance());
     } catch (e) {
       result = { _class: "Exception", source: name, message: String(e?.message ?? e) };
@@ -299,6 +384,11 @@ export function createHost({
   return {
     env,
 
+    /// Reads the question a module wrote at `ptr` (`len` bytes) as its page
+    /// half receives it, JSON or binary: for a page that wraps
+    /// `env.code_web_ask` to watch what crosses.
+    question: (ptr, len) => readQuestion(ptr, len),
+
     /// Tells the program something happened. Nothing comes back.
     fire: (particle) => fire(particle),
 
@@ -316,6 +406,9 @@ export function createHost({
       exports = e;
       memory = e.memory;
       currentInstance = e.code_web_instance ?? (() => 0);
+      // A runtime older than the binary question has no `code_web_wire`
+      // and keeps writing JSON.
+      wireBinary = typeof e.code_web_wire === "function" && e.code_web_wire(1) === 1;
 
       // The particle goes into a buffer the runtime owns, as JSON — one
       // that grows to fit, so a recording arrives whole.
@@ -378,6 +471,7 @@ export function createHost({
       handled.clear();
       memory = undefined;
       currentInstance = () => 0;
+      wireBinary = false;
       answering.clear();
     },
   };

@@ -65,28 +65,30 @@ assert names[0] = "k0"
 assert names[40] = "k40"
 assert names[96] = "added"
 
+| An object has each field once: a name built while running that meets one
+| already given takes its place with the later value, as `+` would.
 duplicate_key = "duplicate"
 counts += { duplicate = 7, "$duplicate_key" = 8 }
-assert counts.duplicate = 7
+assert counts.duplicate = 8
 duplicate_snapshot = counts
 counts += { duplicate = 9 }
 duplicate_total = 0
 loop name, number over counts
     if name = duplicate_key
         duplicate_total += number
-assert duplicate_total = 18
-assert duplicate_snapshot.duplicate = 7
+assert duplicate_total = 9
+assert duplicate_snapshot.duplicate = 8
 counts.duplicate = 1
 duplicate_total = 0
 loop name, number over counts
     if name = duplicate_key
         duplicate_total += number
-assert duplicate_total = 10
+assert duplicate_total = 1
 
-| The first right-hand duplicate replaces an existing field; new duplicate
-| names both append in their written order.
-counts += { k20 = 11, "k20" = 12 }
-assert counts.k20 = 11
+| The same inside a right-hand side that names an existing field.
+twenty = "k20"
+counts += { k20 = 11, "$twenty" = 12 }
+assert counts.k20 = 12
 counts += { "" = 31, "日本語" = 32 }
 assert counts[""] = 31
 assert counts["日本語"] = 32

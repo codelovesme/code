@@ -1,0 +1,44 @@
+| `total += x`, where `x` comes out of a list or a field the program only
+| ever fills with numbers, keeps `total` a plain number (`kinds.rs`,
+| `of_program_reading`). These are the cases it must still answer as a
+| boxed `total` did: nulls in the list, fields, elements read by index,
+| nested lists, and a total that starts from another number variable.
+values = [1, 2, 3, 4]
+total = 0
+loop x over values
+    total += x
+assert total = 10
+
+| A null element is skipped before it is added.
+gaps = [5, null, 7]
+sum = 0
+loop x over gaps
+    if x = null, continue
+    sum = sum + x
+assert sum = 12
+
+| Fields and elements read by index.
+points = [{ x = 1, y = 2 }, { x = 3, y = 4 }]
+across = 0
+up = 0
+loop p over points
+    across += p.x
+    up = p.y + up
+assert across = 4
+assert up = 6
+i = 0
+indexed = 0
+loop
+    if i = 4, break
+    indexed += values[i]
+    i += 1
+assert indexed = 10
+
+| Nested lists, a start from another variable, and fractions.
+grid = [[0.5, 1.5], [2, 3]]
+start = 10
+all = start
+loop row over grid
+    loop cell over row
+        all += cell
+assert all = 17

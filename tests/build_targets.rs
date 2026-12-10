@@ -797,8 +797,9 @@ fn a_wasm_build_writes_the_pages_half_beside_it() {
 /// skips the end-of-run sweep; with the sweep in place the first click found
 /// a program whose state had already been freed.
 ///
-/// The handlers report by making a fractional number into text, which a
-/// freestanding build cannot do for itself and asks the host to. Counting
+/// The handlers report by making a long fractional number (a third) into
+/// text, which a freestanding build cannot do for itself and asks the host
+/// to; a short one like 0.5 it writes itself. Counting
 /// those calls is what tells a right particle from a wrong one: an assert
 /// would not do, because a failing assert inside a handler is an `Exception`
 /// handed back to whoever emitted, not the end of the program.

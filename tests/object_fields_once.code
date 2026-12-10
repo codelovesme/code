@@ -1,0 +1,28 @@
+| An object has each field once. A name written twice in one literal is
+| refused before the program runs (`fail_object_field_twice.code`); a name
+| built while running can still meet another, and then the later value takes
+| the earlier one's place, as `+` would put it.
+a = "k"
+o = { "$a" = 1, b = 2, "$a" = 3 }
+assert o = { k = 3, b = 2 }
+names = []
+loop name, value over o
+    names += name
+assert names = ["k", "b"]
+assert "$o" = "{\"k\":3,\"b\":2}"
+
+| A written name and a built one are the same name.
+p = { k = 1, "$a" = 2 }
+assert "$p" = "{\"k\":2}"
+q = { "$a" = 1, k = 2 }
+assert "$q" = "{\"k\":2}"
+
+| Every way to give the field a new value gives it to the one field.
+o += { k = 9 }
+assert "$o" = "{\"k\":9,\"b\":2}"
+held = o
+o += { k = 10 }
+assert "$held" = "{\"k\":9,\"b\":2}"
+assert "$o" = "{\"k\":10,\"b\":2}"
+o.k = 11
+assert "$o" = "{\"k\":11,\"b\":2}"

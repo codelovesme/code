@@ -47,7 +47,8 @@ BROWSER_ONLY_MARKS = ("no browser here", "there is no page", "no page here", "NO
 
 def runs_on(crate: Path) -> str:
     """"browser", "machine" or "both", from the module's own two halves."""
-    if not (crate / "page.mjs").exists():
+    manifest = crate / "Cargo.toml"
+    if "[target.'cfg(target_arch = \"wasm32\")'" not in (manifest.read_text() if manifest.exists() else ""):
         return "machine"
     lib = crate / "src" / "lib.rs"
     text = lib.read_text() if lib.exists() else ""

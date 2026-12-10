@@ -1079,6 +1079,7 @@ impl<'a> Parser<'a> {
                         0,
                         (FieldKey::Literal("_class".to_string()), Expr::Str(name)),
                     );
+                    refuse_repeated_field(&fields)?;
                     Ok(Expr::Object(fields))
                 }
                 Token::Ident(name) => Ok(Expr::Ident(name)),
@@ -1116,7 +1117,9 @@ impl<'a> Parser<'a> {
     }
 
     fn object(&mut self) -> Result<Expr, String> {
-        Ok(Expr::Object(self.object_fields()?))
+        let fields = self.object_fields()?;
+        refuse_repeated_field(&fields)?;
+        Ok(Expr::Object(fields))
     }
 
     /// `{ name = expr, ... }`'s body, from just after the `{` — shared by
@@ -1186,6 +1189,26 @@ impl<'a> Parser<'a> {
         }
         Ok(fields)
     }
+}
+
+/// An object has each field once: a name written twice in one literal is a
+/// mistake, refused here for both `run` and `build`. Names built while the
+/// program runs (`"$name"`) cannot be checked here; when two meet, the later
+/// value takes the earlier one's place, as `+` would put it.
+fn refuse_repeated_field(fields: &[(FieldKey, Expr)]) -> Result<(), String> {
+    for (at, (key, _)) in fields.iter().enumerate() {
+        if let FieldKey::Literal(name) = key {
+            let again = fields[..at]
+                .iter()
+                .any(|(earlier, _)| earlier.as_literal() == Some(name.as_str()));
+            if again {
+                return Err(format!(
+                    "the field '{name}' is given twice — an object has each field once"
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The six kind names are not available as particle classes.

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One line per module in crates/modules/: its name, a fingerprint of its
-# source, and whether it has a browser half (1 when it carries a page.mjs).
+# source, and whether it has a browser half (1 when its Cargo.toml has a wasm32
+# target section; its page.mjs, if any, is only the page's side of it).
 #
 #   console 3f9a0c1d2e4b5a67 1
 #
@@ -77,6 +78,6 @@ for dir in crates/modules/*/; do
   own="$(files "$dir" | fingerprint)"
   hash="$(printf '%s %s\n' "$own" "$deps" | sha256sum | cut -c1-16)"
   wasm=0
-  [[ -f "$dir/page.mjs" ]] && wasm=1
+  grep -q "^\[target.'cfg(target_arch = \"wasm32\")'" "$dir/Cargo.toml" && wasm=1
   echo "$m $hash $wasm"
 done

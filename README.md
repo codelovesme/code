@@ -213,6 +213,12 @@ One rule underneath the three spellings: a key is a *name*, and a name is
 text. Values are any expression, so unlike strict JSON an object literal can
 reference variables — and since 2026-08-29 so can a key.
 
+An object has **each field once**. A name written twice in one literal
+(`{ a = 1, a = 2 }`) is refused before the program runs. A name built while
+it runs can still meet another, and so can a JSON text's or a module's: the
+later value then takes the earlier one's place, as `+` would put it —
+`{ "$k" = 1, b = 2, "$k" = 3 }` with `k = "a"` is `{ a = 3, b = 2 }`.
+
 The value model is still exactly JSON's, but the *syntax* is no longer JSON's:
 `"$obj"` renders `{"name":"ada"}`, which is what a JSON reader wants and no
 longer what this parser reads. That was the trade — an object literal reads
