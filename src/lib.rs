@@ -278,6 +278,34 @@ mod compile {
         ("timer", include_str!("../crates/modules/timer/page.mjs")),
     ];
 
+    /// The modules that once asked the page and, since 2.38, answer in their
+    /// own wasm: the page has no half for them any more.
+    const MODULES_WITHOUT_PAGE_HALF: &[&str] = &["arrays", "json", "math", "strings"];
+
+    /// Refuses an archive of one of those from before 2.38. It would link
+    /// without a word, ask a page that no longer answers, and end the program
+    /// in the browser at its first call; a module's version is pinned apart
+    /// from the compiler's, so the two do meet. Told by what the archive
+    /// calls, not by a version it does not carry.
+    fn refuse_module_that_asks_for_a_removed_page_half(
+        path: &str,
+        prefix: &str,
+    ) -> Result<(), String> {
+        if !MODULES_WITHOUT_PAGE_HALF.contains(&prefix) {
+            return Ok(());
+        }
+        const PAGE_CALL: &[u8] = b"code_web_ask";
+        let archive = fs::read(path).map_err(|e| format!("read '{path}': {e}"))?;
+        if !archive.windows(PAGE_CALL.len()).any(|at| at == PAGE_CALL) {
+            return Ok(());
+        }
+        Err(format!(
+            "cannot link '{path}' for the browser: this build of '{prefix}' is from before \
+             2.38 and asks the page for its answers, and a page has no '{prefix}' of its own \
+             any more — install '{prefix}' 2.38.0 or newer"
+        ))
+    }
+
     /// Distinguishes concurrent builds *within* one process; the pid
     /// distinguishes them across processes. See `scratch_dir`.
     static BUILD_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -571,6 +599,9 @@ mod compile {
                     }
                     prefixes.push((path.as_str(), prefix.as_str()));
                     if !static_modules.contains(&path.as_str()) {
+                        if wasm {
+                            refuse_module_that_asks_for_a_removed_page_half(path, prefix)?;
+                        }
                         static_modules.push(path.as_str());
                     }
                 }
