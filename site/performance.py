@@ -102,6 +102,9 @@ def render(repo_root):
     for workload, label in sorted(workloads, key=relative_result):
         cells = ''.join(f'<td>{number("prebuilt", workload, mode)}</td>' for mode in ['Code release', 'C O2', 'Rust O3'])
         broad.append(f'<tr><th scope="row">{label}</th>{cells}</tr>')
+    times = [rows['prebuilt', workload, 'Code release']['median_seconds']
+             / rows['prebuilt', workload, 'Rust O3']['median_seconds'] for workload, _ in workloads]
+    broad_claim = (f"In the five broader workloads below Code takes {min(times):.1f} to {max(times):.1f}× Rust’s time.")
     all_results = []
     contexts = {'prebuilt': 'Prebuilt application', 'source': 'Source launch', 'compile': 'Compiler process'}
     for row in report['summary']:
@@ -146,7 +149,9 @@ def render(repo_root):
     eager = rows['prebuilt', 'snapshots', 'Rust Vec clone']
     saved_rss = (1 - value(snapshot, 'rss') / value(eager, 'rss')) * 100
     snapshot_claim = (f"Code uses {abs(saved_rss):.1f}% {'less' if saved_rss >= 0 else 'more'} peak RSS than Rust Vec clones on this program, "
-                      f"but takes {value(snapshot, 'time') / value(eager, 'time'):.2f}× the time.")
+                      + (f"and takes {value(snapshot, 'time') / value(eager, 'time'):.2f}× the time."
+                         if value(snapshot, 'time') < value(eager, 'time') else
+                         f"but takes {value(snapshot, 'time') / value(eager, 'time'):.2f}× the time."))
     fast_shared = all(value(rows['prebuilt', 'snapshots', mode], metric) < value(snapshot, metric)
                       for mode in ['C explicit COW', 'Rust Rc COW'] for metric in ['time', 'rss'])
     snapshot_claim += ' Explicit C/Rust copy-on-write is faster and leaner here.' if fast_shared else ' Explicit C/Rust copy-on-write results are shown alongside.'
@@ -190,6 +195,7 @@ def render(repo_root):
         '__PERF_COMPILE__': chart('compile', 'Compile and link time', compilers, 'time', 80),
         '__PERF_MEMORY__': chart('memory', 'Application peak resident memory', memory, 'rss', 55),
         '__PERF_SNAPSHOTS__': chart('snapshot-memory', 'Retained snapshot memory', snapshots, 'rss', 280),
+        '__BROADER_CLAIM__': html.escape(broad_claim),
         '__PERF_BROADER__': ''.join(broad),
         '__PERF_ALL__': ''.join(all_results),
     }

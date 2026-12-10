@@ -5,38 +5,33 @@ published through `.github/workflows/pages.yml`. It uses the published browser
 engine pinned in that workflow; building the site does not publish a language
 release or replace the engine with a source build.
 
-## Current release and validation (243)
+## Current release and validation
 
-The live site now targets public **Code v2.24.1**, including CLI/module download
-examples and code-native embedding. The playground's engine is pinned apart
-from them, at code-wasm@2.38.0.
-The upgraded interpreter includes handler_recursion: 147 gallery programs and
-178 total gallery/featured/lesson checks, with no compatibility omission.
-Earlier task notes below retain their original validation versions/counts;
-use their pinned commits to reproduce those historical snapshots.
+The site shows public **Code v2.38.0** everywhere: CLI and module downloads,
+code-native embedding, the playground's engine (code-wasm@2.38.0, pinned in
+`.github/workflows/pages.yml`) and Comparison.
 
-Comparison's seven charts and 55 entries use one fresh VM and 785 retained
-samples from run 42212047785. `comparison-data.json` selects both reviewed
-reports and pins their raw links to 86b98bc. Runtime/memory claims are calculated
-from those reports; static tests independently check numbers and ratios against
-raw CSV. Old reports remain available. No additional compiled-algorithm table
-was added. The version and install changes follow verified release 242.
+Comparison's seven charts and 55 entries come from one fresh VM and 785
+retained samples, run 48674848103. `comparison-data.json` names both reports
+and pins their raw links to the commit that holds them; the claims in the text
+are computed from them. Earlier reports stay in `benchmarks/website-evidence/results/`.
 
-Validation for 243 used the delivered 2.24.1 launcher/driver and npm bytes:
-10 static tests, 178 example runs, six native guide suites and the compiled-WASM
-Chromium proof passed. Comparison checks preserve all seven ranked charts,
-35 bars and 55 detail rows. Navigation covered 26 journeys across 13 pages;
-responsive/accessibility checks covered four widths, keyboard/no-JS, 200% text,
-forced colors, touch and 26 expanded axe scans. The 805 automated review items
-are retained for review and are not a conformance certification. All eight
-sharing/playground/course/application-preview browser suites passed. Release
-242 records full local and hosted Rust workspace checks (343 passed, zero
-failed, seven ignored); this alignment changes no Rust source.
+To move the site to a newer release:
+
+1. Add its manifest to `benchmarks/website-evidence/releases/` and name it as
+   `RELEASE` in `website-current-release.yml`; run that workflow on the branch.
+2. Keep the result as `results/<date>-<release>/`, check it with
+   `verify_current.py --artifacts --release-manifest`, commit it, then point
+   `comparison-data.json` at it and at that commit.
+3. Replace the version in `site/` and the README's first program, raise the
+   engine pin, and run the static tests, `check_examples.mjs` and every guide
+   checker below against the published CLI. Read the platform claims again:
+   the checkers do not know which machines a release has bundles for.
 
 Current local setup (from the repo root):
 
 ```sh
-npm install --prefix /tmp/code-site-engine --no-save code-wasm@2.24.1
+npm install --prefix /tmp/code-site-engine --no-save code-wasm@2.38.0
 mkdir -p /tmp/code-site-preview/code/pkg
 cp /tmp/code-site-engine/node_modules/code-wasm/dist/* /tmp/code-site-preview/code/pkg/
 PYTHONDONTWRITEBYTECODE=1 python3 site/build.py . /tmp/code-site-preview/code
@@ -44,7 +39,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s site -p 'test_*.py'
 node site/check_examples.mjs /tmp/code-site-preview/code
 ```
 
-Run the native guide checkers with the actual published v2.24.1 CLI; their
+Run the native guide checkers with the actual published v2.38.0 CLI; their
 commands/pins require that release. Browser checkers consume the generated site.
 
 ## Pages and shared shell

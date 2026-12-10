@@ -35,12 +35,11 @@ its server-bundling steps.
 
 ## Diagnostics
 
-**Source after v2.23.0:** the server reports lexer/parser errors, undefined
+The server reports lexer/parser errors, undefined
 variables and scope errors, type mismatches and inferred type changes, and
 statically known local handler/field typos. It uses the same verifier and static
-checker as the language CLI. The released v2.23.0 extension still reports only
-lexer/parser errors; use the updated server through `codelanguage.server.path`
-until a matching extension release is published.
+checker as the language CLI. `codelanguage.server.path` runs another server
+than the one the extension carries.
 
 Open buffers take precedence over files on disk. For an imported source file,
 the server uses a containing `main.code` that links it, or another open entry

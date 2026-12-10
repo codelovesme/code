@@ -1,7 +1,6 @@
 # strings — text utilities
 
-Native handlers and their browser half have the same inputs/results. The
-browser half, Length and the search/slice/padding additions are unreleased.
+Stateless: the same handlers, inputs and results on a machine and in a browser.
 
 | Handler | Inputs | Result value |
 |---|---|---|
@@ -58,7 +57,7 @@ space, tab, newline, carriage return, form feed and vertical tab, leaving
 non-breaking spaces intact. Full Unicode case folding is separate work.
 
 Length now lives in strings for text and arrays for lists; core Length is
-removed in unreleased source. Index-context length remains in the language.
+gone. Index-context length remains in the language.
 
 In a browser the same Rust answers inside the page's wasm, over `code-native`
 built `no_std` with the runtime's heap (2.38): there is no JavaScript half, and

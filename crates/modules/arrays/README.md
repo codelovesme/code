@@ -1,4 +1,4 @@
-# arrays — array utilities (unreleased)
+# arrays — array utilities
 
 Stateless native and browser implementations. No Config, callbacks or pending
 work. Each answers `<Name>Result { value }`; errors are Exception with source
@@ -59,7 +59,7 @@ Length does not transport the container. The interpreter uses the optional
 array's ABI header. Array Length does not walk its elements.
 
 Length now lives in arrays for lists and strings for text. Core Length is
-removed in unreleased source; index-context length remains in the language.
+gone; index-context length remains in the language.
 
 In a browser the same Rust answers inside the page's wasm, over `code-native`
 built `no_std` with the runtime's heap (2.38): there is no JavaScript half, and

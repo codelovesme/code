@@ -7,8 +7,7 @@ There is no JavaScript half: a page is never asked, whoever hosts the
 program, so a host cannot keep or deny math's calls. `libm` supplies the functions on every
 platform, so results are the same in a browser and on a machine. A browser
 program built before 2.38 asks its page for math; a page built with 2.38 or
-later has no answer for it, so rebuild such a program with its host. The
-expanded API and browser half are unreleased; existing Double/Sum remain.
+later has no answer for it, so rebuild such a program with its host.
 
 ```code
 link "math" as math
@@ -54,9 +53,6 @@ Div(7,-3)=-3, Mod(7,-3)=-2. Mod starts with the floating remainder and adds
 the divisor when signs differ. Extreme inputs retain ordinary f64 rounding;
 it is not an exact-arithmetic identity guarantee.
 
-Browser uses JavaScript Math; native uses Rust f64 operations. Basic exact
-cases and error contracts agree; transcendental results may differ by a few
-last bits between platform math libraries, so numerical tests use tolerances.
-The browser half is included in generated host.mjs when the module is linked.
-A hosted guest needs its shell to include the same module, as with other
-browser modules. No extra numeric handlers are added to core.
+Transcendental results are `libm`'s on every platform and may differ from a C
+library's in the last bits, so numerical tests use tolerances.
+No extra numeric handlers are added to core.
