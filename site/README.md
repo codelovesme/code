@@ -8,7 +8,8 @@ release or replace the engine with a source build.
 ## Current release and validation (243)
 
 The live site now targets public **Code v2.24.1**, including CLI/module download
-examples, code-native embedding and the published code-wasm@2.24.1 browser pin.
+examples and code-native embedding. The playground's engine is pinned apart
+from them, at code-wasm@2.38.0.
 The upgraded interpreter includes handler_recursion: 147 gallery programs and
 178 total gallery/featured/lesson checks, with no compatibility omission.
 Earlier task notes below retain their original validation versions/counts;
