@@ -6369,7 +6369,8 @@ int code_values_equal(const CodeValue *a, const CodeValue *b) {
             }
             break;
         case CODE_STR:
-            if (strcmp(x->str, y->str) != 0) {
+            /* A shared text is the same bytes: nothing to read. */
+            if (x->str != y->str && strcmp(x->str, y->str) != 0) {
                 return 0;
             }
             break;

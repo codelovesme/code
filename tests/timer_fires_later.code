@@ -15,18 +15,20 @@ Bare =>
     fired += ["bare"]
     return Ack {}
 
-| Answered at once, with the number it is known by.
-emit Delay { ms = 80, then = { _class = "Tick", label = "late" } } to clock get late
+| Answered at once, with the number it is known by. The delays lie far apart
+| because the order is asserted below: a stall of a busy machine between two
+| of them would swap neighbours a few milliseconds apart.
+emit Delay { ms = 1200, then = { _class = "Tick", label = "late" } } to clock get late
 assert late ∈ DelayResult
 assert late.value ∈ Number
 emit Delay { ms = 1, then = { _class = "Tick", label = "soon" } } to clock get soon
 assert soon ∈ DelayResult
 | A class name alone is the short way of writing the particle.
-emit Delay { ms = 25, then = "Bare" } to clock get bare
+emit Delay { ms = 400, then = "Bare" } to clock get bare
 assert bare ∈ DelayResult
 
 | One is cancelled while it is pending: `ok = true` says it was.
-emit Delay { ms = 120, then = { _class = "Tick", label = "never" } } to clock get doomed
+emit Delay { ms = 5000, then = { _class = "Tick", label = "never" } } to clock get doomed
 emit Cancel { id = doomed.value } to clock get cancelled
 assert cancelled.ok = true
 | Cancelling nothing is not an error, just `ok = false`.
