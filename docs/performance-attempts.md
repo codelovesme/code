@@ -77,6 +77,11 @@ changes moved many baselines.
 
 ## What is left after 2026-12-07
 
+Public 2.38.0 measured for the website (2026-12-10, one hosted VM, against
+2.24.1's report): Code's time over C's went 2.6 → 1.2 in binary_trees, 1.7 →
+1.0 in dictionary, 8.9 → 2.0 in snapshots, 4.3 → 1.7 in document_1m, 2.3 → 1.6
+in spectral_norm; points stays at 2.3.
+
 Done since (2026-12-08/09, rows above): Aquarium's page questions go in
 binary (−12% a frame); `math`, `strings`, `arrays` and `json` answer inside
 the wasm with no JavaScript half (the owner's call; math −6% a frame);

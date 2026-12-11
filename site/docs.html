@@ -72,7 +72,7 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1M16 3h1a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-1"/></svg>
         </div>
         <h3>Native numbers</h3>
-        <p>Native compilation is close to C/Rust on the measured numeric loop in public v2.24.1. Broader workloads, runtime modes and snapshot memory are measured separately. <a href="compare.html#performance">See the measurements</a>.</p>
+        <p>Native compilation is close to C/Rust on the measured numeric loop in public v2.38.0. Broader workloads, runtime modes and snapshot memory are measured separately. <a href="compare.html#performance">See the measurements</a>.</p>
       </div>
       <div class="feat reveal">
         <div class="ico" style="background:rgba(94,234,212,0.1); color:var(--teal)">
@@ -95,9 +95,9 @@
       </p>
       <p class="plat-note">
         <b>Platform:</b> the playground and <code>code-wasm</code> run anywhere.
-        The prebuilt <code>code</code> CLI and native module assets are
-        <b>Linux&nbsp;x86_64</b>, for now; browser modules also have
-        <b>wasm32</b> archives. Building the CLI from source needs Rust and LLVM&nbsp;17.
+        The prebuilt <code>code</code> CLI and native module assets are for
+        <b>Linux</b> (x86_64, ARM64) and <b>macOS</b> on Apple silicon; browser
+        modules also have <b>wasm32</b> archives. Building the CLI from source needs Rust and LLVM&nbsp;17.
       </p>
     </div>
     <div class="pkg-grid">
@@ -110,7 +110,7 @@
         <div class="pkg-body">
           <div>
             <div class="step-label"><span class="num">1</span> get the CLI</div>
-            <p class="pkg-desc">Download the Linux x86_64 archive from <a href="https://github.com/codelovesme/code/releases/latest">the latest release</a>, or build this repository with Rust and LLVM 17:</p>
+            <p class="pkg-desc">Download the archive for your machine, Linux (x86_64, ARM64) or macOS (Apple silicon), from <a href="https://github.com/codelovesme/code/releases/latest">the latest release</a>, or build this repository with Rust and LLVM 17:</p>
 <pre class="codeblock">cargo build --release --workspace</pre>
           </div>
           <div>
@@ -160,10 +160,10 @@ code test</pre>
           <div>
             <div class="step-label"><span class="num">1</span> install</div>
 <pre class="codeblock"><span class="cm"># bundler (Vite, webpack, Rollup…)</span>
-npm install code-wasm@2.24.1
+npm install code-wasm@2.38.0
 
 <span class="cm"># …or straight from a CDN, no build step</span>
-import init, { run, run_with_modules } from "https://esm.sh/code-wasm@2.24.1";</pre>
+import init, { run, run_with_modules } from "https://esm.sh/code-wasm@2.38.0";</pre>
           </div>
           <div>
             <div class="step-label"><span class="num">2</span> run programs</div>
@@ -264,7 +264,7 @@ assert r.text = <span class="st">"hello ada"</span></pre>
 crate-type = [<span class="st">"cdylib"</span>]
 
 [dependencies]
-code-native = <span class="st">"2.24.1"</span></pre>
+code-native = <span class="st">"2.38.0"</span></pre>
           </div>
           <div>
             <div class="step-label"><span class="num">2</span> implement two exports</div>
