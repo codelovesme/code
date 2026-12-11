@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # A release tag runs the macOS tests too (`platforms` below).
+    tags: ["v*"]
   pull_request:
     branches: [main]
 
@@ -125,12 +127,16 @@ jobs:
   # built and tested on a machine of each kind. No service containers here;
   # the MongoDB/S3/Azure tests skip themselves without their variables, and
   # run on the x86_64 job above.
+  #
+  # macOS only for a release tag (the owner, 2026-12-08): pull requests and
+  # pushes to main run Linux ARM alone. The other macOS workflows (release,
+  # publish-modules, publish-editor-vsix) are tag-only already.
   platforms:
     name: Build + test (${{ matrix.runner }})
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04-arm, macos-latest]
+        runner: ${{ fromJSON(github.ref_type == 'tag' && '["ubuntu-24.04-arm", "macos-latest"]' || '["ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
