@@ -131,9 +131,8 @@ jobs:
   # Linux ARM and Apple-silicon Macs (ticket 383): the whole workspace,
   # built and tested on a machine of each kind; the Mac only in a run
   # started by hand or by a `-macos` tag. No service containers here; the
-  # MongoDB/S3/Azure tests
-  # skip themselves without their variables, and run on the x86_64 job
-  # above.
+  # MongoDB/S3/Azure tests skip themselves without their variables, and run
+  # on the x86_64 job above.
   platforms:
     name: Build + test (${{ matrix.runner }})
     strategy:
@@ -179,9 +178,10 @@ jobs:
   # Windows x86_64 and ARM (ticket 383 step 3). The C runtime, which every
   # module compiles into itself (code-native); the interpreter loading `.dll`
   # modules; then `code` with LLVM, building the same program with
-  # Visual C++'s linker. Only in a run started by hand or by a `-windows` tag. clang-cl compiles the runtime;
-  # the C library is linked in statically, so a module needs nothing of
-  # Visual C++ installed where it runs.
+  # Visual C++'s linker. Only in a run started by hand or by a `-windows`
+  # tag. clang-cl compiles the runtime; the C library is linked in
+  # statically, so a module needs nothing of Visual C++ installed where it
+  # runs.
   windows:
     name: Windows (${{ matrix.runner }})
     if: github.event_name == 'workflow_dispatch' || endsWith(github.ref_name, '-windows')
