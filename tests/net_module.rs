@@ -12,6 +12,8 @@
 
 #![cfg(all(feature = "llvm", feature = "native-modules"))]
 
+#[path = "support/cpu.rs"]
+mod cpu;
 #[path = "support/modules.rs"]
 mod modules;
 
@@ -33,21 +35,6 @@ fn free_port() -> u16 {
         .local_addr()
         .expect("read bound port")
         .port()
-}
-
-/// Seconds of CPU (user + system) a process has used so far, from
-/// `/proc/<pid>/stat`. Its second field is the executable name in parentheses
-/// and may contain spaces, so the fields are counted from after the last `)`,
-/// where the state (field 3) begins — making utime (14) and stime (15) the
-/// twelfth and thirteenth from there. Linux-only, like everything else here.
-fn cpu_seconds(pid: u32) -> f64 {
-    let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
-        return ps_cpu_seconds(pid);
-    };
-    let tail = &stat[stat.rfind(')').expect("the comm field is parenthesised") + 1..];
-    let fields: Vec<&str> = tail.split_whitespace().collect();
-    let ticks = |i: usize| fields[i].parse::<f64>().expect("a clock-tick count");
-    (ticks(11) + ticks(12)) / 100.0
 }
 
 /// A directory with both modules in it, ready for `link "<name>.so"`.
@@ -307,9 +294,9 @@ assert l.ok
         // margin: the host parks on its own queue, so this is about 1% of a
         // core, and anything under a quarter is unambiguous on a busy machine.
         let window = Duration::from_secs(2);
-        let before = cpu_seconds(pid);
+        let before = cpu::cpu_seconds(pid);
         thread::sleep(window);
-        let used = cpu_seconds(pid) - before;
+        let used = cpu::cpu_seconds(pid) - before;
         assert!(
             used < window.as_secs_f64() * 0.25,
             "{mode}: an idle server burned {used:.2}s of CPU over {:.0}s of doing nothing",
@@ -659,24 +646,4 @@ assert kept.items = ["served Ping", "served Ping", "served Ping"]
     }
 
     let _ = fs::remove_dir_all(&dir);
-}
-
-/// The same where there is no `/proc` (macOS): `ps -o time=`, which prints
-/// `[[dd-]hh:]mm:ss.ss` of user + system time.
-fn ps_cpu_seconds(pid: u32) -> f64 {
-    let out = std::process::Command::new("ps")
-        .args(["-o", "time=", "-p", &pid.to_string()])
-        .output()
-        .expect("run ps");
-    let text = String::from_utf8_lossy(&out.stdout);
-    let text = text.trim();
-    let (days, clock) = match text.split_once('-') {
-        Some((d, rest)) => (d.parse::<f64>().expect("days"), rest),
-        None => (0.0, text),
-    };
-    days * 86_400.0
-        + clock
-            .split(':')
-            .map(|part| part.parse::<f64>().expect("a time field"))
-            .fold(0.0, |total, part| total * 60.0 + part)
 }

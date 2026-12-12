@@ -93,6 +93,8 @@ jobs:
       CC_x86_64_pc_windows_msvc: clang-cl
       CC_aarch64_pc_windows_msvc: clang-cl
     steps:
+      # The files as committed, "\n" at each line's end (see ci.yml).
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - name: Static C library (Windows)
         if: runner.os == 'Windows'

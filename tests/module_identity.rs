@@ -49,7 +49,7 @@ fn publish(registry: &Path, name: &str) {
     let dir = registry.join(format!("releases/download/v{VERSION}"));
     fs::create_dir_all(&dir).unwrap();
     for script in ["build-module.sh", "build-module-static.sh"] {
-        let out = Command::new(modules::repo().join("scripts").join(script))
+        let out = modules::script(script)
             .arg(name)
             .arg(&dir)
             .output()

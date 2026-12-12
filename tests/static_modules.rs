@@ -20,7 +20,7 @@ mod modules;
 use std::{fs, path::Path, process::Command};
 
 fn archive(name: &str, dir: &Path) {
-    let status = Command::new(modules::repo().join("scripts/build-module-static.sh"))
+    let status = modules::script("build-module-static.sh")
         .arg(name)
         .arg(dir)
         .output()

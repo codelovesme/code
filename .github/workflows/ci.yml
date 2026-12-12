@@ -198,6 +198,10 @@ jobs:
       CC_aarch64_pc_windows_msvc: clang-cl
       RUSTFLAGS: -C target-feature=+crt-static
     steps:
+      # The files as committed, "\n" at each line's end: Git for Windows
+      # would check them out with "\r\n", which the shell scripts and the
+      # tests comparing text against them do not expect.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2

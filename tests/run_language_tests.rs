@@ -94,6 +94,13 @@ fn code_fixtures_run_as_expected() {
             Some(linked_modules(&fixtures))
         }
     };
+    // A fixture linking a module this system has no build of is not run
+    // here (`NOT_BUILT_HERE`).
+    fixtures.retain(|fixture| {
+        !linked_modules(std::slice::from_ref(fixture))
+            .iter()
+            .any(|m| NOT_BUILT_HERE.contains(&m.as_str()))
+    });
     let wants = |stem: &str| wanted.as_ref().is_none_or(|w| w.iter().any(|m| m == stem));
     build_native_dynamic_test_modules(&dir, &wants);
     build_native_static_test_modules(&dir, &wants);
@@ -151,6 +158,11 @@ fn code_fixtures_run_as_expected() {
 
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Modules with no build for this system: the terminal ones are written
+/// against Unix's terminals (`openpty`, `ioctl`), and a Windows release
+/// leaves them out (`publish-modules-platform.yml`).
+const NOT_BUILT_HERE: &[&str] = if cfg!(windows) { &["pty", "tty"] } else { &[] };
 
 /// Every `native_modules/<stem>.so` or `.a` the given fixtures name — which
 /// is every module they `link`, since that is the only way a fixture reaches
@@ -265,7 +277,7 @@ fn build_native_dynamic_test_modules(tests_dir: &Path, wants: &dyn Fn(&str) -> b
         "test_timer",
         "test_panics",
     ] {
-        if !wants(stem) {
+        if !wants(stem) || NOT_BUILT_HERE.contains(&stem) {
             continue;
         }
         let built = modules::build_so(stem);

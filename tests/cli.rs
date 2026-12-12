@@ -7,7 +7,7 @@
 //! are about which of those two rules applied.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -135,10 +135,11 @@ fn building_a_directory_writes_into_build() {
     );
     // Named for the project, not for `main` — every app's entry file has the
     // same name, so `build/main` would say nothing.
-    let artifact = dir.join("demo/build/demo");
+    let artifact = dir.join(format!("demo/build/demo{}", std::env::consts::EXE_SUFFIX));
     assert!(
         artifact.is_file(),
-        "expected demo/build/demo, found: {:?}",
+        "expected demo/build/demo{}, found: {:?}",
+        std::env::consts::EXE_SUFFIX,
         fs::read_dir(dir.join("demo/build")).map(|d| d.count())
     );
     assert!(
@@ -894,7 +895,11 @@ fn test_runs_fixtures_on_the_fail_prefix_convention() {
         !out.status.success(),
         "a broken fixture should fail the run:\n{stdout}"
     );
-    assert!(stdout.contains("FAIL  tests/breaks.code"), "got:\n{stdout}");
+    let breaks = Path::new("tests").join("breaks.code");
+    assert!(
+        stdout.contains(&format!("FAIL  {}", breaks.display())),
+        "got:\n{stdout}"
+    );
     assert!(stdout.contains("2 passed, 1 failed"), "got:\n{stdout}");
     // The reason travels with the failure, not just the verdict.
     assert!(stdout.contains("assertion failed"), "got:\n{stdout}");

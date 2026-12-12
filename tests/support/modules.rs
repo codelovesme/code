@@ -29,6 +29,14 @@ pub fn repo() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
+/// One of the repository's `scripts/*.sh`, run by `bash`: Windows runs no
+/// script by its path, and every system with a `bash` runs it the same way.
+pub fn script(name: &str) -> Command {
+    let mut command = Command::new("bash");
+    command.arg(repo().join("scripts").join(name));
+    command
+}
+
 /// Where every module build lands.
 pub fn target_dir() -> PathBuf {
     repo().join("target/modules")
