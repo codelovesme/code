@@ -4228,7 +4228,11 @@ void *code_wasm_realloc(void *ptr, long long bytes) {
 static void module_stem(const char *ref, char *out, size_t outlen) {
     const char *start = ref;
     for (const char *c = ref; *c; c++) {
+#if defined(_WIN32) && !defined(CODE_WASM)
+        if (*c == '/' || *c == '\\') start = c + 1; /* Windows writes either */
+#else
         if (*c == '/') start = c + 1;
+#endif
     }
     size_t n = strlen(start);
     if (n > 3 && strcmp(start + n - 3, ".so") == 0) n -= 3;

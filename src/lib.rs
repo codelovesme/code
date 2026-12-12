@@ -739,6 +739,23 @@ mod compile {
             })
     }
 
+    /// What every Windows link takes: the C library, linked in statically,
+    /// and the system's import libraries. Beyond `kernel32.lib` the runtime
+    /// needs none; they are what Rust's standard library inside a `.a`
+    /// module needs (`--print native-static-libs`), and an import library
+    /// nothing refers to adds nothing.
+    #[cfg(windows)]
+    const WINDOWS_LIBS: &[&str] = &[
+        "libcmt.lib",
+        "oldnames.lib",
+        "kernel32.lib",
+        "advapi32.lib",
+        "ntdll.lib",
+        "userenv.lib",
+        "ws2_32.lib",
+        "dbghelp.lib",
+    ];
+
     /// Links a standalone executable with Visual C++'s `link.exe`: the
     /// program object, the embedded runtime and the C library linked in
     /// statically, so the program needs nothing installed where it runs.
@@ -758,7 +775,7 @@ mod compile {
                 .args(obj_paths)
                 .args(static_modules)
                 .args(static_module_libs(static_modules))
-                .args(["libcmt.lib", "oldnames.lib", "kernel32.lib"])
+                .args(WINDOWS_LIBS)
                 .arg(format!("/OUT:{}", out_path.display())),
             "link.exe",
         )
@@ -836,7 +853,7 @@ mod compile {
                 .args(obj_paths)
                 .args(static_modules)
                 .args(static_module_libs(static_modules))
-                .args(["libcmt.lib", "oldnames.lib", "kernel32.lib"])
+                .args(WINDOWS_LIBS)
                 .args(RUNTIME_EXPORTS.iter().map(|name| format!("/EXPORT:{name}")))
                 .arg(format!("/OUT:{}", out_path.display())),
             "link.exe",
