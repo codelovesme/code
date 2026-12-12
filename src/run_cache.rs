@@ -25,7 +25,7 @@ pub(crate) struct Stamp {
 /// name the run cache recorded.
 pub(crate) fn current_exe() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    Some(fs::canonicalize(&exe).unwrap_or(exe))
+    Some(crate::paths::canonical(&exe).unwrap_or(exe))
 }
 
 pub(crate) fn absolute(path: &Path) -> Option<PathBuf> {
@@ -56,7 +56,7 @@ pub(crate) fn stamp(path: &Path) -> Result<Option<Stamp>, String> {
         )
     };
     Ok(Some(Stamp {
-        canonical: fs::canonicalize(path).map_err(|e| e.to_string())?,
+        canonical: crate::paths::canonical(path).map_err(|e| e.to_string())?,
         size: if directory { 0 } else { meta.len() },
         modified: if directory {
             None

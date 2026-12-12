@@ -214,7 +214,7 @@ pub fn native_metadata_for(
         return Ok(None);
     }
     let lock = read_lockfile(&lock_path)?;
-    let resolved = fs::canonicalize(native_path).map_err(|e| {
+    let resolved = crate::paths::canonical(native_path).map_err(|e| {
         format!(
             "cannot resolve native module '{}': {e}",
             native_path.display()
@@ -232,7 +232,7 @@ pub fn native_metadata_for(
                 .join(&entry.name)
                 .join(&entry.version)
                 .join(&entry.asset);
-            if fs::canonicalize(&candidate).ok().as_ref() == Some(&resolved) {
+            if crate::paths::canonical(&candidate).ok().as_ref() == Some(&resolved) {
                 return Ok(Some(NativeModuleMetadata {
                     name: entry.name.clone(),
                     handlers: entry.handlers.clone(),
@@ -443,9 +443,7 @@ pub fn ensure_project_code_dir(cwd: &Path) -> Result<PathBuf, String> {
 
 /// The user-global `.code` directory (`~/.code`).
 pub fn global_code_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .map(|h| h.join(".code"))
+    crate::paths::home().map(|h| h.join(".code"))
 }
 
 /// The modules root for `scope` relative to `cwd`: either the nearest
@@ -570,6 +568,8 @@ pub fn download_to(url: &str, dest: &Path) -> Result<(), String> {
 /// Lowercase hex sha256 of a file, via `sha256sum` (coreutils — same
 /// toolchain assumption as `cc`/`nm`), or `shasum -a 256` where there is no
 /// coreutils (macOS ships Perl's `shasum`). Both print `<hash>  <path>`.
+/// Windows has `certutil` on every machine and seldom either of those.
+#[cfg(not(windows))]
 pub fn sha256_of(path: &Path) -> Result<String, String> {
     let output = std::process::Command::new("sha256sum")
         .arg(path)
@@ -593,6 +593,30 @@ pub fn sha256_of(path: &Path) -> Result<String, String> {
         .next()
         .map(str::to_lowercase)
         .ok_or_else(|| format!("unexpected sha256sum output for '{}'", path.display()))
+}
+
+/// As above, with `certutil -hashfile`, which prints a heading line, the
+/// hash (spaced into pairs on older Windows), and a closing line.
+#[cfg(windows)]
+pub fn sha256_of(path: &Path) -> Result<String, String> {
+    let output = std::process::Command::new("certutil")
+        .arg("-hashfile")
+        .arg(path)
+        .arg("SHA256")
+        .output()
+        .map_err(|e| format!("failed to run certutil: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "certutil failed on '{}': {}",
+            path.display(),
+            String::from_utf8_lossy(&output.stdout).trim()
+        ));
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| line.replace(' ', "").to_lowercase())
+        .find(|line| line.len() == 64 && line.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or_else(|| format!("unexpected certutil output for '{}'", path.display()))
 }
 
 /// Verify `path`'s contents against `expected` (hex, case-insensitive).

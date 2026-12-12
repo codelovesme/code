@@ -4,7 +4,7 @@ use crate::run_cache::{absolute, context, stamp, Inputs};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub(crate) struct Resolver {
     inputs: RefCell<Inputs>,
@@ -57,8 +57,8 @@ impl Resolver {
                     self.watch(&root.join(reference))?;
                 }
             }
-            if let Some(home) = std::env::var_os("HOME") {
-                self.watch(&PathBuf::from(home).join(".code/modules").join(reference))?;
+            if let Some(home) = crate::paths::home() {
+                self.watch(&home.join(".code/modules").join(reference))?;
             }
         }
         Ok(())

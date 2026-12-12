@@ -29,7 +29,7 @@ pub fn dir() -> Option<PathBuf> {
     };
     from("CODE_CACHE_DIR")
         .or_else(|| from("XDG_CACHE_HOME").map(|d| d.join("code")))
-        .or_else(|| from("HOME").map(|d| d.join(".cache").join("code")))
+        .or_else(|| crate::paths::home().map(|d| d.join(".cache").join("code")))
 }
 
 /// A 128-bit content key, as hex: two independent 64-bit hashes (FNV-1a and

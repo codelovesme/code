@@ -160,7 +160,7 @@ agreed shape is now implemented:
 
 1. the script's directory (unchanged — explicit wins)
 2. the nearest ancestor's `.code/modules/` (walk up, like `node_modules`)
-3. `$CODE_MODULE_PATH` (colon-separated, for unusual setups)
+3. `$CODE_MODULE_PATH` (separated as `PATH` is, for unusual setups)
 4. `~/.code/modules/` (globally installed)
 
 plus a fifth lookup that makes installed layouts reachable: the `link`
