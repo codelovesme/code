@@ -292,13 +292,35 @@ fn a_shared_library_exports_only_its_abi_entry_points() {
     );
 
     // Mach-O has no separate dynamic symbol table: its exported symbols are
-    // the external ones, each C name with an underscore in front.
+    // the external ones, each C name with an underscore in front. A Windows
+    // DLL's exports are its export table, which `objdump -p` lists one
+    // `[ n] name` to a line; listed the same way here.
     let mac = cfg!(target_os = "macos");
-    let listing = Command::new("nm")
-        .args(["--defined-only", if mac { "-g" } else { "-D" }])
-        .arg(&library)
-        .output()
-        .expect("run nm");
+    let listing = if cfg!(windows) {
+        let table = Command::new("objdump")
+            .arg("-p")
+            .arg(&library)
+            .output()
+            .expect("run objdump");
+        assert!(table.status.success(), "objdump failed on the library");
+        let names: String = String::from_utf8_lossy(&table.stdout)
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix('['))
+            .filter_map(|rest| rest.split_once(']'))
+            .filter(|(n, _)| n.trim().parse::<u32>().is_ok())
+            .map(|(_, name)| format!("T {}\n", name.trim()))
+            .collect();
+        std::process::Output {
+            stdout: names.into_bytes(),
+            ..table
+        }
+    } else {
+        Command::new("nm")
+            .args(["--defined-only", if mac { "-g" } else { "-D" }])
+            .arg(&library)
+            .output()
+            .expect("run nm")
+    };
     assert!(listing.status.success(), "nm failed on the library");
     let leaked: Vec<String> = String::from_utf8_lossy(&listing.stdout)
         .lines()
