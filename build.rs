@@ -29,6 +29,12 @@ fn main() {
     ] {
         println!("cargo:rerun-if-changed={file}");
     }
+    // The stack Linux and macOS give a program's main thread, 8 MiB: the
+    // compiler recurses over a deep program, and Windows' own default, 1 MiB,
+    // ran out where the others did not.
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
+    }
     let out = PathBuf::from(env::var("OUT_DIR").expect("cargo sets OUT_DIR"));
     let exe_obj = out.join("runtime-exe.o");
     let shared_obj = out.join("runtime-shared.o");
