@@ -32,9 +32,27 @@ pub fn repo() -> &'static Path {
 /// One of the repository's `scripts/*.sh`, run by `bash`: Windows runs no
 /// script by its path, and every system with a `bash` runs it the same way.
 pub fn script(name: &str) -> Command {
-    let mut command = Command::new("bash");
+    let mut command = bash();
     command.arg(repo().join("scripts").join(name));
     command
+}
+
+/// `bash`. On Windows the one on `PATH` (Git's): looked up by name, Windows
+/// finds `System32\bash.exe` first, which starts WSL rather than a shell.
+pub fn bash() -> Command {
+    if !cfg!(windows) {
+        return Command::new("bash");
+    }
+    // Windows' names are the same in any case: `C:\WINDOWS\system32`.
+    let lower = |p: &Path| p.to_string_lossy().to_lowercase();
+    let system = std::env::var_os("SystemRoot").map(|s| lower(Path::new(&s)));
+    let found = std::env::var_os("PATH").and_then(|path| {
+        std::env::split_paths(&path)
+            .filter(|dir| !system.as_ref().is_some_and(|s| lower(dir).starts_with(s)))
+            .map(|dir| dir.join("bash.exe"))
+            .find(|bash| bash.is_file())
+    });
+    Command::new(found.unwrap_or_else(|| PathBuf::from("bash")))
 }
 
 /// Where every module build lands.
@@ -101,7 +119,12 @@ pub fn build_so(stem: &str) -> PathBuf {
 /// `.a`.
 pub fn build_a(stem: &str) -> PathBuf {
     cargo(stem, &["build", "--release"]);
-    target_dir().join(format!("release/lib{stem}.a"))
+    // Rust names a static library `<stem>.lib` for Visual C++.
+    target_dir().join(if cfg!(windows) {
+        format!("release/{stem}.lib")
+    } else {
+        format!("release/lib{stem}.a")
+    })
 }
 
 /// Builds a module's browser half and returns its `.a`. A `cdylib` is a

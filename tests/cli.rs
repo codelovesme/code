@@ -154,7 +154,9 @@ fn building_a_directory_writes_into_build() {
     // filesystem rather than from the argument.
     let project = dir.join("demo");
     assert!(code(&project, &["build", "."]).status.success());
-    assert!(project.join("build/demo").is_file());
+    assert!(project
+        .join(format!("build/demo{}", std::env::consts::EXE_SUFFIX))
+        .is_file());
 
     // `-o` still wins, and takes the artifact out of `build/` entirely.
     assert!(code(&project, &["build", ".", "-o", "elsewhere"])
@@ -913,9 +915,13 @@ fn test_runs_fixtures_on_the_fail_prefix_convention() {
     let out = code(&dir, &["test"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(!out.status.success(), "got:\n{stdout}");
-    assert!(stdout.contains("FAIL  tests/breaks.code"), "got:\n{stdout}");
     assert!(
-        stdout.contains("ok    tests/passes.code"),
+        stdout.contains(&format!("FAIL  {}", breaks.display())),
+        "got:\n{stdout}"
+    );
+    let passes = Path::new("tests").join("passes.code");
+    assert!(
+        stdout.contains(&format!("ok    {}", passes.display())),
         "the fixtures after a hard failure still run:\n{stdout}"
     );
     fs::remove_file(tests.join("breaks.code")).unwrap();

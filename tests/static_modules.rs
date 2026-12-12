@@ -111,7 +111,7 @@ emit Print { value = "waiting" } to term
 
 #[test]
 #[cfg_attr(
-    target_os = "macos",
+    not(target_os = "linux"),
     ignore = "native module archives are built on Linux only (scripts/build-module-static.sh)"
 )]
 fn real_modules_link_into_one_program() {
@@ -177,7 +177,7 @@ fn real_modules_link_into_one_program() {
 /// name and the program's `Offer`/`Module` handlers answer it.
 #[test]
 #[cfg_attr(
-    target_os = "macos",
+    not(target_os = "linux"),
     ignore = "native module archives are built on Linux only (scripts/build-module-static.sh)"
 )]
 fn a_static_plasmid_reaches_its_base() {

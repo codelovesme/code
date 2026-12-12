@@ -197,6 +197,10 @@ fn an_archive_exports_only_its_abi_entry_points() {
         .lines()
         .filter_map(|line| line.split_whitespace().last())
         .filter(|name| !name.ends_with(".o:"))
+        // Windows' floating-point constants (`__real@3ff0000000000000`, the
+        // bits of 1.0): global by name, but each one a COMDAT any copy of
+        // which will do, so two archives holding the same never collide.
+        .filter(|name| !(cfg!(windows) && name.starts_with("__real@")))
         // Mach-O spells each C name with an underscore in front.
         .map(|name| match name.strip_prefix('_') {
             Some(c_name) if cfg!(target_os = "macos") => c_name.to_owned(),

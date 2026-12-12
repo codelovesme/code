@@ -19,9 +19,10 @@
 //! The failure this stops is never a broken build; it is a module that exists
 //! and cannot be installed.
 
+#[path = "support/modules.rs"]
+mod modules;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn repo(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
@@ -65,8 +66,7 @@ fn workflow_matrices() -> Vec<(String, String)> {
 /// What `scripts/module-hashes.sh` plans a release from: each module's name
 /// and whether it has a browser half.
 fn release_plan() -> Vec<(String, bool)> {
-    let output = Command::new("bash")
-        .arg(repo("scripts/module-hashes.sh"))
+    let output = modules::script("module-hashes.sh")
         .output()
         .expect("run scripts/module-hashes.sh");
     assert!(
