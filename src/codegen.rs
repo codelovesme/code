@@ -1321,6 +1321,13 @@ pub(crate) fn compile_to_object_traced(
             .map_err(|e| e.to_string())
     })?;
 
+    // A Windows DLL exports only what is marked for it: the module ABI's
+    // entry points this object defines (`cc_link_shared` exports the
+    // runtime's own).
+    if target == BuildTarget::Shared && triple.contains("windows") {
+        export_from_dll(&module);
+    }
+
     // A large program is compiled in parts, on every core (ticket 116,
     // `split.rs`). Not an archive: a `.a` module keeps its internals
     // internal, so two archives can never clash, and it is small anyway.
@@ -1347,6 +1354,20 @@ pub(crate) fn compile_to_object_traced(
         );
         crate::split::compile_parts(&module, parts, &owner, obj_path, &machine, &machine_key)
     })
+}
+
+/// Marks every module-ABI function `module` defines (`code_module_*`) for
+/// export from a Windows DLL, as an ELF or Mach-O library exports them by
+/// default.
+fn export_from_dll(module: &Module) {
+    for function in module.get_functions() {
+        let global = function.as_global_value();
+        if function.count_basic_blocks() > 0
+            && global.get_name().to_bytes().starts_with(b"code_module_")
+        {
+            global.set_dll_storage_class(inkwell::DLLStorageClass::Export);
+        }
+    }
 }
 
 /// Each defined function's IR instruction count, for `--timings`: the

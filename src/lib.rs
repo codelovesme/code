@@ -18,6 +18,7 @@ pub mod module_install;
 #[cfg(feature = "native-modules")]
 pub mod native;
 pub mod parser;
+pub mod paths;
 #[cfg(feature = "llvm")]
 mod run_cache;
 #[cfg(feature = "llvm")]
@@ -800,16 +801,43 @@ mod compile {
         )
     }
 
-    /// A library with Visual C++'s `link.exe`. Windows exports from a DLL
-    /// only what is marked for it, which a program's object is not yet:
-    /// not on Windows for now.
+    /// The module-ABI entry points the runtime itself defines: a DLL exports
+    /// them by name (`/EXPORT`), and codegen marks the program's own
+    /// (`codegen::export_from_dll`).
+    #[cfg(windows)]
+    const RUNTIME_EXPORTS: &[&str] = &[
+        "code_module_set_host",
+        "code_module_set_base",
+        "code_module_flows",
+        "code_module_flows_take",
+    ];
+
+    /// A library with Visual C++'s `link.exe`: the same inputs as `cc_link`
+    /// as a DLL. Windows exports from a DLL only what is marked for it, so
+    /// the program's internals stay its own. No import library: a host
+    /// loads it by name.
     #[cfg(windows)]
     fn cc_link_shared(
-        _obj_paths: &[&Path],
-        _static_modules: &[&str],
-        _out_path: &Path,
+        obj_paths: &[&Path],
+        static_modules: &[&str],
+        out_path: &Path,
     ) -> Result<(), String> {
-        Err("`code build --target shared` is not available on Windows yet".to_string())
+        run_command(
+            msvc_tool("link.exe")?
+                .arg("/NOLOGO")
+                .arg("/Brepro")
+                .arg("/DLL")
+                .arg("/NOIMPLIB")
+                .arg("/NOEXP")
+                .arg("/OPT:REF")
+                .args(obj_paths)
+                .args(static_modules)
+                .args(static_module_libs(static_modules))
+                .args(["libcmt.lib", "oldnames.lib", "kernel32.lib"])
+                .args(RUNTIME_EXPORTS.iter().map(|name| format!("/EXPORT:{name}")))
+                .arg(format!("/OUT:{}", out_path.display())),
+            "link.exe",
+        )
     }
 
     /// Links a shared library: the same inputs as `cc_link` under
@@ -858,12 +886,25 @@ mod compile {
         }
     }
 
-    /// Archives the program object into a static library. No runtime, no
-    /// system libraries — consumers of the archive supply their own.
+    /// Archives the program object into a static library with Visual C++'s
+    /// `lib.exe`. No runtime, no system libraries — consumers of the archive
+    /// supply their own.
+    #[cfg(windows)]
     fn ar_archive(objects: &[PathBuf], out_path: &Path) -> Result<(), String> {
-        if cfg!(windows) {
-            return Err("`code build --target static` is not available on Windows yet".to_string());
-        }
+        run_command(
+            msvc_tool("lib.exe")?
+                .arg("/NOLOGO")
+                .arg("/Brepro")
+                .args(objects)
+                .arg(format!("/OUT:{}", out_path.display())),
+            "lib.exe",
+        )
+    }
+
+    /// Archives the program object into a static library: as above, with
+    /// `ar`.
+    #[cfg(not(windows))]
+    fn ar_archive(objects: &[PathBuf], out_path: &Path) -> Result<(), String> {
         run_command(
             // Apple's ar stamps each member with its time unless told not
             // to; GNU ar is deterministic already.
