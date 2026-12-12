@@ -362,7 +362,7 @@ pub struct NativeModule {
     /// identifies an object by the file behind it and reusing the number
     /// would let a later instance be folded into this one.
     #[allow(dead_code)]
-    image: Option<std::os::fd::OwnedFd>,
+    image: Option<std::fs::File>,
     /// `code_module_serving`, if the module exports it — see `code_abi.h`.
     /// A module that answers non-zero holds the program open, the way a
     /// non-daemon thread holds a JVM open. Most modules export nothing here
@@ -560,7 +560,7 @@ fn module_image(path: &str) -> (Option<Image>, bool) {
 /// A module's private image: the descriptor held while it is loaded, the
 /// path to open it by, and whether that path is a temporary file to remove.
 struct Image {
-    fd: std::os::fd::OwnedFd,
+    fd: std::fs::File,
     path: String,
     temporary: bool,
 }
@@ -596,7 +596,7 @@ fn image_of(bytes: &[u8]) -> Option<Image> {
         return None;
     }
     // SAFETY: `raw` is a fresh descriptor this thread owns.
-    let fd = unsafe { std::os::fd::OwnedFd::from_raw_fd(raw) };
+    let fd = std::fs::File::from(unsafe { std::os::fd::OwnedFd::from_raw_fd(raw) });
     let mut written = 0usize;
     while written < bytes.len() {
         // SAFETY: writing `bytes[written..]` into a descriptor we own.
@@ -624,10 +624,14 @@ fn image_of(bytes: &[u8]) -> Option<Image> {
     use std::io::Write;
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    #[cfg(windows)]
+    sweep_images();
     let path = std::env::temp_dir().join(format!(
-        "code-module-{}-{}",
+        "code-module-{}-{}{}",
         std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
+        NEXT.fetch_add(1, Ordering::Relaxed),
+        // Windows' loader adds `.dll` to a name without an extension.
+        if cfg!(windows) { ".dll" } else { "" }
     ));
     let mut file = std::fs::OpenOptions::new()
         .write(true)
@@ -639,11 +643,38 @@ fn image_of(bytes: &[u8]) -> Option<Image> {
         let _ = std::fs::remove_file(&path);
         return None;
     }
+    // Held read-only: Windows' loader will not open a file someone may
+    // still write to.
+    drop(file);
+    let Ok(file) = std::fs::File::open(&path) else {
+        let _ = std::fs::remove_file(&path);
+        return None;
+    };
     Some(Image {
-        fd: file.into(),
+        fd: file,
         path,
         temporary: true,
     })
+}
+
+/// Windows keeps a loaded library's file: an image cannot be removed while
+/// its program runs, so each program's first image removes those of programs
+/// that have ended, once. One still loaded refuses, and stays.
+#[cfg(windows)]
+fn sweep_images() {
+    static SWEPT: std::sync::Once = std::sync::Once::new();
+    SWEPT.call_once(|| {
+        let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("code-module-") && name.ends_with(".dll") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    });
 }
 
 /// Whether `lib` declares that it keeps no state and has nothing that would

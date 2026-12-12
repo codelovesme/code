@@ -422,6 +422,7 @@ pub fn current_platform() -> &'static str {
         ("macos", "x86_64") => "macos-x86_64",
         ("macos", "aarch64") => "macos-arm64",
         ("windows", "x86_64") => "windows-x86_64",
+        ("windows", "aarch64") => "windows-arm64",
         other => panic!("unsupported host for module installs: {other:?}"),
     }
 }

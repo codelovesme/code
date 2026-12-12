@@ -6,7 +6,7 @@ on:
   # every module at the same number, so a user holding `code v1.1.0` and
   # `console 1.1.0` never has to ask whether the two match.
   push:
-    tags: ["v*"]
+    tags: ["v*", "!v*-*"]
   # Manual dry-run: builds every platform artifact and uploads them as
   # Actions artifacts, but creates no GitHub Release (guarded below), so
   # the pipeline can be exercised without cutting a tag.
@@ -112,9 +112,7 @@ jobs:
             [[ "$half" == 1 ]] && wasm+=("$m")
             same="$(jq -r --arg m "$m" --arg h "$hash" '.[$m] == $h' <<<"$old")"
             # Reused only when the previous release carries it for Linux ARM
-            # too (ticket 383): a release from before that is rebuilt, on
-            # every platform. A macOS build that failed stays absent until
-            # the module changes.
+            # too (ticket 383): a release from before that is rebuilt.
             if [[ "$same" == true ]] && grep -qx "${m}-linux-x86_64.so" <<<"$assets" \
                  && grep -qx "${m}-linux-x86_64.a" <<<"$assets" \
                  && grep -qx "${m}-linux-arm64.so" <<<"$assets" \
@@ -159,16 +157,17 @@ jobs:
   # promise is only keepable in Rust. Asset names follow the distribution
   # doc: <module>-<platform><ext>.
   #
-  # Each module is built for every platform on a machine of that kind
-  # (ticket 383): linux-x86_64, linux-arm64 and macos-arm64, as `code
-  # install` names them. Linux x86_64 must build; a module that does not
-  # build elsewhere is published without that platform, and `code install`
-  # says it is not available there. Native archives (.a) are Linux only.
+  # Each module is built for Linux on a machine of each kind (ticket 383):
+  # linux-x86_64 and linux-arm64, as `code install` names them. Linux
+  # x86_64 must build; a module that does not build on ARM is published
+  # without it, and `code install` says it is not available there. macOS
+  # and Windows are built only when a tag asks for them
+  # (publish-modules-platform.yml).
   build-native:
     name: Build ${{ matrix.module }} (${{ matrix.platform }})
     needs: [resolve, plan]
     if: needs.plan.outputs.build != '[]'
-    runs-on: ${{ fromJSON('{"linux-x86_64":"ubuntu-latest","linux-arm64":"ubuntu-24.04-arm","macos-arm64":"macos-latest"}')[matrix.platform] }}
+    runs-on: ${{ fromJSON('{"linux-x86_64":"ubuntu-latest","linux-arm64":"ubuntu-24.04-arm"}')[matrix.platform] }}
     continue-on-error: ${{ matrix.platform != 'linux-x86_64' }}
     strategy:
       fail-fast: false
@@ -178,7 +177,7 @@ jobs:
       # has no demo for.
       matrix:
         module: ${{ fromJSON(needs.plan.outputs.build) }}
-        platform: [linux-x86_64, linux-arm64, macos-arm64]
+        platform: [linux-x86_64, linux-arm64]
     steps:
       - uses: actions/checkout@v4
       # Each module is its own workspace with its own Cargo.lock (see those
@@ -196,9 +195,7 @@ jobs:
           scripts/build-module.sh "${{ matrix.module }}" dist
           # And the archive a program links the module into (ticket 141),
           # with the system libraries it needs at that link beside it.
-          if [[ "${{ matrix.platform }}" == linux-* ]]; then
-            scripts/build-module-static.sh "${{ matrix.module }}" dist
-          fi
+          scripts/build-module-static.sh "${{ matrix.module }}" dist
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -273,10 +270,8 @@ jobs:
           gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-linux-x86_64.so"
           gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-linux-x86_64.a"
           gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-linux-x86_64.a.libs"
-          # The other platforms, as far as the previous release had them.
-          for p in linux-arm64 macos-arm64; do
-            gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-${p}.*" || true
-          done
+          # Linux ARM, as far as the previous release had it.
+          gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-linux-arm64.*" || true
           if [[ "${{ contains(fromJSON(needs.plan.outputs.wasm), matrix.module) }}" == true ]]; then
             gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-wasm32.a"
           fi
@@ -295,11 +290,6 @@ jobs:
         with:
           name: module-${{ matrix.module }}-linux-arm64
           path: dist/*-linux-arm64.*
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        with:
-          name: module-${{ matrix.module }}-macos-arm64
-          path: dist/*-macos-arm64.*
           if-no-files-found: ignore
       - if: contains(fromJSON(needs.plan.outputs.wasm), matrix.module)
         uses: actions/upload-artifact@v4
@@ -849,9 +839,11 @@ jobs:
               \"${p}-static\": { \"asset\": \"${m}-${p}.a\", \"sha256\": \"$(sum ${m}-${p}.a)\", \"link\": ${libs} }"
               fi
             done
-            # The shared module on the other platforms, where it built.
+            # The shared module on Linux ARM, where it built. macOS and
+            # Windows are added by tags of their own
+            # (publish-modules-platform.yml).
             others=''
-            for p in linux-arm64 macos-arm64; do
+            for p in linux-arm64; do
               if [ -f "dist/${m}-${p}.so" ]; then
                 others="${others},
               \"${p}\": { \"asset\": \"${m}-${p}.so\", \"sha256\": \"$(sum ${m}-${p}.so)\" }"

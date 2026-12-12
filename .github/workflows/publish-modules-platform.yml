@@ -1,0 +1,149 @@
+# Every module for macOS or Windows, added to a version's release when a
+# tag asks for it (ticket 383): `v2.38.0-macos` builds macos-arm64,
+# `v2.38.0-windows` builds windows-x86_64 and windows-arm64, and both go
+# into the release `v2.38.0` that the version's own tag made — as
+# `<module>-<platform>.so`, with each module's `<module>.json` and
+# modules-index.json rewritten to name them. release.yml builds `code`
+# itself for the same tag.
+#
+# Every module is built: nothing is reused from an earlier release, since
+# a tag like this is rare and asked for. One that does not build on a
+# platform is left out there, and `code install` says it is not available.
+name: Publish modules (macOS, Windows)
+
+on:
+  push:
+    tags: ["v*-macos", "v*-windows"]
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      platforms: ${{ steps.plan.outputs.platforms }}
+      modules: ${{ steps.plan.outputs.modules }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          case "$tag" in
+            *-macos) version="${tag%-macos}"; platforms='["macos-arm64"]' ;;
+            *-windows) version="${tag%-windows}"; platforms='["windows-x86_64","windows-arm64"]' ;;
+          esac
+          repo_version="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+          if [[ "${version#v}" != "$repo_version" ]]; then
+            echo "::error::tag says ${version#v} but Cargo.toml says $repo_version"
+            exit 1
+          fi
+          gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null \
+            || { echo "::error::no release $version: tag $version first, then $tag"; exit 1; }
+          modules="$(ls -d crates/modules/*/ | xargs -n1 basename | jq -Rnc '[inputs]')"
+          {
+            echo "version=$version"
+            echo "platforms=$platforms"
+            echo "modules=$modules"
+          } >> "$GITHUB_OUTPUT"
+
+  # On Windows clang-cl compiles the runtime each module carries, and the C
+  # library is linked in statically, so a module needs no Visual C++
+  # runtime where it runs.
+  build:
+    name: Build ${{ matrix.module }} (${{ matrix.platform }})
+    needs: plan
+    runs-on: ${{ fromJSON('{"macos-arm64":"macos-latest","windows-x86_64":"windows-latest","windows-arm64":"windows-11-arm"}')[matrix.platform] }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.plan.outputs.modules) }}
+        platform: ${{ fromJSON(needs.plan.outputs.platforms) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CC_x86_64_pc_windows_msvc: clang-cl
+      CC_aarch64_pc_windows_msvc: clang-cl
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static C library (Windows)
+        if: runner.os == 'Windows'
+        run: echo "RUSTFLAGS=-C target-feature=+crt-static" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/modules/${{ matrix.module }}
+      - name: Compile
+        run: scripts/build-module.sh "${{ matrix.module }}" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: module-${{ matrix.module }}-${{ matrix.platform }}
+          path: dist/*-${{ matrix.platform }}.so
+
+  # Each module's json gets the platforms that built; then everything goes
+  # into the release one file at a time, as publish-modules.yml does (the
+  # secondary rate limit), and the site's catalog is rebuilt.
+  publish:
+    name: Add to the release
+    needs: [plan, build]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - uses: actions/download-artifact@v4
+        with:
+          path: built
+          pattern: module-*
+          merge-multiple: true
+      - name: Each module's json, with the new platforms
+        run: |
+          set -euo pipefail
+          v="${{ needs.plan.outputs.version }}"
+          mkdir -p dist
+          ls built
+          for m in $(jq -r '.[]' <<<'${{ needs.plan.outputs.modules }}'); do
+            gh release download "$v" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}.json" \
+              || { echo "::error::$v has no ${m}.json"; exit 1; }
+            for p in $(jq -r '.[]' <<<'${{ needs.plan.outputs.platforms }}'); do
+              f="built/${m}-${p}.so"
+              [ -f "$f" ] || { echo "::warning::$m did not build for $p"; continue; }
+              mv "$f" dist/
+              sum="$(sha256sum "dist/${m}-${p}.so" | cut -d' ' -f1)"
+              jq --arg p "$p" --arg a "${m}-${p}.so" --arg s "$sum" \
+                '.platforms[$p] = {asset: $a, sha256: $s}' "dist/${m}.json" > "dist/${m}.json.new"
+              mv "dist/${m}.json.new" "dist/${m}.json"
+            done
+          done
+          python3 src/scripts/module-index.py dist src > modules-index.json
+          python3 -m json.tool modules-index.json >/dev/null
+          mv modules-index.json dist/
+      - name: Attach to the release
+        run: |
+          set -euo pipefail
+          v="${{ needs.plan.outputs.version }}"
+          for f in $(find dist -maxdepth 1 -type f | sort); do
+            for try in 1 2 3 4 5; do
+              if gh release upload "$v" "$f" --clobber --repo "$GITHUB_REPOSITORY"; then
+                break
+              fi
+              [[ $try == 5 ]] && { echo "::error::could not attach $f"; exit 1; }
+              sleep 60
+            done
+          done
+      - name: Rebuild the site's module catalog
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main

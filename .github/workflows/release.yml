@@ -1,12 +1,23 @@
 name: Release
 
+# A version's tag (`v2.38.0`) releases it for Linux, x86_64 and ARM. macOS
+# and Windows are built only when asked for, by a tag of their own on the
+# same commit: `v2.38.0-macos`, `v2.38.0-windows`. Those add their archives
+# to the release `v2.38.0` already made; nothing else runs for them here
+# (the modules: publish-modules-platform.yml).
 on:
   push:
     tags: ["v*"]
   # Manual dry-run: builds and uploads an Actions artifact but does not create
   # a GitHub Release (see the `if: github.ref_type == 'tag'` guards below), so
   # the packaging can be exercised without cutting a real tag.
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Which platforms to build"
+        type: choice
+        options: [linux, macos, windows]
+        default: linux
 
 env:
   CARGO_TERM_COLOR: always
@@ -15,21 +26,56 @@ permissions:
   contents: write
 
 jobs:
+  # Which platforms, from the tag: `-macos` and `-windows` name theirs; a
+  # version's own tag is Linux. And the version they are of, `v2.38.0`
+  # either way.
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      platforms: ${{ steps.plan.outputs.platforms }}
+      version: ${{ steps.plan.outputs.version }}
+      kind: ${{ steps.plan.outputs.kind }}
+    steps:
+      - id: plan
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.ref_type }}" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+            case "$tag" in
+              *-macos) kind=macos; version="${tag%-macos}" ;;
+              *-windows) kind=windows; version="${tag%-windows}" ;;
+              *-*) echo "::error::$tag: a release tag is vX.Y.Z, vX.Y.Z-macos or vX.Y.Z-windows"; exit 1 ;;
+              *) kind=linux; version="$tag" ;;
+            esac
+          else
+            kind="${{ inputs.platforms }}"
+            version="dev-${GITHUB_SHA}"
+          fi
+          case "$kind" in
+            linux) platforms='[{"platform":"x86_64-linux","runner":"ubuntu-latest"},{"platform":"aarch64-linux","runner":"ubuntu-24.04-arm"}]' ;;
+            macos) platforms='[{"platform":"aarch64-macos","runner":"macos-latest"}]' ;;
+            windows) platforms='[{"platform":"x86_64-windows","runner":"windows-latest"},{"platform":"aarch64-windows","runner":"windows-11-arm"}]' ;;
+          esac
+          {
+            echo "platforms=$platforms"
+            echo "version=$version"
+            echo "kind=$kind"
+          } >> "$GITHUB_OUTPUT"
+
   # Each platform built on a machine of its own kind (ticket 383), as
-  # `code-<tag>-<platform>.tar.gz`, the name cdlvsm looks for.
+  # `code-<version>-<platform>.tar.gz`, the name cdlvsm looks for.
   build-release:
     name: Build ${{ matrix.platform }}
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: x86_64-linux
-            runner: ubuntu-latest
-          - platform: aarch64-linux
-            runner: ubuntu-24.04-arm
-          - platform: aarch64-macos
-            runner: macos-latest
+        include: ${{ fromJSON(needs.plan.outputs.platforms) }}
     runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -62,6 +108,16 @@ jobs:
           rm -fv "$(brew --prefix)"/lib/libzstd*.dylib
           find "$prefix/lib/" -maxdepth 2 -name 'libunwind*' -print -delete
 
+      # Built from source the first time, then from the Actions cache. The C
+      # library is linked in statically, LLVM's and `code`'s alike, so
+      # `code` needs no Visual C++ runtime installed to run.
+      - name: Install LLVM 17 (Windows)
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/llvm17-windows
+      - name: Static C library (Windows)
+        if: runner.os == 'Windows'
+        run: echo "RUSTFLAGS=-C target-feature=+crt-static" >> "$GITHUB_ENV"
+
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
@@ -72,7 +128,7 @@ jobs:
         if: github.ref_type == 'tag'
         run: |
           set -euo pipefail
-          v="${{ github.ref_name }}"
+          v="${{ needs.plan.outputs.version }}"
           v="${v#v}"
           # Perl, not `sed -i`, whose syntax differs between GNU and macOS.
           for toml in Cargo.toml crates/code-launcher/Cargo.toml; do
@@ -113,12 +169,7 @@ jobs:
 
       - name: Determine version string
         id: version
-        run: |
-          if [[ "${{ github.ref_type }}" == "tag" ]]; then
-            echo "version=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=dev-${{ github.sha }}" >> "$GITHUB_OUTPUT"
-          fi
+        run: echo "version=${{ needs.plan.outputs.version }}" >> "$GITHUB_OUTPUT"
 
       - name: Package tarball
         run: |
@@ -126,8 +177,10 @@ jobs:
           v="${{ steps.version.outputs.version }}"
           stage="code-${v}-${{ matrix.platform }}"
           mkdir -p "$stage"
-          cp target/release/code-launcher "$stage/code"
-          cp target/release/code "$stage/code-driver"
+          x=""
+          [[ "${{ runner.os }}" == Windows ]] && x=.exe
+          cp "target/release/code-launcher$x" "$stage/code$x"
+          cp "target/release/code$x" "$stage/code-driver$x"
           cp LICENSE "$stage/"
           tar -czf "${stage}.tar.gz" "$stage"
           ls -1 ./*.tar.gz
@@ -139,10 +192,15 @@ jobs:
           path: "*.tar.gz"
 
   # One release with every platform's archive, once all of them built.
+  # A version's tag makes the release with Linux's archives, once both
+  # built. A macOS or Windows tag adds what built of its own to that
+  # release, which must already exist.
   publish:
-    name: Create GitHub Release
-    needs: build-release
-    if: github.ref_type == 'tag'
+    name: Publish to the release
+    needs: [plan, build-release]
+    if: >-
+      github.ref_type == 'tag' && !cancelled()
+      && (needs.plan.outputs.kind != 'linux' || needs.build-release.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -152,8 +210,21 @@ jobs:
       - run: ls -1 ./*.tar.gz
 
       - name: Create GitHub Release
-        if: github.ref_type == 'tag'
+        if: needs.plan.outputs.kind == 'linux'
         uses: softprops/action-gh-release@v2
         with:
           files: "*.tar.gz"
           generate_release_notes: true
+
+      - name: Add to the version's release
+        if: needs.plan.outputs.kind != 'linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          v="${{ needs.plan.outputs.version }}"
+          gh release view "$v" --repo "$GITHUB_REPOSITORY" >/dev/null \
+            || { echo "::error::no release $v: tag $v first, then ${GITHUB_REF_NAME}"; exit 1; }
+          for f in ./*.tar.gz; do
+            gh release upload "$v" "$f" --clobber --repo "$GITHUB_REPOSITORY"
+          done

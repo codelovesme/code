@@ -34,7 +34,7 @@ native-modules = ["dep:libloading"]
 install = ["dep:serde", "dep:serde_json"]
 
 [dependencies]
-inkwell = { version = "0.4", features = ["llvm17-0"], optional = true }
+inkwell = { version = "0.4", default-features = false, features = ["llvm17-0", "target-x86", "target-aarch64", "target-webassembly"], optional = true }
 libloading = { version = "0.8", optional = true }
 # Two things, and no longer optional because the second is not: `memfd_create`,
 # so an organelle loaded twice is two organelles rather than two names for one
@@ -64,5 +64,11 @@ sha2 = "0.10"
 # wasm32-unknown-unknown, so `emit Timestamp to core` needs the browser's
 # `Date.now()` (see `interpreter::unix_seconds`). A native build never sees
 # this dependency.
+# `code build` on Windows finds Visual C++'s `link.exe` the way cargo's own
+# build scripts do (`lib.rs`'s `msvc_tool`). Already in the tree as a build
+# dependency.
+[target.'cfg(windows)'.dependencies]
+cc = "1"
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"

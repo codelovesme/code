@@ -1,12 +1,17 @@
 name: CI
 
+# Linux on every push and pull request. macOS and Windows only when started
+# by hand (`gh workflow run ci.yml --ref <branch>`) or by their own tag,
+# `vX.Y.Z-macos` / `vX.Y.Z-windows`, as their releases are (release.yml).
 on:
   push:
     branches: [main]
-    # A release tag runs the macOS tests too (`platforms` below).
+    # `vX.Y.Z-macos` runs the macOS tests, `vX.Y.Z-windows` the Windows
+    # ones; `vX.Y.Z` itself is Linux alone (the owner, 2026-12-06/08).
     tags: ["v*"]
   pull_request:
     branches: [main]
+  workflow_dispatch: {}
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -124,19 +129,16 @@ jobs:
         run: cargo test --workspace
 
   # Linux ARM and Apple-silicon Macs (ticket 383): the whole workspace,
-  # built and tested on a machine of each kind. No service containers here;
-  # the MongoDB/S3/Azure tests skip themselves without their variables, and
-  # run on the x86_64 job above.
-  #
-  # macOS only for a release tag (the owner, 2026-12-08): pull requests and
-  # pushes to main run Linux ARM alone. The other macOS workflows (release,
-  # publish-modules, publish-editor-vsix) are tag-only already.
+  # built and tested on a machine of each kind; the Mac only in a run
+  # started by hand or by a `-macos` tag. No service containers here; the
+  # MongoDB/S3/Azure tests skip themselves without their variables, and run
+  # on the x86_64 job above.
   platforms:
     name: Build + test (${{ matrix.runner }})
     strategy:
       fail-fast: false
       matrix:
-        runner: ${{ fromJSON(github.ref_type == 'tag' && '["ubuntu-24.04-arm", "macos-latest"]' || '["ubuntu-24.04-arm"]') }}
+        runner: ${{ fromJSON((github.event_name == 'workflow_dispatch' || endsWith(github.ref_name, '-macos')) && '["ubuntu-24.04-arm","macos-latest"]' || '["ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -172,6 +174,86 @@ jobs:
 
       - name: Tests
         run: cargo test --workspace --no-fail-fast
+
+  # Windows x86_64 and ARM (ticket 383 step 3). The C runtime, which every
+  # module compiles into itself (code-native); the interpreter loading `.dll`
+  # modules; then `code` with LLVM, building the same program with
+  # Visual C++'s linker. Only in a run started by hand or by a `-windows`
+  # tag. clang-cl compiles the runtime; the C library is linked in
+  # statically, so a module needs nothing of Visual C++ installed where it
+  # runs.
+  windows:
+    name: Windows (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch' || endsWith(github.ref_name, '-windows')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CC_x86_64_pc_windows_msvc: clang-cl
+      CC_aarch64_pc_windows_msvc: clang-cl
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Toolchain
+        run: |
+          rustc -vV
+          clang-cl --version
+
+      - name: Build code (interpreter)
+        run: cargo build -p code --no-default-features --features native-modules,install
+
+      - name: Build arrays and console
+        run: |
+          for m in arrays console; do
+            (cd "crates/modules/$m" && cargo build --release)
+          done
+
+      - name: README example, interpreted
+        run: |
+          mkdir demo
+          cp crates/modules/arrays/target/release/arrays.dll demo/arrays.so
+          cp crates/modules/console/target/release/console.dll demo/console.so
+          cd demo
+          cat > main.code <<'CODE'
+          user = { name = "ada", wins = [1, 2, 3] }
+
+          link "arrays.so" as arrays
+          emit Length { value = user.wins } to arrays get n
+          assert n.value = 3
+
+          name = user.name
+          rounds = n.value
+
+          link "console.so" as term
+          emit Print { value = "$name won $rounds rounds" } to term
+          CODE
+          run="$(../target/debug/code.exe run main.code)"
+          echo "$run"
+          test "$run" = "ada won 3 rounds"
+
+      - uses: ./.github/actions/llvm17-windows
+
+      - name: Build code
+        run: cargo build -p code
+
+      - name: README example, built
+        run: |
+          cd demo
+          ../target/debug/code.exe build main.code
+          built="$(./build/main.exe)"
+          echo "$built"
+          test "$built" = "ada won 3 rounds"
+          run="$(../target/debug/code.exe run main.code)"
+          echo "$run"
+          test "$run" = "ada won 3 rounds"
 
   wasm-playground:
     name: code-wasm builds for wasm32 (playground)

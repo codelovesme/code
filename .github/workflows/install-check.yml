@@ -2,27 +2,55 @@
 # (ticket 383): cdlvsm's install script, `cdlvsm install code`, `code init`,
 # `code install`, then the README's first example run and built. Against
 # the published release, so it runs once a tag's release and modules are
-# both out: by hand (`gh workflow run install-check.yml`), or after the
-# module workflow of a tag finishes.
+# both out: by hand (`gh workflow run install-check.yml -f platform=…`), or
+# after the module workflow of a tag finishes — Linux after a version's
+# tag, macOS or Windows after a tag of theirs (`v2.38.0-macos`).
 name: Install check
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Which platform to check"
+        type: choice
+        options: [linux, macos, windows]
+        default: linux
   workflow_run:
-    workflows: ["Publish modules"]
+    workflows: ["Publish modules", "Publish modules (macOS, Windows)"]
     types: [completed]
 
 permissions:
   contents: read
 
 jobs:
+  which:
+    name: Which platform
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      platform: ${{ steps.which.outputs.platform }}
+    steps:
+      - id: which
+        run: |
+          if [[ "${{ github.event_name }}" == workflow_dispatch ]]; then
+            p="${{ inputs.platform }}"
+          else
+            case "${{ github.event.workflow_run.head_branch }}" in
+              *-macos) p=macos ;;
+              *-windows) p=windows ;;
+              *) p=linux ;;
+            esac
+          fi
+          echo "platform=$p" >> "$GITHUB_OUTPUT"
+
   install:
     name: Install on ${{ matrix.runner }}
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    needs: which
+    if: needs.which.outputs.platform != 'windows'
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        runner: ${{ fromJSON(needs.which.outputs.platform == 'macos' && '["macos-latest"]' || '["ubuntu-latest","ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Install cdlvsm, then Code
@@ -60,3 +88,60 @@ jobs:
           built="$(./build/demo)"
           echo "$built"
           test "$built" = "ada won 3 rounds"
+
+  # Windows, the way a Windows user takes it: PowerShell, cdlvsm's
+  # install.ps1, and the `code.cmd` shim `--link` writes. Its directory goes
+  # first on PATH: the runner has Visual Studio Code, whose own `code` is
+  # on PATH already. `code build` links with the runner's Visual C++.
+  install-windows:
+    name: Install on ${{ matrix.runner }}
+    needs: which
+    if: needs.which.outputs.platform == 'windows'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Install cdlvsm, then Code
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          irm https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.ps1 | iex
+          $bin = Join-Path $env:LOCALAPPDATA 'cdlvsm\bin'
+          $bin | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          $env:Path = "$bin;$env:Path"
+          cdlvsm install code --link
+          code --version
+      - name: A new project, its modules, the README's first example
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          mkdir demo | Out-Null
+          cd demo
+          code init
+          code install arrays
+          code install console
+          Set-Content -Path main.code -Value @'
+          user = { name = "ada", wins = [1, 2, 3] }
+
+          link "arrays.so" as arrays
+          emit Length { value = user.wins } to arrays get n
+          assert n.value = 3
+
+          name = user.name
+          rounds = n.value
+
+          link "console.so" as term
+          emit Print { value = "$name won $rounds rounds" } to term
+          '@
+          $run = code run
+          $run
+          if ($run -ne 'ada won 3 rounds') { throw "code run printed '$run'" }
+          code build
+          $built = & .\build\demo.exe
+          $built
+          if ($built -ne 'ada won 3 rounds') { throw "the built program printed '$built'" }

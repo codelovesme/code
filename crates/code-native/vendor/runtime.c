@@ -16,12 +16,24 @@
 #ifdef CODE_WASM
 #include "wasm_shim.h"
 #else
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#define _CRT_SECURE_NO_WARNINGS
+#define _CRT_NONSTDC_NO_WARNINGS
+#include <windows.h>
+#include <fcntl.h>
+#include <io.h>
+#include <malloc.h>
+#include <sys/stat.h>
+#else
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <unistd.h>
-#include <math.h>
 #include <pthread.h>
+#endif
+#include <math.h>
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,6 +68,101 @@ posix_spawn_file_actions_addchdir(posix_spawn_file_actions_t *actions,
 #endif
 
 #include "code_abi.h"
+
+#if defined(_WIN32) && !defined(CODE_WASM)
+/* Windows: the few POSIX calls this file makes, in Windows' own terms, so
+ * the code below reads the same on every system. */
+typedef intptr_t ssize_t;
+#define RTLD_NOW 0
+/* Every descriptor here is a file copied byte for byte, and none is meant
+ * for a child: binary, not inherited. */
+#define O_CLOEXEC (_O_BINARY | _O_NOINHERIT)
+#define open _open
+#define read(fd, buf, n) _read((fd), (buf), (unsigned)(n))
+#define write(fd, buf, n) _write((fd), (buf), (unsigned)(n))
+#define close _close
+#define unlink _unlink
+#define strdup _strdup
+
+static char code_dl_error[512];
+
+/* `LoadLibrary` takes backslashes, and searches for a relative name the way
+ * it searches for a system library: the path is made whole first, as
+ * `dlopen` takes a path with a slash as written. The library's own
+ * dependencies are then looked for beside it. */
+static void *dlopen(const char *path, int flags) {
+    (void)flags;
+    char slashed[MAX_PATH * 4], full[MAX_PATH * 4];
+    snprintf(slashed, sizeof slashed, "%s", path);
+    for (char *c = slashed; *c; c++) {
+        if (*c == '/') *c = '\\';
+    }
+    DWORD n = GetFullPathNameA(slashed, sizeof full, full, NULL);
+    const char *name = n > 0 && n < sizeof full ? full : slashed;
+    HMODULE lib = LoadLibraryExA(name, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+    if (!lib) {
+        DWORD e = GetLastError();
+        int len = snprintf(code_dl_error, sizeof code_dl_error, "error %lu: ", (unsigned long)e);
+        FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, e, 0,
+                       code_dl_error + len, (DWORD)(sizeof code_dl_error - (size_t)len), NULL);
+    }
+    return (void *)lib;
+}
+static void *dlsym(void *lib, const char *name) {
+    return (void *)(uintptr_t)GetProcAddress((HMODULE)lib, name);
+}
+static int dlclose(void *lib) {
+    return FreeLibrary((HMODULE)lib) ? 0 : -1;
+}
+static const char *dlerror(void) {
+    return code_dl_error;
+}
+
+typedef SRWLOCK pthread_mutex_t;
+#define PTHREAD_MUTEX_INITIALIZER SRWLOCK_INIT
+#define pthread_mutex_init(m, attr) (InitializeSRWLock(m), 0)
+#define pthread_mutex_lock(m) AcquireSRWLockExclusive(m)
+#define pthread_mutex_unlock(m) ReleaseSRWLockExclusive(m)
+typedef CONDITION_VARIABLE pthread_cond_t;
+#define PTHREAD_COND_INITIALIZER CONDITION_VARIABLE_INIT
+#define pthread_cond_broadcast(c) WakeAllConditionVariable(c)
+
+#define CLOCK_REALTIME 0
+#define CLOCK_MONOTONIC 1
+static int clock_gettime(int clock, struct timespec *t) {
+    if (clock == CLOCK_MONOTONIC) {
+        LARGE_INTEGER freq, now;
+        QueryPerformanceFrequency(&freq);
+        QueryPerformanceCounter(&now);
+        t->tv_sec = (time_t)(now.QuadPart / freq.QuadPart);
+        t->tv_nsec = (long)((now.QuadPart % freq.QuadPart) * 1000000000LL / freq.QuadPart);
+        return 0;
+    }
+    return timespec_get(t, TIME_UTC) ? 0 : -1;
+}
+
+/* Until the absolute `deadline` on `CLOCK_REALTIME`, as POSIX has it. */
+static int pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m,
+                                  const struct timespec *deadline) {
+    struct timespec now;
+    clock_gettime(CLOCK_REALTIME, &now);
+    long long ms = (long long)(deadline->tv_sec - now.tv_sec) * 1000
+                   + (deadline->tv_nsec - now.tv_nsec) / 1000000;
+    if (ms < 0) ms = 0;
+    return SleepConditionVariableSRW(c, m, (DWORD)ms, 0) ? 0 : 1;
+}
+
+static void *memmem(const void *hay, size_t hay_len, const void *needle, size_t needle_len) {
+    const unsigned char *h = (const unsigned char *)hay;
+    if (needle_len == 0) return (void *)h;
+    for (size_t i = 0; i + needle_len <= hay_len; i++) {
+        if (h[i] == *(const unsigned char *)needle && memcmp(h + i, needle, needle_len) == 0) {
+            return (void *)(h + i);
+        }
+    }
+    return NULL;
+}
+#endif
 
 /* A list's or object's count, slots and keys (`code_abi.h`). */
 #define LEN(v) code_list_len(v)
@@ -1617,12 +1724,24 @@ void code_core_dispatch(CodeValue *out, const CodeValue *particle) {
         code_number(&off, code_host_tz_offset());
     #else
         time_t now = time(NULL);
+    #ifdef _WIN32
+        /* No `tm_gmtoff`: UTC's fields read back as local time, and the
+         * difference is the offset. */
+        struct tm utc;
+        time_t as_local = (time_t)-1;
+        if (gmtime_s(&utc, &now) == 0) {
+            utc.tm_isdst = -1;
+            as_local = mktime(&utc);
+        }
+        code_number(&off, as_local == (time_t)-1 ? 0.0 : difftime(now, as_local) / 60.0);
+    #else
         struct tm local;
         if (localtime_r(&now, &local) == NULL) {
             code_number(&off, 0.0);
         } else {
             code_number(&off, (double)local.tm_gmtoff / 60.0);
         }
+    #endif
     #endif
         code_make_result(out, "TimezoneOffsetResult", &off);
         code_release(&off);
@@ -1861,6 +1980,28 @@ static NativeHandle *host_native(const CodeHostModule *supplied, char *err, size
  * `.code` library runs its top level. */
 /* A temporary image file's name, gone once it is loaded or not needed
  * (macOS); a memfd's `/proc` path has nothing to remove. */
+#if defined(_WIN32) && !defined(CODE_WASM)
+/* Windows keeps a loaded library's file, so an image cannot be removed while
+ * its program runs: each program's first image removes those of programs
+ * that have ended, once. One still loaded refuses, and stays. */
+static void sweep_images(void) {
+    static volatile LONG swept = 0;
+    if (InterlockedExchange(&swept, 1)) return;
+    char dir[MAX_PATH], pattern[MAX_PATH + 32], old[MAX_PATH + 300];
+    DWORD dir_len = GetTempPathA(sizeof dir, dir);
+    if (dir_len == 0 || dir_len >= sizeof dir) return;
+    snprintf(pattern, sizeof pattern, "%scode-module-*.dll", dir);
+    WIN32_FIND_DATAA found;
+    HANDLE each = FindFirstFileA(pattern, &found);
+    if (each == INVALID_HANDLE_VALUE) return;
+    do {
+        snprintf(old, sizeof old, "%s%s", dir, found.cFileName);
+        DeleteFileA(old);
+    } while (FindNextFileA(each, &found));
+    FindClose(each);
+}
+#endif
+
 static void forget_image(char *image_path) {
 #if !defined(CODE_WASM) && !defined(__linux__)
     if (image_path[0]) {
@@ -1885,6 +2026,22 @@ static int module_image(const char *path, int *marked, char *image_path, size_t 
     int image = memfd_create("code-module", MFD_CLOEXEC);
     if (image >= 0) {
         snprintf(image_path, image_len, "/proc/self/fd/%d", image);
+    }
+#elif defined(_WIN32)
+    sweep_images();
+    static volatile LONG next_image = 0;
+    char dir[MAX_PATH];
+    DWORD dir_len = GetTempPathA(sizeof dir, dir);
+    int image = -1;
+    if (dir_len > 0 && dir_len < sizeof dir) {
+        /* `.dll`, or the loader adds it to the name. */
+        snprintf(image_path, image_len, "%scode-module-%lu-%ld.dll", dir,
+                 (unsigned long)GetCurrentProcessId(), (long)InterlockedIncrement(&next_image));
+        image = _open(image_path, _O_CREAT | _O_EXCL | _O_WRONLY | O_CLOEXEC,
+                      _S_IREAD | _S_IWRITE);
+    }
+    if (image < 0) {
+        image_path[0] = '\0';
     }
 #else
     const char *tmp = getenv("TMPDIR");
@@ -1931,6 +2088,15 @@ static int module_image(const char *path, int *marked, char *image_path, size_t 
         memmove(buf, buf + have - carried, carried);
     }
     close(src);
+#ifdef _WIN32
+    /* Held read-only: the loader will not open a file someone may still
+     * write to. */
+    close(image);
+    image = open(image_path, O_RDONLY | O_CLOEXEC);
+    if (image < 0) {
+        forget_image(image_path);
+    }
+#endif
     return image;
 #else
     (void)path;
@@ -4282,7 +4448,7 @@ void code_runtime_link(CodeValue *out, const CodeValue *path, const char *name) 
      * the handful of string functions this file actually needed, and one
      * more would be a header change for a single character search. */
     for (const char *c = text; *c; c++) {
-        if (*c == '/') {
+        if (*c == '/' || *c == '\\') {
             has_slash = 1;
             break;
         }
@@ -4919,10 +5085,10 @@ static void text_push_number(TextBuf *t, double d) {
             if (v >= 1e15) {
                 break;
             }
-            unsigned long long near = (unsigned long long)(v + 0.5);
+            unsigned long long nearest = (unsigned long long)(v + 0.5); /* not `near`: a macro on Windows */
             unsigned long long found = 0;
             for (int step = 0; step < 3 && !found; step++) {
-                unsigned long long c = step == 0 ? near : step == 1 ? near + 1 : near - 1;
+                unsigned long long c = step == 0 ? nearest : step == 1 ? nearest + 1 : nearest - 1;
                 if (c != 0 && (double)c / scale == a) {
                     found = c;
                 }
@@ -5559,6 +5725,10 @@ static size_t system_room(void *m) {
 #elif defined(__APPLE__)
 static size_t system_room(void *m) {
     return malloc_size(m);
+}
+#elif defined(_WIN32)
+static size_t system_room(void *m) {
+    return _msize(m);
 }
 #else
 static size_t system_room(void *m) {
