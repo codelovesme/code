@@ -5085,10 +5085,10 @@ static void text_push_number(TextBuf *t, double d) {
             if (v >= 1e15) {
                 break;
             }
-            unsigned long long near = (unsigned long long)(v + 0.5);
+            unsigned long long nearest = (unsigned long long)(v + 0.5); /* not `near`: a macro on Windows */
             unsigned long long found = 0;
             for (int step = 0; step < 3 && !found; step++) {
-                unsigned long long c = step == 0 ? near : step == 1 ? near + 1 : near - 1;
+                unsigned long long c = step == 0 ? nearest : step == 1 ? nearest + 1 : nearest - 1;
                 if (c != 0 && (double)c / scale == a) {
                     found = c;
                 }
@@ -5727,8 +5727,8 @@ static size_t system_room(void *m) {
     return malloc_size(m);
 }
 #elif defined(_WIN32)
-static size_t block_room(void *block) {
-    return _msize(block);
+static size_t system_room(void *m) {
+    return _msize(m);
 }
 #else
 static size_t system_room(void *m) {
