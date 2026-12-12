@@ -9,11 +9,22 @@
 # Every module is built: nothing is reused from an earlier release, since
 # a tag like this is rare and asked for. One that does not build on a
 # platform is left out there, and `code install` says it is not available.
+#
+# Started by hand it is a dry run: every module is built for the platform
+# asked for, and nothing is published. The build jobs show which modules
+# build there.
 name: Publish modules (macOS, Windows)
 
 on:
   push:
     tags: ["v*-macos", "v*-windows"]
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Which platform to build every module for"
+        type: choice
+        options: [windows, macos]
+        default: windows
 
 permissions:
   contents: write
@@ -37,18 +48,24 @@ jobs:
       - id: plan
         run: |
           set -euo pipefail
-          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            tag="dry-run-${{ inputs.platforms }}"
+          else
+            tag="$GITHUB_REF_NAME"
+          fi
           case "$tag" in
             *-macos) version="${tag%-macos}"; platforms='["macos-arm64"]' ;;
             *-windows) version="${tag%-windows}"; platforms='["windows-x86_64","windows-arm64"]' ;;
           esac
-          repo_version="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
-          if [[ "${version#v}" != "$repo_version" ]]; then
-            echo "::error::tag says ${version#v} but Cargo.toml says $repo_version"
-            exit 1
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+            repo_version="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+            if [[ "${version#v}" != "$repo_version" ]]; then
+              echo "::error::tag says ${version#v} but Cargo.toml says $repo_version"
+              exit 1
+            fi
+            gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null \
+              || { echo "::error::no release $version: tag $version first, then $tag"; exit 1; }
           fi
-          gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null \
-            || { echo "::error::no release $version: tag $version first, then $tag"; exit 1; }
           modules="$(ls -d crates/modules/*/ | xargs -n1 basename | jq -Rnc '[inputs]')"
           {
             echo "version=$version"
@@ -97,7 +114,7 @@ jobs:
   publish:
     name: Add to the release
     needs: [plan, build]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

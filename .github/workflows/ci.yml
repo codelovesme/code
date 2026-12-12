@@ -255,6 +255,11 @@ jobs:
           echo "$run"
           test "$run" = "ada won 3 rounds"
 
+      # The whole suite, as Linux and macOS run it. Every module is built
+      # for Windows by publish-modules-platform.yml (by hand: a dry run).
+      - name: Tests
+        run: cargo test --workspace --no-fail-fast
+
   wasm-playground:
     name: code-wasm builds for wasm32 (playground)
     runs-on: ubuntu-latest
