@@ -1,5 +1,6 @@
-// The default wasm half of a browser module. Arrays/strings additionally
-// include browser_length.rs for their pure Length handler.
+// The default wasm half of a browser module whose work is the page's (dom,
+// storage, timer, …). A module whose work is pure (math, strings, arrays) has
+// no page half: its Rust answers in wasm over `code-native`, as on a machine.
 //
 // **A module speaks particles, in both directions.** Toward the language
 // that has always been true; toward the page it was not — a module used to

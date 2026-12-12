@@ -348,7 +348,11 @@ impl Expression {
                     ))),
                 ),
                 Op::Object(dst, fields) => {
-                    let mut object = Vec::with_capacity(fields.len());
+                    // Names written down are told apart by the parser; one
+                    // built while running may meet another (`ObjectFields::put`).
+                    let computed = fields.iter().any(|(key, _)| matches!(key, Key::Value(_)));
+                    let mut object =
+                        crate::value::ObjectFields::from(Vec::with_capacity(fields.len()));
                     for (key, value) in fields {
                         let key = match key {
                             Key::Literal(k) => k.clone(),
@@ -362,9 +366,14 @@ impl Expression {
                                 }
                             },
                         };
-                        object.push((key, values[*value].take().unwrap().into_owned()));
+                        let value = values[*value].take().unwrap().into_owned();
+                        if computed {
+                            object.put(key, value);
+                        } else {
+                            object.push((key, value));
+                        }
                     }
-                    (*dst, Cow::Owned(Value::Object(Rc::new(object.into()))))
+                    (*dst, Cow::Owned(Value::Object(Rc::new(object))))
                 }
                 Op::Text(dst, parts) => {
                     let mut text = String::new();

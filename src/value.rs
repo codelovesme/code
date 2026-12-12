@@ -73,6 +73,16 @@ impl ObjectFields {
         found
     }
 
+    /// Adds a field that may already be there, as an object literal with a
+    /// computed name does: an object has each field once, so a name already
+    /// given keeps its place and takes the later value (what `+` does).
+    pub(crate) fn put(&mut self, key: String, value: Value) {
+        match self.position(&key) {
+            Some(at) => self.entries[at].1 = value,
+            None => self.push((key, value)),
+        }
+    }
+
     pub fn push(&mut self, entry: (String, Value)) {
         if let Some(index) = self.index.get_mut() {
             match index.positions.entry(entry.0.clone()) {

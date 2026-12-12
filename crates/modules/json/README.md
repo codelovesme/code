@@ -31,7 +31,7 @@ Stringify { value, pretty? }  → StringifyResult { value }
 
 | Field | Kind | Default | Meaning |
 |---|---|---|---|
-| `Parse.text` | String | — | the JSON document. A missing or non-string `text`, or text that isn't valid JSON, comes back as an `Exception` |
+| `Parse.text` | String | — | the JSON document. A missing or non-string `text`, or text that isn't valid JSON, comes back as an `Exception` naming the byte where reading stopped (see *Strict* below) |
 | `Stringify.value` | any | `null` | the value to serialize — `Stringify { }` serializes `null` |
 | `Stringify.pretty` | Bool | `false` | `true` indents nested structure with two spaces; `false` is compact, byte-for-byte what `"$value"` produces |
 
@@ -41,10 +41,30 @@ string. Both wrap their payload the way every handler in this repo does —
 
 ## In a browser
 
-Built for wasm the module is the same two handlers with the page's `JSON`
-behind them, under the same rules below — so a page can keep a value as text
-with `storage` and read it back. Its half is `page.mjs`, which `code build
---target wasm` writes into the page's `host.mjs`.
+Built for wasm the module is the same dispatch, linked into the page's
+program, so a page can keep a value as text with `storage` and read it back.
+Both handlers are the runtime's own JSON reader and writer
+(`code_json_parse`, `code_json_text` in `code_abi.h`), the ones a page's
+events and answers already travel through — one implementation for a machine
+and a page. There is no JavaScript half since 2.38: a page is never asked,
+and a program built before 2.38 has to be rebuilt to run on a 2.38 page.
+
+## Strict
+
+`Parse` reads JSON's grammar and nothing more — what `JSON.parse` refuses,
+it refuses:
+
+- no leading zeros (`01`), no bare point (`1.`, `.5`), no trailing commas, no
+  comments, no `NaN`;
+- no raw control character inside a string (`\t` must be written escaped);
+- nothing after the value but whitespace (`[1] [2]` is refused);
+- no more than 512 levels of nesting — a deeper document is refused rather
+  than followed, since following it would run the stack out;
+- a string holding `\u0000` is refused, since a text here ends at its first
+  zero byte; half a surrogate pair reads as U+FFFD.
+
+A key written twice keeps its first place and its last value, as
+`JSON.parse` does.
 
 ## `_class` is dropped, nothing else is
 
@@ -106,7 +126,11 @@ and returns a whole value. A document too large to hold in memory is a
 different problem than this module solves.
 
 **`Stringify` compact output is not just "close to" `"$value"` — it is the
-same bytes.** If that ever stops being true it is a bug in one of the two.
+same bytes**, with two exceptions that are JSON's: a text on its own is
+quoted (`"$value"` of a text is the text), and every control character in a
+text is escaped (`\r` as `\r`, the rare ones as `\u00xx`), where
+interpolation escapes only a newline, a tab, a quote and a backslash. Any
+other difference is a bug in one of the two.
 
 ## Build
 

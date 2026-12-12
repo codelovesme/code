@@ -424,8 +424,6 @@ pub(crate) fn compile_to_object_traced(
                 i8_ptr_ptr_ty.into(),
                 i8_ptr_ty.into(),
                 i64_ty.into(),
-                i8_ptr_ty.into(),
-                i64_ty.into(),
             ],
             false,
         ),
@@ -494,6 +492,19 @@ pub(crate) fn compile_to_object_traced(
         ),
         None,
     );
+    let fn_drop_last = module.add_function(
+        "code_drop_last",
+        void_ty.fn_type(&[i8_ptr_ty.into()], false),
+        None,
+    );
+    let fn_slice_to_end = module.add_function(
+        "code_slice_to_end",
+        void_ty.fn_type(
+            &[i8_ptr_ty.into(), i8_ptr_ty.into(), i8_ptr_ty.into()],
+            false,
+        ),
+        None,
+    );
     let fn_set_at = module.add_function(
         "code_set_at",
         void_ty.fn_type(
@@ -511,6 +522,7 @@ pub(crate) fn compile_to_object_traced(
         ),
         None,
     );
+    let fn_add_field = module.add_function("code_add_field", fn_set_at.get_type(), None);
     let fn_field = module.add_function(
         "code_field",
         void_ty.fn_type(
@@ -790,6 +802,11 @@ pub(crate) fn compile_to_object_traced(
         i32_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
         None,
     );
+    let fn_class_hash = module.add_function(
+        "code_class_hash",
+        i32_ty.fn_type(&[i8_ptr_ty.into()], false),
+        None,
+    );
     let fn_is_type = module.add_function(
         "code_is_type",
         i32_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
@@ -1017,7 +1034,10 @@ pub(crate) fn compile_to_object_traced(
         fn_add_take,
         fn_take_last,
         fn_set_at,
+        fn_add_field,
         fn_slice_into,
+        fn_drop_last,
+        fn_slice_to_end,
         fn_field_ref,
         fn_index_ref,
         fn_operand_number,
@@ -1034,6 +1054,7 @@ pub(crate) fn compile_to_object_traced(
         fn_append_text,
         fn_not,
         fn_is_particle,
+        fn_class_hash,
         fn_is_type,
         types: Default::default(),
         type_nodes: HashMap::new(),
@@ -1090,7 +1111,6 @@ pub(crate) fn compile_to_object_traced(
         layouts: Default::default(),
         shapes: HashMap::new(),
         take_last_sites: take_last_sites(&program.statements),
-        object_templates: HashMap::new(),
         str_constants: HashMap::new(),
         likely_numbers: std::collections::HashSet::new(),
         mostly_empty: std::collections::HashSet::new(),
@@ -1103,6 +1123,11 @@ pub(crate) fn compile_to_object_traced(
         scalar_slots: HashMap::new(),
         location_slot,
         handler_fns: HashMap::new(),
+        direct_fns: HashMap::new(),
+        answer_shapes: HashMap::new(),
+        split_answers: HashMap::new(),
+        current_handler: None,
+        null_value: None,
         flows: false,
         flows_self: false,
         tracing,
@@ -1124,8 +1149,8 @@ pub(crate) fn compile_to_object_traced(
     // a chain of handler calls resolve at all, whatever order they are
     // written in.
     gen.declare_handlers(&program.statements)?;
-    gen.kinds = crate::kinds::of_program(program);
     gen.layouts = crate::infer::field_layouts(program);
+    gen.kinds = crate::kinds::of_program_reading(program, &gen.layouts.numbers);
     gen.types = crate::types::Types::of(program);
     gen.scalar_names = gen.kinds.top.clone();
     // Decide opt-in after all handlers are known. Executable and wasm
@@ -1287,6 +1312,7 @@ pub(crate) fn compile_to_object_traced(
     // 0.22 s, for Aquarium's release build 1.5 → 2.9 s.
     if release {
         crate::alias::tag(&context, &module, target == BuildTarget::Wasm);
+        mark_rare_paths(&context, &module);
     }
     let passes = if release { "default<O2>" } else { "mem2reg" };
     crate::timings::measure("IR passes", || {
@@ -1391,8 +1417,14 @@ struct Gen<'a, 'm> {
     fn_take_last: FunctionValue<'a>,
     /// `runtime.c`'s `code_set_at` — `xs[i] = v`, `fish.x = v`.
     fn_set_at: FunctionValue<'a>,
+    /// `runtime.c`'s `code_add_field` — `name = name + { key = value }`.
+    fn_add_field: FunctionValue<'a>,
     /// `runtime.c`'s `code_slice_into` — `name = name[from, to)`.
     fn_slice_into: FunctionValue<'a>,
+    /// `name = name[0, length - 1)`: `code_drop_last`.
+    fn_drop_last: FunctionValue<'a>,
+    /// `value[from, length)`: `code_slice_to_end`.
+    fn_slice_to_end: FunctionValue<'a>,
     /// `runtime.c`'s `code_field_ref` / `code_index_ref` — reading without
     /// copying (ticket 120).
     fn_field_ref: FunctionValue<'a>,
@@ -1413,6 +1445,9 @@ struct Gen<'a, 'm> {
     fn_append_text: FunctionValue<'a>,
     fn_not: FunctionValue<'a>,
     fn_is_particle: FunctionValue<'a>,
+    /// `code_class_hash`: the particle's class name hashed as `key_hash`
+    /// hashes it, so `_code_dispatch_this` can switch on it.
+    fn_class_hash: FunctionValue<'a>,
     /// `code_is_type`: `∈` a declared type or a label (ticket 123).
     fn_is_type: FunctionValue<'a>,
     /// The program's `type`s.
@@ -1561,7 +1596,6 @@ struct Gen<'a, 'm> {
     /// `code_object_literal`, and its address is the objects' shape.
     shapes: HashMap<Vec<String>, PointerValue<'a>>,
     take_last_sites: HashSet<usize>,
-    object_templates: HashMap<Vec<String>, (PointerValue<'a>, usize)>,
     /// One read-only value slot per string literal (`str_constant`).
     str_constants: HashMap<String, PointerValue<'a>>,
     /// Slots read where the program only ever puts a number (or null):
@@ -1612,6 +1646,24 @@ struct Gen<'a, 'm> {
     /// Every `ClassName => { ... }` in the program, by class name, declared
     /// up front and defined as its statement is reached.
     handler_fns: HashMap<String, FunctionValue<'a>>,
+    /// Each handler's direct entry, `_code_direct_<Class>(out, field…)`,
+    /// and the particle fields it takes, in the order declared. The body
+    /// lives here; `_code_handler_<Class>(out, particle)` reads the fields
+    /// and calls it. An `emit Class { … } to this` the compiler can see
+    /// through calls it with the field values, no particle built.
+    direct_fns: HashMap<String, (FunctionValue<'a>, Vec<String>)>,
+    /// A handler whose every `return` writes one class with the same keys
+    /// in the same order: that class and those keys. Its direct entry
+    /// writes the answer's fields into slots its caller hands it and
+    /// answers 1, instead of building the object (`gen_return`).
+    answer_shapes: HashMap<String, (String, Vec<String>)>,
+    /// `get name` bindings kept as their fields: the variable's slot, and
+    /// where the fields and the flag saying they are the answer live.
+    split_answers: HashMap<PointerValue<'a>, SplitAnswer<'a>>,
+    /// The class whose handler body is being generated, if any.
+    current_handler: Option<String>,
+    /// A constant null value, for a field a kept answer does not have.
+    null_value: Option<PointerValue<'a>>,
     /// Whether this program defines `Trace`, and so records what each
     /// interaction did for it (`crate::flows`, `runtime.c`'s `code_flow_*`).
     /// False for everyone else, whose objects carry none of those calls.
@@ -1694,8 +1746,89 @@ enum Val<'a> {
 /// A handler's slots are **allocas**, unlike `main`'s globals — that is
 /// what keeps one handler's locals separate from another's along a chain,
 /// where a global would be shared across every frame at once.
+/// An answer kept as its fields (`Gen::split_answers`). `buf` holds one slot
+/// more than there are keys: slot 0 is room for the class when the object
+/// has to be built after all.
+#[derive(Clone)]
+struct SplitAnswer<'a> {
+    flag: PointerValue<'a>,
+    buf: PointerValue<'a>,
+    keys: Vec<String>,
+}
+
+/// The class and keys every `return` in `body` writes, when they are all
+/// the same literal particle shape. See `Gen::answer_shapes`.
+/// A handler body small enough to copy into every caller, and which emits
+/// to no handler (so it cannot reach itself): a few statements, no loop.
+/// Its direct entry is inlined; the call, the frame and the slots it hands
+/// through then disappear into the caller's code.
+fn small_leaf(body: &[Stmt]) -> bool {
+    fn count(stmts: &[Stmt], total: &mut usize) -> bool {
+        for stmt in stmts {
+            *total += 1;
+            match stmt {
+                Stmt::Loop { .. } | Stmt::HandlerDef { .. } | Stmt::Import { .. } => return false,
+                Stmt::Emit {
+                    target: EmitTarget::This | EmitTarget::Base,
+                    ..
+                } => return false,
+                Stmt::If { body, .. } if !count(body, total) => return false,
+                _ => {}
+            }
+        }
+        true
+    }
+    let mut total = 0;
+    count(body, &mut total) && total <= 4
+}
+
+/// `CODE_NULL` in `code_abi.h`'s `CodeTag`.
+const CODE_NULL_TAG: u64 = 3;
+
+fn answer_shape(body: &[Stmt]) -> Option<(String, Vec<String>)> {
+    fn walk<'s>(stmts: &'s [Stmt], found: &mut Vec<&'s Expr>) {
+        for stmt in stmts {
+            match stmt {
+                Stmt::Return { value, .. } => found.push(value),
+                Stmt::If { body, .. } | Stmt::Loop { body, .. } => walk(body, found),
+                _ => {}
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(body, &mut found);
+    let mut shape: Option<(String, Vec<String>)> = None;
+    for value in found {
+        let Expr::Object(fields) = value else {
+            return None;
+        };
+        let class = match fields.first() {
+            Some((FieldKey::Literal(key), Expr::Str(class))) if key == "_class" => class.clone(),
+            _ => return None,
+        };
+        let mut keys: Vec<String> = Vec::new();
+        for (key, _) in fields.iter().skip(1) {
+            match key {
+                FieldKey::Literal(key) if key != "_class" && !keys.contains(key) => {
+                    keys.push(key.clone())
+                }
+                _ => return None,
+            }
+        }
+        match &shape {
+            None => shape = Some((class, keys)),
+            Some((c, k)) if *c == class && *k == keys => {}
+            Some(_) => return None,
+        }
+    }
+    shape
+}
+
 struct HandlerFrame<'a> {
     out: PointerValue<'a>,
+    /// For a handler with an answer shape: the caller's answer slots and
+    /// the flag the entry returns.
+    answer: Option<(PointerValue<'a>, PointerValue<'a>)>,
     exit: BasicBlock<'a>,
     slots: Vec<(PointerValue<'a>, u64)>,
     alloca_builder: Builder<'a>,
@@ -1869,7 +2002,11 @@ impl<'a, 'm> Gen<'a, 'm> {
     fn collect_handler_decls(&mut self, stmts: &[Stmt], depth: usize) -> Result<(), String> {
         for stmt in stmts {
             match stmt {
-                Stmt::HandlerDef { class_name, .. } => {
+                Stmt::HandlerDef {
+                    class_name,
+                    fields,
+                    body,
+                } => {
                     if self.handler_fns.contains_key(class_name) {
                         return Err(format!(
                             "duplicate handler for '{class_name}': only one handler per class"
@@ -1882,6 +2019,33 @@ impl<'a, 'm> Gen<'a, 'm> {
                         None,
                     );
                     self.handler_fns.insert(class_name.clone(), f);
+                    // `(out, answer slots, field…)`, answering 1 when the
+                    // answer is in the slots rather than in `out`.
+                    let params: Vec<inkwell::types::BasicMetadataTypeEnum> =
+                        vec![self.i8_ptr_ty.into(); fields.len() + 2];
+                    let direct = self.module.add_function(
+                        &format!("_code_direct_{class_name}"),
+                        self.i32_ty.fn_type(&params, false),
+                        None,
+                    );
+                    direct.set_linkage(inkwell::module::Linkage::Internal);
+                    // Not in a page: a copy in every caller costs a module a
+                    // third of its size (Aquarium 892K → 1,280K, 2026-12-07).
+                    if !self.wasm && small_leaf(body) {
+                        let kind =
+                            inkwell::attributes::Attribute::get_named_enum_kind_id("alwaysinline");
+                        direct.add_attribute(
+                            inkwell::attributes::AttributeLoc::Function,
+                            self.context.create_enum_attribute(kind, 0),
+                        );
+                    }
+                    if let Some(shape) = answer_shape(body) {
+                        self.answer_shapes.insert(class_name.clone(), shape);
+                    }
+                    self.direct_fns.insert(
+                        class_name.clone(),
+                        (direct, fields.iter().map(|f| f.field.clone()).collect()),
+                    );
                     self.handler_depths.insert(class_name.clone(), depth);
                 }
                 Stmt::Import { body, .. } => self.collect_handler_decls(body, depth + 1)?,
@@ -1924,7 +2088,8 @@ impl<'a, 'm> Gen<'a, 'm> {
         fields: &[Field],
         body: &[Stmt],
     ) -> Result<(), String> {
-        let function = self.handler_fns[class_name];
+        let wrapper = self.handler_fns[class_name];
+        let function = self.direct_fns[class_name].0;
         let entry = self.context.append_basic_block(function, "entry");
         let start = self.context.append_basic_block(function, "start");
         let exit = self.context.append_basic_block(function, "exit");
@@ -1933,7 +2098,15 @@ impl<'a, 'm> Gen<'a, 'm> {
         alloca_builder.position_at_end(entry);
 
         let out = function.get_nth_param(0).unwrap().into_pointer_value();
-        let particle = function.get_nth_param(1).unwrap().into_pointer_value();
+        let answer_slots = function.get_nth_param(1).unwrap().into_pointer_value();
+        let answer_flag = alloca_builder
+            .build_alloca(self.i32_ty, "answered")
+            .map_err(|e| e.to_string())?;
+        alloca_builder
+            .build_store(answer_flag, self.i32_ty.const_zero())
+            .map_err(|e| e.to_string())?;
+        let shape = self.answer_shapes.get(class_name).cloned();
+        let saved_handler = self.current_handler.replace(class_name.to_string());
 
         // Everything but `main`'s builder position, scope stack, loop stack
         // and slot list steps aside for the duration.
@@ -1962,6 +2135,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         let saved_names = std::mem::replace(&mut self.scalar_names, handler_names);
         let saved_frame = self.handler_frame.replace(HandlerFrame {
             out,
+            answer: shape.as_ref().map(|_| (answer_slots, answer_flag)),
             exit,
             slots: Vec::new(),
             alloca_builder,
@@ -2057,7 +2231,9 @@ impl<'a, 'm> Gen<'a, 'm> {
                     "",
                 )
                 .map_err(|e| e.to_string())?;
-            self.builder.build_return(None).map_err(|e| e.to_string())?;
+            self.builder
+                .build_return(Some(&self.i32_ty.const_zero()))
+                .map_err(|e| e.to_string())?;
             self.builder.position_at_end(roomy);
         }
         let running = self
@@ -2110,7 +2286,9 @@ impl<'a, 'm> Gen<'a, 'm> {
                 "",
             )
             .map_err(|e| e.to_string())?;
-        self.builder.build_return(None).map_err(|e| e.to_string())?;
+        self.builder
+            .build_return(Some(&self.i32_ty.const_zero()))
+            .map_err(|e| e.to_string())?;
 
         self.builder.position_at_end(enter);
         if self.tracing {
@@ -2130,23 +2308,18 @@ impl<'a, 'm> Gen<'a, 'm> {
             // The result starts as null: a body that never returns yields
             // null, which is not an error — plenty of handlers exist for
             // their effect rather than their answer.
-            self.builder
-                .build_call(self.fn_null, &[out.into()], "")
-                .map_err(|e| e.to_string())?;
+            self.store_null(out)?;
 
-            // `code_field` already answers null for an absent field, which
-            // is the same answer `.field` gives — nothing more to do.
-            for entry in fields {
-                let slot = self.alloc_slot(&format!("field_{}", entry.name))?;
-                let key = self.global_str(&entry.field, "fieldname")?;
-                self.builder
-                    .build_call(
-                        self.fn_field,
-                        &[slot.into(), particle.into(), key.into()],
-                        "",
-                    )
-                    .map_err(|e| e.to_string())?;
-                self.check_failed()?;
+            // Each field arrives in a slot of its own that the handler now
+            // owns — null for one the particle did not have, the answer
+            // `.field` gives. It is the field's variable, and the exit clears
+            // it like any other slot: nothing copied in, nothing left behind.
+            for (i, entry) in fields.iter().enumerate() {
+                let slot = function
+                    .get_nth_param(i as u32 + 2)
+                    .expect("one parameter per field")
+                    .into_pointer_value();
+                self.record_slot(slot, 1);
                 self.bind(&entry.name, slot);
             }
 
@@ -2186,21 +2359,143 @@ impl<'a, 'm> Gen<'a, 'm> {
             .handler_frame
             .take()
             .expect("frame was installed just above");
+        // Cleared, not only released: the argument slots belong to the
+        // caller's frame, which looks at them again after the call.
         for (buf, count) in &frame.slots {
             for i in 0..*count {
                 let slot = self.slot_at(*buf, i, "hcleanup")?;
-                self.builder
-                    .build_call(self.fn_release, &[slot.into()], "")
-                    .map_err(|e| e.to_string())?;
+                // A page's module calls instead: the check in line at every
+                // slot of every handler costs it 3% in size.
+                if self.wasm {
+                    self.builder
+                        .build_call(self.fn_clear, &[slot.into()], "")
+                        .map_err(|e| e.to_string())?;
+                } else {
+                    self.release_if_heap(slot, true)?;
+                }
             }
         }
-        self.builder.build_return(None).map_err(|e| e.to_string())?;
+        let answered = self
+            .builder
+            .build_load(self.i32_ty, answer_flag, "answered")
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_return(Some(&answered))
+            .map_err(|e| e.to_string())?;
 
         frame
             .alloca_builder
             .build_unconditional_branch(start)
             .map_err(|e| e.to_string())?;
 
+        // The wrapper every dynamic caller reaches: the fields read out of
+        // the particle where they are (`code_field_ref`, null when absent)
+        // and handed to the direct entry, which copies them.
+        if result.is_ok() {
+            let particle = wrapper.get_nth_param(1).unwrap().into_pointer_value();
+            let wrapper_out = wrapper.get_nth_param(0).unwrap().into_pointer_value();
+            let body = self.context.append_basic_block(wrapper, "entry");
+            self.builder.position_at_end(body);
+            // Room for the answer's fields, and slot 0 for its class.
+            let answer_buf = match &shape {
+                Some((_, keys)) => {
+                    let bytes = VALUE_SIZE * (keys.len() as u64 + 1);
+                    let buf = self
+                        .builder
+                        .build_array_alloca(
+                            self.i8_ty,
+                            self.i64_ty.const_int(bytes, false),
+                            "answer",
+                        )
+                        .map_err(|e| e.to_string())?;
+                    self.builder
+                        .build_memset(
+                            buf,
+                            VALUE_ALIGN,
+                            self.i8_ty.const_zero(),
+                            self.i64_ty.const_int(bytes, false),
+                        )
+                        .map_err(|e| e.to_string())?;
+                    Some(buf)
+                }
+                None => None,
+            };
+            let answer_arg = match answer_buf {
+                Some(buf) => self.slot_at(buf, 1, "answerslots")?,
+                None => self.i8_ptr_ty.const_null(),
+            };
+            let mut args: Vec<inkwell::values::BasicMetadataValueEnum> =
+                vec![wrapper_out.into(), answer_arg.into()];
+            // The handler owns the slots it is handed, so the wrapper hands
+            // it copies of the particle's fields, not the fields themselves.
+            let field_bytes = VALUE_SIZE * (fields.len() as u64).max(1);
+            let field_buf = self
+                .builder
+                .build_array_alloca(
+                    self.i8_ty,
+                    self.i64_ty.const_int(field_bytes, false),
+                    "fields",
+                )
+                .map_err(|e| e.to_string())?;
+            self.builder
+                .build_memset(
+                    field_buf,
+                    VALUE_ALIGN,
+                    self.i8_ty.const_zero(),
+                    self.i64_ty.const_int(field_bytes, false),
+                )
+                .map_err(|e| e.to_string())?;
+            for (at, entry) in fields.iter().enumerate() {
+                let name = self.global_str(&entry.field, "fieldname")?;
+                let hash = self
+                    .context
+                    .i32_type()
+                    .const_int(u64::from(key_hash(&entry.field)), false);
+                let guess = self.module.add_global(self.i64_ty, None, "fieldguess");
+                guess.set_initializer(&self.i64_ty.const_zero());
+                guess.set_linkage(inkwell::module::Linkage::Private);
+                let found = self
+                    .builder
+                    .build_call(
+                        self.fn_field_ref,
+                        &[
+                            particle.into(),
+                            name.into(),
+                            hash.into(),
+                            guess.as_pointer_value().into(),
+                        ],
+                        "fieldref",
+                    )
+                    .map_err(|e| e.to_string())?
+                    .try_as_basic_value()
+                    .left()
+                    .expect("code_field_ref returns a pointer")
+                    .into_pointer_value();
+                let own = self.slot_at(field_buf, at as u64, "field")?;
+                self.copy_value(own, found)?;
+                args.push(own.into());
+            }
+            let answered = self
+                .builder
+                .build_call(function, &args, "")
+                .map_err(|e| e.to_string())?
+                .try_as_basic_value()
+                .left()
+                .expect("a direct entry answers i32")
+                .into_int_value();
+            // Whatever the handler did not take (it returned before taking
+            // its fields, when it found itself too deep).
+            for at in 0..fields.len() as u64 {
+                let own = self.slot_at(field_buf, at, "field")?;
+                self.release_if_heap(own, true)?;
+            }
+            if let (Some(buf), Some((class, keys))) = (answer_buf, &shape) {
+                self.answer_object_if(answered, wrapper_out, class, keys, buf)?;
+            }
+            self.builder.build_return(None).map_err(|e| e.to_string())?;
+        }
+
+        self.current_handler = saved_handler;
         self.handler_frame = saved_frame;
         self.scalar_names = saved_names;
         self.env = saved_env;
@@ -2216,6 +2511,26 @@ impl<'a, 'm> Gen<'a, 'm> {
 
     /// `return <particle>` — check, store, and branch to the frame's exit.
     fn gen_return(&mut self, value: &Expr) -> Result<(), String> {
+        let answer = self.handler_frame.as_ref().and_then(|f| f.answer);
+        if let (Some((slots, flag)), Expr::Object(fields)) = (answer, value) {
+            // The handler's answer shape: each field into the caller's slot,
+            // in the order written, and no object (see `answer_shapes`).
+            for (at, (_, value)) in fields.iter().skip(1).enumerate() {
+                let dest = self.slot_at(slots, at as u64, "answerfield")?;
+                self.hand_value(dest, value)?;
+            }
+            self.builder
+                .build_store(flag, self.i32_ty.const_int(1, false))
+                .map_err(|e| e.to_string())?;
+            let exit = self.handler_frame.as_ref().expect("in a handler").exit;
+            self.builder
+                .build_unconditional_branch(exit)
+                .map_err(|e| e.to_string())?;
+            let function = self.current_function();
+            let dead = self.context.append_basic_block(function, "after_return");
+            self.builder.position_at_end(dead);
+            return Ok(());
+        }
         let value_ptr = self.gen_expr(value)?;
         self.builder
             .build_call(self.fn_check_particle, &[value_ptr.into()], "")
@@ -2704,41 +3019,77 @@ impl<'a, 'm> Gen<'a, 'm> {
         let out = dispatch.get_nth_param(0).unwrap().into_pointer_value();
         let particle = dispatch.get_nth_param(1).unwrap().into_pointer_value();
 
+        // A switch on the class name's hash, then one compare to confirm:
+        // the same handler the old chain of compares in name order chose,
+        // at a cost that no longer grows with the number of handlers. Two
+        // names sharing a hash share a case and are told apart by name.
         let mut names: Vec<&String> = class_names.iter().collect();
         names.sort();
-        for class_name in names {
-            let function = self.handler_fns[class_name];
-            let matched = self.context.append_basic_block(*dispatch, "matched");
-            let next = self.context.append_basic_block(*dispatch, "next");
-            let name_ptr = self.global_str(class_name, "hclass")?;
-            let is = self
-                .builder
-                .build_call(
-                    self.fn_is_particle,
-                    &[particle.into(), name_ptr.into()],
-                    "ishandler",
-                )
-                .map_err(|e| e.to_string())?
-                .try_as_basic_value()
-                .left()
-                .expect("code_is_particle returns i32")
-                .into_int_value();
-            let cond = self
-                .builder
-                .build_int_compare(IntPredicate::NE, is, self.i32_ty.const_zero(), "hmatch")
-                .map_err(|e| e.to_string())?;
-            self.builder
-                .build_conditional_branch(cond, matched, next)
-                .map_err(|e| e.to_string())?;
-
-            self.builder.position_at_end(matched);
-            self.builder
-                .build_call(function, &[out.into(), particle.into()], "")
-                .map_err(|e| e.to_string())?;
-            self.builder.build_return(None).map_err(|e| e.to_string())?;
-
-            self.builder.position_at_end(next);
+        let mut by_hash: Vec<(u32, Vec<&String>)> = Vec::new();
+        for name in names {
+            let hash = key_hash(name);
+            match by_hash.iter_mut().find(|(h, _)| *h == hash) {
+                Some((_, same)) => same.push(name),
+                None => by_hash.push((hash, vec![name])),
+            }
         }
+        let missed = self.context.append_basic_block(*dispatch, "missed");
+        let hash = self
+            .builder
+            .build_call(self.fn_class_hash, &[particle.into()], "classhash")
+            .map_err(|e| e.to_string())?
+            .try_as_basic_value()
+            .left()
+            .expect("code_class_hash returns i32")
+            .into_int_value();
+        let mut cases = Vec::new();
+        for (h, _) in &by_hash {
+            let block = self.context.append_basic_block(*dispatch, "classcase");
+            cases.push((self.i32_ty.const_int(u64::from(*h), false), block));
+        }
+        self.builder
+            .build_switch(hash, missed, &cases)
+            .map_err(|e| e.to_string())?;
+        for ((_, same), (_, block)) in by_hash.iter().zip(cases.iter()) {
+            self.builder.position_at_end(*block);
+            for class_name in same {
+                let function = self.handler_fns[*class_name];
+                let matched = self.context.append_basic_block(*dispatch, "matched");
+                let next = self.context.append_basic_block(*dispatch, "next");
+                let name_ptr = self.global_str(class_name, "hclass")?;
+                let is = self
+                    .builder
+                    .build_call(
+                        self.fn_is_particle,
+                        &[particle.into(), name_ptr.into()],
+                        "ishandler",
+                    )
+                    .map_err(|e| e.to_string())?
+                    .try_as_basic_value()
+                    .left()
+                    .expect("code_is_particle returns i32")
+                    .into_int_value();
+                let cond = self
+                    .builder
+                    .build_int_compare(IntPredicate::NE, is, self.i32_ty.const_zero(), "hmatch")
+                    .map_err(|e| e.to_string())?;
+                self.builder
+                    .build_conditional_branch(cond, matched, next)
+                    .map_err(|e| e.to_string())?;
+
+                self.builder.position_at_end(matched);
+                self.builder
+                    .build_call(function, &[out.into(), particle.into()], "")
+                    .map_err(|e| e.to_string())?;
+                self.builder.build_return(None).map_err(|e| e.to_string())?;
+
+                self.builder.position_at_end(next);
+            }
+            self.builder
+                .build_unconditional_branch(missed)
+                .map_err(|e| e.to_string())?;
+        }
+        self.builder.position_at_end(missed);
 
         // Nothing matched: write null into `out` and return. One answer for
         // every caller — `emit ... to this` and `emit ... to base` bind the
@@ -3460,17 +3811,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         self.builder.position_at_end(body_bb);
         let mut scope = HashMap::new();
         if let (Some(over), Some(cursor), Some(i)) = (over, iteration, i) {
-            self.builder
-                .build_call(
-                    self.fn_iter_at,
-                    &[
-                        cursor.var_slot.into(),
-                        cursor.container_ptr.into(),
-                        i.into(),
-                    ],
-                    "",
-                )
-                .map_err(|e| e.to_string())?;
+            self.gen_iter_at(cursor, i)?;
             // `code_iter_key` decides the key's *kind* (a `Number` position
             // for an array, a `Str` field name for an object) — codegen
             // stays container-agnostic, same as `fn_iter_len`/`fn_iter_at`.
@@ -3864,6 +4205,11 @@ impl<'a, 'm> Gen<'a, 'm> {
         target: &EmitTarget,
         result: Option<&EmitResult>,
     ) -> Result<(), String> {
+        if matches!(target, EmitTarget::This) {
+            if let Some(class) = self.direct_class(particle) {
+                return self.gen_direct_emit(particle, &class, result);
+            }
+        }
         let particle_ptr = self.gen_expr(particle)?;
         // Asked once, before the target is even looked at: whether something
         // is a particle has nothing to do with where it was being sent. See
@@ -4050,6 +4396,373 @@ impl<'a, 'm> Gen<'a, 'm> {
             self.flow_call("code_flow_finish", &[id.into(), temp.into()], false)?;
         }
         self.bind_emit_result(temp, result)
+    }
+
+    /// The class of an `emit Class { … } to this` that can call its handler
+    /// directly: the class written in place, a handler for it in this
+    /// program, every key written down and none twice, and nothing recording
+    /// the particle (tracing, `Trace` flows). `None` sends it the old way.
+    fn direct_class(&self, particle: &Expr) -> Option<String> {
+        if self.tracing || self.flows {
+            return None;
+        }
+        let Expr::Object(fields) = particle else {
+            return None;
+        };
+        let class = match fields.first() {
+            Some((FieldKey::Literal(key), Expr::Str(class))) if key == "_class" => class,
+            _ => return None,
+        };
+        if !self.direct_fns.contains_key(class) {
+            return None;
+        }
+        let mut seen = HashSet::new();
+        for (key, _) in fields {
+            match key {
+                FieldKey::Literal(name) if seen.insert(name.as_str()) => {}
+                _ => return None,
+            }
+        }
+        Some(class.clone())
+    }
+
+    /// `emit Class { … } to this` as a call to `_code_direct_Class`: the
+    /// field values go straight to the handler, and no particle is built,
+    /// checked, matched, searched or released. Fields are evaluated in the
+    /// order written, as building the particle did; one the handler does not
+    /// take is evaluated and dropped, one it takes that is not written stays
+    /// null — what `code_field` read from the particle.
+    fn gen_direct_emit(
+        &mut self,
+        particle: &Expr,
+        class: &str,
+        result: Option<&EmitResult>,
+    ) -> Result<(), String> {
+        let Expr::Object(fields) = particle else {
+            unreachable!("direct_class looked");
+        };
+        let (function, params) = self.direct_fns[class].clone();
+        let args_buf = if params.is_empty() {
+            None
+        } else {
+            Some(self.alloc_temp_buffer(params.len() as u64, "emitargs")?)
+        };
+        for (key, value) in fields.iter().skip(1) {
+            let FieldKey::Literal(name) = key else {
+                unreachable!("direct_class looked");
+            };
+            match (params.iter().position(|p| p == name), args_buf) {
+                (Some(at), Some(buf)) => {
+                    let dest = self.slot_at(buf, at as u64, "emitarg")?;
+                    self.hand_value(dest, value)?;
+                }
+                _ => {
+                    let value_mark = self.temps.len();
+                    self.gen_expr(value)?;
+                    self.clear_temps_from(value_mark)?;
+                    self.bound_block()?;
+                }
+            }
+        }
+        let temp = self.alloc_temp("emit_result")?;
+        // Where a handler with an answer shape writes its answer's fields:
+        // the variable's own slots when the answer is only ever read field by
+        // field (`kinds::Kinds::answers`), a scratch buffer otherwise.
+        let shape = self.answer_shapes.get(class).cloned();
+        let kept_name = match (&shape, result) {
+            (Some(_), Some(EmitResult::Whole(name))) if self.answer_kept(name) => {
+                Some(name.clone())
+            }
+            _ => None,
+        };
+        let site = result.map_or(0, |r| r as *const EmitResult as usize);
+        let answer_buf = match &shape {
+            Some((_, keys)) if kept_name.is_some() => {
+                let len = keys.len() as u64 + 1;
+                Some(self.binding_slot((site, 1), |gen| gen.alloc_buffer(len, "answer"))?)
+            }
+            Some((_, keys)) => Some(self.alloc_temp_buffer(keys.len() as u64 + 1, "answer")?),
+            None => None,
+        };
+        let answer_arg = match answer_buf {
+            Some(buf) => self.slot_at(buf, 1, "answerslots")?,
+            None => self.i8_ptr_ty.const_null(),
+        };
+        let mut args: Vec<inkwell::values::BasicMetadataValueEnum> =
+            vec![temp.into(), answer_arg.into()];
+        for (at, param) in params.iter().enumerate() {
+            let buf = args_buf.expect("a buffer when there are fields");
+            let slot = self.slot_at(buf, at as u64, "emitarg")?;
+            // Not written: null, as reading it from the particle answered.
+            // Said outright, because a pooled temporary is not always clear.
+            let written = fields
+                .iter()
+                .any(|(key, _)| matches!(key, FieldKey::Literal(name) if name == param));
+            if !written {
+                self.builder
+                    .build_call(self.fn_null, &[slot.into()], "")
+                    .map_err(|e| e.to_string())?;
+            }
+            args.push(slot.into());
+        }
+        let answered = self
+            .builder
+            .build_call(function, &args, "")
+            .map_err(|e| e.to_string())?
+            .try_as_basic_value()
+            .left()
+            .expect("a direct entry answers i32")
+            .into_int_value();
+        if let Some(buf) = args_buf {
+            self.settle_temp(buf, params.len() as u64)?;
+        }
+        let (Some((answer_class, keys)), Some(buf)) = (shape, answer_buf) else {
+            self.bind_emit_result(temp, result)?;
+            return self.settle_temp(temp, 1);
+        };
+        let Some(name) = kept_name else {
+            self.answer_object_if(answered, temp, &answer_class, &keys, buf)?;
+            self.bind_emit_result(temp, result)?;
+            return self.settle_temp(temp, 1);
+        };
+        // Kept as fields: the flag says whether they are the answer. When
+        // they are not (an Exception, a handler that fell off its end) the
+        // answer is an ordinary value in the variable's slot, as always.
+        let flag = self.binding_slot((site, 2), |gen| gen.alloc_flag())?;
+        self.builder
+            .build_store(flag, answered)
+            .map_err(|e| e.to_string())?;
+        let slot = self.binding_slot((site, 0), |gen| gen.alloc_slot("var"))?;
+        let function = self.current_function();
+        let whole = self.context.append_basic_block(function, "answerwhole");
+        let done = self.context.append_basic_block(function, "answerdone");
+        let in_slots = self
+            .builder
+            .build_int_compare(
+                IntPredicate::NE,
+                answered,
+                self.i32_ty.const_zero(),
+                "inslots",
+            )
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_conditional_branch(in_slots, done, whole)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(whole);
+        self.builder
+            .build_call(self.fn_copy, &[slot.into(), temp.into()], "")
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        self.settle_temp(temp, 1)?;
+        self.split_answers
+            .insert(slot, SplitAnswer { flag, buf, keys });
+        self.bind(&name, slot);
+        Ok(())
+    }
+
+    /// Whether `name`, in the function being generated, is an answer that
+    /// may be kept as its fields (`kinds::Kinds::answers`). Never inside a
+    /// module's body: only the program's own top level and handlers.
+    fn answer_kept(&self, name: &str) -> bool {
+        match &self.current_handler {
+            Some(class) => self
+                .kinds
+                .answers
+                .get(class)
+                .is_some_and(|names| names.contains(name)),
+            None => self.dispatch_depth == 0 && self.kinds.answers_top.contains(name),
+        }
+    }
+
+    /// An `i32` that lives as long as the function: a global in `main`
+    /// (whose slots are globals), an alloca in a handler.
+    fn alloc_flag(&mut self) -> Result<PointerValue<'a>, String> {
+        if self.handler_frame.is_none() {
+            let name = format!("_code_flag_{}", self.global_count);
+            self.global_count += 1;
+            let global = self.module.add_global(self.i32_ty, None, &name);
+            global.set_initializer(&self.i32_ty.const_zero());
+            global.set_linkage(inkwell::module::Linkage::Private);
+            return Ok(global.as_pointer_value());
+        }
+        let ptr = self
+            .entry_builder()
+            .build_alloca(self.i32_ty, "answerflag")
+            .map_err(|e| e.to_string())?;
+        self.entry_builder()
+            .build_store(ptr, self.i32_ty.const_zero())
+            .map_err(|e| e.to_string())?;
+        Ok(ptr)
+    }
+
+    /// When `answered` says the answer is in `buf`'s slots (from slot 1),
+    /// builds the object the handler's `return` would have built into
+    /// `out` — class first, then the keys in order — and clears the slots.
+    fn answer_object_if(
+        &mut self,
+        answered: IntValue<'a>,
+        out: PointerValue<'a>,
+        class: &str,
+        keys: &[String],
+        buf: PointerValue<'a>,
+    ) -> Result<(), String> {
+        let function = self.current_function();
+        let build = self.context.append_basic_block(function, "answerbuild");
+        let done = self.context.append_basic_block(function, "answerbuilt");
+        let in_slots = self
+            .builder
+            .build_int_compare(
+                IntPredicate::NE,
+                answered,
+                self.i32_ty.const_zero(),
+                "inslots",
+            )
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_conditional_branch(in_slots, build, done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(build);
+        let class_value = self.str_constant(class);
+        let first = self.slot_at(buf, 0, "answerclass")?;
+        self.builder
+            .build_call(self.fn_copy, &[first.into(), class_value.into()], "")
+            .map_err(|e| e.to_string())?;
+        let mut order = vec!["_class".to_string()];
+        order.extend(keys.iter().cloned());
+        let shape = self.shape_keys(&order);
+        self.builder
+            .build_call(
+                self.fn_object_literal,
+                &[
+                    out.into(),
+                    shape.into(),
+                    buf.into(),
+                    self.i64_ty.const_int(order.len() as u64, false).into(),
+                ],
+                "",
+            )
+            .map_err(|e| e.to_string())?;
+        for at in 0..order.len() as u64 {
+            let slot = self.slot_at(buf, at, "answerclear")?;
+            self.builder
+                .build_call(self.fn_clear, &[slot.into()], "")
+                .map_err(|e| e.to_string())?;
+        }
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        Ok(())
+    }
+
+    /// `name.field` for an answer kept as its fields: the field's slot when
+    /// the flag says the fields are the answer (null for a key the shape
+    /// does not have), the ordinary read of the variable otherwise.
+    fn split_field(
+        &mut self,
+        slot: PointerValue<'a>,
+        split: &SplitAnswer<'a>,
+        field: &str,
+    ) -> Result<PointerValue<'a>, String> {
+        let function = self.current_function();
+        let kept = self.context.append_basic_block(function, "keptfield");
+        let whole = self.context.append_basic_block(function, "wholefield");
+        let merge = self.context.append_basic_block(function, "field");
+        let flag = self
+            .builder
+            .build_load(self.i32_ty, split.flag, "answered")
+            .map_err(|e| e.to_string())?
+            .into_int_value();
+        let in_slots = self
+            .builder
+            .build_int_compare(IntPredicate::NE, flag, self.i32_ty.const_zero(), "inslots")
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_conditional_branch(in_slots, kept, whole)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(kept);
+        let kept_ptr = match split.keys.iter().position(|k| k == field) {
+            Some(at) => self.slot_at(split.buf, at as u64 + 1, "keptslot")?,
+            None => self.null_constant(),
+        };
+        self.builder
+            .build_unconditional_branch(merge)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(whole);
+        let found = self.field_ref(slot, field)?;
+        let whole_end = self.builder.get_insert_block().expect("in a block");
+        self.builder
+            .build_unconditional_branch(merge)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(merge);
+        let phi = self
+            .builder
+            .build_phi(self.i8_ptr_ty, "field")
+            .map_err(|e| e.to_string())?;
+        phi.add_incoming(&[(&kept_ptr, kept), (&found, whole_end)]);
+        Ok(phi.as_basic_value().into_pointer_value())
+    }
+
+    /// A constant null `CodeValue`, made once.
+    fn null_constant(&mut self) -> PointerValue<'a> {
+        if let Some(ptr) = self.null_value {
+            return ptr;
+        }
+        let ty = self.context.struct_type(
+            &[self.i32_ty.into(), self.i32_ty.into(), self.i64_ty.into()],
+            false,
+        );
+        let global = self.module.add_global(ty, None, "nullvalue");
+        global.set_initializer(&ty.const_named_struct(&[
+            self.i32_ty.const_int(CODE_NULL_TAG, false).into(),
+            self.i32_ty.const_zero().into(),
+            self.i64_ty.const_zero().into(),
+        ]));
+        global.set_constant(true);
+        global.set_alignment(VALUE_ALIGN);
+        global.set_linkage(inkwell::module::Linkage::Private);
+        let ptr = global.as_pointer_value();
+        self.null_value = Some(ptr);
+        ptr
+    }
+
+    /// `base.field` through `code_field_ref`, with this read's own memory of
+    /// where the field was last time, and the failure check after.
+    fn field_ref(
+        &mut self,
+        base: PointerValue<'a>,
+        field: &str,
+    ) -> Result<PointerValue<'a>, String> {
+        let name = self.global_str(field, "fieldname")?;
+        let hash = self
+            .context
+            .i32_type()
+            .const_int(u64::from(key_hash(field)), false);
+        let guess = self.module.add_global(self.i64_ty, None, "fieldguess");
+        guess.set_initializer(&self.i64_ty.const_zero());
+        guess.set_linkage(inkwell::module::Linkage::Private);
+        let found = self
+            .builder
+            .build_call(
+                self.fn_field_ref,
+                &[
+                    base.into(),
+                    name.into(),
+                    hash.into(),
+                    guess.as_pointer_value().into(),
+                ],
+                "fieldref",
+            )
+            .map_err(|e| e.to_string())?
+            .try_as_basic_value()
+            .left()
+            .expect("code_field_ref returns a pointer")
+            .into_pointer_value();
+        self.check_failed()?;
+        Ok(found)
     }
 
     /// A call into `runtime.c`'s `code_flow_*`, declared on first use — the
@@ -4244,10 +4957,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                     slot
                 }
             };
-            self.builder
-                .build_call(self.fn_take_last, &[out.into(), source.into()], "")
-                .map_err(|e| e.to_string())?;
-            return self.check_failed();
+            return self.gen_take_last(out, source);
         }
 
         // `fishes[5].x = v` changes the variable's own value, level by level
@@ -4263,6 +4973,15 @@ impl<'a, 'm> Gen<'a, 'm> {
         {
             if let (Expr::Ident(read), Some(slot)) = (&**whole, self.lookup(name)) {
                 if read == name && !self.scalar_slots.contains_key(&slot) {
+                    // `stack = stack[0, length - 1)`, a pop: the last
+                    // element let go where it stands, no bounds to build.
+                    if **from == Expr::Number(0.0)
+                        && matches!(&**to, Expr::Binary(length, BinOp::Sub, one)
+                            if **one == Expr::Number(1.0)
+                                && matches!(&**length, Expr::LengthOf(measured) if **measured == **whole))
+                    {
+                        return self.gen_drop_last(slot);
+                    }
                     let from = self.gen_expr(from)?;
                     let to = self.gen_expr(to)?;
                     self.builder
@@ -4284,7 +5003,13 @@ impl<'a, 'm> Gen<'a, 'm> {
         {
             if let (Expr::Ident(read), Some(slot)) = (&**base, self.lookup(name)) {
                 if read == name && !self.scalar_slots.contains_key(&slot) {
-                    return self.gen_set_at(value as *const Expr as usize, slot, path, part);
+                    return self.gen_set_at(
+                        self.fn_set_at,
+                        value as *const Expr as usize,
+                        slot,
+                        path,
+                        part,
+                    );
                 }
             }
         }
@@ -4299,26 +5024,58 @@ impl<'a, 'm> Gen<'a, 'm> {
                         self.gen_text_parts(slot, parts, true)?;
                         return self.check_failed();
                     }
-                    let piece = self.gen_expr(rhs)?;
-                    // A part just computed into a temporary is handed over,
-                    // as `gen_assign` moves one; `code_add_take` leaves it
-                    // empty, so its clear is skipped.
-                    let temp = self
-                        .temps
-                        .iter()
-                        .rposition(|(ptr, count, _)| *ptr == piece && *count == 1);
-                    let helper = if temp.is_some() {
-                        self.fn_add_take
-                    } else {
-                        self.fn_add_into
-                    };
-                    self.builder
-                        .build_call(helper, &[slot.into(), piece.into()], "")
-                        .map_err(|e| e.to_string())?;
-                    if let Some(at) = temp {
-                        self.temps[at].2 = true;
+                    // An element or a field (`stack += node.l`) is copied
+                    // into a temporary in line, its count raised, and handed
+                    // over: no `code_copy`.
+                    if let Expr::Index(..) | Expr::Field(..) = &**rhs {
+                        let piece = self.alloc_temp("piece")?;
+                        self.hand_value_bare(piece, rhs)?;
+                        let numbers = !self.layouts.not_numbers.contains(&slot_key_expr(lhs));
+                        self.gen_add_into(self.fn_add_take, slot, piece, numbers)?;
+                        if let Some(at) = self.temps.iter().rposition(|(ptr, _, _)| *ptr == piece) {
+                            self.temps[at].2 = true;
+                        }
+                        return Ok(());
                     }
-                    return self.check_failed();
+                    // `name = name + { key = value }` on an object: the
+                    // field goes in where it stands when the object is held
+                    // alone, as `name[key] = value` puts it (`code_add_field`).
+                    // A list still takes the literal, its shape and all.
+                    if let Expr::Object(fields) = &**rhs {
+                        if let [(key, part)] = fields.as_slice() {
+                            let key = match key {
+                                FieldKey::Literal(name) => Expr::Str(name.clone()),
+                                FieldKey::Computed(expr) => expr.clone(),
+                            };
+                            let function = self.current_function();
+                            let field = self.context.append_basic_block(function, "addfield");
+                            let grow = self.context.append_basic_block(function, "addpiece");
+                            let done = self.context.append_basic_block(function, "addedfield");
+                            let object = self.has_tag(slot, 5)?;
+                            self.builder
+                                .build_conditional_branch(object, field, grow)
+                                .map_err(|e| e.to_string())?;
+                            self.builder.position_at_end(field);
+                            self.gen_set_at(
+                                self.fn_add_field,
+                                &**rhs as *const Expr as usize,
+                                slot,
+                                std::slice::from_ref(&key),
+                                part,
+                            )?;
+                            self.builder
+                                .build_unconditional_branch(done)
+                                .map_err(|e| e.to_string())?;
+                            self.builder.position_at_end(grow);
+                            self.gen_grow_by(slot, lhs, rhs)?;
+                            self.builder
+                                .build_unconditional_branch(done)
+                                .map_err(|e| e.to_string())?;
+                            self.builder.position_at_end(done);
+                            return Ok(());
+                        }
+                    }
+                    return self.gen_grow_by(slot, lhs, rhs);
                 }
             }
         }
@@ -4399,6 +5156,7 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// (`code_set_at`): the keys into a slot buffer, then the value.
     fn gen_set_at(
         &mut self,
+        call: FunctionValue<'a>,
         site: usize,
         target: PointerValue<'a>,
         path: &[Expr],
@@ -4417,7 +5175,12 @@ impl<'a, 'm> Gen<'a, 'm> {
         // A scalar written where every step is a list index or a field whose
         // slot is known: straight in, when each level is held alone and the
         // slot holds nothing on the heap; `code_set_at` otherwise.
-        let merge = match self.shaped_write(site, target, path, &key_vals, value_val)? {
+        let shaped = if call == self.fn_set_at {
+            self.shaped_write(site, target, path, &key_vals, value_val)?
+        } else {
+            None
+        };
+        let merge = match shaped {
             Some(Written::Done) => return Ok(()),
             Some(Written::Slow(merge)) => Some(merge),
             None => None,
@@ -4491,7 +5254,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         let value = self.box_val(value_val)?;
         self.builder
             .build_call(
-                self.fn_set_at,
+                call,
                 &[
                     target.into(),
                     keys.into(),
@@ -4588,12 +5351,25 @@ impl<'a, 'm> Gen<'a, 'm> {
                     .map_err(|e| e.to_string())?
                     .into_int_value())
             };
-            let count = header_word(-16, "count")?;
+            // The block's count is the i32 at -16 (runtime.c's `CodeHeader`).
+            let count_at = unsafe {
+                b.build_gep(
+                    i8_ty,
+                    block,
+                    &[i64_ty.const_int((-16i64) as u64, true)],
+                    "countat",
+                )
+                .map_err(|e| e.to_string())?
+            };
+            let count = b
+                .build_load(self.i32_ty, count_at, "count")
+                .map_err(|e| e.to_string())?
+                .into_int_value();
             let mut ok = b
                 .build_int_compare(
                     IntPredicate::EQ,
                     count,
-                    self.i64_ty.const_int(1, false),
+                    self.i32_ty.const_int(1, false),
                     "alone",
                 )
                 .map_err(|e| e.to_string())?;
@@ -4883,36 +5659,6 @@ impl<'a, 'm> Gen<'a, 'm> {
         let ptr = global.as_pointer_value();
         self.str_constants.insert(text.to_string(), ptr);
         ptr
-    }
-
-    fn object_template(&mut self, order: &[String]) -> (PointerValue<'a>, usize) {
-        if let Some(template) = self.object_templates.get(order) {
-            return *template;
-        }
-        let mut offsets = Vec::new();
-        let mut chars = Vec::new();
-        for key in order {
-            offsets.extend_from_slice(&((chars.len() + 4) as u32).to_le_bytes());
-            chars.extend_from_slice(&key_hash(key).to_le_bytes());
-            chars.extend_from_slice(key.as_bytes());
-            chars.push(0);
-        }
-        offsets.extend(chars);
-        let data = self.i8_ty.const_array(
-            &offsets
-                .iter()
-                .map(|b| self.i8_ty.const_int(u64::from(*b), false))
-                .collect::<Vec<_>>(),
-        );
-        let global = self
-            .module
-            .add_global(data.get_type(), None, "objecttemplate");
-        global.set_initializer(&data);
-        global.set_constant(true);
-        global.set_linkage(Linkage::Private);
-        let result = (global.as_pointer_value(), offsets.len());
-        self.object_templates.insert(order.to_vec(), result);
-        result
     }
 
     /// The constant key list for objects built with exactly these keys, in
@@ -5225,6 +5971,13 @@ impl<'a, 'm> Gen<'a, 'm> {
     fn gen_peek(&mut self, expr: &Expr) -> Result<PointerValue<'a>, String> {
         match expr {
             Expr::Field(obj, field) => {
+                if let Expr::Ident(name) = &**obj {
+                    if let Some(slot) = self.lookup(name) {
+                        if let Some(split) = self.split_answers.get(&slot).cloned() {
+                            return self.split_field(slot, &split, field);
+                        }
+                    }
+                }
                 let base = self.gen_peek(obj)?;
                 // An object built the way the program builds this one has the
                 // field at a known slot: check it still has that shape, and
@@ -5503,6 +6256,468 @@ impl<'a, 'm> Gen<'a, 'm> {
         }
     }
 
+    /// The element `i` of the loop's container into the loop variable's
+    /// slot. A number, a boolean or null leaving a slot that holds nothing
+    /// on the heap is copied in line, 16 bytes; anything else goes through
+    /// `code_iter_at`, which retains and releases. The container is a list
+    /// or an object (`code_iter_len` checked), and not empty, or the loop
+    /// would not be here.
+    fn gen_iter_at(&mut self, cursor: &LoopCursor<'a>, i: IntValue<'a>) -> Result<(), String> {
+        let function = self.current_function();
+        let list = self.load_list(cursor.container_ptr)?;
+        let items = self.list_items(list)?;
+        let offset = self
+            .builder
+            .build_int_mul(i, self.i64_ty.const_int(16, false), "elementoffset")
+            .map_err(|e| e.to_string())?;
+        let element = unsafe {
+            self.builder
+                .build_gep(self.i8_ty, items, &[offset], "element")
+                .map_err(|e| e.to_string())?
+        };
+        let element_heap = self.load_heap(element)?;
+        let slot_heap = self.load_heap(cursor.var_slot)?;
+        let either = self
+            .builder
+            .build_or(element_heap, slot_heap, "heaps")
+            .map_err(|e| e.to_string())?;
+        let plain = self
+            .builder
+            .build_int_compare(IntPredicate::EQ, either, self.i32_ty.const_zero(), "plain")
+            .map_err(|e| e.to_string())?;
+        let copy = self.context.append_basic_block(function, "elementplain");
+        let call = self.context.append_basic_block(function, "elementheld");
+        let done = self.context.append_basic_block(function, "elementread");
+        self.builder
+            .build_conditional_branch(plain, copy, call)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(copy);
+        for half in [0u64, 8] {
+            let from = self.value_field(element, half)?;
+            let to = self.value_field(cursor.var_slot, half)?;
+            let word = self
+                .builder
+                .build_load(self.i64_ty, from, "half")
+                .map_err(|e| e.to_string())?;
+            self.builder
+                .build_store(to, word)
+                .map_err(|e| e.to_string())?;
+        }
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(call);
+        self.builder
+            .build_call(
+                self.fn_iter_at,
+                &[
+                    cursor.var_slot.into(),
+                    cursor.container_ptr.into(),
+                    i.into(),
+                ],
+                "",
+            )
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        Ok(())
+    }
+
+    /// `name += piece` through `helper` (`code_add_into`/`code_add_take`).
+    /// In code that runs many times, two numbers are added in line first:
+    /// the same addition, in the same order, those functions begin with. A
+    /// number holds nothing on the heap, so nothing is released and a
+    /// number temporary needs no clearing.
+    ///
+    /// `numbers` false skips the attempt to add two numbers: `infer.rs`
+    /// knows the variable never holds one (a hint only; the call still
+    /// adds anything). Checks for a failure on the paths that call, so
+    /// the caller does not.
+    /// `name = name + rhs` where `rhs` is computed into a temporary and
+    /// grown in: the general case of the statement `gen_assign` fuses.
+    fn gen_grow_by(
+        &mut self,
+        slot: PointerValue<'a>,
+        lhs: &Expr,
+        rhs: &Expr,
+    ) -> Result<(), String> {
+        let piece = self.gen_expr(rhs)?;
+        // A part just computed into a temporary is handed over,
+        // as `gen_assign` moves one; `code_add_take` leaves it
+        // empty, so its clear is skipped.
+        let temp = self
+            .temps
+            .iter()
+            .rposition(|(ptr, count, _)| *ptr == piece && *count == 1);
+        let helper = if temp.is_some() {
+            self.fn_add_take
+        } else {
+            self.fn_add_into
+        };
+        // A list or object literal, or a variable known never to
+        // hold a number, cannot be added as one.
+        let numbers = !matches!(rhs, Expr::Array(..) | Expr::Object(..))
+            && !self.layouts.not_numbers.contains(&slot_key_expr(lhs));
+        self.gen_add_into(helper, slot, piece, numbers)?;
+        if let Some(at) = temp {
+            self.temps[at].2 = true;
+        }
+        Ok(())
+    }
+
+    fn gen_add_into(
+        &mut self,
+        helper: FunctionValue<'a>,
+        slot: PointerValue<'a>,
+        piece: PointerValue<'a>,
+        numbers: bool,
+    ) -> Result<(), String> {
+        if !self.hot() {
+            self.builder
+                .build_call(helper, &[slot.into(), piece.into()], "")
+                .map_err(|e| e.to_string())?;
+            return self.check_failed();
+        }
+        let function = self.current_function();
+        if !numbers {
+            let done = self.context.append_basic_block(function, "added");
+            if helper == self.fn_add_take && !self.wasm {
+                self.append_in_line(slot, piece, done)?;
+            }
+            self.builder
+                .build_call(helper, &[slot.into(), piece.into()], "")
+                .map_err(|e| e.to_string())?;
+            self.check_failed()?;
+            self.builder
+                .build_unconditional_branch(done)
+                .map_err(|e| e.to_string())?;
+            self.builder.position_at_end(done);
+            return Ok(());
+        }
+        let left = self.has_tag(slot, 0)?;
+        let right = self.has_tag(piece, 0)?;
+        let both = self
+            .builder
+            .build_and(left, right, "bothnumbers")
+            .map_err(|e| e.to_string())?;
+        let add = self.context.append_basic_block(function, "addnumbers");
+        let call = self.context.append_basic_block(function, "addcall");
+        let done = self.context.append_basic_block(function, "added");
+        self.builder
+            .build_conditional_branch(both, add, call)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(add);
+        let a = self.load_number(slot)?;
+        let b = self.load_number(piece)?;
+        let sum = self
+            .builder
+            .build_float_add(a, b, "sum")
+            .map_err(|e| e.to_string())?;
+        let at = self.value_field(slot, 8)?;
+        self.builder
+            .build_store(at, sum)
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(call);
+        if helper == self.fn_add_take && !self.wasm {
+            self.append_in_line(slot, piece, done)?;
+        }
+        self.builder
+            .build_call(helper, &[slot.into(), piece.into()], "")
+            .map_err(|e| e.to_string())?;
+        self.check_failed()?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        Ok(())
+    }
+
+    /// Leaves the builder where the value at `slot` is a list on the heap
+    /// that nothing else holds (its count, the i32 sixteen bytes before
+    /// the block, is 1), and answers the block; anything else goes to
+    /// `slow`.
+    fn alone_list(
+        &mut self,
+        slot: PointerValue<'a>,
+        slow: BasicBlock<'a>,
+    ) -> Result<PointerValue<'a>, String> {
+        let function = self.current_function();
+        let is_array = self.has_tag(slot, 4)?;
+        let heap = self.holds_heap(slot)?;
+        let both = self
+            .builder
+            .build_and(is_array, heap, "heaplist")
+            .map_err(|e| e.to_string())?;
+        let held = self.context.append_basic_block(function, "heldlist");
+        self.builder
+            .build_conditional_branch(both, held, slow)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(held);
+        let list = self.load_list(slot)?;
+        let count = self.block_word_i32(list, -16)?;
+        let alone = self
+            .builder
+            .build_int_compare(
+                IntPredicate::EQ,
+                count,
+                self.i32_ty.const_int(1, false),
+                "alone",
+            )
+            .map_err(|e| e.to_string())?;
+        let fast = self.context.append_basic_block(function, "alonelist");
+        self.builder
+            .build_conditional_branch(alone, fast, slow)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(fast);
+        Ok(list)
+    }
+
+    /// The i32 at `offset` from a block's payload (runtime.c's
+    /// `CodeHeader`: the count at -16, the pool class at -12).
+    fn block_word_i32(&self, block: PointerValue<'a>, offset: i64) -> Result<IntValue<'a>, String> {
+        let at = unsafe {
+            self.builder
+                .build_gep(
+                    self.i8_ty,
+                    block,
+                    &[self.i64_ty.const_int(offset as u64, true)],
+                    "hdr",
+                )
+                .map_err(|e| e.to_string())?
+        };
+        Ok(self
+            .builder
+            .build_load(self.i32_ty, at, "hdrword")
+            .map_err(|e| e.to_string())?
+            .into_int_value())
+    }
+
+    /// A list block's length, and its slot `index`.
+    fn list_len(&self, list: PointerValue<'a>) -> Result<IntValue<'a>, String> {
+        Ok(self
+            .builder
+            .build_load(self.i64_ty, list, "len")
+            .map_err(|e| e.to_string())?
+            .into_int_value())
+    }
+
+    fn list_slot(
+        &self,
+        list: PointerValue<'a>,
+        index: IntValue<'a>,
+    ) -> Result<PointerValue<'a>, String> {
+        let items = self.list_items(list)?;
+        let bytes = self
+            .builder
+            .build_int_mul(index, self.i64_ty.const_int(VALUE_SIZE, false), "bytes")
+            .map_err(|e| e.to_string())?;
+        unsafe {
+            self.builder
+                .build_gep(self.i8_ty, items, &[bytes], "slot")
+                .map_err(|e| e.to_string())
+        }
+    }
+
+    fn zero_value(&self, slot: PointerValue<'a>) -> Result<(), String> {
+        for offset in [0, 8] {
+            let at = self.value_field(slot, offset)?;
+            self.builder
+                .build_store(at, self.i64_ty.const_zero())
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// `out = list[length - 1]` right before the list is cut by one
+    /// (`take_last_sites`): when the list is held alone and not empty, its
+    /// last element moves into `out` in line, `out`'s old value let go;
+    /// otherwise `code_take_last`.
+    fn gen_take_last(
+        &mut self,
+        out: PointerValue<'a>,
+        source: PointerValue<'a>,
+    ) -> Result<(), String> {
+        if !self.hot() {
+            self.builder
+                .build_call(self.fn_take_last, &[out.into(), source.into()], "")
+                .map_err(|e| e.to_string())?;
+            return self.check_failed();
+        }
+        let function = self.current_function();
+        let slow = self.context.append_basic_block(function, "takeslow");
+        let done = self.context.append_basic_block(function, "taken");
+        let list = self.alone_list(source, slow)?;
+        let len = self.list_len(list)?;
+        let some = self
+            .builder
+            .build_int_compare(IntPredicate::SGT, len, self.i64_ty.const_zero(), "some")
+            .map_err(|e| e.to_string())?;
+        let fast = self.context.append_basic_block(function, "take");
+        self.builder
+            .build_conditional_branch(some, fast, slow)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(fast);
+        // Nothing `out` holds can hold the list: its count is 1.
+        self.release_if_heap(out, false)?;
+        let last_at = self
+            .builder
+            .build_int_sub(len, self.i64_ty.const_int(1, false), "lastat")
+            .map_err(|e| e.to_string())?;
+        let last = self.list_slot(list, last_at)?;
+        self.copy_words(out, last)?;
+        self.zero_value(last)?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(slow);
+        self.builder
+            .build_call(self.fn_take_last, &[out.into(), source.into()], "")
+            .map_err(|e| e.to_string())?;
+        self.check_failed()?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        Ok(())
+    }
+
+    /// `name = name[0, length - 1)`: when the list is held alone and has
+    /// more than one element, its last let go and its length cut in line;
+    /// otherwise `code_drop_last`.
+    fn gen_drop_last(&mut self, slot: PointerValue<'a>) -> Result<(), String> {
+        if !self.hot() {
+            self.builder
+                .build_call(self.fn_drop_last, &[slot.into()], "")
+                .map_err(|e| e.to_string())?;
+            return self.check_failed();
+        }
+        let function = self.current_function();
+        let slow = self.context.append_basic_block(function, "dropslow");
+        let done = self.context.append_basic_block(function, "dropped");
+        let list = self.alone_list(slot, slow)?;
+        let len = self.list_len(list)?;
+        let more = self
+            .builder
+            .build_int_compare(
+                IntPredicate::SGT,
+                len,
+                self.i64_ty.const_int(1, false),
+                "more",
+            )
+            .map_err(|e| e.to_string())?;
+        let fast = self.context.append_basic_block(function, "drop");
+        self.builder
+            .build_conditional_branch(more, fast, slow)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(fast);
+        let shorter = self
+            .builder
+            .build_int_sub(len, self.i64_ty.const_int(1, false), "shorter")
+            .map_err(|e| e.to_string())?;
+        let last = self.list_slot(list, shorter)?;
+        self.release_if_heap(last, false)?;
+        self.builder
+            .build_store(list, shorter)
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(slow);
+        self.builder
+            .build_call(self.fn_drop_last, &[slot.into()], "")
+            .map_err(|e| e.to_string())?;
+        self.check_failed()?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        Ok(())
+    }
+
+    /// `name += piece` with `piece` a temporary that is not a list, `name`
+    /// a list held alone with room for one more (native: the room is the
+    /// block's pool class, in its header): the piece moves onto the end in
+    /// line. Leaves the builder where that did not apply, for the call.
+    fn append_in_line(
+        &mut self,
+        slot: PointerValue<'a>,
+        piece: PointerValue<'a>,
+        done: BasicBlock<'a>,
+    ) -> Result<(), String> {
+        let function = self.current_function();
+        let slow = self.context.append_basic_block(function, "appendslow");
+        let piece_list = self.has_tag(piece, 4)?;
+        let check = self.context.append_basic_block(function, "appendcheck");
+        self.builder
+            .build_conditional_branch(piece_list, slow, check)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(check);
+        let list = self.alone_list(slot, slow)?;
+        let len = self.list_len(list)?;
+        let class = self.block_word_i32(list, -12)?;
+        let units = self
+            .builder
+            .build_and(class, self.i32_ty.const_int(0x7fff_ffff, false), "units")
+            .map_err(|e| e.to_string())?;
+        let units = self
+            .builder
+            .build_int_z_extend(units, self.i64_ty, "units64")
+            .map_err(|e| e.to_string())?;
+        let room = self
+            .builder
+            .build_left_shift(units, self.i64_ty.const_int(4, false), "room")
+            .map_err(|e| e.to_string())?;
+        let longer = self
+            .builder
+            .build_int_add(len, self.i64_ty.const_int(1, false), "longer")
+            .map_err(|e| e.to_string())?;
+        let slots = self
+            .builder
+            .build_int_mul(longer, self.i64_ty.const_int(VALUE_SIZE, false), "slots")
+            .map_err(|e| e.to_string())?;
+        // The header and the list's head before its slots.
+        let need = self
+            .builder
+            .build_int_add(slots, self.i64_ty.const_int(16 + LIST_HEAD, false), "need")
+            .map_err(|e| e.to_string())?;
+        let fits = self
+            .builder
+            .build_int_compare(IntPredicate::ULE, need, room, "fits")
+            .map_err(|e| e.to_string())?;
+        let fast = self.context.append_basic_block(function, "append");
+        self.builder
+            .build_conditional_branch(fits, fast, slow)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(fast);
+        let end = self.list_slot(list, len)?;
+        self.copy_words(end, piece)?;
+        self.zero_value(piece)?;
+        self.builder
+            .build_store(list, longer)
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(slow);
+        Ok(())
+    }
+
+    /// The `heap` word of the value `ptr` points at: nonzero when it holds
+    /// a counted block.
+    fn load_heap(&self, ptr: PointerValue<'a>) -> Result<IntValue<'a>, String> {
+        let at = self.value_field(ptr, 4)?;
+        Ok(self
+            .builder
+            .build_load(self.i32_ty, at, "heap")
+            .map_err(|e| e.to_string())?
+            .into_int_value())
+    }
+
     /// The byte at `offset` inside the value `ptr` points at.
     fn value_field(&self, ptr: PointerValue<'a>, offset: u64) -> Result<PointerValue<'a>, String> {
         let offset = self.i64_ty.const_int(offset, false);
@@ -5654,6 +6869,348 @@ impl<'a, 'm> Gen<'a, 'm> {
         let at = self.value_field(slot, 8)?;
         self.builder.build_store(at, n).map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    /// `code_null(slot)`, in line unless the slot holds something on the
+    /// heap that has to be released first.
+    fn store_null(&mut self, slot: PointerValue<'a>) -> Result<(), String> {
+        let heap = self.holds_heap(slot)?;
+        let null = self.fn_null;
+        self.branch_on(
+            heap,
+            |gen| {
+                gen.builder
+                    .build_call(null, &[slot.into()], "")
+                    .map_err(|e| e.to_string())?;
+                Ok(())
+            },
+            |gen| {
+                gen.builder
+                    .build_store(slot, gen.i32_ty.const_int(CODE_NULL_TAG, false))
+                    .map_err(|e| e.to_string())?;
+                Ok(())
+            },
+        )
+    }
+
+    /// Clears the temporary `slot` now, calling only when it holds
+    /// something on the heap, so the statement's end need not.
+    fn settle_temp(&mut self, slot: PointerValue<'a>, count: u64) -> Result<(), String> {
+        for at in 0..count {
+            let one = self.slot_at(slot, at, "settle")?;
+            self.release_if_heap(one, true)?;
+        }
+        if let Some(t) = self
+            .temps
+            .iter()
+            .rposition(|(ptr, c, _)| *ptr == slot && *c == count)
+        {
+            self.temps[t].2 = true;
+        }
+        Ok(())
+    }
+
+    /// Whether `slot` holds a block on the heap, as an `i1`.
+    fn holds_heap(&self, slot: PointerValue<'a>) -> Result<IntValue<'a>, String> {
+        let heap_at = self.value_field(slot, 4)?;
+        let heap = self
+            .builder
+            .build_load(self.i32_ty, heap_at, "heap")
+            .map_err(|e| e.to_string())?
+            .into_int_value();
+        self.builder
+            .build_int_compare(IntPredicate::NE, heap, self.i32_ty.const_zero(), "onheap")
+            .map_err(|e| e.to_string())
+    }
+
+    /// Runs `slow` (a runtime call) only when `cond` holds, and `fast`
+    /// (stores in line) otherwise; the builder ends after both.
+    fn branch_on(
+        &mut self,
+        cond: IntValue<'a>,
+        slow: impl FnOnce(&mut Self) -> Result<(), String>,
+        fast: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let function = self.current_function();
+        let slow_block = self.context.append_basic_block(function, "slow");
+        let fast_block = self.context.append_basic_block(function, "fast");
+        let done = self.context.append_basic_block(function, "done");
+        self.builder
+            .build_conditional_branch(cond, slow_block, fast_block)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(slow_block);
+        slow(self)?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(fast_block);
+        fast(self)?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        Ok(())
+    }
+
+    /// `code_number(slot, n)`, in line unless the slot holds something on
+    /// the heap that has to be released first. For the slots an emit hands
+    /// its values through, which almost never do.
+    fn store_number(&mut self, slot: PointerValue<'a>, n: FloatValue<'a>) -> Result<(), String> {
+        let heap = self.holds_heap(slot)?;
+        self.branch_on(
+            heap,
+            |gen| gen.write_number(slot, n),
+            |gen| {
+                gen.builder
+                    .build_store(slot, gen.i32_ty.const_zero())
+                    .map_err(|e| e.to_string())?;
+                let heap_at = gen.value_field(slot, 4)?;
+                gen.builder
+                    .build_store(heap_at, gen.i32_ty.const_zero())
+                    .map_err(|e| e.to_string())?;
+                let at = gen.value_field(slot, 8)?;
+                gen.builder.build_store(at, n).map_err(|e| e.to_string())?;
+                Ok(())
+            },
+        )
+    }
+
+    /// `code_copy(dst, src)`, in line when neither holds anything on the
+    /// heap: nothing to retain or release, so it is the sixteen bytes.
+    fn copy_value(&mut self, dst: PointerValue<'a>, src: PointerValue<'a>) -> Result<(), String> {
+        let src_heap = self.holds_heap(src)?;
+        let dst_heap = self.holds_heap(dst)?;
+        let either = self
+            .builder
+            .build_or(src_heap, dst_heap, "eitherheap")
+            .map_err(|e| e.to_string())?;
+        let copy = self.fn_copy;
+        self.branch_on(
+            either,
+            |gen| {
+                gen.builder
+                    .build_call(copy, &[dst.into(), src.into()], "")
+                    .map_err(|e| e.to_string())?;
+                Ok(())
+            },
+            |gen| {
+                for offset in [0, 8] {
+                    let from = gen.value_field(src, offset)?;
+                    let word = gen
+                        .builder
+                        .build_load(gen.i64_ty, from, "word")
+                        .map_err(|e| e.to_string())?;
+                    let to = gen.value_field(dst, offset)?;
+                    gen.builder
+                        .build_store(to, word)
+                        .map_err(|e| e.to_string())?;
+                }
+                Ok(())
+            },
+        )
+    }
+
+    /// The sixteen bytes of `src` into `dst`.
+    fn copy_words(&self, dst: PointerValue<'a>, src: PointerValue<'a>) -> Result<(), String> {
+        for offset in [0, 8] {
+            let from = self.value_field(src, offset)?;
+            let word = self
+                .builder
+                .build_load(self.i64_ty, from, "word")
+                .map_err(|e| e.to_string())?;
+            let to = self.value_field(dst, offset)?;
+            self.builder
+                .build_store(to, word)
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// `code_retain(slot)` in line: one more reference on the block of a
+    /// value on the heap, its count the i32 sixteen bytes before the payload
+    /// (runtime.c's `CodeHeader`); nothing otherwise.
+    fn retain_in_line(&mut self, slot: PointerValue<'a>) -> Result<(), String> {
+        let heap = self.holds_heap(slot)?;
+        self.branch_on(
+            heap,
+            |gen| {
+                let block = gen.load_list(slot)?;
+                let count_at = unsafe {
+                    gen.builder
+                        .build_gep(
+                            gen.i8_ty,
+                            block,
+                            &[gen.i64_ty.const_int((-16i64) as u64, true)],
+                            "countat",
+                        )
+                        .map_err(|e| e.to_string())?
+                };
+                let count = gen
+                    .builder
+                    .build_load(gen.i32_ty, count_at, "count")
+                    .map_err(|e| e.to_string())?
+                    .into_int_value();
+                let more = gen
+                    .builder
+                    .build_int_add(count, gen.i32_ty.const_int(1, false), "more")
+                    .map_err(|e| e.to_string())?;
+                gen.builder
+                    .build_store(count_at, more)
+                    .map_err(|e| e.to_string())?;
+                Ok(())
+            },
+            |_| Ok(()),
+        )
+    }
+
+    /// `number` into a slot that holds nothing on the heap: two stores.
+    fn store_number_bare(&self, slot: PointerValue<'a>, n: FloatValue<'a>) -> Result<(), String> {
+        self.builder
+            .build_store(slot, self.i64_ty.const_zero())
+            .map_err(|e| e.to_string())?;
+        let at = self.value_field(slot, 8)?;
+        self.builder.build_store(at, n).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// One value into a slot known to hold nothing on the heap (a cleared
+    /// scratch slot, such as an object literal's), with no runtime call: a
+    /// number is two stores, a temporary's value moves (its sixteen bytes,
+    /// the temporary zeroed), and anything else (a variable, an element, a
+    /// field, read where it stands through `gen_peek`) is copied with its
+    /// count raised in line. binary_trees' `up += { l = level[j], r =
+    /// level[j + 1] }` was nine calls a node.
+    fn hand_value_bare(&mut self, dest: PointerValue<'a>, value: &Expr) -> Result<(), String> {
+        if let Expr::Null = value {
+            let null = self.null_constant();
+            return self.copy_words(dest, null);
+        }
+        let value_mark = self.temps.len();
+        let val = match value {
+            Expr::Index(..) | Expr::Field(..) => Val::Boxed(self.gen_peek(value)?),
+            _ => self.gen_operand(value)?,
+        };
+        let val = self.settle(val)?;
+        if let Val::Num(n) = val {
+            self.store_number_bare(dest, n)?;
+        } else {
+            let value_ptr = self.box_val(val)?;
+            let temp = (value_mark..self.temps.len())
+                .rev()
+                .find(|&t| self.temps[t].0 == value_ptr && self.temps[t].1 == 1);
+            self.copy_words(dest, value_ptr)?;
+            match temp {
+                Some(t) => {
+                    for offset in [0, 8] {
+                        let at = self.value_field(value_ptr, offset)?;
+                        self.builder
+                            .build_store(at, self.i64_ty.const_zero())
+                            .map_err(|e| e.to_string())?;
+                    }
+                    self.temps[t].2 = true;
+                }
+                None => self.retain_in_line(dest)?,
+            }
+        }
+        self.clear_temps_from(value_mark)?;
+        self.bound_block()
+    }
+
+    /// `code_release(slot)`, called only when the slot holds something on
+    /// the heap; nothing to do otherwise.
+    fn release_if_heap(&mut self, slot: PointerValue<'a>, clear: bool) -> Result<(), String> {
+        let heap = self.holds_heap(slot)?;
+        let helper = if clear {
+            self.fn_clear
+        } else {
+            self.fn_release
+        };
+        let wasm = self.wasm;
+        self.branch_on(
+            heap,
+            |gen| {
+                if wasm {
+                    gen.builder
+                        .build_call(helper, &[slot.into()], "")
+                        .map_err(|e| e.to_string())?;
+                    return Ok(());
+                }
+                // Native: a block something else still holds only loses a
+                // count, in line; the call is for the last reference.
+                let block = gen.load_list(slot)?;
+                let count = gen.block_word_i32(block, -16)?;
+                let last = gen
+                    .builder
+                    .build_int_compare(
+                        IntPredicate::EQ,
+                        count,
+                        gen.i32_ty.const_int(1, false),
+                        "last",
+                    )
+                    .map_err(|e| e.to_string())?;
+                gen.branch_on(
+                    last,
+                    |gen| {
+                        gen.builder
+                            .build_call(helper, &[slot.into()], "")
+                            .map_err(|e| e.to_string())?;
+                        Ok(())
+                    },
+                    |gen| {
+                        let less = gen
+                            .builder
+                            .build_int_sub(count, gen.i32_ty.const_int(1, false), "less")
+                            .map_err(|e| e.to_string())?;
+                        let at = unsafe {
+                            gen.builder
+                                .build_gep(
+                                    gen.i8_ty,
+                                    block,
+                                    &[gen.i64_ty.const_int((-16i64) as u64, true)],
+                                    "countat",
+                                )
+                                .map_err(|e| e.to_string())?
+                        };
+                        gen.builder
+                            .build_store(at, less)
+                            .map_err(|e| e.to_string())?;
+                        if clear {
+                            gen.zero_value(slot)?;
+                        }
+                        Ok(())
+                    },
+                )
+            },
+            |_| Ok(()),
+        )
+    }
+
+    /// One value into a slot an emit hands on (an argument, an answer
+    /// field): a number stored in line, a temporary moved, anything else
+    /// copied.
+    fn hand_value(&mut self, dest: PointerValue<'a>, value: &Expr) -> Result<(), String> {
+        let value_mark = self.temps.len();
+        let val = self.gen_operand(value)?;
+        let val = self.settle(val)?;
+        if let Val::Num(n) = val {
+            self.store_number(dest, n)?;
+        } else {
+            let value_ptr = self.box_val(val)?;
+            let temp = (value_mark..self.temps.len())
+                .rev()
+                .find(|&t| self.temps[t].0 == value_ptr && self.temps[t].1 == 1);
+            match temp {
+                Some(t) => {
+                    self.builder
+                        .build_call(self.fn_move, &[dest.into(), value_ptr.into()], "")
+                        .map_err(|e| e.to_string())?;
+                    self.temps[t].2 = true;
+                }
+                None => self.copy_value(dest, value_ptr)?,
+            }
+        }
+        self.clear_temps_from(value_mark)?;
+        self.bound_block()
     }
 
     fn write_bool(&self, slot: PointerValue<'a>, b: IntValue<'a>) -> Result<(), String> {
@@ -6306,7 +7863,13 @@ impl<'a, 'm> Gen<'a, 'm> {
                 self.builder
                     .build_call(self.fn_copy, &[out.into(), base.into()], "")
                     .map_err(|e| e.to_string())?;
-                self.gen_set_at(expr as *const Expr as usize, out, path, value)?;
+                self.gen_set_at(
+                    self.fn_set_at,
+                    expr as *const Expr as usize,
+                    out,
+                    path,
+                    value,
+                )?;
                 Ok(out)
             }
             Expr::Array(items) => {
@@ -6400,45 +7963,20 @@ impl<'a, 'm> Gen<'a, 'm> {
                     }
 
                     // The destination keeps its own reference. Everything
-                    // used to compute this field value can be cleared before
-                    // the next field; computed-key temporaries were allocated
-                    // above this watermark and deliberately remain until
-                    // `code_object` copies their characters.
-                    let value_mark = self.temps.len();
-                    let value_ptr = self.gen_expr(value)?;
+                    // used to compute this field value is cleared before the
+                    // next field; computed-key temporaries were allocated
+                    // before and deliberately remain until `code_object`
+                    // copies their characters. The scratch slot is empty
+                    // (cleared at the statement's end, or zeroed by
+                    // `code_object_template`), so the value goes in with no
+                    // call (`hand_value_bare`).
                     let dest = self.slot_at(values_buf, i as u64, "objelem")?;
-                    // A value this field just computed into a temporary is
-                    // moved, as `gen_assign` moves one: copying it (a retain)
-                    // and clearing the temporary (a release) did nothing.
-                    let temp = (value_mark..self.temps.len())
-                        .rev()
-                        .find(|&at| self.temps[at].0 == value_ptr && self.temps[at].1 == 1);
-                    let helper = if temp.is_some() {
-                        self.fn_move
-                    } else {
-                        self.fn_copy
-                    };
-                    self.builder
-                        .build_call(helper, &[dest.into(), value_ptr.into()], "")
-                        .map_err(|e| e.to_string())?;
-                    if let Some(at) = temp {
-                        self.temps[at].2 = true;
-                    }
-                    self.clear_temps_from(value_mark)?;
-                    self.bound_block()?;
+                    self.hand_value_bare(dest, value)?;
                 }
 
                 let out = self.alloc_temp("obj")?;
                 let len_val = self.i64_ty.const_int(len, false);
                 if all_literal && len > 0 && self.hot() {
-                    let order: Vec<String> = fields
-                        .iter()
-                        .map(|(key, _)| match key {
-                            FieldKey::Literal(key) => key.clone(),
-                            _ => unreachable!("all literal"),
-                        })
-                        .collect();
-                    let (data, bytes) = self.object_template(&order);
                     self.builder
                         .build_call(
                             self.fn_object_template,
@@ -6447,8 +7985,6 @@ impl<'a, 'm> Gen<'a, 'm> {
                                 shape.unwrap().into(),
                                 values_buf.into(),
                                 len_val.into(),
-                                data.into(),
-                                self.i64_ty.const_int(bytes as u64, false).into(),
                             ],
                             "",
                         )
@@ -6498,6 +8034,23 @@ impl<'a, 'm> Gen<'a, 'm> {
                 let out = self.alloc_temp("lengthof")?;
                 self.builder
                     .build_call(self.fn_length_of, &[out.into(), value_ptr.into()], "")
+                    .map_err(|e| e.to_string())?;
+                self.check_failed()?;
+                Ok(out)
+            }
+            Expr::Slice { value, from, to } if matches!(&**to, Expr::LengthOf(measured) if **measured == **value) =>
+            {
+                // `text[from, length)`: to the end, without counting every
+                // character only to find the end again.
+                let value_ptr = self.gen_expr(value)?;
+                let from_ptr = self.gen_expr(from)?;
+                let out = self.alloc_temp("slice")?;
+                self.builder
+                    .build_call(
+                        self.fn_slice_to_end,
+                        &[out.into(), value_ptr.into(), from_ptr.into()],
+                        "",
+                    )
                     .map_err(|e| e.to_string())?;
                 self.check_failed()?;
                 Ok(out)
@@ -7237,6 +8790,11 @@ fn trace_target_name(target: &EmitTarget) -> String {
 }
 
 /// A slot pointer as a key for `likely_numbers`.
+/// An expression's identity: its address, as `infer.rs` records reads.
+fn slot_key_expr(expr: &Expr) -> usize {
+    expr as *const Expr as usize
+}
+
 fn slot_key(ptr: PointerValue<'_>) -> usize {
     use inkwell::values::AsValueRef;
     ptr.as_value_ref() as usize
@@ -7259,6 +8817,58 @@ fn contains_loop(body: &[Stmt]) -> bool {
         Stmt::If { body, .. } => contains_loop(body),
         _ => false,
     })
+}
+
+/// Tells LLVM which way a loop's fast-version checks go: into a `bail`
+/// block (the generic version) or `elementheld` (an element that holds a
+/// heap block) only rarely. Without it the register allocator plans for
+/// the call on that side and keeps a loop's plain number in memory across
+/// every turn: `total += x` waited on a store and a reload each time.
+fn mark_rare_paths<'a>(context: &'a Context, module: &Module<'a>) {
+    let prof = context.get_kind_id("prof");
+    let weights = |taken: u64, other: u64| {
+        context.metadata_node(&[
+            context.metadata_string("branch_weights").into(),
+            context.i32_type().const_int(taken, false).into(),
+            context.i32_type().const_int(other, false).into(),
+        ])
+    };
+    let rare = |block: inkwell::basic_block::BasicBlock| {
+        let name = block.get_name().to_string_lossy();
+        // The calls behind an in-line list operation: a list that is
+        // shared, full, empty or not a list at all.
+        name.starts_with("bail")
+            || name.starts_with("elementheld")
+            || name.starts_with("appendslow")
+            || name.starts_with("takeslow")
+            || name.starts_with("dropslow")
+    };
+    let mut function = module.get_first_function();
+    while let Some(f) = function {
+        for block in f.get_basic_blocks() {
+            let Some(branch) = block.get_terminator() else {
+                continue;
+            };
+            if branch.get_opcode() != inkwell::values::InstructionOpcode::Br
+                || branch.get_num_operands() != 3
+            {
+                continue;
+            }
+            // A conditional `br`'s operands: the condition, then the false
+            // target, then the true one.
+            let target = |i| branch.get_operand(i).and_then(|o| o.right());
+            let (Some(no), Some(yes)) = (target(1), target(2)) else {
+                continue;
+            };
+            let node = match (rare(yes), rare(no)) {
+                (true, false) => weights(1, 2000),
+                (false, true) => weights(2000, 1),
+                _ => continue,
+            };
+            let _ = branch.set_metadata(node, prof);
+        }
+        function = f.get_next_function();
+    }
 }
 
 #[cfg(test)]

@@ -797,8 +797,9 @@ fn a_wasm_build_writes_the_pages_half_beside_it() {
 /// skips the end-of-run sweep; with the sweep in place the first click found
 /// a program whose state had already been freed.
 ///
-/// The handlers report by making a fractional number into text, which a
-/// freestanding build cannot do for itself and asks the host to. Counting
+/// The handlers report by making a long fractional number (a third) into
+/// text, which a freestanding build cannot do for itself and asks the host
+/// to; a short one like 0.5 it writes itself. Counting
 /// those calls is what tells a right particle from a wrong one: an assert
 /// would not do, because a failing assert inside a handler is an `Exception`
 /// handed back to whoever emitted, not the end of the program.
@@ -1304,6 +1305,92 @@ fn two_static_modules_sharing_a_prefix_are_refused() {
             && error.contains("second.a"),
         "the refusal should name the prefix and both archives, got: {error}"
     );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// A `json` from before 2.38 asked the page, which has no `json` any more.
+/// Module pins move apart from the compiler, so the two do meet: the build
+/// must say so, not write an app that stops at its first call in a browser.
+#[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "the wasm archive's symbols are read with GNU or LLVM tools this runner lacks"
+)]
+fn a_module_from_before_its_page_half_went_is_refused() {
+    if !tool_exists("clang") {
+        eprintln!("skipped: needs clang to build a wasm .a");
+        return;
+    }
+
+    let dir = temp_dir("wasm-old-module");
+    let build = |name: &str, asks: bool| {
+        let src = dir.join(format!("{name}.c"));
+        let call = if asks {
+            "code_web_ask(\"json\", 4, 0, 0, 0, 0);"
+        } else {
+            ""
+        };
+        fs::write(
+            &src,
+            format!(
+                "#include \"code_abi.h\"\n\
+                 long long code_web_ask(const char *, long long, const char *, long long, \
+                 char *, long long);\n\
+                 unsigned int json_code_module_abi_version(void) {{ return CODE_ABI_VERSION; }}\n\
+                 void json_code_module_dispatch(CodeValue *out, const CodeValue *particle) {{ \
+                 (void)particle; {call} code_null(out); }}\n"
+            ),
+        )
+        .expect("write the module");
+        let obj = dir.join(format!("{name}.o"));
+        let compiled = Command::new("clang")
+            .args(["--target=wasm32-unknown-unknown", "-nostdlib", "-I"])
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("src"))
+            .arg("-c")
+            .arg(&src)
+            .arg("-o")
+            .arg(&obj)
+            .output()
+            .expect("run clang for the wasm module");
+        assert!(
+            compiled.status.success(),
+            "clang could not build the wasm module: {}",
+            String::from_utf8_lossy(&compiled.stderr)
+        );
+        let archive = dir.join(format!("{name}.a"));
+        let archived = Command::new("ar")
+            .arg("rcs")
+            .arg(&archive)
+            .arg(&obj)
+            .status()
+            .expect("run ar");
+        assert!(archived.success(), "ar failed");
+
+        let program = dir.join(format!("{name}.code"));
+        fs::write(
+            &program,
+            format!(
+                "link {:?} as j\n\nemit Parse {{ text = \"1\" }} to j get r\n",
+                archive.to_string_lossy()
+            ),
+        )
+        .expect("write program");
+        let out = dir.join(format!("{name}.wasm"));
+        let built = code::compile_file(&program, code::BuildTarget::Wasm, &out, false);
+        (built, out)
+    };
+
+    let (built, out) = build("old_json", true);
+    let error = built.expect_err("a json that asks the page must be refused");
+    assert!(
+        error.contains("old_json.a") && error.contains("install 'json' 2.38.0 or newer"),
+        "the refusal should name the archive and the way out, got: {error}"
+    );
+    assert!(!out.exists(), "a refused build left {}", out.display());
+
+    let (built, _) = build("new_json", false);
+    built.expect("a json that answers for itself links");
 
     let _ = fs::remove_dir_all(&dir);
 }

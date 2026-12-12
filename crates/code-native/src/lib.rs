@@ -66,8 +66,17 @@
 //! no boilerplate left to generate. `code_release` needs no Rust code at
 //! all — it comes from the linked `runtime.c` object automatically.
 
-use std::ffi::{c_char, c_int, c_void, CStr};
-use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
+// In a browser a module is linked into the page's program as a `no_std`
+// archive: `core` and `alloc`, with the runtime's heap as its allocator
+// (`wasm_heap` below). On a machine it has the standard library as before.
+#![cfg_attr(target_arch = "wasm32", no_std)]
+
+extern crate alloc;
+
+use alloc::ffi::CString;
+use alloc::vec;
+use alloc::vec::Vec;
+use core::ffi::{c_char, c_int, c_void, CStr};
 
 // ===========================================================================
 // Wire layout — bit-for-bit `code_abi.h`. Only the pointer/int/float shapes
@@ -139,7 +148,7 @@ impl CodeValue {
         if self.tag == CodeTag::Str {
             unsafe { self.payload.str }
         } else {
-            std::ptr::null()
+            core::ptr::null()
         }
     }
 
@@ -156,7 +165,7 @@ impl CodeValue {
         if matches!(self.tag, CodeTag::Array | CodeTag::Object) {
             unsafe { self.payload.list }
         } else {
-            std::ptr::null_mut()
+            core::ptr::null_mut()
         }
     }
 
@@ -179,7 +188,7 @@ impl CodeValue {
     pub fn items(&self) -> *mut c_void {
         let list = self.list();
         if list.is_null() {
-            std::ptr::null_mut()
+            core::ptr::null_mut()
         } else {
             unsafe { list.add(1) as *mut c_void }
         }
@@ -190,7 +199,7 @@ impl CodeValue {
     pub fn keys(&self) -> *mut *const c_char {
         let list = self.list();
         if list.is_null() {
-            std::ptr::null_mut()
+            core::ptr::null_mut()
         } else {
             unsafe { (*list).keys }
         }
@@ -205,7 +214,7 @@ impl CodeValue {
         // `code_release` (called by every constructor before overwriting
         // `out`) already treats as a safe no-op — the same invariant `{0}`
         // relies on in every C module.
-        unsafe { std::mem::zeroed() }
+        unsafe { core::mem::zeroed() }
     }
 }
 
@@ -245,6 +254,9 @@ unsafe impl Sync for CodeVarList {}
 extern "C" {
     fn code_number(out: *mut CodeValue, n: f64);
     fn code_str(out: *mut CodeValue, s: *const c_char);
+    fn code_str_owned(out: *mut CodeValue, s: *const c_char);
+    fn code_json_parse(text: *const c_char, len: i64, out: *mut CodeValue) -> i64;
+    fn code_json_text(out: *mut CodeValue, v: *const CodeValue, flags: c_int);
     fn code_bool(out: *mut CodeValue, b: c_int);
     fn code_null(out: *mut CodeValue);
     fn code_array(out: *mut CodeValue, items: *mut c_void, len: i64);
@@ -303,8 +315,8 @@ pub fn slot_at(base: *mut c_void, index: i64) -> *mut CodeValue {
         as *mut CodeValue
 }
 
-fn cstr(s: &str) -> std::ffi::CString {
-    std::ffi::CString::new(s).unwrap_or_else(|_| std::ffi::CString::new("<invalid-utf8>").unwrap())
+fn cstr(s: &str) -> CString {
+    CString::new(s).unwrap_or_else(|_| CString::from(c"<invalid-utf8>"))
 }
 
 // ===========================================================================
@@ -325,16 +337,32 @@ pub fn borrowed_str(out: &mut CodeValue, s: &'static CStr) {
     unsafe { code_str(out, s.as_ptr()) }
 }
 
-/// Write a Str into `out` from a freshly-built Rust string. Leaks the
-/// `CString` — acceptable here because the value crosses into the host's
-/// own heap the moment your `code_module_dispatch` returns (the host
-/// deep-copies your result and then calls your module's `code_release` on
-/// it, which only ever frees what `runtime.c`'s own allocator built, never
-/// this leaked buffer).
+/// Write a Str into `out` from a freshly-built Rust string: its bytes are
+/// copied into a block of the runtime's own (`code_str_owned`), so the value
+/// owns them and the Rust string is freed here as usual.
 pub fn owned_str(out: &mut CodeValue, s: &str) {
     let c = cstr(s);
-    unsafe { code_str(out, c.as_ptr()) }
-    std::mem::forget(c);
+    unsafe { code_str_owned(out, c.as_ptr()) }
+}
+
+/// Read `text` as one JSON value into `out` — the runtime's strict reader,
+/// the same on a machine and in a page. `Err` carries the byte offset where
+/// reading stopped; `out` is then untouched.
+pub fn json_parse(out: &mut CodeValue, text: &str) -> Result<(), usize> {
+    let at = unsafe { code_json_parse(text.as_ptr().cast(), text.len() as i64, out) };
+    if at < 0 {
+        Ok(())
+    } else {
+        Err(at as usize)
+    }
+}
+
+/// Write `v` as JSON text into `out`, through the runtime's writer: `pretty`
+/// indents two spaces a level, `without_class` leaves out every `_class`
+/// field at any depth.
+pub fn json_text(out: &mut CodeValue, v: &CodeValue, pretty: bool, without_class: bool) {
+    let flags = (pretty as c_int) | ((without_class as c_int) << 1);
+    unsafe { code_json_text(out, v, flags) }
 }
 
 /// Write a Bool into `out`.
@@ -544,7 +572,7 @@ pub fn object(out: &mut CodeValue, keys: &[&'static CStr], values: &mut SlotBuff
 /// for the duration of this call.
 pub fn object_dyn(out: &mut CodeValue, keys: &[&str], values: &mut SlotBuffer) {
     debug_assert_eq!(keys.len() as i64, values.len);
-    let c_keys: Vec<std::ffi::CString> = keys.iter().map(|k| cstr(k)).collect();
+    let c_keys: Vec<CString> = keys.iter().map(|k| cstr(k)).collect();
     let mut key_ptrs: Vec<*const c_char> = c_keys.iter().map(|k| k.as_ptr()).collect();
     unsafe {
         code_object(
@@ -594,6 +622,15 @@ pub fn read_number(v: &CodeValue) -> Option<f64> {
     (v.tag == CodeTag::Number).then_some(v.number())
 }
 
+/// `v` as a whole number a double holds exactly — finite, no fraction, and
+/// within ±(2^53 − 1), JavaScript's safe integers — the one rule every
+/// module's index, width or count field is read by.
+pub fn read_safe_integer(v: &CodeValue) -> Option<i64> {
+    let n = read_number(v)?;
+    let whole = n as i64;
+    (whole as f64 == n && whole.unsigned_abs() <= 9_007_199_254_740_991).then_some(whole)
+}
+
 /// Read `v` as a `bool`, if it's a Bool.
 pub fn read_bool(v: &CodeValue) -> Option<bool> {
     (v.tag == CodeTag::Bool).then_some(v.boolean() != 0)
@@ -619,7 +656,7 @@ pub fn array_elems(v: &CodeValue) -> impl Iterator<Item = &CodeValue> {
     let (items, len) = if v.tag == CodeTag::Array {
         (v.items(), v.len())
     } else {
-        (std::ptr::null_mut(), 0)
+        (core::ptr::null_mut(), 0)
     };
     (0..len).map(move |i| unsafe { &*slot_at(items, i) })
 }
@@ -632,7 +669,7 @@ pub fn object_entries(v: &CodeValue) -> impl Iterator<Item = (&str, &CodeValue)>
     let (keys, items, len) = if v.tag == CodeTag::Object && !v.keys().is_null() {
         (v.keys(), v.items(), v.len())
     } else {
-        (std::ptr::null_mut(), std::ptr::null_mut(), 0)
+        (core::ptr::null_mut(), core::ptr::null_mut(), 0)
     };
     (0..len).filter_map(move |i| {
         let key = unsafe { *keys.offset(i as isize) };
@@ -665,351 +702,13 @@ pub fn make_result(
     release(&mut value);
 }
 
-// ===========================================================================
-// Inbound emissions — speaking first, rather than only answering.
-// ===========================================================================
-
-/// The host's pusher, handed over by `code_module_set_inbound`. `queue` is
-/// opaque — a module only ever passes it straight back. Mirrors
-/// `code_abi.h`'s `CodeEmitFn`.
-pub type CodeEmitFn = unsafe extern "C" fn(queue: *mut c_void, value: *const CodeValue);
-
-/// Where [`declare_inbound!`] parks what the host handed over. Two atomics
-/// rather than a `static mut`: the host sets these once at link time, and a
-/// module with a thread of its own would read them from that thread, so the
-/// access wants to be well-defined even though nothing does that yet.
-pub static INBOUND_QUEUE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
-/// The `CodeEmitFn` as a raw address — `AtomicPtr` cannot hold a `fn`
-/// pointer directly, and this is only ever written by [`store_inbound`] and
-/// read back by [`emit_inbound`].
-pub static INBOUND_EMIT: AtomicUsize = AtomicUsize::new(0);
-
-/// Record what the host handed over. Called by the export
-/// [`declare_inbound!`] generates; not useful on its own.
-pub fn store_inbound(queue: *mut c_void, emit: CodeEmitFn) {
-    INBOUND_QUEUE.store(queue, Ordering::Release);
-    INBOUND_EMIT.store(emit as usize, Ordering::Release);
-}
-
-/// Generate the optional `code_module_set_inbound` export.
-///
-/// A macro rather than a plain function in this crate, and that is
-/// load-bearing: `#[no_mangle]` symbols defined in a dependency are not
-/// reliably kept in the final `cdylib`, so the export has to be emitted in
-/// *your* crate. One invocation at the top level is all it takes:
-///
-/// ```rust,ignore
-/// code_native::declare_inbound!();
-/// ```
-///
-/// A module that never speaks first simply doesn't invoke it — the export is
-/// optional, and the host checks for it rather than requiring it.
-#[macro_export]
-macro_rules! declare_inbound {
-    // A `.a` static module spells its own export name, because every `.a`
-    // linked into one program shares a flat symbol table and the host finds
-    // these by prefix (`nm`, see loader.rs's `static_module_symbols`). It is
-    // spelled out rather than pasted together from a prefix because
-    // `macro_rules!` cannot concatenate identifiers — and spelling it matches
-    // how a static module already writes its other three exports.
-    ($name:ident) => {
-        /// Handed the host's queue and pusher once, at link time.
-        ///
-        /// # Safety
-        ///
-        /// Called by the host with its own queue pointer and pusher; both
-        /// stay valid for as long as the module is loaded.
-        #[no_mangle]
-        pub unsafe extern "C" fn $name(queue: *mut ::std::ffi::c_void, emit: $crate::CodeEmitFn) {
-            $crate::store_inbound(queue, emit);
-        }
-    };
-    () => {
-        /// Handed the host's queue and pusher once, at link time.
-        ///
-        /// # Safety
-        ///
-        /// Called by the host with its own queue pointer and pusher; both
-        /// stay valid for as long as the module is loaded.
-        #[no_mangle]
-        pub unsafe extern "C" fn code_module_set_inbound(
-            queue: *mut ::std::ffi::c_void,
-            emit: $crate::CodeEmitFn,
-        ) {
-            $crate::store_inbound(queue, emit);
-        }
-    };
-}
-
-/// Generate the optional `code_module_inbound_reply` export, which is how a
-/// module hears what the program answered to something it pushed.
-///
-/// Takes the function to hand it to — `fn(particle: &CodeValue, result:
-/// &CodeValue)`. `result` is a `CODE_NULL` value when no handler matched;
-/// both references are the host's and are only valid for the duration of the
-/// call, so read what you need and copy it out.
-///
-/// ```rust,ignore
-/// fn answered(particle: &CodeValue, result: &CodeValue) { /* ... */ }
-/// code_native::declare_inbound_reply!(answered);
-/// ```
-///
-/// A macro rather than a plain function for the same reason as
-/// [`declare_inbound!`]: a `#[no_mangle]` symbol defined in a dependency is
-/// not reliably kept in the final `cdylib`.
-#[macro_export]
-macro_rules! declare_inbound_reply {
-    // A `.a` static module spells its own export name — see
-    // [`declare_inbound!`] for why.
-    ($name:ident, $handler:path) => {
-        /// Called by the host after a particle this module pushed was
-        /// dispatched.
-        ///
-        /// # Safety
-        ///
-        /// Both pointers are the host's and valid for this call only.
-        #[no_mangle]
-        pub unsafe extern "C" fn $name(
-            particle: *const $crate::CodeValue,
-            result: *const $crate::CodeValue,
-        ) {
-            if particle.is_null() || result.is_null() {
-                return;
-            }
-            $handler(&*particle, &*result);
-        }
-    };
-    ($handler:path) => {
-        /// Called by the host after a particle this module pushed was
-        /// dispatched.
-        ///
-        /// # Safety
-        ///
-        /// Both pointers are the host's and valid for this call only.
-        #[no_mangle]
-        pub unsafe extern "C" fn code_module_inbound_reply(
-            particle: *const $crate::CodeValue,
-            result: *const $crate::CodeValue,
-        ) {
-            if particle.is_null() || result.is_null() {
-                return;
-            }
-            $handler(&*particle, &*result);
-        }
-    };
-}
-
-// ===========================================================================
-// Asking the base — `code_abi.h` item 14.
-// ===========================================================================
-
-/// The host's answerer, handed over by `code_module_set_base`: asks the
-/// program that linked this module and answers in the host's heap.
-pub type CodeBaseAskFn = unsafe extern "C" fn(out: *mut CodeValue, particle: *const CodeValue);
-/// Frees what [`CodeBaseAskFn`] answered, in the host's heap.
-pub type CodeBaseReleaseFn = unsafe extern "C" fn(v: *mut CodeValue);
-
-/// Where [`declare_base!`] parks what the host handed over, as raw
-/// addresses (an atomic cannot hold a `fn` pointer).
-static BASE_ASK: AtomicUsize = AtomicUsize::new(0);
-static BASE_RELEASE: AtomicUsize = AtomicUsize::new(0);
-
-/// Record what the host handed over. Called by the export
-/// [`declare_base!`] generates; not useful on its own.
-pub fn store_base(ask: CodeBaseAskFn, release: CodeBaseReleaseFn) {
-    BASE_ASK.store(ask as usize, Ordering::Release);
-    BASE_RELEASE.store(release as usize, Ordering::Release);
-}
-
-/// Generate the `code_module_set_base` export a `.so` needs to be asked
-/// nothing until it asks (`code_abi.h` item 14). A macro for the reason
-/// [`declare_inbound!`] is one: the export has to be emitted in *your*
-/// crate. A `.a` module needs none — it asks the host's own runtime.
-#[macro_export]
-macro_rules! declare_base {
-    () => {
-        /// Handed the host's answerer once, when the module is opened.
-        ///
-        /// # Safety
-        ///
-        /// Called by the host with functions that stay valid for as long as
-        /// the module is loaded.
-        #[no_mangle]
-        pub unsafe extern "C" fn code_module_set_base(
-            ask: $crate::CodeBaseAskFn,
-            release: $crate::CodeBaseReleaseFn,
-        ) {
-            $crate::store_base(ask, release);
-        }
-    };
-}
-
-#[cfg(any(not(feature = "shared-module"), feature = "static-module"))]
-extern "C" {
-    fn code_base_ask(out: *mut CodeValue, particle: *const CodeValue);
-}
-
-/// Ask the program that linked this module: `particle` goes to its
-/// handlers, nested, on this thread, and `read` sees their answer (null
-/// when no handler takes it) for as long as it runs. `None` when nobody
-/// handed this module a base — a host from before item 14.
-///
-/// The answer may live in the host's heap, so it is only lent to `read`:
-/// copy out what you need (e.g. into your own values) before returning.
-pub fn ask_base<R>(particle: &CodeValue, read: impl FnOnce(&CodeValue) -> R) -> Option<R> {
-    #[cfg(any(not(feature = "shared-module"), feature = "static-module"))]
-    {
-        // One runtime, the host's: it answers from its own handlers.
-        let mut answer = CodeValue::zeroed();
-        unsafe { code_base_ask(&mut answer, particle) };
-        let kept = read(&answer);
-        release(&mut answer);
-        Some(kept)
-    }
-    #[cfg(all(feature = "shared-module", not(feature = "static-module")))]
-    {
-        let ask = BASE_ASK.load(Ordering::Acquire);
-        let free = BASE_RELEASE.load(Ordering::Acquire);
-        if ask == 0 {
-            return None;
-        }
-        // SAFETY: non-zero only from real functions (`store_base`).
-        let ask: CodeBaseAskFn = unsafe { std::mem::transmute::<usize, CodeBaseAskFn>(ask) };
-        let mut answer = CodeValue::zeroed();
-        unsafe { ask(&mut answer, particle) };
-        let kept = read(&answer);
-        if free != 0 {
-            let free: CodeBaseReleaseFn =
-                unsafe { std::mem::transmute::<usize, CodeBaseReleaseFn>(free) };
-            unsafe { free(&mut answer) };
-        }
-        Some(kept)
-    }
-}
-
-/// Push a particle into the program, to be dispatched to *its* handlers the
-/// next time the host drains (between top-level statements).
-///
-/// Returns `false` when the host never called `code_module_set_inbound` —
-/// which happens whenever the module was loaded by something that does not
-/// support inbound emissions. Pushing is therefore always best-effort from
-/// the module's side, and a module must stay correct when nobody is
-/// listening.
-///
-/// The particle is deep-copied into the host's heap by the host's own
-/// pusher, so `value` may be released as soon as this returns.
-///
-/// **A pushed class the program has no handler for is a runtime error**, not
-/// a silent drop (`tests/fail_inbound_unhandled.code` pins that). Push only
-/// what the program has agreed to receive.
-pub fn emit_inbound(value: &CodeValue) -> bool {
-    inbound_here().emit(value)
-}
-
-/// Where a push goes: a host's queue and the pusher it handed over with it.
-///
-/// What a module that works on a thread of its own captures *before* it
-/// starts the thread (`let inbound = inbound_here();`) and pushes through
-/// afterwards — so a module with an instance per link (`code_abi.h` item
-/// 13) answers into the queue of the link that asked, not into whichever
-/// link was configured last (ticket 178).
-#[derive(Clone, Copy)]
-pub struct Inbound {
-    queue: *mut c_void,
-    emit: usize,
-}
-
-// SAFETY: the host's queue and pusher are made to be used from a module's
-// own threads — that is what they are for (`code_abi.h`, "Inbound").
-unsafe impl Send for Inbound {}
-
-impl Inbound {
-    /// What the host handed over, kept by an instance of its own.
-    pub fn new(queue: *mut c_void, emit: CodeEmitFn) -> Inbound {
-        Inbound {
-            queue,
-            emit: emit as usize,
-        }
-    }
-
-    /// Nowhere: a push through this answers `false`.
-    pub const NONE: Inbound = Inbound {
-        queue: std::ptr::null_mut(),
-        emit: 0,
-    };
-
-    /// Push `value` there, as [`emit_inbound`] says. `false` when no queue
-    /// was ever handed over.
-    pub fn emit(&self, value: &CodeValue) -> bool {
-        if self.emit == 0 {
-            return false;
-        }
-        // SAFETY: non-zero only from a real `CodeEmitFn` (`new`, or
-        // `store_inbound`), paired with its own queue.
-        let emit: CodeEmitFn = unsafe { std::mem::transmute::<usize, CodeEmitFn>(self.emit) };
-        unsafe { emit(self.queue, value) };
-        true
-    }
-}
-
-thread_local! {
-    /// The queue of the instance whose dispatch is running on this thread,
-    /// set by [`with_inbound`] for the length of the call.
-    static CURRENT_INBOUND: std::cell::Cell<Option<Inbound>> = const { std::cell::Cell::new(None) };
-}
-
-/// Where a push made here goes: the queue of the instance being dispatched
-/// on this thread (see [`with_inbound`]), else the module's one queue
-/// (`code_module_set_inbound`).
-pub fn inbound_here() -> Inbound {
-    if let Some(inbound) = CURRENT_INBOUND.with(std::cell::Cell::get) {
-        return inbound;
-    }
-    Inbound {
-        queue: INBOUND_QUEUE.load(Ordering::Acquire),
-        emit: INBOUND_EMIT.load(Ordering::Acquire),
-    }
-}
-
-/// Makes `inbound` where pushes made on this thread go until it is dropped
-/// — the first line of a thread a module starts with what it captured from
-/// [`inbound_here`]:
-///
-/// ```rust,ignore
-/// let inbound = code_native::inbound_here();
-/// std::thread::spawn(move || {
-///     let _inbound = code_native::InboundScope::enter(inbound);
-///     // … emit_inbound(…) lands in the queue of the link that asked
-/// });
-/// ```
-pub struct InboundScope {
-    previous: Option<Inbound>,
-}
-
-impl InboundScope {
-    pub fn enter(inbound: Inbound) -> InboundScope {
-        InboundScope {
-            previous: CURRENT_INBOUND.with(|c| c.replace(Some(inbound))),
-        }
-    }
-}
-
-impl Drop for InboundScope {
-    fn drop(&mut self) {
-        let previous = self.previous;
-        CURRENT_INBOUND.with(|c| c.set(previous));
-    }
-}
-
-/// Run `f` with `inbound` as where pushes made on this thread go — what a
-/// module's `code_module_instance_dispatch` wraps its dispatch in, so the
-/// threads that call starts capture its link's queue.
-pub fn with_inbound<R>(inbound: Inbound, f: impl FnOnce() -> R) -> R {
-    let previous = CURRENT_INBOUND.with(|c| c.replace(Some(inbound)));
-    let result = f();
-    CURRENT_INBOUND.with(|c| c.set(previous));
-    result
-}
+// Inbound emissions and asking the base: a module's links back to its host,
+// on a machine. A browser module is linked into the page's own program and
+// has neither (`inbound.rs`).
+#[cfg(not(target_arch = "wasm32"))]
+mod inbound;
+#[cfg(not(target_arch = "wasm32"))]
+pub use inbound::*;
 
 // ===========================================================================
 // Failing without ending the program.
@@ -1078,6 +777,7 @@ pub fn exception_wrapping(out: &mut CodeValue, source: &str, message: &str, inne
 ///     })
 /// }
 /// ```
+#[cfg(not(target_arch = "wasm32"))]
 pub fn guarded(out: &mut CodeValue, source: &str, body: impl FnOnce(&mut CodeValue)) {
     let slot: *mut CodeValue = out;
     // `AssertUnwindSafe` over the whole closure: `out` is a slot the host
@@ -1096,16 +796,67 @@ pub fn guarded(out: &mut CodeValue, source: &str, body: impl FnOnce(&mut CodeVal
     // guessed at.
     let detail = payload
         .downcast_ref::<&str>()
-        .map(|s| (*s).to_string())
-        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .map(|s| (*s).to_owned())
+        .or_else(|| payload.downcast_ref::<std::string::String>().cloned())
         .unwrap_or_else(|| "panicked".to_string());
     // SAFETY: as above — `catch_unwind` returning `Err` means the body
     // stopped early, not that the slot went away.
     exception(
         unsafe { &mut *slot },
         source,
-        &format!("module panicked: {detail}"),
+        &std::format!("module panicked: {detail}"),
     );
+}
+
+/// In a browser there is no unwinding to catch: a panic ends the page's
+/// program, as the runtime's own failures do. The body runs as it is.
+#[cfg(target_arch = "wasm32")]
+pub fn guarded(out: &mut CodeValue, _source: &str, body: impl FnOnce(&mut CodeValue)) {
+    body(out)
+}
+
+/// A browser module's allocator: the runtime's heap (`code_wasm_alloc` and
+/// its two neighbours in `runtime.c`), so one heap serves the runtime and every
+/// module linked into the page. The runtime aligns every block to eight bytes,
+/// which is all a wasm32 value asks; a larger alignment is refused.
+#[cfg(target_arch = "wasm32")]
+mod wasm_heap {
+    use core::alloc::{GlobalAlloc, Layout};
+
+    extern "C" {
+        fn code_wasm_alloc(bytes: i64) -> *mut u8;
+        fn code_wasm_free(ptr: *mut u8);
+        fn code_wasm_realloc(ptr: *mut u8, bytes: i64) -> *mut u8;
+    }
+
+    struct RuntimeHeap;
+
+    unsafe impl GlobalAlloc for RuntimeHeap {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            if layout.align() > 8 {
+                return core::ptr::null_mut();
+            }
+            code_wasm_alloc(layout.size() as i64)
+        }
+        unsafe fn dealloc(&self, ptr: *mut u8, _layout: Layout) {
+            code_wasm_free(ptr)
+        }
+        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+            if layout.align() > 8 {
+                return core::ptr::null_mut();
+            }
+            code_wasm_realloc(ptr, new_size as i64)
+        }
+    }
+
+    #[global_allocator]
+    static HEAP: RuntimeHeap = RuntimeHeap;
+
+    /// A panic ends the page's program, as the runtime's own failures do.
+    #[panic_handler]
+    fn panic(_: &core::panic::PanicInfo) -> ! {
+        core::arch::wasm32::unreachable()
+    }
 }
 
 #[cfg(test)]

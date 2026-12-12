@@ -38,6 +38,7 @@ try {
  const broadOrder=await p.locator('#broader-native-results tbody tr').evaluateAll(rows=>rows.map(row=>row.querySelector('[data-evidence]').dataset.evidence.split('|')[1]));
  const ratio=workload=>summaries.get(`prebuilt|${workload}|Code release`).median_seconds/Math.min(...['C O2','Rust O3'].map(mode=>summaries.get(`prebuilt|${workload}|${mode}`).median_seconds));
  const workloads=['binary_trees','dictionary','points','spectral_norm','string_build'];
+ const toRust=workloads.map(w=>summaries.get(`prebuilt|${w}|Code release`).median_seconds/summaries.get(`prebuilt|${w}|Rust O3`).median_seconds);
  assert.deepEqual(broadOrder,workloads.sort((a,b)=>ratio(a)-ratio(b)));
  assert.ok((await p.locator('#performance .comparison-context').innerText()).includes('strongest first'));
  assert.ok((await p.locator('#execution').innerText()).includes('Cached Code executes native code'));
@@ -51,7 +52,7 @@ try {
    const box=await chart.boundingBox();assert.ok(box.x>=0 && box.x+box.width<=width+1);
   }
   for(const s of await p.locator('summary').all()){await s.focus();await p.keyboard.press('Enter');assert.equal(await s.evaluate(el=>el.parentElement.open),true)}
-  assert.ok((await p.locator('main').innerText()).includes('slower than Rust in all five'));
+  assert.ok((await p.locator('main').innerText()).includes(`takes ${Math.min(...toRust).toFixed(1)} to ${Math.max(...toRust).toFixed(1)}× Rust’s time`));
   assert.ok((await p.locator('#snapshots').innerText()).includes('Explicit C/Rust copy-on-write is faster and leaner'));
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`${width}px overflow`);
   for(const table of await p.locator('table').all()){const box=await table.boundingBox();assert.ok(box.x>=0 && box.x+box.width<=width+1,`table at ${width}px`)}

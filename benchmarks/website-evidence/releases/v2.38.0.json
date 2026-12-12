@@ -1,0 +1,8 @@
+{
+  "tag": "v2.38.0",
+  "source_commit": "374e82dfa9d33acfea51549d5d15b934b092f8d7",
+  "artifact_url": "https://github.com/codelovesme/code/releases/download/v2.38.0/code-v2.38.0-x86_64-linux.tar.gz",
+  "artifact_sha256": "7fe2d810803a3895a79c67c681d65c7ad79ad4455e0b72b2fa6b1f719cfb7558",
+  "launcher_sha256": "74eefbfee573a897c5391f735210e93c5d9d9b5f25d1355ee5c9243a5273c948",
+  "driver_sha256": "3d9a676384af823d63708515b115dcdd6782b16a2f2ccf027762966ed7d32cf8"
+}

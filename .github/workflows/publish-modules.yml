@@ -211,9 +211,10 @@ jobs:
   #
   # A short list on purpose. Most modules reach for a socket, a file or a
   # clock and do not compile for `wasm32-unknown-unknown` at all. The ones
-  # that do are the ones with a page half — a `page.mjs` beside their
-  # Cargo.toml — which is how `plan` finds them; of those, the changed ones
-  # are built here.
+  # that do say so in their Cargo.toml — a `cfg(target_arch = "wasm32")`
+  # dependency section — which is how `plan` finds them (most also carry a
+  # `page.mjs`; `math` answers inside its wasm and has none); of those, the
+  # changed ones are built here.
   build-wasm32:
     name: Build ${{ matrix.module }} (wasm32)
     needs: [resolve, plan]

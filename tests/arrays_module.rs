@@ -13,5 +13,10 @@ fn core_length_is_removed_while_index_length_and_modules_work() {
 
 #[test]
 fn length_metadata_dispatch_agrees_across_backends() {
-    utilities::fixture("length", "length_borrowed.code");
+    utilities::fixture("arrays", "length_borrowed.code");
+}
+
+#[test]
+fn strings_and_arrays_edge_cases_agree_across_backends() {
+    utilities::fixture("arrays", "utility_edges.code");
 }

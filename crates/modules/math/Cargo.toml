@@ -7,7 +7,7 @@
 
 [package]
 name = "math"
-version = "2.37.2"
+version = "2.38.0"
 edition = "2021"
 description = "Numeric utilities for Code: arithmetic, rounding, parsing and transcendental functions."
 license = "GPL-3.0"
@@ -15,6 +15,12 @@ repository = "https://github.com/codelovesme/code"
 
 [lib]
 crate-type = ["cdylib"]
+
+[dependencies]
+# One implementation of floor, sqrt, sin, pow and the rest on every
+# platform: pure Rust, no `std`, so the browser half can use it too. Its
+# default `arch` feature uses wasm's own floor and sqrt instructions.
+libm = "0.2"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 code-native = { path = "../../code-native", default-features = false, features = ["static-module"] }

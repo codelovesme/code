@@ -119,18 +119,22 @@ fn the_release_plan_covers_every_module() {
          attached to the release, so installing it by name fails."
     );
 
-    // The browser's half: a module with a page.mjs is a browser module, and
-    // the plan is what sends it to the wasm32 build. That is how `media`
-    // shipped in 2.6.0 with no `media-wasm32.a` — back when the wasm32 list
-    // was typed out by hand, a module missing from it still passed.
+    // The browser's half: a module whose source has wasm32 code is a browser
+    // module, and the plan is what sends it to the wasm32 build. That is how
+    // `media` shipped in 2.6.0 with no `media-wasm32.a` — back when the wasm32
+    // list was typed out by hand, a module missing from it still passed.
+    // Read from the source, not from `page.mjs`: `math` has no page half.
     for (name, wasm) in &plan {
-        let half = repo("crates/modules").join(name).join("page.mjs");
+        let source = repo("crates/modules").join(name).join("src/lib.rs");
+        let has = fs::read_to_string(&source)
+            .unwrap_or_default()
+            .contains("target_arch = \"wasm32\"");
         assert_eq!(
             *wasm,
-            half.is_file(),
-            "the release plan says {name} {} a browser half, but crates/modules/{name}/page.mjs {}",
+            has,
+            "the release plan says {name} {} a browser half, but crates/modules/{name}/src/lib.rs {}",
             if *wasm { "has" } else { "has no" },
-            if half.is_file() { "exists" } else { "does not" }
+            if has { "has wasm32 code" } else { "has none" }
         );
     }
 }

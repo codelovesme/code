@@ -53,13 +53,13 @@ emit Print { value = "$name won $rounds rounds" } to term
 
 ## Running it
 
-Prebuilt Linux x86_64 tarballs are attached to each [release](https://github.com/codelovesme/code/releases).
+Prebuilt tarballs for Linux (x86_64, ARM64) and macOS (Apple silicon) are
+attached to each [release](https://github.com/codelovesme/code/releases).
 Keep the extracted `code` launcher and `code-driver` together. Native compilation
 needs a system C compiler (`cc`); downloading modules needs `curl`.
 
 This README describes the source on `main`. The quick start below uses the
-published **v2.23.0** release; newer source-only features are marked where they
-are described.
+published **v2.38.0** release.
 
 ### First program on Linux x86_64
 
@@ -69,9 +69,9 @@ installs its output module, and runs the same program interpreted and compiled:
 ```sh
 mkdir code-language-demo
 cd code-language-demo
-curl -fL https://github.com/codelovesme/code/releases/download/v2.23.0/code-v2.23.0-x86_64-linux.tar.gz -o code.tar.gz
+curl -fL https://github.com/codelovesme/code/releases/download/v2.38.0/code-v2.38.0-x86_64-linux.tar.gz -o code.tar.gz
 tar -xzf code.tar.gz
-code_cli="$PWD/code-v2.23.0-x86_64-linux/code"
+code_cli="$PWD/code-v2.38.0-x86_64-linux/code"
 "$code_cli" --version
 "$code_cli" init hello
 cd hello
@@ -212,6 +212,12 @@ assert request["Content-Type"] = "application/json"
 One rule underneath the three spellings: a key is a *name*, and a name is
 text. Values are any expression, so unlike strict JSON an object literal can
 reference variables — and since 2026-08-29 so can a key.
+
+An object has **each field once**. A name written twice in one literal
+(`{ a = 1, a = 2 }`) is refused before the program runs. A name built while
+it runs can still meet another, and so can a JSON text's or a module's: the
+later value then takes the earlier one's place, as `+` would put it —
+`{ "$k" = 1, b = 2, "$k" = 3 }` with `k = "a"` is `{ a = 3, b = 2 }`.
 
 The value model is still exactly JSON's, but the *syntax* is no longer JSON's:
 `"$obj"` renders `{"name":"ada"}`, which is what a JSON reader wants and no
@@ -1137,7 +1143,7 @@ Both output modes behave the same. A compiled executable without `Trace`
 carries none of the recording; a shared library carries it switched off
 until a host asks.
 
-**Browser tracing (source after v2.23.0).** Defining `Trace` also opts a wasm
+**Browser tracing.** Defining `Trace` also opts a wasm
 program in. Page callbacks are roots (`from = "page"`); a host asking a guest
 uses `"host"`.
 The guest bridge shares a live tree with its shell: a furnished module's
@@ -1240,7 +1246,7 @@ after a program has already had effects.
 **Code modules** are `.code` files. **A module's names are its own** — all of
 them. What a link reaches is the module's *handlers*, and nothing else.
 
-**Source after v2.23.0:** if an unavailable variable is declared at the top
+If an unavailable variable is declared at the top
 level of another linked source file, the pre-run error names the declaring file.
 This is a visibility hint; it does not make the binding accessible across
 module boundaries.

@@ -1,18 +1,27 @@
 //! Stateless array utilities; README.md defines fields, equality and ordering.
 #![cfg_attr(target_arch = "wasm32", no_std)]
 
-#[cfg(not(target_arch = "wasm32"))]
-mod machine {
-    use code_native::*;
-    use std::{cmp::Ordering, ffi::CStr};
+extern crate alloc;
 
-    #[no_mangle]
+/// One module for both places: the same handlers answer on a machine and,
+/// built for wasm32, inside a page's program — there is no JavaScript half.
+/// A page build exports under the `arrays_` prefix a linked `.a` is found by.
+mod handlers {
+    use alloc::format;
+    use alloc::string::String;
+    use alloc::vec::Vec;
+    use code_native::*;
+    use core::{cmp::Ordering, ffi::CStr};
+
+    #[cfg_attr(not(target_arch = "wasm32"), export_name = "code_module_abi_version")]
+    #[cfg_attr(target_arch = "wasm32", export_name = "arrays_code_module_abi_version")]
     pub extern "C" fn code_module_abi_version() -> u32 {
         CODE_ABI_VERSION
     }
 
     /// This module keeps no state, so every link of it may share one instance
     /// (`code_abi.h` item 12, ticket 177).
+    #[cfg(not(target_arch = "wasm32"))]
     #[no_mangle]
     pub extern "C" fn code_module_stateless() -> core::ffi::c_int {
         1
@@ -20,6 +29,7 @@ mod machine {
 
     /// # Safety
     /// The view and callbacks are immutable and valid only during this call.
+    #[cfg(not(target_arch = "wasm32"))]
     #[no_mangle]
     pub unsafe extern "C" fn code_module_dispatch_borrowed_v1(
         out: *mut CodeValue,
@@ -49,7 +59,8 @@ mod machine {
 
     /// # Safety
     /// The host supplies valid initialized ABI values for the duration of dispatch.
-    #[no_mangle]
+    #[cfg_attr(not(target_arch = "wasm32"), export_name = "code_module_dispatch")]
+    #[cfg_attr(target_arch = "wasm32", export_name = "arrays_code_module_dispatch")]
     pub unsafe extern "C" fn code_module_dispatch(out: *mut CodeValue, particle: *const CodeValue) {
         guarded(&mut *out, "arrays", |out| {
             if let Err(message) = dispatch(out, &*particle) {
@@ -72,10 +83,8 @@ mod machine {
     fn bound(p: &CodeValue, field: &str, default: i64, len: i64) -> Result<usize, String> {
         let n = match find_field(p, field) {
             None => default,
-            Some(v) => read_number(v)
-                .filter(|n| n.is_finite() && n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_991.0)
-                .ok_or_else(|| format!("Slice requires a safe integer '{field}' field"))?
-                as i64,
+            Some(v) => read_safe_integer(v)
+                .ok_or_else(|| format!("Slice requires a safe integer '{field}' field"))?,
         };
         Ok(if n < 0 { (len + n).max(0) } else { n.min(len) } as usize)
     }
@@ -246,16 +255,3 @@ mod machine {
         }
     }
 }
-
-#[cfg(target_arch = "wasm32")]
-include!("../../browser_half.rs");
-#[cfg(target_arch = "wasm32")]
-include!("../../browser_length.rs");
-#[cfg(target_arch = "wasm32")]
-browser_length_half!(
-    "arrays",
-    4,
-    br#"{"_class":"Exception","source":"arrays","message":"Length requires an array 'value'","innerException":null}"#,
-    arrays_code_module_abi_version,
-    arrays_code_module_dispatch
-);

@@ -104,6 +104,11 @@ pub struct Layouts {
     /// only ever makes a number (or null): their address. Codegen reads the number in
     /// line when the tag says so, and calls the runtime when it does not.
     pub numbers: std::collections::HashSet<usize>,
+    /// The variable, `.field` and `[index]` reads whose value the program
+    /// only ever makes one kind that is not a number (or null): a list, an
+    /// object, a text, a boolean. A hint for which path to try first;
+    /// codegen still checks.
+    pub not_numbers: std::collections::HashSet<usize>,
 }
 
 pub fn field_layouts(program: &Program) -> Layouts {
@@ -272,8 +277,14 @@ fn check_file_into(
         }
     }
     for (site, read) in std::mem::take(&mut infer.read_sites) {
-        if matches!(infer.shape(read), Shape::Scalar(ValueKind::Number)) {
-            infer.layouts.numbers.insert(site);
+        match infer.shape(read) {
+            Shape::Scalar(ValueKind::Number) => {
+                infer.layouts.numbers.insert(site);
+            }
+            Shape::Scalar(_) | Shape::Array(_) | Shape::Object { .. } => {
+                infer.layouts.not_numbers.insert(site);
+            }
+            _ => {}
         }
     }
 }

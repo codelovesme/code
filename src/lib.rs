@@ -233,8 +233,9 @@ mod compile {
     ///
     /// A module is two pieces of code and keeps them together — its
     /// `page.mjs` sits beside its Rust — so this table is a list of which
-    /// modules have a browser half at all, not a second implementation of
-    /// them.
+    /// modules have a page half at all, not a second implementation of
+    /// them. A module whose wasm answers everything itself (`math`, `strings`,
+    /// `arrays`, `json`) has no page half and is not listed.
     ///
     /// Embedded rather than read out of the archive the program linked, which
     /// is the honest limit here: **a module from outside this repository
@@ -244,7 +245,6 @@ mod compile {
     /// asset beside the archive, which is release, install and lockfile work
     /// nobody needs yet.
     const WEB_MODULE_PARTS: &[(&str, &str)] = &[
-        ("arrays", include_str!("../crates/modules/arrays/page.mjs")),
         ("canvas", include_str!("../crates/modules/canvas/page.mjs")),
         (
             "clipboard",
@@ -256,7 +256,6 @@ mod compile {
         ),
         ("dom", include_str!("../crates/modules/dom/page.mjs")),
         ("guest", include_str!("../crates/modules/guest/page.mjs")),
-        ("json", include_str!("../crates/modules/json/page.mjs")),
         (
             "net_client",
             include_str!("../crates/modules/net_client/page.mjs"),
@@ -283,14 +282,37 @@ mod compile {
             "storage",
             include_str!("../crates/modules/storage/page.mjs"),
         ),
-        ("math", include_str!("../crates/modules/math/page.mjs")),
-        (
-            "strings",
-            include_str!("../crates/modules/strings/page.mjs"),
-        ),
         ("time", include_str!("../crates/modules/time/page.mjs")),
         ("timer", include_str!("../crates/modules/timer/page.mjs")),
     ];
+
+    /// The modules that once asked the page and, since 2.38, answer in their
+    /// own wasm: the page has no half for them any more.
+    const MODULES_WITHOUT_PAGE_HALF: &[&str] = &["arrays", "json", "math", "strings"];
+
+    /// Refuses an archive of one of those from before 2.38. It would link
+    /// without a word, ask a page that no longer answers, and end the program
+    /// in the browser at its first call; a module's version is pinned apart
+    /// from the compiler's, so the two do meet. Told by what the archive
+    /// calls, not by a version it does not carry.
+    fn refuse_module_that_asks_for_a_removed_page_half(
+        path: &str,
+        prefix: &str,
+    ) -> Result<(), String> {
+        if !MODULES_WITHOUT_PAGE_HALF.contains(&prefix) {
+            return Ok(());
+        }
+        const PAGE_CALL: &[u8] = b"code_web_ask";
+        let archive = fs::read(path).map_err(|e| format!("read '{path}': {e}"))?;
+        if !archive.windows(PAGE_CALL.len()).any(|at| at == PAGE_CALL) {
+            return Ok(());
+        }
+        Err(format!(
+            "cannot link '{path}' for the browser: this build of '{prefix}' is from before \
+             2.38 and asks the page for its answers, and a page has no '{prefix}' of its own \
+             any more — install '{prefix}' 2.38.0 or newer"
+        ))
+    }
 
     /// Distinguishes concurrent builds *within* one process; the pid
     /// distinguishes them across processes. See `scratch_dir`.
@@ -587,6 +609,9 @@ mod compile {
                     }
                     prefixes.push((path.as_str(), prefix.as_str()));
                     if !static_modules.contains(&path.as_str()) {
+                        if wasm {
+                            refuse_module_that_asks_for_a_removed_page_half(path, prefix)?;
+                        }
                         static_modules.push(path.as_str());
                     }
                 }
@@ -1064,6 +1089,8 @@ mod compile {
                 .arg("--export=code_event_text_reserve")
                 .arg("--export=code_web_answer_reserve")
                 .arg("--export=code_web_answer_capacity")
+                // The page asks for questions in binary (`code_web_wire`).
+                .arg("--export=code_web_wire")
                 .arg("--export-memory")
                 .arg("--allow-undefined")
                 // A wasm module is something a browser downloads, and the

@@ -242,7 +242,9 @@ typedef enum { CODE_NUMBER, CODE_STR, CODE_BOOL, CODE_NULL, CODE_ARRAY, CODE_OBJ
 /* The head of a list's or an object's block: how many elements it has, and
  * (an object's) where its keys are. The elements follow it, one
  * `CODE_VALUE_SLOT_SIZE` slot each — `code_list_items`. An object's key
- * pointers and their characters come after its slots, in the same block.
+ * pointers and their characters come after its slots, in the same block,
+ * or (an object literal's) are a constant of the program that built it;
+ * read them, never write them.
  * The block's refcount and spare word are just before this head, like every
  * block's (ticket 122 stage C.2: a value is 16 bytes; it was 80 while each
  * one carried its list's fields itself). */
@@ -544,6 +546,23 @@ long long code_event_ask(long long len);
  * A module that never leaves the machine has no use for either. */
 long long code_json_write(const CodeValue *v, char *out, long long cap);
 int code_json_read(const char *text, long long len, CodeValue *out);
+
+/* The `json` module's two, kept here so there is one reader and one writer
+ * for a machine and a page alike.
+ *
+ * `code_json_parse` reads exactly one JSON value from `len` bytes, strictly
+ * (JSON's grammar, no more than CODE_JSON_DEPTH levels deep, nothing after
+ * the value). It answers -1 and fills `out` when the text was JSON; otherwise
+ * the byte offset where reading stopped, with `out` untouched.
+ *
+ * `code_json_text` writes `v` as JSON text into `out`: a text quoted, every
+ * control character escaped, a number JSON cannot spell as `null`.
+ * `CODE_JSON_PRETTY` indents two spaces a level; `CODE_JSON_NO_CLASS` leaves
+ * out every `_class` field, at any depth. */
+#define CODE_JSON_PRETTY 1
+#define CODE_JSON_NO_CLASS 2
+long long code_json_parse(const char *text, long long len, CodeValue *out);
+void code_json_text(CodeValue *out, const CodeValue *v, int flags);
 
 void code_number(CodeValue *out, double n);
 /* Borrows `s` — the value keeps the pointer rather than the bytes, so `s`

@@ -6,19 +6,21 @@
 | builds it for wasm and fires the events from a page, where the handlers
 | below become the check.
 |
-| Each one answers by making a *fractional* number into text, which is the
-| one thing a program with no modules can do that a page can see: a
-| freestanding build cannot format a double and asks its host to
-| (`src/wasm_shim.h`), so the page counts those calls and knows both that the
-| handler ran and what it was handed. A `return` would tell it nothing —
+| Each one answers by making a *long* fractional number into text, which is
+| the one thing a program with no modules can do that a page can see: a
+| freestanding build cannot work out every double's shortest digits and asks
+| its host to (`src/wasm_shim.h`), so the page counts those calls and knows
+| both that the handler ran and what it was handed. A short one (0.5, 0.28)
+| no longer asks — the runtime writes it itself — so these are thirds and
+| sevenths. A `return` would tell it nothing —
 | `code_event_fire` releases the answer, because an event is told, not asked.
 
 | A whole particle, with fields of the application's own choosing.
 Removed { id, confirmed } =>
     if id = 7
         if confirmed
-            half = 0.5
-            seen = "$half"
+            third = 1 / 3
+            seen = "$third"
     return Fine {}
 
 | Every kind a page can write down, arriving as itself rather than as text.
@@ -30,16 +32,16 @@ Kinds { count, ratio, on, off, nothing, list, nested } =>
                     if nothing = null
                         if list[1] = "b"
                             if nested.deep = "yes"
-                                quarter = 0.25
-                                seen = "$quarter"
+                                seventh = 1 / 7
+                                seen = "$seventh"
     return Fine {}
 
 | Text a page writes as JSON: escapes, and a character above ASCII.
 Typed { value } =>
     if value = "a\"b\\c
 d — ç"
-        eighth = 0.125
-        seen = "$eighth"
+        two_thirds = 2 / 3
+        seen = "$two_thirds"
     return Fine {}
 
 | A recording: far more than a click, and it has to arrive whole. The page
@@ -47,6 +49,6 @@ d — ç"
 | checks it against what actually came.
 Recorded { audio, size } =>
     if size ≥ 0 and audio[size] = null and (size = 0 or audio[size - 1] ≠ null)
-        half = 0.5
-        seen = "$half"
+        third = 1 / 3
+        seen = "$third"
     return Fine {}

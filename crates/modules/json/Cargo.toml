@@ -6,7 +6,7 @@
 
 [package]
 name = "json"
-version = "2.37.2"
+version = "2.38.0"
 edition = "2021"
 description = "The `json` native module for the Code programming language — Parse and Stringify, the one way in and out of JSON text that string interpolation cannot do."
 license = "GPL-3.0"
@@ -18,14 +18,10 @@ crate-type = ["cdylib"]
 [dependencies]
 
 # On wasm the module is linked *into* the program, so it brings no runtime of
-# its own — the program already has exactly one — and no serde: the page has
-# `JSON`.
+# its own — the program already has exactly one, and its JSON reader and
+# writer are what both targets use.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 code-native = { path = "../../code-native", default-features = false, features = ["static-module"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 code-native = { path = "../../code-native" }
-# `preserve_order` so an object's fields come out in the order the program
-# wrote them — the same thing string interpolation does. Without it serde_json
-# sorts keys, and `Stringify` would disagree with `"$value"`.
-serde_json = { version = "1", features = ["preserve_order"] }

@@ -1,8 +1,8 @@
 {
-  "release": "v2.24.1",
-  "source_commit": "97d3df30eda7943100ed128880bbc3c2457ad055",
-  "comparison": "benchmarks/website-evidence/results/2026-11-06-v2.24.1/comparison/report.json",
-  "history": "benchmarks/website-evidence/results/2026-11-06-v2.24.1/history/report.json",
-  "evidence_commit": "86b98bc",
-  "readme": "benchmarks/website-evidence/results/2026-11-06-v2.24.1/README.md"
+  "release": "v2.38.0",
+  "source_commit": "374e82dfa9d33acfea51549d5d15b934b092f8d7",
+  "comparison": "benchmarks/website-evidence/results/2026-12-10-v2.38.0/comparison/report.json",
+  "history": "benchmarks/website-evidence/results/2026-12-10-v2.38.0/history/report.json",
+  "evidence_commit": "36b1636",
+  "readme": "benchmarks/website-evidence/results/2026-12-10-v2.38.0/README.md"
 }

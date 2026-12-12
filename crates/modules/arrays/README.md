@@ -1,4 +1,4 @@
-# arrays — array utilities (unreleased)
+# arrays — array utilities
 
 Stateless native and browser implementations. No Config, callbacks or pending
 work. Each answers `<Name>Result { value }`; errors are Exception with source
@@ -48,26 +48,21 @@ results normalize to +0. Empty Min/Max return null because there is no extremum.
 
 Operations return new arrays without mutating the input. Code copy-on-write
 semantics preserve nested input/result snapshots when a caller later updates
-one. Direct JavaScript factory calls follow the browser module convention:
-array containers are new, with element references treated as immutable JSON.
+one.
 
-Native equality delegates to the core ABI. Browser equality is iterative and
-matches it for JSON values. Ordinary browser transport serializes particles as
-JSON: duplicate object keys cannot be preserved and non-finite numeric payloads
-cannot round-trip as numbers. For that transport, parity
-contracts apply to finite JSON values with unique object keys. Number validation
-also rejects direct non-finite ABI/JavaScript sort keys and numeric operands.
+Equality delegates to the runtime's (`code_values_equal`), on a machine and
+in a page alike; no particle is serialized on the way. Number validation
+rejects non-finite sort keys and numeric operands.
 
-Length can avoid transporting the container. The interpreter uses the optional
-`code_module_dispatch_borrowed_v1` metadata view; compiled native already reads
-the array's ABI header. Compiled wasm counts in this module after its host
-explicitly permits local dispatch. Array Length does not walk its elements.
-Host overrides/denials still receive the ordinary call; older hosts/modules
-fall back to ordinary dispatch. The local path selects the first `value`
-field like native; legacy JSON fallback retains its unique-key restriction.
-The separate code-wasm interpreter's JSON callback bridge is unchanged.
+Length does not transport the container. The interpreter uses the optional
+`code_module_dispatch_borrowed_v1` metadata view; compiled code reads the
+array's ABI header. Array Length does not walk its elements.
 
 Length now lives in arrays for lists and strings for text. Core Length is
-removed in unreleased source; index-context length remains in the language. Link arrays in both a guest and its browser shell,
-then rebuild the compiler/generated host after changing page.mjs. These source
-additions are not yet published module assets; no app migration is included.
+gone; index-context length remains in the language.
+
+In a browser the same Rust answers inside the page's wasm, over `code-native`
+built `no_std` with the runtime's heap (2.38): there is no JavaScript half, and
+a page is never asked, whoever hosts the program. A browser program built
+before 2.38 asks its page for arrays and gets no answer from a 2.38 page, so
+it is rebuilt with its host.
