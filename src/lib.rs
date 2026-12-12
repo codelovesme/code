@@ -801,11 +801,14 @@ mod compile {
         )
     }
 
-    /// The module-ABI entry points the runtime itself defines: a DLL exports
-    /// them by name (`/EXPORT`), and codegen marks the program's own
+    /// What a host looks up in a module that the runtime itself defines —
+    /// the module-ABI entry points, and `code_release`, with which the host
+    /// frees a value the module answered: a DLL exports them by name
+    /// (`/EXPORT`), and codegen marks the program's own
     /// (`codegen::export_from_dll`).
     #[cfg(windows)]
     const RUNTIME_EXPORTS: &[&str] = &[
+        "code_release",
         "code_module_set_host",
         "code_module_set_base",
         "code_module_flows",
@@ -889,13 +892,24 @@ mod compile {
     /// Archives the program object into a static library with Visual C++'s
     /// `lib.exe`. No runtime, no system libraries — consumers of the archive
     /// supply their own.
+    ///
+    /// `lib.exe` names each member by the path it was given, so it is run
+    /// beside the objects and given their names alone, as `ar` keeps them.
     #[cfg(windows)]
     fn ar_archive(objects: &[PathBuf], out_path: &Path) -> Result<(), String> {
+        let out_path = std::path::absolute(out_path)
+            .map_err(|e| format!("cannot place {}: {e}", out_path.display()))?;
+        let beside = objects
+            .first()
+            .and_then(|o| o.parent())
+            .unwrap_or(Path::new("."));
+        let names = objects.iter().map(|o| o.strip_prefix(beside).unwrap_or(o));
         run_command(
             msvc_tool("lib.exe")?
+                .current_dir(beside)
                 .arg("/NOLOGO")
                 .arg("/Brepro")
-                .args(objects)
+                .args(names)
                 .arg(format!("/OUT:{}", out_path.display())),
             "lib.exe",
         )

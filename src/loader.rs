@@ -855,10 +855,19 @@ impl ModuleResolver for NoModules {
 /// the way a compiler normally echoes the path you gave it. Falls back to the
 /// full identity whenever that isn't possible: a module in another directory,
 /// or a host with no working directory at all (wasm).
+///
+/// The working directory is tried as given and as made whole: an identity is
+/// canonical, and the directory may be named another way — through a
+/// symlink, or on Windows by its short name (`C:\Users\RUNNER~1`).
 fn display_path(identity: &str) -> &str {
     if let Ok(cwd) = std::env::current_dir() {
-        if let Ok(rel) = Path::new(identity).strip_prefix(&cwd) {
-            if let Some(shown) = rel.to_str() {
+        let whole = crate::paths::canonical(&cwd).ok();
+        for dir in std::iter::once(cwd.as_path()).chain(whole.as_deref()) {
+            if let Some(shown) = Path::new(identity)
+                .strip_prefix(dir)
+                .ok()
+                .and_then(Path::to_str)
+            {
                 return shown;
             }
         }
