@@ -7,7 +7,7 @@
 //! are about which of those two rules applied.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -135,10 +135,11 @@ fn building_a_directory_writes_into_build() {
     );
     // Named for the project, not for `main` — every app's entry file has the
     // same name, so `build/main` would say nothing.
-    let artifact = dir.join("demo/build/demo");
+    let artifact = dir.join(format!("demo/build/demo{}", std::env::consts::EXE_SUFFIX));
     assert!(
         artifact.is_file(),
-        "expected demo/build/demo, found: {:?}",
+        "expected demo/build/demo{}, found: {:?}",
+        std::env::consts::EXE_SUFFIX,
         fs::read_dir(dir.join("demo/build")).map(|d| d.count())
     );
     assert!(
@@ -153,7 +154,9 @@ fn building_a_directory_writes_into_build() {
     // filesystem rather than from the argument.
     let project = dir.join("demo");
     assert!(code(&project, &["build", "."]).status.success());
-    assert!(project.join("build/demo").is_file());
+    assert!(project
+        .join(format!("build/demo{}", std::env::consts::EXE_SUFFIX))
+        .is_file());
 
     // `-o` still wins, and takes the artifact out of `build/` entirely.
     assert!(code(&project, &["build", ".", "-o", "elsewhere"])
@@ -894,7 +897,11 @@ fn test_runs_fixtures_on_the_fail_prefix_convention() {
         !out.status.success(),
         "a broken fixture should fail the run:\n{stdout}"
     );
-    assert!(stdout.contains("FAIL  tests/breaks.code"), "got:\n{stdout}");
+    let breaks = Path::new("tests").join("breaks.code");
+    assert!(
+        stdout.contains(&format!("FAIL  {}", breaks.display())),
+        "got:\n{stdout}"
+    );
     assert!(stdout.contains("2 passed, 1 failed"), "got:\n{stdout}");
     // The reason travels with the failure, not just the verdict.
     assert!(stdout.contains("assertion failed"), "got:\n{stdout}");
@@ -908,9 +915,13 @@ fn test_runs_fixtures_on_the_fail_prefix_convention() {
     let out = code(&dir, &["test"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(!out.status.success(), "got:\n{stdout}");
-    assert!(stdout.contains("FAIL  tests/breaks.code"), "got:\n{stdout}");
     assert!(
-        stdout.contains("ok    tests/passes.code"),
+        stdout.contains(&format!("FAIL  {}", breaks.display())),
+        "got:\n{stdout}"
+    );
+    let passes = Path::new("tests").join("passes.code");
+    assert!(
+        stdout.contains(&format!("ok    {}", passes.display())),
         "the fixtures after a hard failure still run:\n{stdout}"
     );
     fs::remove_file(tests.join("breaks.code")).unwrap();

@@ -69,16 +69,26 @@ int main(void) {
     )
     .unwrap();
     for opt in ["-O0", "-O2"] {
-        let binary = dir.join(if opt == "-O0" { "dev" } else { "release" });
-        let output = Command::new("cc")
-            .args(["-std=c11", opt, "-fPIE", "-pthread", "-I"])
+        let binary = dir.join(format!(
+            "{}{}",
+            if opt == "-O0" { "dev" } else { "release" },
+            std::env::consts::EXE_SUFFIX
+        ));
+        // Windows: clang for Visual C++, as `code build` compiles the
+        // runtime there (`build.rs`), which brings no `-ldl` or `-pthread`.
+        let mut cc = Command::new(if cfg!(windows) { "clang" } else { "cc" });
+        cc.args(["-std=c11", opt]);
+        if !cfg!(windows) {
+            cc.args(["-fPIE", "-pthread"]);
+        }
+        cc.arg("-I")
             .arg(root.join("src"))
             .arg(&source)
-            .arg(root.join("src/runtime.c"))
-            .args(["-ldl", "-lm", "-o"])
-            .arg(&binary)
-            .output()
-            .unwrap();
+            .arg(root.join("src/runtime.c"));
+        if !cfg!(windows) {
+            cc.args(["-ldl", "-lm"]);
+        }
+        let output = cc.arg("-o").arg(&binary).output().unwrap();
         assert!(
             output.status.success(),
             "{}",

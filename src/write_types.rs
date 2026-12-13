@@ -184,13 +184,11 @@ fn absolute(file: &str) -> PathBuf {
     } else {
         std::env::current_dir().unwrap_or_default().join(path)
     };
-    path.canonicalize().unwrap_or(path)
+    crate::paths::canonical(&path).unwrap_or(path)
 }
 
 fn owned(path: &Path, project: &Path) -> bool {
-    let project = project
-        .canonicalize()
-        .unwrap_or_else(|_| project.to_path_buf());
+    let project = crate::paths::canonical(project).unwrap_or_else(|_| project.to_path_buf());
     path.starts_with(&project) && !path.components().any(|c| c.as_os_str() == ".code")
 }
 

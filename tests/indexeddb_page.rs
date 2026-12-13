@@ -78,7 +78,10 @@ Object.defineProperty(globalThis, "navigator", {{ value: {{ storage: {{
 }} }}, configurable: true }});
 const fired = [];
 const [, kept] = half({{ fire: (p) => fired.push(p) }});
-const settle = () => new Promise((r) => setTimeout(r, 10));
+// Until every `later` chain above has run: ten turns of the same 0 ms
+// timers they use, each queued after theirs. A wait of 10 ms could end
+// first on Windows, whose timers wake ~16 ms apart.
+const settle = async () => {{ for (let i = 0; i < 10; i++) await new Promise((r) => later(r)); }};
 
 const put = kept({{ _class: "Put", key: "app:a", value: {{ type: "image/jpeg", data: "QUJD" }} }});
 check("a put did not answer at once", put, {{ _class: "PutResult", ok: true, id: 1 }});

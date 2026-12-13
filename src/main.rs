@@ -456,7 +456,7 @@ const BUILD_DIR: &str = "build";
 /// are.
 #[cfg(feature = "llvm")]
 fn directory_name(dir: &Path) -> String {
-    dir.canonicalize()
+    code::paths::canonical(dir)
         .ok()
         .as_deref()
         .and_then(Path::file_name)

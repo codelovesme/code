@@ -1031,7 +1031,9 @@ fn cli_default_output_name_follows_the_target() {
         .expect("spawn code build");
     assert!(status.success(), "code build src/deep.code failed");
     assert!(
-        nested.join("build/deep").is_file(),
+        nested
+            .join(format!("build/deep{}", std::env::consts::EXE_SUFFIX))
+            .is_file(),
         "expected src/build/deep beside its source in {}",
         dir.display()
     );

@@ -198,6 +198,10 @@ jobs:
       CC_aarch64_pc_windows_msvc: clang-cl
       RUSTFLAGS: -C target-feature=+crt-static
     steps:
+      # The files as committed, "\n" at each line's end: Git for Windows
+      # would check them out with "\r\n", which the shell scripts and the
+      # tests comparing text against them do not expect.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -254,6 +258,14 @@ jobs:
           run="$(../target/debug/code.exe run main.code)"
           echo "$run"
           test "$run" = "ada won 3 rounds"
+
+      # The whole suite, as Linux and macOS run it. Every module is built
+      # for Windows by publish-modules-platform.yml (by hand: a dry run).
+      # About 20 minutes; a hang ends here, its log kept, rather than at the
+      # job's six hours with none.
+      - name: Tests
+        timeout-minutes: 60
+        run: cargo test --workspace --no-fail-fast
 
   wasm-playground:
     name: code-wasm builds for wasm32 (playground)

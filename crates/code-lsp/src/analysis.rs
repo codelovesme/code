@@ -19,7 +19,7 @@ pub struct Document {
 pub type Report = HashMap<Url, Vec<Diagnostic>>;
 
 fn identity(path: &Path) -> String {
-    if let Ok(path) = path.canonicalize() {
+    if let Ok(path) = code::paths::canonical(path) {
         return path.to_string_lossy().into_owned();
     }
     let path = if path.is_absolute() {

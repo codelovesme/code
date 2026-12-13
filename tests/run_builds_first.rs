@@ -28,7 +28,11 @@ fn run(dir: &Path, cache: &Path, args: &[&str]) -> Output {
 fn cached_runs(cache: &Path) -> usize {
     fs::read_dir(cache.join("run")).map_or(0, |d| {
         d.flatten()
-            .filter(|e| e.path().extension().is_none())
+            // A program: no extension, or Windows' `.exe`.
+            .filter(|e| {
+                e.path().extension().and_then(|x| x.to_str()).unwrap_or("")
+                    == std::env::consts::EXE_EXTENSION
+            })
             .count()
     })
 }

@@ -18,6 +18,7 @@ pub mod module_install;
 #[cfg(feature = "native-modules")]
 pub mod native;
 pub mod parser;
+pub mod paths;
 #[cfg(feature = "llvm")]
 mod run_cache;
 #[cfg(feature = "llvm")]
@@ -738,6 +739,26 @@ mod compile {
             })
     }
 
+    /// What every Windows link takes: the C library, linked in statically,
+    /// and the system's import libraries. Beyond `kernel32.lib` the runtime
+    /// needs none; they are what Rust's standard library inside a `.a`
+    /// module needs (`--print native-static-libs`), and an import library
+    /// nothing refers to adds nothing. `synchronization.lib` holds
+    /// `WaitOnAddress`, which the standard library's locks call by import
+    /// on ARM64.
+    #[cfg(windows)]
+    const WINDOWS_LIBS: &[&str] = &[
+        "libcmt.lib",
+        "oldnames.lib",
+        "kernel32.lib",
+        "advapi32.lib",
+        "ntdll.lib",
+        "userenv.lib",
+        "ws2_32.lib",
+        "dbghelp.lib",
+        "synchronization.lib",
+    ];
+
     /// Links a standalone executable with Visual C++'s `link.exe`: the
     /// program object, the embedded runtime and the C library linked in
     /// statically, so the program needs nothing installed where it runs.
@@ -757,7 +778,7 @@ mod compile {
                 .args(obj_paths)
                 .args(static_modules)
                 .args(static_module_libs(static_modules))
-                .args(["libcmt.lib", "oldnames.lib", "kernel32.lib"])
+                .args(WINDOWS_LIBS)
                 .arg(format!("/OUT:{}", out_path.display())),
             "link.exe",
         )
@@ -800,16 +821,46 @@ mod compile {
         )
     }
 
-    /// A library with Visual C++'s `link.exe`. Windows exports from a DLL
-    /// only what is marked for it, which a program's object is not yet:
-    /// not on Windows for now.
+    /// What a host looks up in a module that the runtime itself defines —
+    /// the module-ABI entry points, and `code_release`, with which the host
+    /// frees a value the module answered: a DLL exports them by name
+    /// (`/EXPORT`), and codegen marks the program's own
+    /// (`codegen::export_from_dll`).
+    #[cfg(windows)]
+    const RUNTIME_EXPORTS: &[&str] = &[
+        "code_release",
+        "code_module_set_host",
+        "code_module_set_base",
+        "code_module_flows",
+        "code_module_flows_take",
+    ];
+
+    /// A library with Visual C++'s `link.exe`: the same inputs as `cc_link`
+    /// as a DLL. Windows exports from a DLL only what is marked for it, so
+    /// the program's internals stay its own. No import library: a host
+    /// loads it by name.
     #[cfg(windows)]
     fn cc_link_shared(
-        _obj_paths: &[&Path],
-        _static_modules: &[&str],
-        _out_path: &Path,
+        obj_paths: &[&Path],
+        static_modules: &[&str],
+        out_path: &Path,
     ) -> Result<(), String> {
-        Err("`code build --target shared` is not available on Windows yet".to_string())
+        run_command(
+            msvc_tool("link.exe")?
+                .arg("/NOLOGO")
+                .arg("/Brepro")
+                .arg("/DLL")
+                .arg("/NOIMPLIB")
+                .arg("/NOEXP")
+                .arg("/OPT:REF")
+                .args(obj_paths)
+                .args(static_modules)
+                .args(static_module_libs(static_modules))
+                .args(WINDOWS_LIBS)
+                .args(RUNTIME_EXPORTS.iter().map(|name| format!("/EXPORT:{name}")))
+                .arg(format!("/OUT:{}", out_path.display())),
+            "link.exe",
+        )
     }
 
     /// Links a shared library: the same inputs as `cc_link` under
@@ -858,12 +909,36 @@ mod compile {
         }
     }
 
-    /// Archives the program object into a static library. No runtime, no
-    /// system libraries — consumers of the archive supply their own.
+    /// Archives the program object into a static library with Visual C++'s
+    /// `lib.exe`. No runtime, no system libraries — consumers of the archive
+    /// supply their own.
+    ///
+    /// `lib.exe` names each member by the path it was given, so it is run
+    /// beside the objects and given their names alone, as `ar` keeps them.
+    #[cfg(windows)]
     fn ar_archive(objects: &[PathBuf], out_path: &Path) -> Result<(), String> {
-        if cfg!(windows) {
-            return Err("`code build --target static` is not available on Windows yet".to_string());
-        }
+        let out_path = std::path::absolute(out_path)
+            .map_err(|e| format!("cannot place {}: {e}", out_path.display()))?;
+        let beside = objects
+            .first()
+            .and_then(|o| o.parent())
+            .unwrap_or(Path::new("."));
+        let names = objects.iter().map(|o| o.strip_prefix(beside).unwrap_or(o));
+        run_command(
+            msvc_tool("lib.exe")?
+                .current_dir(beside)
+                .arg("/NOLOGO")
+                .arg("/Brepro")
+                .args(names)
+                .arg(format!("/OUT:{}", out_path.display())),
+            "lib.exe",
+        )
+    }
+
+    /// Archives the program object into a static library: as above, with
+    /// `ar`.
+    #[cfg(not(windows))]
+    fn ar_archive(objects: &[PathBuf], out_path: &Path) -> Result<(), String> {
         run_command(
             // Apple's ar stamps each member with its time unless told not
             // to; GNU ar is deterministic already.

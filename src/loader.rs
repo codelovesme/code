@@ -169,7 +169,7 @@ pub const MODULES_DIR: &str = "modules";
 
 impl FilesystemResolver {
     fn read(path: &Path) -> Result<ResolvedModule, String> {
-        let canonical = fs::canonicalize(path)
+        let canonical = crate::paths::canonical(path)
             .map_err(|e| format!("cannot resolve '{}': {e}", path.display()))?;
         let text = fs::read_to_string(&canonical)
             .map_err(|e| format!("cannot read '{}': {e}", canonical.display()))?;
@@ -186,20 +186,19 @@ impl FilesystemResolver {
     ///    script-directory-only behaviour;
     /// 2. the nearest ancestor's `.code/modules/` (walk up, like
     ///    `node_modules`) — where `code install` lays bytes down;
-    /// 3. each `$CODE_MODULE_PATH` entry (colon-separated) — unusual setups;
+    /// 3. each `$CODE_MODULE_PATH` entry (separated as `PATH` is: `:`, or
+    ///    `;` on Windows) — unusual setups;
     /// 4. `~/.code/modules/` — globally installed modules.
     fn candidate_roots(base: &Path) -> Vec<PathBuf> {
         let mut roots = vec![base.to_path_buf()];
         if let Some(code_dir) = find_project_code_dir(base) {
             roots.push(code_dir.join(MODULES_DIR));
         }
-        if let Ok(var) = std::env::var("CODE_MODULE_PATH") {
-            for dir in var.split(':').filter(|s| !s.is_empty()) {
-                roots.push(PathBuf::from(dir));
-            }
+        if let Some(var) = std::env::var_os("CODE_MODULE_PATH") {
+            roots.extend(std::env::split_paths(&var).filter(|d| !d.as_os_str().is_empty()));
         }
-        if let Some(home) = std::env::var_os("HOME") {
-            roots.push(PathBuf::from(home).join(".code").join(MODULES_DIR));
+        if let Some(home) = crate::paths::home() {
+            roots.push(home.join(".code").join(MODULES_DIR));
         }
         roots
     }
@@ -245,7 +244,7 @@ impl FilesystemResolver {
         // The script directory, and the project's own modules directory.
         let own = 1 + usize::from(project.is_some());
         for root in roots.iter().take(own) {
-            if let Ok(canonical) = fs::canonicalize(root.join(module_ref)) {
+            if let Ok(canonical) = crate::paths::canonical(root.join(module_ref)) {
                 return Some(canonical);
             }
         }
@@ -253,7 +252,7 @@ impl FilesystemResolver {
             return Some(pinned);
         }
         for root in roots.iter().skip(own) {
-            if let Ok(canonical) = fs::canonicalize(root.join(module_ref)) {
+            if let Ok(canonical) = crate::paths::canonical(root.join(module_ref)) {
                 return Some(canonical);
             }
         }
@@ -301,7 +300,7 @@ impl FilesystemResolver {
             .flatten()
             {
                 let candidate = root.join(&entry.name).join(&entry.version).join(asset);
-                if let Ok(canonical) = fs::canonicalize(&candidate) {
+                if let Ok(canonical) = crate::paths::canonical(&candidate) {
                     return Some(canonical);
                 }
             }
@@ -370,7 +369,7 @@ impl FilesystemResolver {
             ]
             .into_iter()
             .flatten()
-            .map(|root| fs::canonicalize(&root).unwrap_or(root))
+            .map(|root| crate::paths::canonical(&root).unwrap_or(root))
             .collect();
             let under_install = roots
                 .iter()
@@ -856,10 +855,19 @@ impl ModuleResolver for NoModules {
 /// the way a compiler normally echoes the path you gave it. Falls back to the
 /// full identity whenever that isn't possible: a module in another directory,
 /// or a host with no working directory at all (wasm).
+///
+/// The working directory is tried as given and as made whole: an identity is
+/// canonical, and the directory may be named another way — through a
+/// symlink, or on Windows by its short name (`C:\Users\RUNNER~1`).
 fn display_path(identity: &str) -> &str {
     if let Ok(cwd) = std::env::current_dir() {
-        if let Ok(rel) = Path::new(identity).strip_prefix(&cwd) {
-            if let Some(shown) = rel.to_str() {
+        let whole = crate::paths::canonical(&cwd).ok();
+        for dir in std::iter::once(cwd.as_path()).chain(whole.as_deref()) {
+            if let Some(shown) = Path::new(identity)
+                .strip_prefix(dir)
+                .ok()
+                .and_then(Path::to_str)
+            {
                 return shown;
             }
         }

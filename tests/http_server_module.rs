@@ -14,6 +14,8 @@
 
 #![cfg(all(feature = "llvm", feature = "native-modules"))]
 
+#[path = "support/cpu.rs"]
+mod cpu;
 #[path = "support/modules.rs"]
 mod modules;
 
@@ -307,25 +309,6 @@ loop, assert true
     });
 }
 
-/// Seconds of CPU (user + system) a process has used so far.
-///
-/// From `/proc/<pid>/stat`, whose second field is the executable name in
-/// parentheses and may itself contain spaces — so the fields are counted from
-/// after the last `)`, where the state (field 3) begins, making utime (14)
-/// and stime (15) the twelfth and thirteenth from there. Linux-only, like
-/// everything else this repository ships.
-fn cpu_seconds(pid: u32) -> f64 {
-    let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
-        return ps_cpu_seconds(pid);
-    };
-    let tail = &stat[stat.rfind(')').expect("the comm field is parenthesised") + 1..];
-    let fields: Vec<&str> = tail.split_whitespace().collect();
-    let ticks = |i: usize| fields[i].parse::<f64>().expect("a clock-tick count");
-    // USER_HZ is 100 on every Linux this runs on, and the assertion below has
-    // enough margin that being wrong about it would not change the verdict.
-    (ticks(11) + ticks(12)) / 100.0
-}
-
 /// The shape an application actually writes: **no keep-alive loop at all.**
 ///
 /// `Listen` starts a thread, this module answers `code_module_serving` while
@@ -353,9 +336,9 @@ assert l.ok
         assert_eq!(status_of(&request(port, "GET", "/", "")), 200);
 
         let window = Duration::from_secs(2);
-        let before = cpu_seconds(pid);
+        let before = cpu::cpu_seconds(pid);
         thread::sleep(window);
-        let used = cpu_seconds(pid) - before;
+        let used = cpu::cpu_seconds(pid) - before;
 
         assert!(
             used < window.as_secs_f64() * 0.25,
@@ -495,24 +478,4 @@ loop, assert true
         assert_eq!(status_of(&r), 500);
         assert!(body_of(&r).contains("not base64"), "{r}");
     });
-}
-
-/// The same where there is no `/proc` (macOS): `ps -o time=`, which prints
-/// `[[dd-]hh:]mm:ss.ss` of user + system time.
-fn ps_cpu_seconds(pid: u32) -> f64 {
-    let out = std::process::Command::new("ps")
-        .args(["-o", "time=", "-p", &pid.to_string()])
-        .output()
-        .expect("run ps");
-    let text = String::from_utf8_lossy(&out.stdout);
-    let text = text.trim();
-    let (days, clock) = match text.split_once('-') {
-        Some((d, rest)) => (d.parse::<f64>().expect("days"), rest),
-        None => (0.0, text),
-    };
-    days * 86_400.0
-        + clock
-            .split(':')
-            .map(|part| part.parse::<f64>().expect("a time field"))
-            .fold(0.0, |total, part| total * 60.0 + part)
 }

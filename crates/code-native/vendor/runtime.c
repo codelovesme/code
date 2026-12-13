@@ -84,6 +84,14 @@ typedef intptr_t ssize_t;
 #define unlink _unlink
 #define strdup _strdup
 
+/* A line printed ends in "\n" alone, as `code run` prints it: the C
+ * library's text mode would write "\r\n" instead. Every copy of the runtime
+ * has a C library of its own (linked in statically), so each sets its own. */
+__attribute__((constructor)) static void code_binary_stdio(void) {
+    _setmode(_fileno(stdout), _O_BINARY);
+    _setmode(_fileno(stderr), _O_BINARY);
+}
+
 static char code_dl_error[512];
 
 /* `LoadLibrary` takes backslashes, and searches for a relative name the way
@@ -4220,7 +4228,11 @@ void *code_wasm_realloc(void *ptr, long long bytes) {
 static void module_stem(const char *ref, char *out, size_t outlen) {
     const char *start = ref;
     for (const char *c = ref; *c; c++) {
+#if defined(_WIN32) && !defined(CODE_WASM)
+        if (*c == '/' || *c == '\\') start = c + 1; /* Windows writes either */
+#else
         if (*c == '/') start = c + 1;
+#endif
     }
     size_t n = strlen(start);
     if (n > 3 && strcmp(start + n - 3, ".so") == 0) n -= 3;

@@ -21,6 +21,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// The symbol lister. Windows: LLVM's, which reads ARM64 objects as well as
+/// x86_64 ones; a MinGW `nm` on PATH reads only x86_64.
+const NM: &str = if cfg!(windows) { "llvm-nm" } else { "nm" };
+
 /// A module worth linking: top-level names of every kind, and a handler that
 /// reads one and answers.
 ///
@@ -187,7 +191,7 @@ fn an_archive_exports_only_its_abi_entry_points() {
         "lib.a",
     );
 
-    let listing = Command::new("nm")
+    let listing = Command::new(NM)
         .args(["--defined-only", "-g"])
         .arg(&archive)
         .output()
@@ -197,6 +201,10 @@ fn an_archive_exports_only_its_abi_entry_points() {
         .lines()
         .filter_map(|line| line.split_whitespace().last())
         .filter(|name| !name.ends_with(".o:"))
+        // Windows' floating-point constants (`__real@3ff0000000000000`, the
+        // bits of 1.0): global by name, but each one a COMDAT any copy of
+        // which will do, so two archives holding the same never collide.
+        .filter(|name| !(cfg!(windows) && name.starts_with("__real@")))
         // Mach-O spells each C name with an underscore in front.
         .map(|name| match name.strip_prefix('_') {
             Some(c_name) if cfg!(target_os = "macos") => c_name.to_owned(),
@@ -235,7 +243,7 @@ fn a_code_library_has_no_vars_entry_point() {
         "lib.a",
     );
 
-    let listing = Command::new("nm")
+    let listing = Command::new(NM)
         .args(["--defined-only", "-g"])
         .arg(&archive)
         .output()
@@ -288,13 +296,33 @@ fn a_shared_library_exports_only_its_abi_entry_points() {
     );
 
     // Mach-O has no separate dynamic symbol table: its exported symbols are
-    // the external ones, each C name with an underscore in front.
+    // the external ones, each C name with an underscore in front. A Windows
+    // DLL's exports are its export table, which `llvm-readobj --coff-exports`
+    // lists one `Name: name` to an entry; listed the same way here.
     let mac = cfg!(target_os = "macos");
-    let listing = Command::new("nm")
-        .args(["--defined-only", if mac { "-g" } else { "-D" }])
-        .arg(&library)
-        .output()
-        .expect("run nm");
+    let listing = if cfg!(windows) {
+        let table = Command::new("llvm-readobj")
+            .arg("--coff-exports")
+            .arg(&library)
+            .output()
+            .expect("run llvm-readobj");
+        assert!(table.status.success(), "llvm-readobj failed on the library");
+        let names: String = String::from_utf8_lossy(&table.stdout)
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("Name: "))
+            .map(|name| format!("T {}\n", name.trim()))
+            .collect();
+        std::process::Output {
+            stdout: names.into_bytes(),
+            ..table
+        }
+    } else {
+        Command::new("nm")
+            .args(["--defined-only", if mac { "-g" } else { "-D" }])
+            .arg(&library)
+            .output()
+            .expect("run nm")
+    };
     assert!(listing.status.success(), "nm failed on the library");
     let leaked: Vec<String> = String::from_utf8_lossy(&listing.stdout)
         .lines()

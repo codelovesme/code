@@ -2,8 +2,8 @@ link "native_modules/arrays.so" as length_arrays
 | `later = true`: the request goes out on a thread of its own and `Get`
 | answers `Sent { id }` at once; the `HttpResponse` arrives afterwards as a
 | particle carrying `_request_id`, handled here on the program's thread when
-| a loop iteration drains. Port 1 refuses at once, so the response is a
-| quick `ok = false` — the shape is what this checks, not the network.
+| a loop iteration drains. Port 1 refuses, so the response is an
+| `ok = false` — the shape is what this checks, not the network.
 link "native_modules/http_client.so" as http
 
 arrived = []
@@ -15,17 +15,19 @@ HttpResponse { ok, status, _request_id as id } =>
 emit Get { url = "http://127.0.0.1:1/", later = true } to http get sent
 assert sent ∈ Sent
 assert sent.value ∈ Number
-| The answer comes later, never inside the emit — but port 1 refuses so
-| fast that it may already be on the ring by the next statement, so what is
+| The answer comes later, never inside the emit — but port 1 can refuse so
+| fast that it is already on the ring by the next statement, so what is
 | asserted is the shape and the id, not that it has not landed yet.
 
-spins = 0
+| Port 1 refuses at once on Linux; Windows tries the connect again for
+| about two seconds first. So the wait is a time, not a count of turns.
+emit Timestamp to core get started
 loop
-    spins += 1
     emit Length { value = arrived } to length_arrays get n
     if n.value = 1
         break
-    if spins > 4000000
+    emit Timestamp to core get now
+    if now.value > started.value + 30
         break
 
 assert arrived[0].ok = false

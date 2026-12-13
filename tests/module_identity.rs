@@ -49,7 +49,7 @@ fn publish(registry: &Path, name: &str) {
     let dir = registry.join(format!("releases/download/v{VERSION}"));
     fs::create_dir_all(&dir).unwrap();
     for script in ["build-module.sh", "build-module-static.sh"] {
-        let out = Command::new(modules::repo().join("scripts").join(script))
+        let out = modules::script(script)
             .arg(name)
             .arg(&dir)
             .output()
@@ -121,7 +121,7 @@ fn installed(project: &Path, name: &str, ext: &str) -> PathBuf {
 
 #[test]
 #[cfg_attr(
-    target_os = "macos",
+    not(target_os = "linux"),
     ignore = "native module archives are built on Linux only (scripts/build-module-static.sh)"
 )]
 fn one_source_links_static_or_dynamic_by_build() {

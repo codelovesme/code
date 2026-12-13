@@ -385,9 +385,14 @@ pub struct NativeModule {
 /// can hang it. So the mapping stays; the process is about to end anyway, and
 /// `runtime.c`'s `code_native_close` keeps its half of this bargain the same
 /// way.
+///
+/// On Windows never: `FreeLibrary` unmaps a DLL where `dlclose` on Linux
+/// mostly leaves a Rust module in place (its thread-local destructors pin
+/// it), and a module with no inbound channel may still run threads of its
+/// own — mongodb's async runtime — which then crashed the process at exit.
 impl Drop for NativeModule {
     fn drop(&mut self) {
-        if !self.has_inbound {
+        if !self.has_inbound && !cfg!(windows) {
             // SAFETY: `lib` is never used again — this is `drop`, and the
             // field is `ManuallyDrop` precisely so this is the only place it
             // can happen.
@@ -1143,7 +1148,9 @@ fn handle_row(handle: *mut c_void) -> Option<usize> {
 /// what that assumes. The two must agree exactly: a host handler matching on
 /// this name has to see the same thing in both output modes.
 fn module_stem(reference: &str) -> String {
-    let base = reference.rsplit('/').next().unwrap_or(reference);
+    // Windows writes a path with either separator.
+    let separator = |c: char| c == '/' || (cfg!(windows) && c == '\\');
+    let base = reference.rsplit(separator).next().unwrap_or(reference);
     let base = base.strip_suffix(".so").unwrap_or(base);
     base.split('-').next().unwrap_or(base).to_string()
 }
