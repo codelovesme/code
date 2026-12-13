@@ -21,6 +21,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// The symbol lister. Windows: LLVM's, which reads ARM64 objects as well as
+/// x86_64 ones; a MinGW `nm` on PATH reads only x86_64.
+const NM: &str = if cfg!(windows) { "llvm-nm" } else { "nm" };
+
 /// A module worth linking: top-level names of every kind, and a handler that
 /// reads one and answers.
 ///
@@ -187,7 +191,7 @@ fn an_archive_exports_only_its_abi_entry_points() {
         "lib.a",
     );
 
-    let listing = Command::new("nm")
+    let listing = Command::new(NM)
         .args(["--defined-only", "-g"])
         .arg(&archive)
         .output()
@@ -239,7 +243,7 @@ fn a_code_library_has_no_vars_entry_point() {
         "lib.a",
     );
 
-    let listing = Command::new("nm")
+    let listing = Command::new(NM)
         .args(["--defined-only", "-g"])
         .arg(&archive)
         .output()
@@ -293,22 +297,20 @@ fn a_shared_library_exports_only_its_abi_entry_points() {
 
     // Mach-O has no separate dynamic symbol table: its exported symbols are
     // the external ones, each C name with an underscore in front. A Windows
-    // DLL's exports are its export table, which `objdump -p` lists one
-    // `[ n] name` to a line; listed the same way here.
+    // DLL's exports are its export table, which `llvm-readobj --coff-exports`
+    // lists one `Name: name` to an entry; listed the same way here.
     let mac = cfg!(target_os = "macos");
     let listing = if cfg!(windows) {
-        let table = Command::new("objdump")
-            .arg("-p")
+        let table = Command::new("llvm-readobj")
+            .arg("--coff-exports")
             .arg(&library)
             .output()
-            .expect("run objdump");
-        assert!(table.status.success(), "objdump failed on the library");
+            .expect("run llvm-readobj");
+        assert!(table.status.success(), "llvm-readobj failed on the library");
         let names: String = String::from_utf8_lossy(&table.stdout)
             .lines()
-            .filter_map(|line| line.trim().strip_prefix('['))
-            .filter_map(|rest| rest.split_once(']'))
-            .filter(|(n, _)| n.trim().parse::<u32>().is_ok())
-            .map(|(_, name)| format!("T {}\n", name.trim()))
+            .filter_map(|line| line.trim().strip_prefix("Name: "))
+            .map(|name| format!("T {}\n", name.trim()))
             .collect();
         std::process::Output {
             stdout: names.into_bytes(),

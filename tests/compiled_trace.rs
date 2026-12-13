@@ -114,8 +114,19 @@ void code_module_dispatch(CodeValue *out, const CodeValue *particle) {
 "#,
     )
     .unwrap();
-    let built = Command::new("cc")
-        .args(["-shared", "-fPIC", "-I"])
+    // Windows: clang for Visual C++, as `code build` compiles there, its
+    // DLL exporting the module's three entry points by name.
+    let mut cc = Command::new(if cfg!(windows) { "clang" } else { "cc" });
+    if cfg!(windows) {
+        cc.args([
+            "-shared",
+            "-Wl,/EXPORT:code_release,/EXPORT:code_module_abi_version,/EXPORT:code_module_dispatch",
+        ]);
+    } else {
+        cc.args(["-shared", "-fPIC"]);
+    }
+    let built = cc
+        .arg("-I")
         .arg(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"))
         .arg(dir.join("echo.c"))
         .arg("-o")

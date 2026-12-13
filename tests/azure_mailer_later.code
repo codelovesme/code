@@ -18,13 +18,15 @@ emit Send { recipient = "to@example.com", text = "hello", later = true } to mail
 assert sent ∈ Sent
 assert sent.value ∈ Number
 
-spins = 0
+| Port 1 refuses at once on Linux; Windows tries the connect again for
+| about two seconds first. So the wait is a time, not a count of turns.
+emit Timestamp to core get started
 loop
-    spins += 1
     emit Length { value = arrived } to length_arrays get n
     if n.value = 1
         break
-    if spins > 4000000
+    emit Timestamp to core get now
+    if now.value > started.value + 30
         break
 
 assert arrived[0].source = "azure_mailer"

@@ -261,7 +261,10 @@ jobs:
 
       # The whole suite, as Linux and macOS run it. Every module is built
       # for Windows by publish-modules-platform.yml (by hand: a dry run).
+      # About 20 minutes; a hang ends here, its log kept, rather than at the
+      # job's six hours with none.
       - name: Tests
+        timeout-minutes: 60
         run: cargo test --workspace --no-fail-fast
 
   wasm-playground:
