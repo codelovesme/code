@@ -743,7 +743,9 @@ mod compile {
     /// and the system's import libraries. Beyond `kernel32.lib` the runtime
     /// needs none; they are what Rust's standard library inside a `.a`
     /// module needs (`--print native-static-libs`), and an import library
-    /// nothing refers to adds nothing.
+    /// nothing refers to adds nothing. `synchronization.lib` holds
+    /// `WaitOnAddress`, which the standard library's locks call by import
+    /// on ARM64.
     #[cfg(windows)]
     const WINDOWS_LIBS: &[&str] = &[
         "libcmt.lib",
@@ -754,6 +756,7 @@ mod compile {
         "userenv.lib",
         "ws2_32.lib",
         "dbghelp.lib",
+        "synchronization.lib",
     ];
 
     /// Links a standalone executable with Visual C++'s `link.exe`: the

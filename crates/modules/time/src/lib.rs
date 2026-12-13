@@ -114,7 +114,29 @@ mod machine {
         }
         local.tm_gmtoff as f64 / 60.0
     }
-    #[cfg(not(unix))]
+    /// Windows has no `tm_gmtoff`: UTC's fields read back as local time, and
+    /// the difference is the offset. Must match core's (`runtime.c`,
+    /// `interpreter.rs`).
+    #[cfg(windows)]
+    fn offset() -> f64 {
+        extern "C" {
+            fn _mktime64(tm: *mut libc::tm) -> i64;
+        }
+        let now = timestamp() as libc::time_t;
+        // SAFETY: owned output storage and a live time_t match gmtime_s's and
+        // _mktime64's contracts.
+        let mut utc: libc::tm = unsafe { std::mem::zeroed() };
+        if unsafe { libc::gmtime_s(&mut utc, &now) } != 0 {
+            return 0.0;
+        }
+        utc.tm_isdst = -1;
+        let as_local = unsafe { _mktime64(&mut utc) };
+        if as_local == -1 {
+            return 0.0;
+        }
+        (now - as_local) as f64 / 60.0
+    }
+    #[cfg(not(any(unix, windows)))]
     fn offset() -> f64 {
         0.0
     }
