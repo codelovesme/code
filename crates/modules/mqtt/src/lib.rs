@@ -141,6 +141,9 @@ struct Shared {
     subscriptions: Mutex<Vec<Subscription>>,
     connected: AtomicBool,
     stopping: AtomicBool,
+    /// While stopping: a `DISCONNECT` is queued, so the thread runs on until
+    /// it has gone out (`end_bus`).
+    goodbye_queued: AtomicBool,
     /// Filters handed to the client and not yet seen going out, in order:
     /// the client numbers a subscribe as it sends it, and `Outgoing(
     /// Subscribe(pkid))` events come in the order the requests were made,
@@ -438,6 +441,7 @@ fn start_bus(slot: &mut Option<Bus>, subscriptions: Vec<Subscription>) -> Result
         subscriptions: Mutex::new(subscriptions),
         connected: AtomicBool::new(false),
         stopping: AtomicBool::new(false),
+        goodbye_queued: AtomicBool::new(false),
         sent: Mutex::new(Vec::new()),
         in_flight: Mutex::new(Vec::new()),
     });
@@ -448,8 +452,20 @@ fn start_bus(slot: &mut Option<Bus>, subscriptions: Vec<Subscription>) -> Result
         // a second until it is back.
         let mut lost: Option<String> = None;
         for event in connection.iter() {
+            // Ending: nothing more reaches the program, but the loop goes on
+            // until the DISCONNECT is written. Ending at whatever came first
+            // (a publish already on its way in) would drop the connection
+            // with the DISCONNECT still queued, and the broker would then
+            // publish the will.
             if on_thread.stopping.load(Ordering::SeqCst) {
-                break;
+                let gone = matches!(
+                    event,
+                    Ok(Event::Outgoing(rumqttc::Outgoing::Disconnect)) | Err(_)
+                );
+                if gone || !on_thread.goodbye_queued.load(Ordering::SeqCst) {
+                    break;
+                }
+                continue;
             }
             match event {
                 Ok(Event::Incoming(Packet::ConnAck(_))) => {
@@ -717,8 +733,12 @@ fn handle_status(out: &mut CodeValue) {
 /// End a connection cleanly — a `DISCONNECT` first, so the broker drops
 /// its will — and join its thread. Answers the subscriptions it had.
 fn end_bus(mut b: Bus) -> Vec<Subscription> {
+    b.shared.goodbye_queued.store(true, Ordering::SeqCst);
     b.shared.stopping.store(true, Ordering::SeqCst);
-    let _ = b.client.try_disconnect();
+    if b.client.try_disconnect().is_err() {
+        // The request line is full: nothing to wait for.
+        b.shared.goodbye_queued.store(false, Ordering::SeqCst);
+    }
     if let Some(handle) = b.thread.take() {
         let _ = handle.join();
     }
