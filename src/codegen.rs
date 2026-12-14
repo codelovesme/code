@@ -1113,6 +1113,7 @@ pub(crate) fn compile_to_object_traced(
         take_last_sites: take_last_sites(&program.statements),
         str_constants: HashMap::new(),
         likely_numbers: std::collections::HashSet::new(),
+        exact_indexes: HashMap::new(),
         mostly_empty: std::collections::HashSet::new(),
         version: None,
         bail: None,
@@ -1622,6 +1623,9 @@ struct Gen<'a, 'm> {
     /// Slots read where the program only ever puts a number (or null):
     /// arithmetic on them checks the tag and reads the number in line.
     likely_numbers: std::collections::HashSet<usize>,
+    /// Index numbers worked out a second time in integers (`gen_index_key`):
+    /// the same value as an `i64`, and whether that is exact.
+    exact_indexes: HashMap<FloatValue<'a>, (IntValue<'a>, IntValue<'a>)>,
     /// Temporaries that usually end a statement holding no heap value; their
     /// clear checks `heap` before calling (`clear_temps_from`).
     mostly_empty: std::collections::HashSet<usize>,
@@ -5215,7 +5219,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         // The keys, then the value — the order the program wrote them.
         let mut key_vals = Vec::with_capacity(path.len());
         for key in path {
-            let key = self.gen_val(key)?;
+            let key = self.gen_index_key(key)?;
             key_vals.push(self.settle(key)?);
         }
         // In a loop's fast version, an element or field read the program
@@ -6107,7 +6111,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
             Expr::Index(arr, index) => {
                 let base = self.gen_peek(arr)?;
-                let key = self.gen_val(index)?;
+                let key = self.gen_index_key(index)?;
                 if let Val::Num(n) = self.settle(key)? {
                     if self.hot() {
                         return self.number_index(base, n);
@@ -6802,12 +6806,190 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// The conversion is frozen, so an `n` outside an i64's range gives some
     /// whole number rather than poison; it converts back to something other
     /// than `n`, or (near 2^63) to an index far past any list.
+    /// An index (`xs[i * n + j]`) where code runs many times: its number
+    /// as always, and, when it is `+`, `-` and `*` over plain numbers and
+    /// whole literals, the same value in integers beside it, which
+    /// `element_index` then uses (docs/todo/list-loops.md, step 2). Every
+    /// check stays: each number must be whole, and every value on the way
+    /// within ±2^53, where double arithmetic on whole numbers is exact, so
+    /// the integer is the number exactly; otherwise the read takes the
+    /// slow side with the number, as before. Written this way LLVM can
+    /// prove the checks on loop counters true and drop them; on the double
+    /// it could not, and each read converted and compared.
+    fn gen_index_key(&mut self, expr: &Expr) -> Result<Val<'a>, String> {
+        let key = self.gen_val(expr)?;
+        if !self.hot()
+            || !matches!(
+                expr,
+                Expr::Binary(_, BinOp::Add | BinOp::Sub | BinOp::Mul, _)
+            )
+        {
+            return Ok(key);
+        }
+        if let Val::Num(n) = key {
+            if let Some(exact) = self.exact_int(expr)? {
+                self.exact_indexes.insert(n, exact);
+            }
+        }
+        Ok(key)
+    }
+
+    /// `expr` in `i64`, with whether that is exactly its number: `None`
+    /// when it is not made of plain numbers, whole literals, `+`, `-`, `*`.
+    fn exact_int(&mut self, expr: &Expr) -> Result<Option<(IntValue<'a>, IntValue<'a>)>, String> {
+        const LIMIT: f64 = 9_007_199_254_740_992.0; // 2^53
+        let yes = self.context.bool_type().const_int(1, false);
+        match expr {
+            Expr::Number(v) if v.fract() == 0.0 && v.abs() <= LIMIT => {
+                Ok(Some((self.i64_ty.const_int(*v as i64 as u64, true), yes)))
+            }
+            Expr::Ident(_) => {
+                let Val::Num(f) = self.gen_val(expr)? else {
+                    return Ok(None);
+                };
+                let b = self.builder;
+                let raw = b
+                    .build_float_to_signed_int(f, self.i64_ty, "leaf")
+                    .map_err(|e| e.to_string())?;
+                let i = unsafe {
+                    IntValue::new(inkwell::llvm_sys::core::LLVMBuildFreeze(
+                        b.as_mut_ptr(),
+                        inkwell::values::AsValueRef::as_value_ref(&raw),
+                        c"leafint".as_ptr(),
+                    ))
+                };
+                // Whole: `trunc(f) == f`; within ±2^53: two comparisons on
+                // `f`. Asked of the number rather than of `i` because LLVM
+                // knows a converted loop counter answers yes to each, and
+                // drops them.
+                let trunc = inkwell::intrinsics::Intrinsic::find("llvm.trunc")
+                    .ok_or("llvm.trunc is missing")?
+                    .get_declaration(self.module, &[self.f64_ty.into()])
+                    .ok_or("llvm.trunc.f64 is missing")?;
+                let cut = b
+                    .build_call(trunc, &[f.into()], "leaftrunc")
+                    .map_err(|e| e.to_string())?
+                    .try_as_basic_value()
+                    .left()
+                    .expect("llvm.trunc returns a double")
+                    .into_float_value();
+                let whole = b
+                    .build_float_compare(FloatPredicate::OEQ, cut, f, "leafwhole")
+                    .map_err(|e| e.to_string())?;
+                let low = b
+                    .build_float_compare(
+                        FloatPredicate::OGE,
+                        f,
+                        self.f64_ty.const_float(-LIMIT),
+                        "leaflow",
+                    )
+                    .map_err(|e| e.to_string())?;
+                let high = b
+                    .build_float_compare(
+                        FloatPredicate::OLE,
+                        f,
+                        self.f64_ty.const_float(LIMIT),
+                        "leafhigh",
+                    )
+                    .map_err(|e| e.to_string())?;
+                let ok = b
+                    .build_and(whole, low, "leafok")
+                    .map_err(|e| e.to_string())?;
+                let ok = b.build_and(ok, high, "leafok").map_err(|e| e.to_string())?;
+                Ok(Some((i, ok)))
+            }
+            Expr::Binary(lhs, op @ (BinOp::Add | BinOp::Sub | BinOp::Mul), rhs) => {
+                let Some((a, a_ok)) = self.exact_int(lhs)? else {
+                    return Ok(None);
+                };
+                let Some((c, c_ok)) = self.exact_int(rhs)? else {
+                    return Ok(None);
+                };
+                let b = self.builder;
+                let both = b
+                    .build_and(a_ok, c_ok, "bothexact")
+                    .map_err(|e| e.to_string())?;
+                // Each side within ±2^53: a sum or difference fits an i64,
+                // a product may not.
+                let (result, ok) = match op {
+                    BinOp::Add => (
+                        b.build_int_add(a, c, "exactsum")
+                            .map_err(|e| e.to_string())?,
+                        both,
+                    ),
+                    BinOp::Sub => (
+                        b.build_int_sub(a, c, "exactdiff")
+                            .map_err(|e| e.to_string())?,
+                        both,
+                    ),
+                    _ => {
+                        let smul = inkwell::intrinsics::Intrinsic::find("llvm.smul.with.overflow")
+                            .ok_or("llvm.smul.with.overflow is missing")?
+                            .get_declaration(self.module, &[self.i64_ty.into()])
+                            .ok_or("llvm.smul.with.overflow.i64 is missing")?;
+                        let pair = b
+                            .build_call(smul, &[a.into(), c.into()], "exactmul")
+                            .map_err(|e| e.to_string())?
+                            .try_as_basic_value()
+                            .left()
+                            .expect("smul.with.overflow returns a pair")
+                            .into_struct_value();
+                        let product = b
+                            .build_extract_value(pair, 0, "exactproduct")
+                            .map_err(|e| e.to_string())?
+                            .into_int_value();
+                        let overflow = b
+                            .build_extract_value(pair, 1, "overflow")
+                            .map_err(|e| e.to_string())?
+                            .into_int_value();
+                        let fits = b.build_not(overflow, "fits").map_err(|e| e.to_string())?;
+                        (
+                            product,
+                            b.build_and(both, fits, "mulexact")
+                                .map_err(|e| e.to_string())?,
+                        )
+                    }
+                };
+                let small = self.within_exact(result)?;
+                let ok = b.build_and(ok, small, "exact").map_err(|e| e.to_string())?;
+                Ok(Some((result, ok)))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Whether `i` is within ±2^53.
+    fn within_exact(&self, i: IntValue<'a>) -> Result<IntValue<'a>, String> {
+        let limit = 1u64 << 53;
+        let shifted = self
+            .builder
+            .build_int_add(i, self.i64_ty.const_int(limit, false), "shifted")
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_int_compare(
+                IntPredicate::ULE,
+                shifted,
+                self.i64_ty.const_int(limit * 2, false),
+                "withinexact",
+            )
+            .map_err(|e| e.to_string())
+    }
+
     fn element_index(
         &self,
         n: FloatValue<'a>,
         len: IntValue<'a>,
     ) -> Result<(IntValue<'a>, IntValue<'a>), String> {
         let b = self.builder;
+        if let Some(&(i, exact)) = self.exact_indexes.get(&n) {
+            let below = b
+                .build_int_compare(IntPredicate::ULT, i, len, "below")
+                .map_err(|e| e.to_string())?;
+            let ok = b
+                .build_and(exact, below, "elementok")
+                .map_err(|e| e.to_string())?;
+            return Ok((i, ok));
+        }
         let raw = b
             .build_float_to_signed_int(n, self.i64_ty, "i")
             .map_err(|e| e.to_string())?;
