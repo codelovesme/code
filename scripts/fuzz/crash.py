@@ -44,6 +44,11 @@ for seed in range(start, start + count):
     r = random.Random(seed)
     src = subprocess.run([sys.executable, D / "gen.py", str(seed % 997)], capture_output=True, text=True).stdout
     broken = damage(src, r)
+    if seed % 10 == 0:  # now and then, nesting far past anything written by hand
+        d = r.choice([200, 5000, 50000])
+        broken = r.choice([f"x = {'(' * d}1{')' * d}\n", f"x = {'[' * d}{']' * d}\n",
+                           f"x = 1{' + 1' * d}\n", f"x = {'-' * d}1\n",
+                           f"x = [1]\ny = x{'[0]' * d}\n"])
     for name, cmd in [("run", [code, "run", "--interpret", "m.code"]),
                       ("build", [code, "build", "m.code", "-o", "m"]),
                       ("format", [code, "format", "m.code"])]:

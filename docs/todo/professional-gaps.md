@@ -53,7 +53,11 @@ here adds to the language; each item is tooling, checking or precision.
   twice and run before and after.
 - Damaged programs (700, tokens inserted, text cut, characters swapped)
   never crash `code run`, `code build` or `code format`: each is refused
-  with an error (`scripts/fuzz/crash.py`).
+  with an error (`scripts/fuzz/crash.py`). **One bug found:** nesting
+  past a few thousand levels (brackets, or a long `+` chain) ended every
+  tool with a stack overflow. Fixed in #120 (refused past 128 levels);
+  `crash.py` now tries such programs too, so it reports them until #120
+  is merged.
 - `--strict` refused none of 251 random programs that run cleanly (no false
   alarms).
 - Every complete `code` block in README.md runs or fails as its text says
