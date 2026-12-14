@@ -3770,30 +3770,17 @@ impl<'a, 'm> Gen<'a, 'm> {
             let fast = self.gen_loop_version(over, iteration.as_ref(), body, after_bb, None);
             self.version = Some(Version::Generic);
             // The generic version finishes the iteration a check failed in;
-            // the next one is the fast version's again — entered through a
-            // block of its own, not its head. The fast version is then a
-            // loop by itself with no call in it, nested in one through the
-            // generic version, and LLVM moves what does not change in it
-            // (a list's block, length, storage) out to where it is entered:
-            // read once per entry, not once per iteration.
-            let reenter = self
-                .context
-                .append_basic_block(self.current_function(), "loop_enter");
+            // the next one is the fast version's again.
             let generic = match &fast {
-                Ok(_) => {
-                    self.gen_loop_version(over, iteration.as_ref(), body, after_bb, Some(reenter))
+                Ok(head) => {
+                    self.gen_loop_version(over, iteration.as_ref(), body, after_bb, Some(*head))
                 }
                 Err(e) => Err(e.clone()),
             };
             self.version = None;
             self.generic_entries.clear();
             generic?;
-            let head = fast?;
-            self.builder.position_at_end(reenter);
-            self.builder
-                .build_unconditional_branch(head)
-                .map_err(|e| e.to_string())?;
-            reenter
+            fast?
         } else {
             self.gen_loop_version(over, iteration.as_ref(), body, after_bb, None)?
         };
