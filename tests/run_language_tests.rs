@@ -440,40 +440,52 @@ fn check_compile(
             // instead of happening to still look right — which is how
             // `code_copy` reading a part of the value it was replacing
             // (`o = o.inner`, ticket 120) shows up. Ignored off glibc.
-            let output = Command::new(&exe_path)
-                .env("CODE_CHECK_LEAKS", "1")
-                .env("MALLOC_PERTURB_", "165")
-                .env("MALLOC_CHECK_", "3")
-                .env("GLIBC_TUNABLES", "glibc.malloc.tcache_count=0")
-                .output()
-                .unwrap_or_else(|e| panic!("{name}: run compiled binary: {e}"));
+            // Twice: as built, and with `CODE_PACK=off`, lists never packed
+            // (runtime.c's "Packed lists"). Each must answer the same.
+            for pack in [None, Some("off")] {
+                let label = match pack {
+                    None => label.to_string(),
+                    Some(mode) => format!("{label}, CODE_PACK={mode}"),
+                };
+                let mut command = Command::new(&exe_path);
+                if let Some(mode) = pack {
+                    command.env("CODE_PACK", mode);
+                }
+                let output = command
+                    .env("CODE_CHECK_LEAKS", "1")
+                    .env("MALLOC_PERTURB_", "165")
+                    .env("MALLOC_CHECK_", "3")
+                    .env("GLIBC_TUNABLES", "glibc.malloc.tcache_count=0")
+                    .output()
+                    .unwrap_or_else(|e| panic!("{name}: run compiled binary: {e}"));
 
-            if output.status.code().is_none() {
-                failures.push(format!(
-                    "{name}: {label}: fixture crashed with {}; stderr: {}",
-                    output.status,
-                    String::from_utf8_lossy(&output.stderr)
-                ));
-            } else if should_fail {
-                if output.status.success() {
+                if output.status.code().is_none() {
                     failures.push(format!(
+                        "{name}: {label}: fixture crashed with {}; stderr: {}",
+                        output.status,
+                        String::from_utf8_lossy(&output.stderr)
+                    ));
+                } else if should_fail {
+                    if output.status.success() {
+                        failures.push(format!(
                         "{name}: {label}: expected an error (compile-time or at runtime), but the binary ran successfully"
                     ));
-                }
-                // A non-zero exit is exactly what a fail_*.code fixture
-                // whose error only exists at runtime (a type mismatch,
-                // division by zero) is expected to produce — nothing
-                // further to check.
-            } else if !output.status.success() {
-                failures.push(format!(
+                    }
+                    // A non-zero exit is exactly what a fail_*.code fixture
+                    // whose error only exists at runtime (a type mismatch,
+                    // division by zero) is expected to produce — nothing
+                    // further to check.
+                } else if !output.status.success() {
+                    failures.push(format!(
                     "{name}: {label}: expected the binary to run cleanly, but it exited with {}; stderr: {}",
                     output.status,
                     String::from_utf8_lossy(&output.stderr)
                 ));
-            } else if expect == Expect::BuildOnly {
-                // No interpreted run to compare against — `code run` never
-                // produces bindings for a `.a` link at all (see
-                // `check_interpret`).
+                } else if expect == Expect::BuildOnly {
+                    // No interpreted run to compare against — `code run` never
+                    // produces bindings for a `.a` link at all (see
+                    // `check_interpret`).
+                }
             }
             let _ = fs::remove_file(&exe_path);
         }
