@@ -48,7 +48,11 @@ fn main() {
     if env::var_os("CARGO_FEATURE_LLVM").is_none() {
         return;
     }
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    // Read when the script runs, not baked in when it is compiled: cargo
+    // reuses a compiled build script across checkouts that share a target
+    // directory, and `env!` then compiled the other checkout's runtime.
+    let src = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"))
+        .join("src");
     let runtime = src.join("runtime.c");
 
     // The host objects only when `code` runs where it is built: a
