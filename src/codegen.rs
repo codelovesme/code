@@ -5230,7 +5230,10 @@ impl<'a, 'm> Gen<'a, 'm> {
         // its container is used only to load the number, before the write.
         let value_val = if self.bail.is_some()
             && matches!(value, Expr::Field(..) | Expr::Index(..))
-            && self.layouts.numbers.contains(&(value as *const Expr as usize))
+            && self
+                .layouts
+                .numbers
+                .contains(&(value as *const Expr as usize))
         {
             let read = self.gen_operand(value)?;
             Val::Num(self.likely_number_of(read)?)
