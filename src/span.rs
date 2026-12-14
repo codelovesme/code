@@ -45,7 +45,10 @@ impl Located {
 pub struct Origin {
     /// The name to print, already run through `loader::display_path`.
     pub file: String,
-    pub source: String,
+    /// Shared rather than owned: diagnostics, suggestions and every
+    /// `Stmt::Import` keep a copy of their origin, and copying the text
+    /// itself made checking a file quadratic in its handlers.
+    pub source: std::sync::Arc<str>,
 }
 
 /// Lets `?` lift a plain `String` error into a position-less `Located`, so a

@@ -935,7 +935,7 @@ impl Loader<'_> {
             starts: program.starts,
             origin: Some(span::Origin {
                 file: shown.to_string(),
-                source: text.to_owned(),
+                source: text.into(),
             }),
         })
     }
