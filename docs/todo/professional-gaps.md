@@ -1,0 +1,53 @@
+# What stands between Code and a professional language (2026-12-14)
+
+A survey, not a plan of work: what a developer coming from Rust, Go, Elm or
+TypeScript expects on day one, checked against what Code has today. Nothing
+here adds to the language; each item is tooling, checking or precision.
+
+## Already there
+
+| Expectation | Code |
+|---|---|
+| One command to run, build, test | `code run`, `code build`, `code test` |
+| Canonical formatter with a check mode | `code format`, `code format --check` |
+| Editor support | `code-lsp` and the VS Code extension |
+| Packages | `code install` / `list` / `uninstall`, a lockfile in `.code/` |
+| Browser target and a playground | `--target wasm`, the site's playground |
+| Seeing what a program did | `code trace`, `code replay` |
+| Two backends that agree | interpreter and LLVM; every fixture runs both ways, and since 2026-12-14 `scripts/fuzz` runs random programs both ways (700 programs and a number-rendering sweep: no difference) |
+| Memory safety of the runtime | every fixture under ASan + UBSan (see below) |
+
+## Gaps, in order of what a newcomer meets first
+
+1. **An error inside an `if` or `loop` points at the enclosing top-level
+   statement**, not at its own line (`tests/error_locations.rs` pins this
+   on purpose; `docs/todo/runtime-error-locations.md`). The first failing
+   `assert` inside a loop sends a newcomer to the wrong line. Of everything
+   here this is the one most worth paying for. The cost to weigh: spans on
+   nested statements in the parser, and, in compiled code, a location write
+   per statement, which must stay out of loops' fast versions (set it only
+   on the failure path, from a per-statement table).
+2. **Benchmarks on the site are for the last release** (v2.38.0). The speed
+   work merged since (merge 16.5 → 7.5 ms, matrix 10.7 → 7.0 ms) shows only
+   after a release is measured by the website-evidence workflow.
+3. **No `code doc`.** Handlers and particles are self-describing (`code
+   handlers` prints them as JSON); turning that into a page is a small step
+   and is what Rust's and Elm's package pages are built on.
+4. **No interactive prompt.** The playground covers trying things out in a
+   browser; a terminal REPL is a convenience, not a gap anyone is blocked on.
+5. **Static checking is opt-in** (`--strict`). Professional languages refuse
+   before running by default. Making `--strict` the default is a policy
+   decision with compatibility cost, not tooling work.
+
+## Checked and found sound (2026-12-14)
+
+- Interpreter and compiler agree on random programs: numbers, lists, objects,
+  lists of records, grids, `loop` in all shapes, handlers, stack pops, debug
+  and release builds (`scripts/fuzz`).
+- Number rendering agrees in both modes at the edges (0.1 + 0.2, 1/3, 1e21,
+  −0, 2^53 + 1, tiny fractions).
+- Every complete `code` block in README.md runs or fails as its text says
+  (the failures are the deliberately refused ones and fragments that name
+  earlier blocks' variables).
+- CI on `main` is green; the recent red runs are Windows and macOS jobs on
+  work-in-progress branches.
