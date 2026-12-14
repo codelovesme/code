@@ -5909,9 +5909,15 @@ static int grow_object_in_place(CodeValue *dst, const CodeValue *b) {
             extra_chars += KEY_HASH_BYTES + strlen(KEYS(b)[j]) + 1;
         }
     }
+    /* Positions survive a move, and new keys go on the end, so the index
+     * stays right for every key already there: it is set aside here and
+     * given the new keys below, or let go when it has no room for them, in
+     * which case the next lookup builds one twice the size. Dropping it on
+     * every new key made filling an object key by key quadratic. */
+    ObjectIndex *index = NULL;
     if (extra > 0) {
-        /* Positions survive a move, but a new key invalidates the index. */
-        drop_object_index(dst);
+        index = object_index(dst);
+        if (index) header_of(dst->list)->text_length = index->shape;
         CodeList *base = dst->list;
         size_t block_end = block_room(header_of(base)) - sizeof(CodeHeader);
         /* A literal's keys are the compiler's constant, not in the block
@@ -5980,6 +5986,18 @@ static int grow_object_in_place(CodeValue *dst, const CodeValue *b) {
         header_of(dst->list)->text_length = 0; /* a key list of its own now */
     }
     dst->list->len = n;
+    if (index && (size_t)n * 4 <= (index->mask + 1) * 3) {
+        for (long long i = n - extra; i < n; i++) {
+            size_t bucket = stored_hash(KEYS(dst)[i]) & index->mask;
+            while (index->positions[bucket]) bucket = (bucket + 1) & index->mask;
+            index->positions[bucket] = i + 1;
+        }
+        index->shape = 0;
+        header_of(dst->list)->text_length = (long long)((size_t)index | 1);
+    } else if (index) {
+        free(index);
+        code_blocks_add(-1);
+    }
     if (positions != local_positions) free(positions);
     return 1;
 }
