@@ -6153,6 +6153,24 @@ static void own_level(CodeValue *v) {
     *v = copy;
 }
 
+/* Where field `key` is in object `current`, or -1, for step `step` of a part
+ * write (the arguments are `code_set_at`'s). */
+static long long part_field(const CodeValue *current, const CodeValue *key, long long step,
+                            const long long *hashes, const long long *guesses,
+                            const void *const *shapes, const long long *slots) {
+    if (shapes[step] && current->heap && SHAPE_OF(current) == (long long)(size_t)shapes[step]) {
+        /* Built the way the program builds it: the slot is known. */
+        return slots[step];
+    }
+    unsigned int hash = (hashes[step] >> 32) ? (unsigned int)hashes[step] : key_hash(key->str);
+    long long at = guesses[step];
+    if (at < LEN(current) && stored_hash(KEYS(current)[at]) == hash
+        && strcmp(KEYS(current)[at], key->str) == 0) {
+        return at;
+    }
+    return field_position(current, key->str, hash);
+}
+
 /* `keys` points at each step's key where it already is. `hashes[step]` is
  * a literal field name's hash with bit 32 set, or 0 for a key known only
  * when the program runs; `guesses` is this assignment's own memory of where
@@ -6192,20 +6210,7 @@ void code_set_at(CodeValue *target, const CodeValue *const *keys, long long coun
                          article_for(key), type_name(key));
                 goto failed;
             }
-            long long at;
-            if (shapes[step] && current->heap
-                && SHAPE_OF(current) == (long long)(size_t)shapes[step]) {
-                /* Built the way the program builds it: the slot is known. */
-                at = slots[step];
-            } else {
-                unsigned int hash = (hashes[step] >> 32) ? (unsigned int)hashes[step]
-                                                          : key_hash(key->str);
-                at = guesses[step];
-                if (!(at < LEN(current) && stored_hash(KEYS(current)[at]) == hash
-                      && strcmp(KEYS(current)[at], key->str) == 0)) {
-                    at = field_position(current, key->str, hash);
-                }
-            }
+            long long at = part_field(current, key, step, hashes, guesses, shapes, slots);
             if (at < 0) {
                 if (step + 1 < count) {
                     snprintf(msg, sizeof msg,
@@ -6241,6 +6246,46 @@ void code_set_at(CodeValue *target, const CodeValue *const *keys, long long coun
 failed:
     code_release(&v);
     fail(msg);
+}
+
+/* `name[k]… += value` (or `name[k]… = name[k]… + value`) where every step
+ * leads to a part that is there: each level made the target's own on the
+ * way down, as `code_set_at` does, and the part grown where it stands by
+ * `code_add_into`. Building the sum and setting it instead copied the part
+ * every time — `groups[key] += [item]` one item at a time was n² work.
+ * `value` is held first, so `xs[0] += xs` copies `xs` rather than growing
+ * something inside itself. Answers 0, having changed nothing anyone can
+ * see, when a step is missing or of the wrong kind: the caller then runs
+ * the statement as written, which gives that case its own answer or error.
+ * Same arguments as `code_set_at`. */
+int code_add_at(CodeValue *target, const CodeValue *const *keys, long long count,
+                const CodeValue *value, const long long *hashes, long long *guesses,
+                const void *const *shapes, const long long *slots) {
+    CodeValue v = *value;
+    code_retain(&v);
+    CodeValue *current = target;
+    for (long long step = 0; step < count; step++) {
+        const CodeValue *key = keys[step];
+        long long at;
+        if (current->tag == CODE_ARRAY && key->tag == CODE_NUMBER) {
+            at = (long long)key->number;
+            if (!((double)at == key->number && at >= 0 && at < LEN(current))) at = -1;
+        } else if (current->tag == CODE_OBJECT && key->tag == CODE_STR) {
+            at = part_field(current, key, step, hashes, guesses, shapes, slots);
+            if (at >= 0) guesses[step] = at;
+        } else {
+            at = -1;
+        }
+        if (at < 0) {
+            code_release(&v);
+            return 0;
+        }
+        own_level(current);
+        current = slot_at(ITEMS(current), at);
+    }
+    code_add_into(current, &v);
+    code_release(&v);
+    return 1;
 }
 
 /* `name = name + { key = value }`, one field: what `code_add_into` with that
