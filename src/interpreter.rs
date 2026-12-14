@@ -1469,6 +1469,44 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
             env.set(name, value);
             Ok(Flow::Normal)
         }
+        // `stack = stack[0, length - 1)`, and any `name = name[from, to)` on
+        // a list: the variable's own list cut where it stands when nothing
+        // else holds it (`Rc::make_mut`), rather than the kept part copied —
+        // one pop at a time was n² work. `code_slice_into` is the compiled
+        // half. Reads and bounds first, in the order the slice makes them.
+        Stmt::Assign {
+            name,
+            value:
+                Expr::Slice {
+                    value: whole,
+                    from,
+                    to,
+                },
+        } if matches!(&**whole, Expr::Ident(read) if read == name) => {
+            let left = env
+                .read(name)
+                .ok_or_else(|| format!("undefined variable '{name}'"))?;
+            let start = range_bound(&eval(from, env)?, "start")?;
+            let end = range_bound(&eval(to, env)?, "end")?;
+            let Value::Array(items) = &left else {
+                let cut = slice_operand(&left, start, end)?;
+                env.set(name, cut);
+                return Ok(Flow::Normal);
+            };
+            let len = items.len() as f64;
+            let lo = start.max(0.0).min(len) as usize;
+            let hi = (end.max(0.0).min(len) as usize).max(lo);
+            drop(left);
+            let mut state = env.st_mut();
+            let Some(Value::Array(items)) = state.scopes[name.frame].values[name.slot].as_mut()
+            else {
+                unreachable!("pure expression changed its binding")
+            };
+            let items = Rc::make_mut(items);
+            items.truncate(hi);
+            items.drain(..lo);
+            Ok(Flow::Normal)
+        }
         Stmt::Assign { name, value, .. } => {
             let v = eval(value, env)?;
             env.set(name, v);
