@@ -1179,8 +1179,12 @@ pub(crate) fn compile_to_object_traced(
     }
     gen.gen_publish_dispatch()?;
     gen.gen_flows_on()?;
+    let lines = program
+        .origin
+        .as_ref()
+        .map(|o| crate::span::Lines::new(&o.source));
     for (i, stmt) in program.statements.iter().enumerate() {
-        gen.gen_locate(program, i)?;
+        gen.gen_locate(program, lines.as_ref(), i)?;
         gen.gen_stmt(stmt)?;
         gen.gen_drain_call()?;
     }
@@ -3156,11 +3160,19 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// Nothing is emitted at all when the program has no `origin` — a
     /// hand-built `Program`, or a module rather than an entry file — leaving
     /// `code_location` null and the message bare, exactly as before.
-    fn gen_locate(&mut self, program: &Program, index: usize) -> Result<(), String> {
-        let (Some(origin), Some(&at)) = (&program.origin, program.starts.get(index)) else {
+    /// `lines` is the origin's line index, built once for all of them.
+    fn gen_locate(
+        &mut self,
+        program: &Program,
+        lines: Option<&crate::span::Lines>,
+        index: usize,
+    ) -> Result<(), String> {
+        let (Some(origin), Some(lines), Some(&at)) =
+            (&program.origin, lines, program.starts.get(index))
+        else {
             return Ok(());
         };
-        let block = crate::span::location_block(&origin.source, &origin.file, at);
+        let block = lines.block(&origin.file, at);
         let text = self.global_str(&block, "loc")?;
         self.builder
             .build_store(self.location_slot, text)
