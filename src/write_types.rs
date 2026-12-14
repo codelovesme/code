@@ -73,7 +73,7 @@ pub fn write_types(
         }
         let entry = files
             .entry(path)
-            .or_insert_with(|| (origin.source.clone(), Vec::new()));
+            .or_insert_with(|| (origin.source.to_string(), Vec::new()));
         let seen = observed.get(&(suggestion.handler.clone(), suggestion.field.clone()));
         let label = match suggestion.label {
             Some(label) => fill(label, seen),

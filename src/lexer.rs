@@ -143,6 +143,74 @@ pub enum Token {
     Eof,
 }
 
+/// How a token is named in a message: as it is written in the program, or
+/// in words for the ones that have no spelling (the end of a line, an
+/// indented line). The derived `Debug` names (`LBrace`, `Ident("x")`) are
+/// the compiler's own and meant nothing to the reader of an error.
+impl std::fmt::Display for Token {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let spelled = match self {
+            Token::Ident(name) => return write!(f, "'{name}'"),
+            Token::Number(n) => return write!(f, "the number {n}"),
+            Token::Str(text) => return write!(f, "the text {text:?}"),
+            Token::InterpStr(_) => "a text",
+            Token::True => "true",
+            Token::False => "false",
+            Token::Null => "null",
+            Token::Equals => "=",
+            Token::LBracket => "[",
+            Token::RBracket => "]",
+            Token::LBrace => "{",
+            Token::RBrace => "}",
+            Token::LParen => "(",
+            Token::RParen => ")",
+            Token::Colon => ":",
+            Token::Comma => ",",
+            Token::Dot => ".",
+            Token::Plus => "+",
+            Token::PlusEq => "+=",
+            Token::Arrow => "=>",
+            Token::Minus => "-",
+            Token::Star => "*",
+            Token::Slash => "/",
+            Token::In => "∈",
+            Token::NotIn => "∉",
+            Token::Union => "∪",
+            Token::Ellipsis => "…",
+            Token::NotEq => "≠",
+            Token::Lt => "<",
+            Token::Gt => ">",
+            Token::Le => "≤",
+            Token::Ge => "≥",
+            Token::And => "and",
+            Token::Or => "or",
+            Token::Not => "not",
+            Token::Assert => "assert",
+            Token::If => "if",
+            Token::Loop => "loop",
+            Token::Over => "over",
+            Token::Break => "break",
+            Token::Continue => "continue",
+            Token::Link => "link",
+            Token::Unlink => "unlink",
+            Token::As => "as",
+            Token::Emit => "emit",
+            Token::To => "to",
+            Token::Core => "core",
+            Token::Get => "get",
+            Token::Is => "is",
+            Token::This => "this",
+            Token::Base => "base",
+            Token::Return => "return",
+            Token::Indent => return f.write_str("an indented line"),
+            Token::Dedent => return f.write_str("a line indented less"),
+            Token::Newline => return f.write_str("the end of the line"),
+            Token::Eof => return f.write_str("the end of the file"),
+        };
+        write!(f, "'{spelled}'")
+    }
+}
+
 /// Tokens plus where each one started — the two are always produced
 /// together, so they travel together rather than as two arguments every
 /// caller has to keep in step.
@@ -484,6 +552,22 @@ pub fn tokenize(src: &str) -> Result<Lexed, Located> {
         if c.is_ascii_digit() {
             while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.') {
                 i += 1;
+            }
+            // `1e3`, `0x10`, `1_000`: a letter or `_` straight after the
+            // digits can only be another language's way of writing a number.
+            if i < chars.len() && (chars[i].is_alphabetic() || chars[i] == '_') {
+                let mut end = i;
+                while end < chars.len() && (chars[end].is_alphanumeric() || chars[end] == '_') {
+                    end += 1;
+                }
+                let written: String = chars[start..end].iter().collect();
+                return Err(Located::at(
+                    start,
+                    format!(
+                        "'{written}' is not a number here — a number is plain decimal digits, \
+                         with no exponent, hex or '_' (1e3 is written 1000)"
+                    ),
+                ));
             }
             let text: String = chars[start..i].iter().collect();
             let n: f64 = text
