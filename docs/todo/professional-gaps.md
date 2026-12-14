@@ -51,6 +51,9 @@ here adds to the language; each item is tooling, checking or precision.
 - `code format` keeps a program's meaning and is idempotent: 150 random
   programs with mangled spacing, blank lines and comments, each formatted
   twice and run before and after.
+- Damaged programs (700, tokens inserted, text cut, characters swapped)
+  never crash `code run`, `code build` or `code format`: each is refused
+  with an error (`scripts/fuzz/crash.py`).
 - `--strict` refused none of 251 random programs that run cleanly (no false
   alarms).
 - Every complete `code` block in README.md runs or fails as its text says
