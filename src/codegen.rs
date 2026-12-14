@@ -1803,9 +1803,6 @@ fn small_leaf(body: &[Stmt]) -> bool {
     count(body, &mut total) && total <= 4
 }
 
-/// `CODE_BOOL` in `code_abi.h`'s `CodeTag`.
-const CODE_BOOL_TAG: u64 = 2;
-
 /// `CODE_NULL` in `code_abi.h`'s `CodeTag`.
 const CODE_NULL_TAG: u64 = 3;
 
@@ -6317,23 +6314,6 @@ impl<'a, 'm> Gen<'a, 'm> {
                     .builder
                     .build_int_z_extend(b, self.i32_ty, "flag")
                     .map_err(|e| e.to_string())?;
-                // A plain temporary holds nothing on the heap, so where code
-                // runs many times it is written in line: tag, heap, flag
-                // (`seen += true` was a `code_bool` call per element).
-                if self.hot() {
-                    self.builder
-                        .build_store(slot, self.i32_ty.const_int(CODE_BOOL_TAG, false))
-                        .map_err(|e| e.to_string())?;
-                    let heap = self.value_field(slot, 4)?;
-                    self.builder
-                        .build_store(heap, self.i32_ty.const_zero())
-                        .map_err(|e| e.to_string())?;
-                    let at = self.value_field(slot, self.bool_offset)?;
-                    self.builder
-                        .build_store(at, flag)
-                        .map_err(|e| e.to_string())?;
-                    return Ok(slot);
-                }
                 self.builder
                     .build_call(self.fn_bool, &[slot.into(), flag.into()], "")
                     .map_err(|e| e.to_string())?;
@@ -7853,59 +7833,8 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// A value an `if`, `and` or `or` branches on: a known boolean as it
     /// is, anything else through `code_bool_value`, which fails what is not
     /// a boolean with `requirement`.
-    ///
-    /// Where code runs many times, a value whose tag says boolean is read in
-    /// line (`if seen[i]`); anything else asks as before, or, in a loop's
-    /// fast version, leaves for the generic one.
     fn condition(&mut self, value: Val<'a>, requirement: &str) -> Result<IntValue<'a>, String> {
         let requirement_ptr = self.global_str(requirement, "opname")?;
-        let Val::Boxed(ptr) = value else {
-            return self.ask_condition(value, requirement_ptr);
-        };
-        if !self.hot() {
-            return self.ask_condition(value, requirement_ptr);
-        }
-        let function = self.current_function();
-        let fast = self.context.append_basic_block(function, "isflag");
-        let is_bool = self.has_tag(ptr, CODE_BOOL_TAG)?;
-        if let Some(bail) = self.bail() {
-            self.builder
-                .build_conditional_branch(is_bool, fast, bail)
-                .map_err(|e| e.to_string())?;
-            self.builder.position_at_end(fast);
-            return self.load_flag(ptr);
-        }
-        let slow = self.context.append_basic_block(function, "notflag");
-        let merge = self.context.append_basic_block(function, "flag");
-        self.builder
-            .build_conditional_branch(is_bool, fast, slow)
-            .map_err(|e| e.to_string())?;
-        self.builder.position_at_end(fast);
-        let read = self.load_flag(ptr)?;
-        self.builder
-            .build_unconditional_branch(merge)
-            .map_err(|e| e.to_string())?;
-        self.builder.position_at_end(slow);
-        let asked = self.ask_condition(value, requirement_ptr)?;
-        let asked_block = self.builder.get_insert_block().expect("in a block");
-        self.builder
-            .build_unconditional_branch(merge)
-            .map_err(|e| e.to_string())?;
-        self.builder.position_at_end(merge);
-        let phi = self
-            .builder
-            .build_phi(self.context.bool_type(), "flag")
-            .map_err(|e| e.to_string())?;
-        phi.add_incoming(&[(&read, fast), (&asked, asked_block)]);
-        Ok(phi.as_basic_value().into_int_value())
-    }
-
-    /// `condition` through `code_bool_value`.
-    fn ask_condition(
-        &mut self,
-        value: Val<'a>,
-        requirement_ptr: PointerValue<'a>,
-    ) -> Result<IntValue<'a>, String> {
         self.flag_of(value, |gen, ptr| {
             Ok(gen
                 .builder
