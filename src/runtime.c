@@ -172,9 +172,13 @@ static void *memmem(const void *hay, size_t hay_len, const void *needle, size_t 
 }
 #endif
 
-/* A list's or object's count, slots and keys (`code_abi.h`). */
+/* A list's or object's count, slots and keys (`code_abi.h`). `ITEMS`
+ * answers slots: a packed list is turned into slots first (see "Packed
+ * lists"), so code that does not know the packed form never misreads it. */
+static inline void *items_of(const CodeValue *v);
+void code_for_module(const CodeValue *v);
 #define LEN(v) code_list_len(v)
-#define ITEMS(v) code_list_items(v)
+#define ITEMS(v) items_of(v)
 #define KEYS(v) code_list_keys(v)
 
 /* See `code_most_live`. */
@@ -639,6 +643,148 @@ static CodeList *list_alloc(long long len, size_t extra) {
     return list;
 }
 
+/* ---- Packed lists (docs/todo/packed-lists.md) ---------------------------
+ *
+ * A list's block header has a word lists did not use (a text keeps its
+ * length there, an object its shape). It says how the elements are stored:
+ * `LIST_SLOTS` (0), sixteen-byte values as every list was, or
+ * `LIST_NUMBERS`, eight-byte doubles, for a list that holds only numbers. It
+ * is read at run time, every time: nothing about it is inferred.
+ *
+ * Only paths taught the packed form read it: appends, literals, copies,
+ * slices, element reads and number writes, length, equality, release, the
+ * page wire, and codegen's in-line reads and writes. Everything else asks
+ * for slots through `ITEMS`, which turns a packed list into slots first: a
+ * path nobody taught is slower, never wrong. A list goes from packed to
+ * slots, never back. A module never sees a packed list (`code_for_module`).
+ *
+ * Nothing packs until a compiled program says it reads the packed form
+ * (`code_pack_lists`, the first thing its stream does). A module written by
+ * hand includes this file and reads its own lists through `code_abi.h`: it
+ * never says so, and never gets one. `CODE_PACK=off` never packs at all; the
+ * test harness runs every fixture that way as well, and each must answer
+ * the same. */
+enum { LIST_SLOTS = 0, LIST_NUMBERS = 1 };
+
+static int packing_flag = 0;
+
+void code_pack_lists(void) {
+    const char *mode = getenv("CODE_PACK");
+    packing_flag = !(mode && strcmp(mode, "off") == 0);
+}
+
+static inline int packing(void) {
+    return packing_flag;
+}
+
+static inline int packed_numbers(const CodeValue *v) {
+    return v->tag == CODE_ARRAY && v->heap
+           && header_of(v->list)->text_length == LIST_NUMBERS;
+}
+
+static inline double *list_numbers(const CodeList *list) {
+    return (double *)(list + 1);
+}
+
+/* A packed block with room for `room` numbers and none in it yet. */
+static CodeList *numbers_alloc(long long room) {
+    CodeList *list = heap_alloc(sizeof(CodeList) + (size_t)room * sizeof(double));
+    list->len = 0;
+    list->keys = NULL;
+    header_of(list)->text_length = LIST_NUMBERS;
+    return list;
+}
+
+/* `v`'s packed numbers as slots, in a block of its own: the old block loses
+ * `v`'s reference, and is freed if that was the last. Whoever else holds it
+ * keeps it as it is. */
+static __attribute__((noinline)) void unpack(CodeValue *v) {
+    CodeList *old = v->list;
+    long long len = old->len;
+    CodeList *list = list_alloc(len, 0);
+    const double *numbers = list_numbers(old);
+    for (long long i = 0; i < len; i++) {
+        CodeValue *slot = slot_at(list + 1, i);
+        slot->tag = CODE_NUMBER;
+        slot->heap = 0;
+        slot->number = numbers[i];
+    }
+    CodeHeader *h = header_of(old);
+    if (--h->rc == 0) {
+        block_free(h);
+        code_blocks_add(-1);
+    }
+    v->list = list;
+}
+
+/* The slots of a list or an object. A packed list is unpacked where it is
+ * held: the value is the same, only its storage changes. */
+static inline void *items_of(const CodeValue *v) {
+    if (__builtin_expect(packed_numbers(v), 0)) {
+        unpack((CodeValue *)v);
+    }
+    return code_list_items(v);
+}
+
+/* What `v` adds to a list it is joined to (`+`, `+=`), when every element
+ * of it is a number: a packed list, a list of number slots, or one number.
+ * `count` is how many elements that is. */
+static int adds_numbers(const CodeValue *v) {
+    if (v->tag == CODE_NUMBER) {
+        return 1;
+    }
+    if (v->tag != CODE_ARRAY) {
+        return 0;
+    }
+    if (packed_numbers(v)) {
+        return 1;
+    }
+    for (long long i = 0; i < LEN(v); i++) {
+        if (slot_at(code_list_items(v), i)->tag != CODE_NUMBER) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Element `i` of what `v` adds (see `adds_numbers`), as a number. */
+static double added_number(const CodeValue *v, long long i) {
+    if (v->tag == CODE_NUMBER) {
+        return v->number;
+    }
+    if (packed_numbers(v)) {
+        return list_numbers(v->list)[i];
+    }
+    return slot_at(code_list_items(v), i)->number;
+}
+
+/* Element `i` of what `v` adds to a list of slots: its slot, or for a packed
+ * list the number written into `scratch` (it holds nothing to retain). */
+static const CodeValue *added_slot(const CodeValue *v, long long i, CodeValue *scratch) {
+    if (v->tag != CODE_ARRAY) {
+        return v;
+    }
+    if (packed_numbers(v)) {
+        scratch->tag = CODE_NUMBER;
+        scratch->heap = 0;
+        scratch->number = list_numbers(v->list)[i];
+        return scratch;
+    }
+    return slot_at(code_list_items(v), i);
+}
+
+/* Whether `count` slots at `items` are all numbers, so a list of them can
+ * be packed. */
+static int all_numbers(const void *items, long long count) {
+    for (long long i = 0; i < count; i++) {
+        if (((const CodeValue *)((const char *)items + i * CODE_VALUE_SLOT_SIZE))->tag
+            != CODE_NUMBER) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 void code_retain(const CodeValue *v) {
     if (v->heap) {
         header_of(heap_block(v))->rc++;
@@ -725,7 +871,9 @@ void code_release(CodeValue *v) {
         CodeValue current = stack[--len];
         /* Children are read out *before* the block is freed, and only the
          * ones whose own count reaches zero are queued. */
-        if (current.tag == CODE_ARRAY || current.tag == CODE_OBJECT) {
+        /* A packed list's numbers hold nothing: no walk. */
+        if ((current.tag == CODE_ARRAY && !packed_numbers(&current))
+            || current.tag == CODE_OBJECT) {
             CodeValue *child = (CodeValue *)(current.list + 1);
             CodeValue *end = slot_at(child, current.list->len);
             for (; child < end; child = slot_at(child, 1)) {
@@ -819,7 +967,13 @@ void code_null(CodeValue *out) {
  * no block at all. */
 void code_array(CodeValue *out, void *items, long long len) {
     CodeList *list = NULL;
-    if (len > 0) {
+    if (len > 0 && packing() && all_numbers(items, len)) {
+        list = numbers_alloc(len);
+        for (long long i = 0; i < len; i++) {
+            list_numbers(list)[i] = slot_at(items, i)->number;
+        }
+        list->len = len;
+    } else if (len > 0) {
         list = list_alloc(len, 0);
         void *buf = list + 1;
         for (long long i = 0; i < len; i++) {
@@ -1428,6 +1582,17 @@ void code_slice(CodeValue *out, const CodeValue *value, const CodeValue *from,
         code_array(out, NULL, 0);
         return;
     }
+    if (packed_numbers(value)) {
+        CodeList *list = numbers_alloc(stop - start);
+        memcpy(list_numbers(list), list_numbers(value->list) + start,
+               (size_t)(stop - start) * sizeof(double));
+        list->len = stop - start;
+        code_release(out);
+        out->tag = CODE_ARRAY;
+        out->heap = 1;
+        out->list = list;
+        return;
+    }
     /* `code_array` copies out of a strided buffer, and the array's own
      * `items` is one, so the run starts at `start` with nothing to build. */
     code_array(out, (char *)ITEMS(value) + (size_t)start * CODE_VALUE_SLOT_SIZE, stop - start);
@@ -1460,6 +1625,10 @@ void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
             double n = index->number;
             long long i = (long long)n;
             if ((double)i == n && i >= 0 && i < LEN(arr)) {
+                if (packed_numbers(arr)) {
+                    code_number(out, list_numbers(arr->list)[i]);
+                    return;
+                }
                 code_copy(out, slot_at(ITEMS(arr), i));
                 return;
             }
@@ -1576,6 +1745,11 @@ const CodeValue *code_index_ref(CodeValue *scratch, const CodeValue *arr, const 
             double n = index->number;
             long long i = (long long)n;
             if ((double)i == n && i >= 0 && i < LEN(arr)) {
+                if (packed_numbers(arr)) {
+                    /* No slot to point at: the number, in the scratch. */
+                    code_number(scratch, list_numbers(arr->list)[i]);
+                    return scratch;
+                }
                 return slot_at(ITEMS(arr), i);
             }
         }
@@ -2406,6 +2580,8 @@ static void code_native_copy_in(CodeValue *out, const CodeValue *from) {
         code_null(out);
         return;
     case CODE_ARRAY: {
+        /* Never packed: a module answers in slots (`code_dispatch_copied`),
+         * and the header of another runtime's block is not read here. */
         // Zero-initialized (calloc, not malloc): each recursive
         // code_native_copy_in call below may write a CODE_STR/CODE_ARRAY/
         // CODE_OBJECT result via a constructor that calls code_release(out)
@@ -2414,7 +2590,7 @@ static void code_native_copy_in(CodeValue *out, const CodeValue *from) {
         // doc comment already flags.
         void *slots = LEN(from) > 0 ? calloc((size_t)LEN(from), CODE_VALUE_SLOT_SIZE) : NULL;
         for (long long i = 0; i < LEN(from); i++) {
-            code_native_copy_in(slot_at(slots, i), slot_at(ITEMS(from), i));
+            code_native_copy_in(slot_at(slots, i), slot_at(code_list_items(from), i));
         }
         code_array(out, slots, LEN(from));
         for (long long i = 0; i < LEN(from); i++) {
@@ -2429,7 +2605,7 @@ static void code_native_copy_in(CodeValue *out, const CodeValue *from) {
         void *slots = LEN(from) > 0 ? calloc((size_t)LEN(from), CODE_VALUE_SLOT_SIZE) : NULL;
         for (long long i = 0; i < LEN(from); i++) {
             keys[i] = KEYS(from)[i];
-            code_native_copy_in(slot_at(slots, i), slot_at(ITEMS(from), i));
+            code_native_copy_in(slot_at(slots, i), slot_at(code_list_items(from), i));
         }
         code_object(out, keys, slots, LEN(from));
         for (long long i = 0; i < LEN(from); i++) {
@@ -2617,6 +2793,8 @@ void code_native_reply(void *handle, const CodeValue *particle, const CodeValue 
     }
     NativeHandle *nh = (NativeHandle *)handle;
     if (nh->reply) {
+        code_for_module(particle);
+        code_for_module(result);
         nh->reply(particle, result);
     }
 }
@@ -2661,8 +2839,41 @@ void code_native_close(void *handle) {
 
 /* `emit <particle> to <alias> [get <name>]` for a linked native module.
  * `handle` is whatever `code_native_open` returned for that alias. */
+/* What crosses to a module has slots only: a module reads lists through its
+ * own copy of `code_abi.h`, which knows no packed form. Every packed list
+ * `v` reaches is unpacked where it is held — the same value, only stored as
+ * slots (a block shared with the program is left to the program, packed).
+ * Walked with a stack of its own, not recursion: nesting depth is a value's,
+ * not the source's (see "Iterative traversal"). */
+void code_for_module(const CodeValue *v) {
+    if (v->tag != CODE_ARRAY && v->tag != CODE_OBJECT) {
+        return;
+    }
+    CodeValue **stack = NULL;
+    size_t cap = 0;
+    size_t len = 0;
+    stack = grow(stack, &cap, 1, sizeof *stack);
+    stack[len++] = (CodeValue *)v;
+    while (len > 0) {
+        CodeValue *current = stack[--len];
+        if (current->tag != CODE_ARRAY && current->tag != CODE_OBJECT) {
+            continue;
+        }
+        void *items = ITEMS(current);
+        for (long long i = 0; i < LEN(current); i++) {
+            CodeValue *child = slot_at(items, i);
+            if (child->tag == CODE_ARRAY || child->tag == CODE_OBJECT) {
+                stack = grow(stack, &cap, len + 1, sizeof *stack);
+                stack[len++] = child;
+            }
+        }
+    }
+    free(stack);
+}
+
 void code_native_dispatch(void *handle, CodeValue *out, const CodeValue *particle) {
     code_null(out);
+    code_for_module(particle);
     if (handle && ((NativeHandle *)handle)->from_host) {
         /* Answered through the host, and the deep copy still happens: the
          * answer was built by the host's copy of this runtime, so it is no
@@ -2739,6 +2950,7 @@ void code_dispatch_copied(void (*chain)(CodeValue *out, const CodeValue *particl
     code_flow_finish(flow, out);
 #endif
     code_release(&own);
+    code_for_module(out); /* the consumer may know no packed form */
 }
 
 /* ---- Modules linked while the program is running ---------------------
@@ -4072,8 +4284,9 @@ static long long wire_write(const CodeValue *v) {
             break;
         case CODE_ARRAY: {
             long long n = LEN(current);
+            int packed = packed_numbers(current);
             int numbers = n > 0;
-            for (long long i = 0; numbers && i < n; i++) {
+            for (long long i = 0; numbers && !packed && i < n; i++) {
                 numbers = slot_at(ITEMS(current), i)->tag == CODE_NUMBER;
             }
             if (numbers) {
@@ -4086,7 +4299,9 @@ static long long wire_write(const CodeValue *v) {
                 unsigned char zeros[8] = {0};
                 if (!wire_bytes(&at, &pad, 1) || !wire_bytes(&at, zeros, pad)) return 0;
                 for (long long i = 0; i < n; i++) {
-                    if (!wire_number(&at, slot_at(ITEMS(current), i)->number)) return 0;
+                    double number = packed ? list_numbers(current->list)[i]
+                                           : slot_at(ITEMS(current), i)->number;
+                    if (!wire_number(&at, number)) return 0;
                 }
                 break;
             }
@@ -4858,6 +5073,10 @@ long long code_iter_len(const CodeValue *v) {
 /* `i` is always in range: the only caller is the loop header codegen emits,
  * which already compared it against `code_iter_len`'s result. */
 void code_iter_at(CodeValue *out, const CodeValue *arr, long long i) {
+    if (packed_numbers(arr)) {
+        code_number(out, list_numbers(arr->list)[i]);
+        return;
+    }
     code_copy(out, slot_at(ITEMS(arr), i));
 }
 
@@ -5553,16 +5772,26 @@ void code_add(CodeValue *out, const CodeValue *a, const CodeValue *b) {
         long long nb = (b->tag == CODE_ARRAY) ? LEN(b) : 1;
         long long total = na + nb;
         CodeList *list = NULL;
-        if (total > 0) {
+        if (total > 0 && packing() && adds_numbers(a) && adds_numbers(b)) {
+            list = numbers_alloc(total);
+            for (long long i = 0; i < na; i++) {
+                list_numbers(list)[i] = added_number(a, i);
+            }
+            for (long long i = 0; i < nb; i++) {
+                list_numbers(list)[na + i] = added_number(b, i);
+            }
+            list->len = total;
+        } else if (total > 0) {
             list = list_alloc(total, 0);
             void *buf = list + 1;
+            CodeValue scratch;
             for (long long i = 0; i < na; i++) {
-                const CodeValue *src = (a->tag == CODE_ARRAY) ? slot_at(ITEMS(a), i) : a;
+                const CodeValue *src = added_slot(a, i, &scratch);
                 code_retain(src);
                 *slot_at(buf, i) = *src;
             }
             for (long long i = 0; i < nb; i++) {
-                const CodeValue *src = (b->tag == CODE_ARRAY) ? slot_at(ITEMS(b), i) : b;
+                const CodeValue *src = added_slot(b, i, &scratch);
                 code_retain(src);
                 *slot_at(buf, na + i) = *src;
             }
@@ -5699,6 +5928,10 @@ void code_add(CodeValue *out, const CodeValue *a, const CodeValue *b) {
 void code_take_last(CodeValue *out, CodeValue *array) {
     if (array->tag == CODE_ARRAY && array->heap && header_of(array->list)->rc == 1
         && LEN(array) > 0) {
+        if (packed_numbers(array)) {
+            code_number(out, list_numbers(array->list)[LEN(array) - 1]);
+            return;
+        }
         code_move(out, slot_at(ITEMS(array), LEN(array) - 1));
         return;
     }
@@ -5825,15 +6058,29 @@ static int append_in_place(CodeValue *dst, const CodeValue *b) {
     long long had = LEN(dst);
     long long total = had + nb;
     CodeList *list;
+    int numbers = adds_numbers(b);
+    if ((packed_numbers(dst) || (!dst->heap && packing())) && numbers) {
+        list = dst->heap ? room_for(dst->list, sizeof(CodeList) + (size_t)total * sizeof(double))
+                         : numbers_alloc(total < 4 ? 4 : total);
+        for (long long i = 0; i < nb; i++) {
+            list_numbers(list)[had + i] = added_number(b, i);
+        }
+        list->len = total;
+        dst->list = list;
+        dst->heap = 1;
+        return 1;
+    }
     if (dst->heap) {
+        (void)ITEMS(dst); /* a packed list gets something else: slots now */
         list = room_for(dst->list, sizeof(CodeList) + (size_t)total * CODE_VALUE_SLOT_SIZE);
     } else {
         /* Empty, so there is nothing to copy — a fresh block with room. */
         long long room = total < 4 ? 4 : total;
         list = list_alloc(room, 0);
     }
+    CodeValue scratch;
     for (long long i = 0; i < nb; i++) {
-        const CodeValue *src = (b->tag == CODE_ARRAY) ? slot_at(ITEMS(b), i) : b;
+        const CodeValue *src = added_slot(b, i, &scratch);
         code_retain(src);
         *slot_at(list + 1, had + i) = *src;
     }
@@ -6024,6 +6271,20 @@ void code_add_take(CodeValue *dst, CodeValue *part) {
         && (held_alone(dst) || !dst->heap)) {
         long long had = LEN(dst);
         long long total = had + 1;
+        if (part->tag == CODE_NUMBER && (packed_numbers(dst) || (!dst->heap && packing()))) {
+            CodeList *list = dst->heap
+                ? room_for(dst->list, sizeof(CodeList) + (size_t)total * sizeof(double))
+                : numbers_alloc(4);
+            list_numbers(list)[had] = part->number;
+            memset(part, 0, sizeof *part);
+            list->len = total;
+            dst->list = list;
+            dst->heap = 1;
+            return;
+        }
+        if (dst->heap) {
+            (void)ITEMS(dst); /* a packed list gets something else: slots now */
+        }
         CodeList *list = dst->heap
             ? room_for(dst->list, sizeof(CodeList) + (size_t)total * CODE_VALUE_SLOT_SIZE)
             : list_alloc(4, 0);
@@ -6072,6 +6333,14 @@ void code_slice_into(CodeValue *dst, const CodeValue *from, const CodeValue *to)
         double hi = to->number < 0 ? 0 : (to->number > len ? len : to->number);
         long long start = (long long)lo;
         long long stop = (long long)hi;
+        if (start < stop && packed_numbers(dst)) {
+            double *numbers = list_numbers(dst->list);
+            if (start > 0) {
+                memmove(numbers, numbers + start, (size_t)(stop - start) * sizeof(double));
+            }
+            dst->list->len = stop - start;
+            return;
+        }
         if (start < stop) {
             for (long long i = 0; i < start; i++) {
                 code_release(slot_at(ITEMS(dst), i));
@@ -6109,7 +6378,9 @@ void code_slice_into(CodeValue *dst, const CodeValue *from, const CodeValue *to)
  * same failure. */
 void code_drop_last(CodeValue *dst) {
     if (dst->tag == CODE_ARRAY && held_alone(dst) && LEN(dst) > 1) {
-        code_release(slot_at(ITEMS(dst), LEN(dst) - 1));
+        if (!packed_numbers(dst)) {
+            code_release(slot_at(ITEMS(dst), LEN(dst) - 1));
+        }
         dst->list->len -= 1;
         return;
     }
@@ -6143,7 +6414,14 @@ static void own_level(CodeValue *v) {
     }
     CodeValue copy;
     memset(&copy, 0, sizeof copy);
-    if (v->tag == CODE_ARRAY) {
+    if (packed_numbers(v)) {
+        CodeList *list = numbers_alloc(LEN(v));
+        memcpy(list_numbers(list), list_numbers(v->list), (size_t)LEN(v) * sizeof(double));
+        list->len = LEN(v);
+        copy.tag = CODE_ARRAY;
+        copy.heap = 1;
+        copy.list = list;
+    } else if (v->tag == CODE_ARRAY) {
         code_array(&copy, ITEMS(v), LEN(v));
     } else {
         build_object(&copy, KEYS(v), ITEMS(v), LEN(v), 1);
@@ -6184,6 +6462,10 @@ void code_set_at(CodeValue *target, const CodeValue *const *keys, long long coun
                 goto failed;
             }
             own_level(current);
+            if (packed_numbers(current) && step + 1 == count && v.tag == CODE_NUMBER) {
+                list_numbers(current->list)[at] = v.number;
+                return;
+            }
             current = slot_at(ITEMS(current), at);
         } else if (current->tag == CODE_OBJECT) {
             if (key->tag != CODE_STR) {
@@ -6566,6 +6848,31 @@ int code_values_equal(const CodeValue *a, const CodeValue *b) {
         case CODE_ARRAY:
             if (LEN(x) != LEN(y)) {
                 return 0;
+            }
+            /* A packed side has no slots to point at: its numbers are
+             * compared here, as `CODE_NUMBER` above compares them. */
+            if (packed_numbers(x) || packed_numbers(y)) {
+                for (long long i = 0; i < LEN(x); i++) {
+                    double a, b;
+                    if (packed_numbers(x)) {
+                        a = list_numbers(x->list)[i];
+                    } else if (slot_at(code_list_items(x), i)->tag == CODE_NUMBER) {
+                        a = slot_at(code_list_items(x), i)->number;
+                    } else {
+                        return 0;
+                    }
+                    if (packed_numbers(y)) {
+                        b = list_numbers(y->list)[i];
+                    } else if (slot_at(code_list_items(y), i)->tag == CODE_NUMBER) {
+                        b = slot_at(code_list_items(y), i)->number;
+                    } else {
+                        return 0;
+                    }
+                    if (a != b) {
+                        return 0;
+                    }
+                }
+                break;
             }
             pending = grow(pending, &pending_cap, len + (size_t)LEN(x), sizeof(Pair));
             for (long long i = 0; i < LEN(x); i++) {

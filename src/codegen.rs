@@ -10,7 +10,7 @@ use inkwell::passes::PassBuilderOptions;
 use inkwell::targets::{
     CodeModel, FileType, InitializationConfig, RelocMode, Target, TargetMachine, TargetTriple,
 };
-use inkwell::types::{IntType, PointerType};
+use inkwell::types::{FunctionType, IntType, PointerType};
 use inkwell::values::{FloatValue, FunctionValue, IntValue, PointerValue};
 use inkwell::AddressSpace;
 use inkwell::OptimizationLevel;
@@ -990,6 +990,13 @@ pub(crate) fn compile_to_object_traced(
 
     alloca_builder.position_at_end(entry);
     builder.position_at_end(start);
+    // This program reads lists packed as well as in slots, so the runtime
+    // may pack them (`runtime.c`'s "Packed lists"). First, before any list
+    // exists.
+    let fn_pack_lists = module.add_function("code_pack_lists", void_ty.fn_type(&[], false), None);
+    builder
+        .build_call(fn_pack_lists, &[], "")
+        .map_err(|e| e.to_string())?;
 
     // The page owns browser-module state. Give each linked alias a stable
     // identity without changing the module ABI or copying its wasm archive.
@@ -4371,6 +4378,17 @@ impl<'a, 'm> Gen<'a, 'm> {
                         own,
                         ..
                     } => {
+                        // A module reads slots only (`code_for_module`; the
+                        // dynamic paths do this in `code_native_dispatch`).
+                        let for_module = self.runtime_fn(
+                            "code_for_module",
+                            self.context
+                                .void_type()
+                                .fn_type(&[self.i8_ptr_ty.into()], false),
+                        );
+                        self.builder
+                            .build_call(for_module, &[particle_ptr.into()], "")
+                            .map_err(|e| e.to_string())?;
                         // Restore the caller's identity after nested dispatch:
                         // a browser half can ask this program another question.
                         let previous = if let Some(slot) = self.web_instance {
@@ -5963,6 +5981,13 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
             _ => self.gen_val(expr),
         }
+    }
+
+    /// A runtime function by name, declared on first use.
+    fn runtime_fn(&self, name: &str, ty: FunctionType<'a>) -> FunctionValue<'a> {
+        self.module
+            .get_function(name)
+            .unwrap_or_else(|| self.module.add_function(name, ty, None))
     }
 
     /// Whether the code being generated runs many times: inside a loop. The
