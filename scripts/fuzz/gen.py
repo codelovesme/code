@@ -120,6 +120,10 @@ def stmt(ind, d, scope):
     if k < 0.67:
         l = r.choice(LISTS)
         return [f"{pad}if {l} ≠ []", f"{pad}    {r.choice(NUMS)} = {l}[length - 1]", f"{pad}    {l} = {l}[0, length - 1)"]
+    if k < 0.675:
+        return [f"{pad}emit Risky {{ v = {num(1, scope)}, w = {r.choice(LISTS)} }} to this get risk",
+                f"{pad}if risk ∈ Exception, {r.choice(STRS)} += risk.message",
+                f"{pad}if risk ∈ Answer, {r.choice(NUMS)} = risk.value"]
     if k < 0.68:
         return [f"{pad}emit Calc {{ v = {num(1, scope)}, w = {r.choice(LISTS)} }} to this get got", f"{pad}if got ∈ Answer, {r.choice(NUMS)} = got.value"]
     if k < 0.7 and d < 2:
@@ -165,6 +169,11 @@ lines += [
     "        if q > t, t = t + q",
     "    if t > 1000, return Big {}",
     "    return Answer { value = t * 2 }",
+    "Risky { v ∈ Number, w ∈ Array } =>",
+    "    u = w[3] / (v - 1)",
+    "    w[0] = u",
+    "    assert u < 100",
+    "    return Answer { value = u + w[length - 1] }",
 ]
 for _ in range(r.randint(5, 14)):
     lines += stmt(0, 0, ())
