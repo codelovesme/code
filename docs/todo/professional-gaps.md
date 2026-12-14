@@ -61,7 +61,8 @@ here adds to the language; each item is tooling, checking or precision.
   −0, 2^53 + 1, tiny fractions).
 - `code format` keeps a program's meaning and is idempotent: 150 random
   programs with mangled spacing, blank lines and comments, each formatted
-  twice and run before and after.
+  twice and run before and after. On every distinct `.code` file on the
+  dev machine that parses (1,795), a second format changes nothing.
 - Damaged programs (700, tokens inserted, text cut, characters swapped)
   never crash `code run`, `code build` or `code format`: each is refused
   with an error (`scripts/fuzz/crash.py`). **One bug found:** nesting
@@ -73,6 +74,13 @@ here adds to the language; each item is tooling, checking or precision.
 - Data nested 2,000,000 deep at run time (a loop wrapping `x = [x]`) is
   interpolated, compared, copied, written into and freed in both modes,
   with no leak: the runtime's walks do not recurse on the C stack.
+- Program size: build and `code run` time were timed on programs growing
+  from 5,000 to 40,000 statements, loop-body lines, list elements, object
+  fields, interpolations, `if`s and handlers. Two places were quadratic:
+  building (one `--> file:line:col` block per statement walked the whole
+  source; #121, 40,000 lines 38.9 → 1.5 s) and checking (the whole source
+  copied per unannotated handler field; #122, 8,000-line file 352 → 67 ms).
+  What is left is LLVM itself on thousands of handlers, far past real sizes.
 - `--strict` refused none of 251 random programs that run cleanly (no false
   alarms).
 - Every complete `code` block in README.md runs or fails as its text says
