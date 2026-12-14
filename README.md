@@ -452,7 +452,7 @@ assert nums[1 - 1] = 10          | the index is an expression
 Two different rules, deliberately:
 
 - **Wrong operand type is an error.** `.` requires an Object; `[]` requires
-  an Array or an Object. `"abc"[0]` and `"abc".length` both fail loudly
+  an Array, an Object or a String. `5[0]` and `"abc".length` both fail loudly
   rather than quietly answering null — loudly meaning the frame ends with an
   `Exception` (see [Errors](#errors)), not that the program stops.
 - **An absent member is null.** `obj.nope`, `obj["nope"]`, `nums[99]`, a

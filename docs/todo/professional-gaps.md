@@ -94,6 +94,13 @@ here adds to the language; each item is tooling, checking or precision.
   ran against a runtime they did not change. Fixed in #125.
 - `--strict` refused none of 251 random programs that run cleanly (no false
   alarms).
+- Error messages for 36 mistakes a newcomer makes (other languages'
+  `else`, `for`, `while`, `==`, `print()`, `;`, `'single'`, tabs, `**`, …)
+  were read one by one. Nearly all say what to write instead. Two kinds
+  did not: Rust's token names in "found …" (`found LBrace`, `found
+  Newline`) and `1e3`/`0x10`/`1_000`, both fixed in #126.
+- README said `"abc"[0]` fails; strings index by character (the README
+  says so further down, and both modes do). Corrected.
 - Every complete `code` block in README.md runs or fails as its text says
   (the failures are the deliberately refused ones and fragments that name
   earlier blocks' variables).
