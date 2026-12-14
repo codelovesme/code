@@ -81,6 +81,17 @@ here adds to the language; each item is tooling, checking or precision.
   source; #121, 40,000 lines 38.9 → 1.5 s) and checking (the whole source
   copied per unannotated handler field; #122, 8,000-line file 352 → 67 ms).
   What is left is LLVM itself on thousands of handlers, far past real sizes.
+- Run-time growth: common operations were timed at 10,000–80,000 steps in
+  both modes, with the interpreter as the yardstick (a compiled program
+  much slower than the interpreter is a bug). Two were quadratic compiled:
+  filling an object key by key (the lookup index thrown away on every new
+  key; #123, 80,000 keys 32 s → 26 ms, the interpreter took 94 ms) and
+  `groups[key] += [item]` (the part copied every time; #124, 40,000 items
+  5.5 s → 4 ms). Writing into a value another name also holds copies it,
+  which is what value semantics mean, so that stays.
+- A build in one worktree could embed another worktree's C runtime when
+  the two shared a target directory (`build.rs` used `env!`), so its tests
+  ran against a runtime they did not change. Fixed in #125.
 - `--strict` refused none of 251 random programs that run cleanly (no false
   alarms).
 - Every complete `code` block in README.md runs or fails as its text says
