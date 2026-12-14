@@ -476,6 +476,20 @@ fn lower_action(stmt: &mut Stmt) {
             name,
             value: Expr::Binary(lhs, BinOp::Add, rhs),
         } if matches!(&**lhs, Expr::Ident(read) if read == name) => lower_expr(rhs),
+        // `name = name[from, to)` stays visible to exec, which cuts the
+        // variable's own list where it stands.
+        Stmt::Assign {
+            name,
+            value:
+                Expr::Slice {
+                    value: whole,
+                    from,
+                    to,
+                },
+        } if matches!(&**whole, Expr::Ident(read) if read == name) => {
+            lower_expr(from);
+            lower_expr(to);
+        }
         Stmt::Assign { value, .. }
         | Stmt::Assert(value)
         | Stmt::Return { value }
