@@ -12,7 +12,7 @@ CHAOS = 0.0
 NUMS = ["n0", "n1", "n2"]
 LISTS = ["l0", "l1"]
 OBJS = ["o0", "o1"]
-STRS = ["s0"]
+STRS = ["s0", "s1"]
 MIXED = ["m0"]
 BOOLS = ["b0"]
 PTS = ["p0"]
@@ -97,6 +97,18 @@ def stmt(ind, d, scope):
         return [f"{pad}{r.choice(OBJS)}.{r.choice('abc')} = {num(1, scope)}"]
     if k < 0.46:
         return [f"{pad}{r.choice(STRS)} += {r.choice(NUMS + ['\"z\"'])}"]
+    if k < 0.47 or r.random() < 0.08:
+        a = r.choice(STRS)
+        c = r.random()
+        if c < 0.3:
+            return [f'{pad}{a} = "<$n0|$s1|$l0|$o0.a|$p0>" + {a}[0, 3)']
+        if c < 0.5:
+            return [f"{pad}{a} = {r.choice(STRS)}({r.choice(['0', '1', '2'])}, length]"]
+        if c < 0.7:
+            return [f"{pad}{a} = {a}[{r.choice(['0', '1'])}, {r.choice(['length', 'length - 1', '4'])})"]
+        if c < 0.85:
+            return [f"{pad}{a} += {r.choice(['"é"', '"ğü"', '"\\n"', '"a\\tb"', '"日本"', '"\\\\"'])}"]
+        return [f"{pad}if {a} = {r.choice(STRS)}, {r.choice(NUMS)} = {r.choice(NUMS)} + 1"]
     if k < 0.5:
         return [f"{pad}{r.choice(MIXED)} += {r.choice(NUMS + STRS + LISTS + ['null'])}"]
     if k < 0.53:
@@ -159,7 +171,7 @@ for v in LISTS:
     lines.append(f"{v} = [" + ", ".join(num_lit() for _ in range(r.randint(8, 12))) + "]")
 for v in OBJS:
     lines.append(f"{v} = {{ a = {num_lit()}, b = {num_lit()}, c = {num_lit()} }}")
-lines += ['s0 = "s"', "m0 = [1, \"t\", null]", "b0 = true"]
+lines += ['s0 = "s"', 's1 = "çay ☕ ok"', "m0 = [1, \"t\", null]", "b0 = true"]
 lines.append("p0 = [" + ", ".join(f"{{ x = {num_lit()}, y = {num_lit()} }}" for _ in range(r.randint(8, 10))) + "]")
 lines.append("g0 = [" + ", ".join("[" + ", ".join(num_lit() for _ in range(8)) + "]" for _ in range(8)) + "]")
 lines += [
@@ -178,6 +190,7 @@ lines += [
 for _ in range(r.randint(5, 14)):
     lines += stmt(0, 0, ())
 for v in ALL:
-    lines.append(f'p_{v} = "$' + v + '"')
+    lines.append(f"q_{v} = [{v}]")  # one line even for a text with a newline
+    lines.append(f'p_{v} = "$q_' + v + '"')
     lines.append(f"emit Print {{ value = p_{v} }} to term")
 print("\n".join(lines))

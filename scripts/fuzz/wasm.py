@@ -50,7 +50,7 @@ for seed in range(start, start + count):
             continue
         if line.startswith("emit Print { value = "):
             var = line[len("emit Print { value = "):].split(" ")[0]
-            expected = json.dumps(lines[n]).replace("$", "\\$"); n += 1
+            expected = json.dumps(lines[n], ensure_ascii=False).replace("$", "\\$"); n += 1
             out.append(f"assert {var} = {expected}")
         else:
             out.append(line)
