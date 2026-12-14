@@ -173,7 +173,7 @@ impl<'a> Parser<'a> {
             return Ok(false);
         }
         Err(format!(
-            "expected a newline, ',' or '{what}', found {:?}",
+            "expected a newline, ',' or '{what}', found {}",
             self.peek()
         ))
     }
@@ -253,7 +253,7 @@ impl<'a> Parser<'a> {
                 Token::To => {}
                 other => {
                     return Err(format!(
-                        "expected 'to' after emit's argument, found {other:?}"
+                        "expected 'to' after emit's argument, found {other}"
                     ))
                 }
             }
@@ -270,7 +270,7 @@ impl<'a> Parser<'a> {
                 other => {
                     return Err(format!(
                         "expected 'core', 'this', 'base', or a linked module's name after 'to', \
-                         found {other:?}"
+                         found {other}"
                     ))
                 }
             };
@@ -291,7 +291,7 @@ impl<'a> Parser<'a> {
                         }
                         other => {
                             return Err(format!(
-                                "expected a name or '{{' after 'get', found {other:?}"
+                                "expected a name or '{{' after 'get', found {other}"
                             ))
                         }
                     }
@@ -368,7 +368,7 @@ impl<'a> Parser<'a> {
                 self.advance();
                 let alias = match self.advance() {
                     Token::Ident(name) => name,
-                    other => return Err(format!("expected a name after 'as', found {other:?}")),
+                    other => return Err(format!("expected a name after 'as', found {other}")),
                 };
                 self.expect_end_of_statement()?;
                 return Ok(Stmt::LinkRuntime { alias, path });
@@ -377,7 +377,7 @@ impl<'a> Parser<'a> {
                 Token::Str(path) => path,
                 other => {
                     return Err(format!(
-                        "expected a quoted module path after 'link', found {other:?}"
+                        "expected a quoted module path after 'link', found {other}"
                     ))
                 }
             };
@@ -385,7 +385,7 @@ impl<'a> Parser<'a> {
                 self.advance();
                 match self.advance() {
                     Token::Ident(name) => Some(name),
-                    other => return Err(format!("expected a name after 'as', found {other:?}")),
+                    other => return Err(format!("expected a name after 'as', found {other}")),
                 }
             } else {
                 None
@@ -425,7 +425,7 @@ impl<'a> Parser<'a> {
                     Token::Arrow => {}
                     other => {
                         return Err(format!(
-                            "expected '=>' after handler '{class_name}', found {other:?}"
+                            "expected '=>' after handler '{class_name}', found {other}"
                         ))
                     }
                 }
@@ -451,7 +451,7 @@ impl<'a> Parser<'a> {
             other => {
                 return Err(format!(
                     "expected a variable name, 'assert', 'if', 'loop', 'emit' or \
-                     'return', found {other:?}"
+                     'return', found {other}"
                 ))
             }
         };
@@ -473,7 +473,7 @@ impl<'a> Parser<'a> {
                     let field = match self.advance() {
                         Token::Ident(field) => field,
                         other => {
-                            return Err(format!("expected a field name after '.', found {other:?}"))
+                            return Err(format!("expected a field name after '.', found {other}"))
                         }
                     };
                     path.push(Expr::Str(field.clone()));
@@ -491,7 +491,7 @@ impl<'a> Parser<'a> {
                                         time, `xs[i] = value`"
                                 .to_string())
                         }
-                        other => return Err(format!("expected ']', found {other:?}")),
+                        other => return Err(format!("expected ']', found {other}")),
                     }
                     path.push(index.clone());
                     part = Expr::Index(Box::new(part), Box::new(index));
@@ -533,7 +533,7 @@ impl<'a> Parser<'a> {
                     return Err(hint.to_string());
                 }
                 return Err(format!(
-                    "expected '=' or '+=' after '{name}', found {other:?}"
+                    "expected '=' or '+=' after '{name}', found {other}"
                 ));
             }
         };
@@ -584,7 +584,7 @@ impl<'a> Parser<'a> {
                     Token::Ident(name) => (Some(first), name),
                     other => {
                         return Err(format!(
-                            "expected a value variable name after ',', found {other:?}"
+                            "expected a value variable name after ',', found {other}"
                         ))
                     }
                 }
@@ -599,7 +599,7 @@ impl<'a> Parser<'a> {
                 Token::Over => {}
                 other => {
                     return Err(format!(
-                        "expected 'over' after 'loop {value}', found {other:?} \
+                        "expected 'over' after 'loop {value}', found {other} \
                          (a bare infinite loop is written `loop`, with no variable)"
                     ))
                 }
@@ -653,7 +653,7 @@ impl<'a> Parser<'a> {
             Token::LBrace => {}
             other => {
                 return Err(format!(
-                    "expected '{{' to start a field list, found {other:?}"
+                    "expected '{{' to start a field list, found {other}"
                 ))
             }
         }
@@ -668,7 +668,7 @@ impl<'a> Parser<'a> {
             let field_start = self.pos;
             let field = match self.advance() {
                 Token::Ident(field) => field,
-                other => return Err(format!("expected a field name, found {other:?}")),
+                other => return Err(format!("expected a field name, found {other}")),
             };
             // The annotation belongs to the field, so it comes before the
             // rename: `current ∈ String as current_password` reads left to
@@ -678,7 +678,7 @@ impl<'a> Parser<'a> {
                 self.advance();
                 match self.advance() {
                     Token::Ident(name) => name,
-                    other => return Err(format!("expected a name after 'as', found {other:?}")),
+                    other => return Err(format!("expected a name after 'as', found {other}")),
                 }
             } else {
                 field.clone()
@@ -737,7 +737,7 @@ impl<'a> Parser<'a> {
             other => {
                 return Err(format!(
                     "expected a body — an indented line below, or ',' and one statement on \
-                     this one — found {other:?}"
+                     this one — found {other}"
                 ))
             }
         }
@@ -745,7 +745,7 @@ impl<'a> Parser<'a> {
             Token::Indent => {}
             other => {
                 return Err(format!(
-                    "expected the body to be indented further than its header, found {other:?}"
+                    "expected the body to be indented further than its header, found {other}"
                 ))
             }
         }
@@ -797,7 +797,7 @@ impl<'a> Parser<'a> {
                 Err(msg)
             }
             other => {
-                let msg = format!("expected end of statement, found {other:?}");
+                let msg = format!("expected end of statement, found {other}");
                 self.err_here();
                 Err(msg)
             }
@@ -959,7 +959,7 @@ impl<'a> Parser<'a> {
                     let field = match self.advance() {
                         Token::Ident(name) => name,
                         other => {
-                            return Err(format!("expected a field name after '.', found {other:?}"))
+                            return Err(format!("expected a field name after '.', found {other}"))
                         }
                     };
                     e = Expr::Field(Box::new(e), field);
@@ -988,7 +988,7 @@ impl<'a> Parser<'a> {
                     let to_open = match self.advance() {
                         Token::RBracket => false,
                         Token::RParen => true,
-                        other => return Err(format!("expected ']' or ')', found {other:?}")),
+                        other => return Err(format!("expected ']' or ')', found {other}")),
                     };
                     e = match second {
                         // Normalised here to one half-open pair, so the AST
@@ -1030,7 +1030,7 @@ impl<'a> Parser<'a> {
                 self.skip_newlines();
                 match self.advance() {
                     Token::RParen => Ok(e),
-                    other => Err(format!("expected ')', found {other:?}")),
+                    other => Err(format!("expected ')', found {other}")),
                 }
             }
             _ => match self.advance() {
@@ -1094,7 +1094,7 @@ impl<'a> Parser<'a> {
                      '=' '≠' '<' '>' '≤' '≥' — '==', '<=' and '>=' are not operators"
                         .to_string(),
                 ),
-                other => Err(format!("expected an expression, found {other:?}")),
+                other => Err(format!("expected an expression, found {other}")),
             },
         }
     }
@@ -1161,7 +1161,7 @@ impl<'a> Parser<'a> {
                 )),
                 other => {
                     return Err(format!(
-                        "expected a field name, found {other:?} (a key is a name: `a`, \
+                        "expected a field name, found {other} (a key is a name: `a`, \
                          `\"Content-Type\"`, or `\"$variable\"`)"
                     ))
                 }
@@ -1178,7 +1178,7 @@ impl<'a> Parser<'a> {
                             .to_string(),
                     )
                 }
-                other => return Err(format!("expected '=' after a field name, found {other:?}")),
+                other => return Err(format!("expected '=' after a field name, found {other}")),
             }
             self.skip_newlines();
             let value = self.expr()?;
@@ -1415,7 +1415,7 @@ impl Parser<'_> {
             Token::Minus => match self.advance() {
                 Token::Number(n) => Ok(Label::Value(LabelValue::Number(-n))),
                 other => Err(format!(
-                    "expected a number after '-' in a label, found {other:?}"
+                    "expected a number after '-' in a label, found {other}"
                 )),
             },
             Token::True => Ok(Label::Value(LabelValue::Bool(true))),
@@ -1426,7 +1426,7 @@ impl Parser<'_> {
                 self.skip_newlines();
                 match self.advance() {
                     Token::RParen => Ok(inner),
-                    other => Err(format!("expected ')' to close a label, found {other:?}")),
+                    other => Err(format!("expected ')' to close a label, found {other}")),
                 }
             }
             Token::LBrace => {
@@ -1450,7 +1450,7 @@ impl Parser<'_> {
                             other => {
                                 return Err(format!(
                                     "'…' is the last thing in a label — expected '}}', found \
-                                     {other:?}"
+                                     {other}"
                                 ))
                             }
                         }
@@ -1458,9 +1458,7 @@ impl Parser<'_> {
                     let name = match self.advance() {
                         Token::Ident(name) | Token::Str(name) => name,
                         other => {
-                            return Err(format!(
-                                "expected a field name in a label, found {other:?}"
-                            ))
+                            return Err(format!("expected a field name in a label, found {other}"))
                         }
                     };
                     if !matches!(self.advance(), Token::In) {
@@ -1485,7 +1483,7 @@ impl Parser<'_> {
                 })
             }
             other => Err(format!(
-                "expected a type, `{{`, `Array of`, a value or `(` after '∈', found {other:?}"
+                "expected a type, `{{`, `Array of`, a value or `(` after '∈', found {other}"
             )),
         }
     }
