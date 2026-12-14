@@ -132,6 +132,18 @@ def stmt(ind, d, scope):
     if k < 0.67:
         l = r.choice(LISTS)
         return [f"{pad}if {l} ≠ []", f"{pad}    {r.choice(NUMS)} = {l}[length - 1]", f"{pad}    {l} = {l}[0, length - 1)"]
+    if k < 0.672:
+        c = r.random()
+        n = r.choice(NUMS)
+        if c < 0.3:
+            return [f"{pad}loop key, val over {r.choice(OBJS)}", f"{pad}    {n} = {n} + val", f'{pad}    if key = "b", {n} = {n} * 2']
+        if c < 0.5:
+            return [f"{pad}{r.choice(OBJS)} = {r.choice(OBJS)} + {r.choice(OBJS)}"]
+        if c < 0.7:
+            return [f"{pad}if {r.choice(ALL)} ∈ {r.choice(['Number', 'String', 'Array', 'Object', 'Boolean', 'Null'])}, {n} = {n} + 3"]
+        if c < 0.85:
+            return [f"{pad}if {r.choice(OBJS)} = {r.choice(OBJS)}, {n} = {n} - 1"]
+        return [f"{pad}if m0[{idx(scope)}] ∈ String, s0 += m0[{idx(scope)}]"]
     if k < 0.675:
         return [f"{pad}emit Risky {{ v = {num(1, scope)}, w = {r.choice(LISTS)} }} to this get risk",
                 f"{pad}if risk ∈ Exception, {r.choice(STRS)} += risk.message",

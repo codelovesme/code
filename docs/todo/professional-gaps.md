@@ -14,7 +14,7 @@ here adds to the language; each item is tooling, checking or precision.
 | Packages | `code install` / `list` / `uninstall`, a lockfile in `.code/` |
 | Browser target and a playground | `--target wasm`, the site's playground |
 | Seeing what a program did | `code trace`, `code replay` |
-| Backends that agree | interpreter, LLVM native and wasm; every fixture runs both ways, and since 2026-12-14 `scripts/fuzz` runs random programs both ways (1,500 programs, handlers answering `Exception` and text slicing, interpolation and non-ASCII text included, and a number-rendering sweep: no difference) |
+| Backends that agree | interpreter, LLVM native and wasm; every fixture runs both ways, and since 2026-12-14 `scripts/fuzz` runs random programs both ways (1,900 programs, handlers answering `Exception`, text slicing, interpolation, non-ASCII text, `loop` over objects, `∈` and object merges included, and a number-rendering sweep: no difference) |
 | Memory safety of the runtime | every fixture under ASan + UBSan (see below) |
 
 ## Gaps, in order of what a newcomer meets first
@@ -44,13 +44,15 @@ here adds to the language; each item is tooling, checking or precision.
 - Interpreter and compiler agree on random programs: numbers, lists, objects,
   lists of records, grids, `loop` in all shapes, handlers, stack pops, debug
   and release builds (`scripts/fuzz`).
-- The wasm build agrees with the interpreter on 400 random programs run
+- The wasm build agrees with the interpreter on 500 random programs run
   under node, debug and release (`scripts/fuzz/wasm.py`).
 - Number rendering agrees in both modes at the edges (0.1 + 0.2, 1/3, 1e21,
   −0, 2^53 + 1, tiny fractions).
 - `code format` keeps a program's meaning and is idempotent: 150 random
   programs with mangled spacing, blank lines and comments, each formatted
   twice and run before and after.
+- `--strict` refused none of 251 random programs that run cleanly (no false
+  alarms).
 - Every complete `code` block in README.md runs or fails as its text says
   (the failures are the deliberately refused ones and fragments that name
   earlier blocks' variables).
