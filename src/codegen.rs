@@ -5191,7 +5191,22 @@ impl<'a, 'm> Gen<'a, 'm> {
             let key = self.gen_val(key)?;
             key_vals.push(self.settle(key)?);
         }
-        let value_val = self.gen_val(value)?;
+        // In a loop's fast version, an element or field read the program
+        // only fills with numbers (`xs[i] = ys[j]`) is read where it is and
+        // its number taken, as an operand's would be; anything else leaves
+        // for the generic version. Read with `gen_val`, it was copied into a
+        // temporary by a call, stored from there, then cleared by another
+        // (merge sort 2× slower, docs/todo/list-loops.md). The pointer into
+        // its container is used only to load the number, before the write.
+        let value_val = if self.bail.is_some()
+            && matches!(value, Expr::Field(..) | Expr::Index(..))
+            && self.layouts.numbers.contains(&(value as *const Expr as usize))
+        {
+            let read = self.gen_operand(value)?;
+            Val::Num(self.likely_number_of(read)?)
+        } else {
+            self.gen_val(value)?
+        };
         let value_val = self.settle(value_val)?;
         // A scalar written where every step is a list index or a field whose
         // slot is known: straight in, when each level is held alone and the
