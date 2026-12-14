@@ -3770,17 +3770,30 @@ impl<'a, 'm> Gen<'a, 'm> {
             let fast = self.gen_loop_version(over, iteration.as_ref(), body, after_bb, None);
             self.version = Some(Version::Generic);
             // The generic version finishes the iteration a check failed in;
-            // the next one is the fast version's again.
+            // the next one is the fast version's again — entered through a
+            // block of its own, not its head. The fast version is then a
+            // loop by itself with no call in it, nested in one through the
+            // generic version, and LLVM moves what does not change in it
+            // (a list's block, length, storage) out to where it is entered:
+            // read once per entry, not once per iteration.
+            let reenter = self
+                .context
+                .append_basic_block(self.current_function(), "loop_enter");
             let generic = match &fast {
-                Ok(head) => {
-                    self.gen_loop_version(over, iteration.as_ref(), body, after_bb, Some(*head))
+                Ok(_) => {
+                    self.gen_loop_version(over, iteration.as_ref(), body, after_bb, Some(reenter))
                 }
                 Err(e) => Err(e.clone()),
             };
             self.version = None;
             self.generic_entries.clear();
             generic?;
-            fast?
+            let head = fast?;
+            self.builder.position_at_end(reenter);
+            self.builder
+                .build_unconditional_branch(head)
+                .map_err(|e| e.to_string())?;
+            reenter
         } else {
             self.gen_loop_version(over, iteration.as_ref(), body, after_bb, None)?
         };
@@ -5994,6 +6007,26 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// container alone while the pointer is used.
     fn gen_operand(&mut self, expr: &Expr) -> Result<Val<'a>, String> {
         match expr {
+            // A list element the read is expected to find a number in, in a
+            // loop's fast version: the number itself, from slots or packed;
+            // anything else is the generic version's.
+            Expr::Index(arr, index)
+                if self.bail.is_some()
+                    && self
+                        .layouts
+                        .numbers
+                        .contains(&(expr as *const Expr as usize)) =>
+            {
+                let base = self.gen_peek(arr)?;
+                let key = self.gen_index_key(index)?;
+                let key = self.settle(key)?;
+                if let Val::Num(n) = key {
+                    return Ok(Val::Num(self.number_element(base, n)?));
+                }
+                let slot = self.index_ref(base, key)?;
+                self.likely_numbers.insert(slot_key(slot));
+                Ok(Val::Boxed(slot))
+            }
             Expr::Field(..) | Expr::Index(..) => {
                 let slot = self.gen_peek(expr)?;
                 if self
@@ -6177,30 +6210,40 @@ impl<'a, 'm> Gen<'a, 'm> {
             Expr::Index(arr, index) => {
                 let base = self.gen_peek(arr)?;
                 let key = self.gen_index_key(index)?;
-                if let Val::Num(n) = self.settle(key)? {
-                    if self.hot() {
-                        return self.number_index(base, n);
-                    }
-                }
-                let key = self.box_val(key)?;
-                let scratch = self.alloc_temp("indexref")?;
-                let found = self
-                    .builder
-                    .build_call(
-                        self.fn_index_ref,
-                        &[scratch.into(), base.into(), key.into()],
-                        "indexref",
-                    )
-                    .map_err(|e| e.to_string())?
-                    .try_as_basic_value()
-                    .left()
-                    .expect("code_index_ref returns a pointer")
-                    .into_pointer_value();
-                self.check_failed()?;
-                Ok(found)
+                self.index_ref(base, key)
             }
             _ => self.gen_expr(expr),
         }
+    }
+
+    /// `base[key]`'s slot, `gen_peek`'s for an index.
+    fn index_ref(
+        &mut self,
+        base: PointerValue<'a>,
+        key: Val<'a>,
+    ) -> Result<PointerValue<'a>, String> {
+        let key = self.settle(key)?;
+        if let Val::Num(n) = key {
+            if self.hot() {
+                return self.number_index(base, n);
+            }
+        }
+        let key = self.box_val(key)?;
+        let scratch = self.alloc_temp("indexref")?;
+        let found = self
+            .builder
+            .build_call(
+                self.fn_index_ref,
+                &[scratch.into(), base.into(), key.into()],
+                "indexref",
+            )
+            .map_err(|e| e.to_string())?
+            .try_as_basic_value()
+            .left()
+            .expect("code_index_ref returns a pointer")
+            .into_pointer_value();
+        self.check_failed()?;
+        Ok(found)
     }
 
     /// `xs[n]` with `n` a plain number: when `xs` is a list and `n` a whole
@@ -6243,27 +6286,11 @@ impl<'a, 'm> Gen<'a, 'm> {
         b.build_conditional_branch(ok, fast, slow)
             .map_err(|e| e.to_string())?;
         b.position_at_end(fast);
-        // Slots, or packed numbers: a number of its own in a scratch slot.
+        // Slots only: a packed list's numbers have no slot to point at, and
+        // a read expecting a number takes `number_element` instead.
         let in_slots = self.stored_as(list, 0)?;
         let slots = self.context.append_basic_block(function, "slots");
-        let not_slots = self.context.append_basic_block(function, "notslots");
-        let packed = self.context.append_basic_block(function, "packed");
-        let merge = self.context.append_basic_block(function, "indexread");
-        b.build_conditional_branch(in_slots, slots, not_slots)
-            .map_err(|e| e.to_string())?;
-        b.position_at_end(not_slots);
-        let numbers = self.stored_as(list, 1)?;
-        b.build_conditional_branch(numbers, packed, slow)
-            .map_err(|e| e.to_string())?;
-        b.position_at_end(packed);
-        let at = self.packed_number(list, i)?;
-        let number = b
-            .build_load(self.f64_ty, at, "packednumber")
-            .map_err(|e| e.to_string())?
-            .into_float_value();
-        let packed_slot = self.number_slot(number)?;
-        let packed_end = self.builder.get_insert_block().expect("in a block");
-        b.build_unconditional_branch(merge)
+        b.build_conditional_branch(in_slots, slots, slow)
             .map_err(|e| e.to_string())?;
         b.position_at_end(slots);
         let items = self.list_items(list)?;
@@ -6274,16 +6301,12 @@ impl<'a, 'm> Gen<'a, 'm> {
             b.build_gep(self.i8_ty, items, &[offset], "elementslot")
                 .map_err(|e| e.to_string())?
         };
+        if bail.is_some() {
+            return Ok(slot);
+        }
+        let merge = self.context.append_basic_block(function, "indexread");
         b.build_unconditional_branch(merge)
             .map_err(|e| e.to_string())?;
-        if bail.is_some() {
-            b.position_at_end(merge);
-            let phi = b
-                .build_phi(self.i8_ptr_ty, "element")
-                .map_err(|e| e.to_string())?;
-            phi.add_incoming(&[(&slot, slots), (&packed_slot, packed_end)]);
-            return Ok(phi.as_basic_value().into_pointer_value());
-        }
         b.position_at_end(slow);
         let key = self.box_val(Val::Num(n))?;
         let scratch = self.alloc_temp("indexref")?;
@@ -6310,8 +6333,75 @@ impl<'a, 'm> Gen<'a, 'm> {
             .builder
             .build_phi(self.i8_ptr_ty, "element")
             .map_err(|e| e.to_string())?;
-        phi.add_incoming(&[(&slot, slots), (&packed_slot, packed_end), (&found, slow_end)]);
+        phi.add_incoming(&[(&slot, slots), (&found, slow_end)]);
         Ok(phi.as_basic_value().into_pointer_value())
+    }
+
+    /// `base[n]` as a number, in a loop's fast version: the list's element
+    /// when it is one, read from slots or from packed numbers; anything else
+    /// (not a list, not an element, not a number) bails.
+    fn number_element(
+        &mut self,
+        base: PointerValue<'a>,
+        n: FloatValue<'a>,
+    ) -> Result<FloatValue<'a>, String> {
+        let bail = self.bail().expect("only in a fast version");
+        let function = self.current_function();
+        let b = self.builder;
+        let is_array = self.has_tag(base, 4)?;
+        let has_list = self.context.append_basic_block(function, "haslist");
+        b.build_conditional_branch(is_array, has_list, bail)
+            .map_err(|e| e.to_string())?;
+        b.position_at_end(has_list);
+        let list = self.load_list(base)?;
+        let measured = self.context.append_basic_block(function, "measured");
+        let non_empty = b
+            .build_is_not_null(list, "nonempty")
+            .map_err(|e| e.to_string())?;
+        b.build_conditional_branch(non_empty, measured, bail)
+            .map_err(|e| e.to_string())?;
+        b.position_at_end(measured);
+        let len = self.list_len(list)?;
+        let (i, ok) = self.element_index(n, len)?;
+        let element = self.context.append_basic_block(function, "element");
+        b.build_conditional_branch(ok, element, bail)
+            .map_err(|e| e.to_string())?;
+        b.position_at_end(element);
+        let slots = self.context.append_basic_block(function, "slots");
+        let not_slots = self.context.append_basic_block(function, "notslots");
+        let packed = self.context.append_basic_block(function, "packed");
+        let number_slot = self.context.append_basic_block(function, "numberslot");
+        let merge = self.context.append_basic_block(function, "numberread");
+        let in_slots = self.stored_as(list, 0)?;
+        b.build_conditional_branch(in_slots, slots, not_slots)
+            .map_err(|e| e.to_string())?;
+        b.position_at_end(not_slots);
+        let numbers = self.stored_as(list, 1)?;
+        b.build_conditional_branch(numbers, packed, bail)
+            .map_err(|e| e.to_string())?;
+        b.position_at_end(packed);
+        let at = self.packed_number(list, i)?;
+        let from_packed = b
+            .build_load(self.f64_ty, at, "packednumber")
+            .map_err(|e| e.to_string())?
+            .into_float_value();
+        b.build_unconditional_branch(merge)
+            .map_err(|e| e.to_string())?;
+        b.position_at_end(slots);
+        let slot = self.list_slot(list, i)?;
+        let is_number = self.has_tag(slot, 0)?;
+        b.build_conditional_branch(is_number, number_slot, bail)
+            .map_err(|e| e.to_string())?;
+        b.position_at_end(number_slot);
+        let from_slot = self.load_number(slot)?;
+        b.build_unconditional_branch(merge)
+            .map_err(|e| e.to_string())?;
+        b.position_at_end(merge);
+        let phi = b
+            .build_phi(self.f64_ty, "element")
+            .map_err(|e| e.to_string())?;
+        phi.add_incoming(&[(&from_packed, packed), (&from_slot, number_slot)]);
+        Ok(phi.as_basic_value().into_float_value())
     }
 
     /// Container lengths in hot code avoid boxing a number just to unbox it
@@ -6647,6 +6737,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         &mut self,
         slot: PointerValue<'a>,
         slow: BasicBlock<'a>,
+        slots_only: bool,
     ) -> Result<PointerValue<'a>, String> {
         let function = self.current_function();
         let is_array = self.has_tag(slot, 4)?;
@@ -6671,12 +6762,15 @@ impl<'a, 'm> Gen<'a, 'm> {
                 "alone",
             )
             .map_err(|e| e.to_string())?;
-        // In slots: a packed list is the runtime's to change.
-        let in_slots = self.stored_as(list, 0)?;
-        let alone = self
-            .builder
-            .build_and(alone, in_slots, "aloneslots")
-            .map_err(|e| e.to_string())?;
+        // In slots, unless the caller reads the storage itself.
+        let alone = if slots_only {
+            let in_slots = self.stored_as(list, 0)?;
+            self.builder
+                .build_and(alone, in_slots, "aloneslots")
+                .map_err(|e| e.to_string())?
+        } else {
+            alone
+        };
         let fast = self.context.append_basic_block(function, "alonelist");
         self.builder
             .build_conditional_branch(alone, fast, slow)
@@ -6759,7 +6853,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         let function = self.current_function();
         let slow = self.context.append_basic_block(function, "takeslow");
         let done = self.context.append_basic_block(function, "taken");
-        let list = self.alone_list(source, slow)?;
+        let list = self.alone_list(source, slow, true)?;
         let len = self.list_len(list)?;
         let some = self
             .builder
@@ -6807,7 +6901,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         let function = self.current_function();
         let slow = self.context.append_basic_block(function, "dropslow");
         let done = self.context.append_basic_block(function, "dropped");
-        let list = self.alone_list(slot, slow)?;
+        let list = self.alone_list(slot, slow, true)?;
         let len = self.list_len(list)?;
         let more = self
             .builder
@@ -6865,7 +6959,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             .build_conditional_branch(piece_list, slow, check)
             .map_err(|e| e.to_string())?;
         self.builder.position_at_end(check);
-        let list = self.alone_list(slot, slow)?;
+        let list = self.alone_list(slot, slow, false)?;
         let len = self.list_len(list)?;
         let class = self.block_word_i32(list, -12)?;
         let units = self
@@ -6884,6 +6978,59 @@ impl<'a, 'm> Gen<'a, 'm> {
             .builder
             .build_int_add(len, self.i64_ty.const_int(1, false), "longer")
             .map_err(|e| e.to_string())?;
+        // A packed list takes a number, eight bytes; slots take anything.
+        let in_slots = self.stored_as(list, 0)?;
+        let slot_append = self.context.append_basic_block(function, "slotappend");
+        let not_slots = self.context.append_basic_block(function, "notslots");
+        let packed_check = self.context.append_basic_block(function, "packedcheck");
+        let packed_append = self.context.append_basic_block(function, "packedappend");
+        self.builder
+            .build_conditional_branch(in_slots, slot_append, not_slots)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(not_slots);
+        let numbers = self.stored_as(list, 1)?;
+        self.builder
+            .build_conditional_branch(numbers, packed_check, slow)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(packed_check);
+        let is_number = self.has_tag(piece, 0)?;
+        let packed_bytes = self
+            .builder
+            .build_int_mul(longer, self.i64_ty.const_int(8, false), "packedbytes")
+            .map_err(|e| e.to_string())?;
+        let packed_need = self
+            .builder
+            .build_int_add(
+                packed_bytes,
+                self.i64_ty.const_int(16 + LIST_HEAD, false),
+                "packedneed",
+            )
+            .map_err(|e| e.to_string())?;
+        let packed_fits = self
+            .builder
+            .build_int_compare(IntPredicate::ULE, packed_need, room, "packedfits")
+            .map_err(|e| e.to_string())?;
+        let packed_ok = self
+            .builder
+            .build_and(is_number, packed_fits, "packedok")
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_conditional_branch(packed_ok, packed_append, slow)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(packed_append);
+        let number = self.load_number(piece)?;
+        let at = self.packed_number(list, len)?;
+        self.builder
+            .build_store(at, number)
+            .map_err(|e| e.to_string())?;
+        self.zero_value(piece)?;
+        self.builder
+            .build_store(list, longer)
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(slot_append);
         let slots = self
             .builder
             .build_int_mul(longer, self.i64_ty.const_int(VALUE_SIZE, false), "slots")
@@ -7216,20 +7363,6 @@ impl<'a, 'm> Gen<'a, 'm> {
                 .build_gep(self.f64_ty, items, &[index], "packedat")
                 .map_err(|e| e.to_string())
         }
-    }
-
-    /// `number` as a slot of its own: a plain temporary holding it, for a
-    /// reader that wants a slot and a packed list has none.
-    fn number_slot(&mut self, number: FloatValue<'a>) -> Result<PointerValue<'a>, String> {
-        let scratch = self.alloc_plain_temp("packednumber")?;
-        self.builder
-            .build_store(scratch, self.i64_ty.const_zero())
-            .map_err(|e| e.to_string())?;
-        let payload = self.value_field(scratch, 8)?;
-        self.builder
-            .build_store(payload, number)
-            .map_err(|e| e.to_string())?;
-        Ok(scratch)
     }
 
     /// Whether the value `ptr` points at is of kind `tag` (`ast::ValueKind::tag`).
