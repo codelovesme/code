@@ -48,11 +48,11 @@ fn main() -> ExitCode {
                     "--strict" => strict = true,
                     "--interpret" => interpret = true,
                     unknown if unknown.starts_with('-') => {
-                        eprintln!("unknown argument '{unknown}'");
+                        eprintln!("error: unknown argument '{unknown}'");
                         return ExitCode::FAILURE;
                     }
                     _ if path.is_some() => {
-                        eprintln!("code run takes one path, not '{arg}'");
+                        eprintln!("error: code run takes one path, not '{arg}'");
                         return ExitCode::FAILURE;
                     }
                     _ => path = Some(arg),
@@ -74,7 +74,7 @@ fn main() -> ExitCode {
                     }
                 }
                 Err(message) => {
-                    eprintln!("{message}");
+                    eprintln!("error: {message}");
                     ExitCode::FAILURE
                 }
             }
@@ -109,27 +109,27 @@ fn main() -> ExitCode {
                             std::env::set_var("CODE_LINK", value)
                         }
                         _ => {
-                            eprintln!("--link takes static or dynamic");
+                            eprintln!("error: --link takes static or dynamic");
                             return ExitCode::FAILURE;
                         }
                     },
                     "-t" | "--target" => {
                         let Some(value) = args.next() else {
-                            eprintln!("--target takes a value (exe|shared|static|wasm)");
+                            eprintln!("error: --target takes a value (exe|shared|static|wasm)");
                             return ExitCode::FAILURE;
                         };
                         match BuildTarget::parse(&value) {
                             Some(t) => target = t,
                             None => {
                                 eprintln!(
-                                    "unknown target '{value}' (expected exe|shared|static|wasm)"
+                                    "error: unknown target '{value}' (expected exe|shared|static|wasm)"
                                 );
                                 return ExitCode::FAILURE;
                             }
                         }
                     }
                     other => {
-                        eprintln!("unknown argument '{other}'");
+                        eprintln!("error: unknown argument '{other}'");
                         return ExitCode::FAILURE;
                     }
                 }
@@ -139,7 +139,7 @@ fn main() -> ExitCode {
             let entry = match entry_point(&path) {
                 Ok(entry) => entry,
                 Err(message) => {
-                    eprintln!("{message}");
+                    eprintln!("error: {message}");
                     return ExitCode::FAILURE;
                 }
             };
@@ -153,7 +153,7 @@ fn main() -> ExitCode {
             if let Some(parent) = out.parent() {
                 if !parent.as_os_str().is_empty() {
                     if let Err(e) = std::fs::create_dir_all(parent) {
-                        eprintln!("cannot create '{}': {e}", parent.display());
+                        eprintln!("error: cannot create '{}': {e}", parent.display());
                         return ExitCode::FAILURE;
                     }
                 }
@@ -196,7 +196,7 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
         other => {
-            eprintln!("unknown command '{other}' — run `code --help`");
+            eprintln!("error: unknown command '{other}' — run `code --help`");
             ExitCode::FAILURE
         }
     }
@@ -289,7 +289,7 @@ fn cmd_cache(args: Vec<String>) -> ExitCode {
         Some("clean") if args.len() == 1 => match code::cache::clean() {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
-                eprintln!("cannot empty the build cache: {e}");
+                eprintln!("error: cannot empty the build cache: {e}");
                 ExitCode::FAILURE
             }
         },
@@ -487,7 +487,7 @@ fn directory_name(dir: &Path) -> String {
 /// Nothing is ever overwritten: an existing file is a refusal, not a merge.
 fn cmd_init(args: Vec<String>) -> ExitCode {
     if let Some(unknown) = args.iter().find(|a| a.starts_with('-')) {
-        eprintln!("code init takes a directory name, not '{unknown}'");
+        eprintln!("error: code init takes a directory name, not '{unknown}'");
         return ExitCode::FAILURE;
     }
     // No name means "here", which is what a directory you have already made
@@ -506,19 +506,22 @@ fn cmd_init(args: Vec<String>) -> ExitCode {
     // exactly as it was rather than half-initialized.
     for (path, _) in &files {
         if path.exists() {
-            eprintln!("'{}' already exists — leaving it alone", path.display());
+            eprintln!(
+                "error: '{}' already exists — leaving it alone",
+                path.display()
+            );
             return ExitCode::FAILURE;
         }
     }
     for (path, contents) in &files {
         if let Some(parent) = path.parent() {
             if let Err(e) = std::fs::create_dir_all(parent) {
-                eprintln!("cannot create '{}': {e}", parent.display());
+                eprintln!("error: cannot create '{}': {e}", parent.display());
                 return ExitCode::FAILURE;
             }
         }
         if let Err(e) = std::fs::write(path, contents) {
-            eprintln!("cannot write '{}': {e}", path.display());
+            eprintln!("error: cannot write '{}': {e}", path.display());
             return ExitCode::FAILURE;
         }
         println!("created {}", path.display());
@@ -610,7 +613,7 @@ const TESTS_DIR: &str = "tests";
 /// theirs to prove.
 fn cmd_test(args: Vec<String>) -> ExitCode {
     if let Some(unknown) = args.iter().find(|a| a.starts_with('-')) {
-        eprintln!("code test takes paths, not '{unknown}'");
+        eprintln!("error: code test takes paths, not '{unknown}'");
         return ExitCode::FAILURE;
     }
 
@@ -639,7 +642,7 @@ fn cmd_test(args: Vec<String>) -> ExitCode {
     let exe = match std::env::current_exe() {
         Ok(exe) => exe,
         Err(e) => {
-            eprintln!("cannot find this binary to run fixtures with: {e}");
+            eprintln!("error: cannot find this binary to run fixtures with: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -887,7 +890,7 @@ fn cmd_trace(args: Vec<String>) -> ExitCode {
                 index += 2;
             }
             arg if arg.starts_with('-') => {
-                eprintln!("code trace: unknown argument '{arg}'");
+                eprintln!("error: code trace: unknown argument '{arg}'");
                 return ExitCode::FAILURE;
             }
             _ => {
@@ -904,7 +907,7 @@ fn cmd_trace(args: Vec<String>) -> ExitCode {
     let entry = match entry_point(&path) {
         Ok(entry) => entry,
         Err(message) => {
-            eprintln!("{message}");
+            eprintln!("error: {message}");
             return ExitCode::FAILURE;
         }
     };
@@ -927,12 +930,12 @@ fn cmd_trace(args: Vec<String>) -> ExitCode {
             .filter(|parent| !parent.as_os_str().is_empty())
         {
             if let Err(error) = std::fs::create_dir_all(parent) {
-                eprintln!("cannot create '{}': {error}", parent.display());
+                eprintln!("error: cannot create '{}': {error}", parent.display());
                 return ExitCode::FAILURE;
             }
         }
         if let Err(error) = std::fs::write(&output, rendered) {
-            eprintln!("cannot write '{}': {error}", output.display());
+            eprintln!("error: cannot write '{}': {error}", output.display());
             return ExitCode::FAILURE;
         }
     } else {
@@ -953,7 +956,7 @@ fn cmd_replay(args: Vec<String>) -> ExitCode {
     let text = match std::fs::read_to_string(&trace_path) {
         Ok(text) => text,
         Err(error) => {
-            eprintln!("cannot read '{}': {error}", trace_path.display());
+            eprintln!("error: cannot read '{}': {error}", trace_path.display());
             return ExitCode::FAILURE;
         }
     };
@@ -968,7 +971,7 @@ fn cmd_replay(args: Vec<String>) -> ExitCode {
     let entry = match entry_point(path) {
         Ok(entry) => entry,
         Err(message) => {
-            eprintln!("{message}");
+            eprintln!("error: {message}");
             return ExitCode::FAILURE;
         }
     };
@@ -1091,7 +1094,7 @@ fn cmd_handlers(args: Vec<String>) -> ExitCode {
     let entry = match entry_point(&path) {
         Ok(entry) => entry,
         Err(message) => {
-            eprintln!("{message}");
+            eprintln!("error: {message}");
             return ExitCode::FAILURE;
         }
     };
