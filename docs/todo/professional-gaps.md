@@ -57,7 +57,11 @@ here adds to the language; each item is tooling, checking or precision.
   past a few thousand levels (brackets, or a long `+` chain) ended every
   tool with a stack overflow. Fixed in #120 (refused past 128 levels);
   `crash.py` now tries such programs too, so it reports them until #120
-  is merged.
+  is merged. The same document killed the editor's server, `code-lsp`;
+  with #120 it answered 500 damaged documents in a row (`scripts/fuzz/lsp.py`).
+- Data nested 2,000,000 deep at run time (a loop wrapping `x = [x]`) is
+  interpolated, compared, copied, written into and freed in both modes,
+  with no leak: the runtime's walks do not recurse on the C stack.
 - `--strict` refused none of 251 random programs that run cleanly (no false
   alarms).
 - Every complete `code` block in README.md runs or fails as its text says
