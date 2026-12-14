@@ -1,0 +1,70 @@
+| An index made of `+`, `-` and `*` over numbers (`xs[i * n + j]`) is
+| worked out in integers beside its number where code runs many times. It
+| must read and write exactly what the number would: fractions that add up
+| to a whole index, negative parts, and values past 2^53, where a double no
+| longer holds every whole number, all go the way they always went.
+
+| A row-major grid, read and written through `i * n + j`.
+n = 3
+grid = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+i = 0
+loop
+    if i = n, break
+    j = 0
+    loop
+        if j = n, break
+        grid[i * n + j] = 10 * i + j
+        j = j + 1
+    i = i + 1
+assert grid = [0, 1, 2, 10, 11, 12, 20, 21, 22]
+sum = 0
+i = 0
+loop
+    if i = n, break
+    sum = sum + grid[i * n + (n - 1 - i)]
+    i = i + 1
+assert sum = 33
+
+| Halves that add up to a whole index read the element; one that does not
+| is not an index.
+xs = [5, 6, 7, 8]
+half = 0.5
+got = []
+k = 0
+loop
+    if k = 2, break
+    got += xs[half + half + k]
+    k = k + 1
+assert got = [6, 7]
+NotWhole =>
+    picked = 0
+    k = 0
+    loop
+        if k = 1, break
+        picked = xs[half + k]
+        k = k + 1
+    return Done { value = picked }
+emit NotWhole to this get not_whole
+assert not_whole.value = null
+
+| A negative sum is past every length; a difference back in range is not.
+neg = []
+k = 0
+loop
+    if k = 3, break
+    neg += xs[k - 1]
+    k = k + 1
+assert neg = [null, 5, 6]
+
+| Past 2^53 a double rounds: 2^53 + 1 is 2^53, so `big + 1 - big` is 0,
+| not 1 as in integers; and `big * big` overflows an integer but not a
+| double. The answer is the number's.
+big = 9007199254740992
+far = []
+k = 0
+loop
+    if k = 1, break
+    far += xs[big + 1 - big]
+    far += xs[big * big - big * big]
+    k = k + 1
+assert far = [5, 5]

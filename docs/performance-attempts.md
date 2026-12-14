@@ -79,6 +79,8 @@ changes moved many baselines.
 | 2026-12-14 | Booleans in line in hot code: a boolean temporary as three stores (no `code_bool`), `if xs[i]` reading a boolean's flag in line (`not` keeps its call) | sieve 1,000,000: 145 → 114 M instructions (−21%), 29.4 → 27.5 ms (−7%; bound by 16-byte slots); others unchanged | **rejected** (owner: decide by complexity; 71 lines and a new condition path for 7% on boolean lists) | A2 |
 | 2026-12-14 | A value read where it stands copied into a variable in line in hot code (`v = values[i]`: count raised, old value let go in line unless last) | weighted, nearest 262,144: −24% instructions, −6% / −7% time (bound by one block per record) | **kept** (owner: decide by complexity; 27 lines on existing helpers) | A3 |
 | 2026-12-14 | A loop's generic version returning to an outer header, so the fast loop holds no call and LLVM lifts invariant loads | instructions: matrix −16%, threshold −14%, sieve −8%, weighted +2%; time unchanged within noise | **rejected** for now (no time gain alone; may matter once checks can be lifted, with packed lists) | A4 |
+| 2026-12-14 | Exact integer index: an index of `+`, `-`, `*` over plain numbers and whole literals also worked out in `i64` (`gen_index_key`, `exact_int`), every check kept: each number whole (`trunc(f) == f`) and within ±2^53, products checked for overflow, so the integer equals the double; LLVM proves the checks on loop counters and drops them | matrix 128: 114 → 81 M instructions, 10.7 → 7.0 ms (C 1.2); others unchanged; Aquarium wasm +0.1% | **kept** | docs/todo/list-loops.md (step 2) |
+| 2026-12-14 | A4 again, on top of the exact index | matrix 7.0 → 12.5 ms (+79%); threshold −2%, merge −5% | **rejected** | |
 
 ## What is left after 2026-12-07
 
