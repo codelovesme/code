@@ -153,6 +153,29 @@ fn refusing_a_kind_as_a_class_names_the_operator_by_its_current_spelling() {
     );
 }
 
+/// A parse error names what it found the way the program writes it, never
+/// by the compiler's own token names (`LBrace`, `Newline`, `Ident("e3")`).
+#[test]
+fn parse_errors_name_what_they_found_as_written() {
+    for (src, found) in [
+        ("x = 1\nif x = 1 { y = 2 }\n", "found '{'"),
+        ("x = 1 +\n", "found the end of the line"),
+        ("x = [1, 2,]\n", "found ']'"),
+        ("x = 2 ** 3\n", "found '*'"),
+        ("x = 1\n  y = 2\n", "found an indented line"),
+    ] {
+        let err = error_from(src);
+        assert!(err.contains(found), "{src:?}: {err}");
+    }
+    for written in ["1e3", "0x10", "1_000"] {
+        let err = error_from(&format!("x = {written}\n"));
+        assert!(
+            err.contains(&format!("'{written}' is not a number here")),
+            "{err}"
+        );
+    }
+}
+
 /// Every pass after the parser walks the tree recursively, so a program
 /// nested past the parser's limit is refused with a message instead of
 /// ending one of them with a stack overflow (found by fuzzing, 2026-12-14:
