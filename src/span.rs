@@ -88,43 +88,94 @@ pub fn render(source: &str, file: &str, at: Option<u32>, msg: &str) -> String {
 /// the order `render` would have. `tests/message_parity.rs` compares the
 /// whole of both backends' stderr, which is what keeps that true.
 pub fn location_block(source: &str, file: &str, at: u32) -> String {
-    let chars: Vec<char> = source.chars().collect();
-    // Clamped rather than trusted: an offset one past the end is normal (the
-    // synthetic `Eof` token points there), and it should render as the last
-    // column rather than panic.
-    let at = (at as usize).min(chars.len());
+    Lines::new(source).block(file, at)
+}
 
-    let mut line_start = 0;
-    let mut line_no = 1;
-    for (i, &c) in chars.iter().enumerate() {
-        if i >= at {
-            break;
+/// Where each line of a source starts, found in one walk of the text, so
+/// that locating many offsets in it (codegen bakes one block per top-level
+/// statement) costs a binary search each rather than a walk of everything
+/// before it: that walk made building a 40,000-line program take 39 s, all
+/// but a second of it here.
+pub struct Lines<'a> {
+    source: &'a str,
+    /// One `(char offset, byte offset)` pair per line, in order.
+    starts: Vec<(usize, usize)>,
+    chars: usize,
+}
+
+impl<'a> Lines<'a> {
+    pub fn new(source: &'a str) -> Self {
+        let mut starts = vec![(0, 0)];
+        let mut chars = 0;
+        for (byte, c) in source.char_indices() {
+            chars += 1;
+            if c == '\n' {
+                starts.push((chars, byte + 1));
+            }
         }
-        if c == '\n' {
-            line_start = i + 1;
-            line_no += 1;
+        Lines {
+            source,
+            starts,
+            chars,
         }
     }
-    let line_end = chars[line_start..]
-        .iter()
-        .position(|&c| c == '\n')
-        .map_or(chars.len(), |p| line_start + p);
 
-    let line: String = chars[line_start..line_end].iter().collect();
-    let col = at - line_start + 1;
+    /// The `--> file:line:col` block for char offset `at`.
+    pub fn block(&self, file: &str, at: u32) -> String {
+        // Clamped rather than trusted: an offset one past the end is normal
+        // (the synthetic `Eof` token points there), and it should render as
+        // the last column rather than panic.
+        let at = (at as usize).min(self.chars);
+        // The last line starting at or before `at` (a newline *at* `at`
+        // ends that line, so it still counts as part of it).
+        let index = self.starts.partition_point(|&(c, _)| c <= at) - 1;
+        let (line_start, byte_start) = self.starts[index];
+        let rest = &self.source[byte_start..];
+        let line = &rest[..rest.find('\n').unwrap_or(rest.len())];
+        let line_no = index + 1;
+        let col = at - line_start + 1;
 
-    // The gutter is as wide as the line number, so the `|` rules line up
-    // whether the error is on line 3 or line 1042.
-    let num = line_no.to_string();
-    let pad = " ".repeat(num.len());
-    let caret = " ".repeat(col - 1);
+        // The gutter is as wide as the line number, so the `|` rules line up
+        // whether the error is on line 3 or line 1042.
+        let num = line_no.to_string();
+        let pad = " ".repeat(num.len());
+        let caret = " ".repeat(col - 1);
 
-    format!("{pad}--> {file}:{line_no}:{col}\n{pad} |\n{num} | {line}\n{pad} | {caret}^")
+        format!("{pad}--> {file}:{line_no}:{col}\n{pad} |\n{num} | {line}\n{pad} | {caret}^")
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every offset of a text with multi-byte characters, an empty line and
+    /// a trailing newline lands on the line and column a reader would count.
+    #[test]
+    fn every_offset_finds_its_line_and_column() {
+        let src = "aé\n\nbç d\n";
+        let expected = [
+            (1, 1),
+            (1, 2),
+            (1, 3), // a é \n
+            (2, 1), // \n
+            (3, 1),
+            (3, 2),
+            (3, 3),
+            (3, 4),
+            (3, 5), // b ç space d \n
+            (4, 1), // one past the end
+        ];
+        let lines = Lines::new(src);
+        for (at, (line, col)) in expected.into_iter().enumerate() {
+            let block = lines.block("f", at as u32);
+            assert!(
+                block.contains(&format!("--> f:{line}:{col}\n")),
+                "offset {at}: {block}"
+            );
+        }
+        assert!(lines.block("f", 99).contains("--> f:4:1\n"), "clamped");
+    }
 
     #[test]
     fn points_at_the_offending_column() {
