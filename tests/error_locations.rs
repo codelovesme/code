@@ -175,3 +175,30 @@ fn parse_errors_name_what_they_found_as_written() {
         );
     }
 }
+
+/// Every pass after the parser walks the tree recursively, so a program
+/// nested past the parser's limit is refused with a message instead of
+/// ending one of them with a stack overflow (found by fuzzing, 2026-12-14:
+/// 4,000 brackets or 20,000 chained `+` aborted the process). Just inside
+/// the limit still runs.
+#[test]
+fn nesting_past_the_limit_is_refused_not_a_crash() {
+    for deep in [
+        format!("x = {}1{}", "(".repeat(5000), ")".repeat(5000)),
+        format!("x = {}{}", "[".repeat(5000), "]".repeat(5000)),
+        format!("x = 1{}", " + 1".repeat(50_000)),
+        format!("x = {}1", "-".repeat(5000)),
+        format!("x = [1]\ny = x{}", "[0]".repeat(5000)),
+    ] {
+        let err = error_from(&deep);
+        assert!(err.contains("nested more than 128 levels deep"), "{err}");
+    }
+    let fine = format!(
+        "x = {}1{}\ny = {}{}\nassert x = 1\n",
+        "(".repeat(120),
+        ")".repeat(120),
+        "[".repeat(120),
+        "]".repeat(120)
+    );
+    code::run_source(&fine).expect("120 levels still run");
+}
