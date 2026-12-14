@@ -5159,6 +5159,33 @@ impl<'a, 'm> Gen<'a, 'm> {
             .temps
             .iter()
             .rposition(|(ptr, count, _)| *ptr == value_ptr && *count == 1);
+        // A value read where it stands (`v = values[i]`, a record), where
+        // code runs many times: `code_copy` in line. Its sixteen bytes are
+        // read first and its count raised, then what the slot held lets go
+        // (in line unless that was its last reference), as `code_copy` does
+        // it: the value may live inside the block being let go
+        // (`o = o.inner`). weighted and nearest spent a third of their
+        // instructions in the call.
+        if temp.is_none() && self.hot() {
+            let words = [0, 8]
+                .into_iter()
+                .map(|offset| {
+                    let from = self.value_field(value_ptr, offset)?;
+                    self.builder
+                        .build_load(self.i64_ty, from, "word")
+                        .map_err(|e| e.to_string())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            self.retain_in_line(value_ptr)?;
+            self.release_if_heap(slot, false)?;
+            for (offset, word) in [0, 8].into_iter().zip(words) {
+                let to = self.value_field(slot, offset)?;
+                self.builder
+                    .build_store(to, word)
+                    .map_err(|e| e.to_string())?;
+            }
+            return Ok(());
+        }
         let helper = if temp.is_some() {
             self.fn_move
         } else {
@@ -5191,7 +5218,25 @@ impl<'a, 'm> Gen<'a, 'm> {
             let key = self.gen_val(key)?;
             key_vals.push(self.settle(key)?);
         }
-        let value_val = self.gen_val(value)?;
+        // In a loop's fast version, an element or field read the program
+        // only fills with numbers (`xs[i] = ys[j]`) is read where it is and
+        // its number taken, as an operand's would be; anything else leaves
+        // for the generic version. Read with `gen_val`, it was copied into a
+        // temporary by a call, stored from there, then cleared by another
+        // (merge sort 2× slower, docs/todo/list-loops.md). The pointer into
+        // its container is used only to load the number, before the write.
+        let value_val = if self.bail.is_some()
+            && matches!(value, Expr::Field(..) | Expr::Index(..))
+            && self
+                .layouts
+                .numbers
+                .contains(&(value as *const Expr as usize))
+        {
+            let read = self.gen_operand(value)?;
+            Val::Num(self.likely_number_of(read)?)
+        } else {
+            self.gen_val(value)?
+        };
         let value_val = self.settle(value_val)?;
         // A scalar written where every step is a list index or a field whose
         // slot is known: straight in, when each level is held alone and the

@@ -1,0 +1,67 @@
+| A value read where it stands and put in a variable (`v = values[i]`)
+| where code runs many times: copied in line, its count raised and the
+| variable's old value let go. It must stay a copy: changing either side
+| later leaves the other as it was.
+
+values = []
+i = 0
+loop
+    if i = 4, break
+    values += { x = i, y = 10 * i }
+    i = i + 1
+
+| Reading each record; the last one read is still whole after the list
+| changes.
+total = 0
+v = null
+i = 0
+loop
+    if i = 4, break
+    v = values[i]
+    total = total + v.x + v.y
+    i = i + 1
+assert total = 66
+values[3].x = 100
+assert v.x = 3
+v.y = 7
+assert values[3].y = 30
+
+| The variable held the only other reference: when the list lets go, the
+| variable keeps the record.
+kept = null
+other = [{ name = "a" }, { name = "b" }]
+i = 0
+loop
+    if i = 2, break
+    kept = other[i]
+    i = i + 1
+other = []
+assert kept.name = "b"
+
+| Walking down through a value's own inside (`node = node.next`): the old
+| value is let go after the new one is read.
+chain = { value = 1, next = { value = 2, next = { value = 3, next = null } } }
+node = chain
+sum = 0
+loop
+    if node = null, break
+    sum = sum + node.value
+    node = node.next
+assert sum = 6
+assert chain.next.next.value = 3
+
+| Texts and lists as elements.
+words = ["çay", "su", "kahve"]
+lists = [[1], [2, 3]]
+w = ""
+l = []
+i = 0
+loop
+    if i = 2, break
+    w = words[i]
+    l = lists[i]
+    i = i + 1
+assert w = "su"
+assert l = [2, 3]
+lists[1] += 4
+assert l = [2, 3]
