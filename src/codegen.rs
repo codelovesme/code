@@ -5162,6 +5162,33 @@ impl<'a, 'm> Gen<'a, 'm> {
             .temps
             .iter()
             .rposition(|(ptr, count, _)| *ptr == value_ptr && *count == 1);
+        // A value read where it stands (`v = values[i]`, a record), where
+        // code runs many times: `code_copy` in line. Its sixteen bytes are
+        // read first and its count raised, then what the slot held lets go
+        // (in line unless that was its last reference), as `code_copy` does
+        // it: the value may live inside the block being let go
+        // (`o = o.inner`). weighted and nearest spent a third of their
+        // instructions in the call.
+        if temp.is_none() && self.hot() {
+            let words = [0, 8]
+                .into_iter()
+                .map(|offset| {
+                    let from = self.value_field(value_ptr, offset)?;
+                    self.builder
+                        .build_load(self.i64_ty, from, "word")
+                        .map_err(|e| e.to_string())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            self.retain_in_line(value_ptr)?;
+            self.release_if_heap(slot, false)?;
+            for (offset, word) in [0, 8].into_iter().zip(words) {
+                let to = self.value_field(slot, offset)?;
+                self.builder
+                    .build_store(to, word)
+                    .map_err(|e| e.to_string())?;
+            }
+            return Ok(());
+        }
         let helper = if temp.is_some() {
             self.fn_move
         } else {
