@@ -89,6 +89,13 @@ here adds to the language; each item is tooling, checking or precision.
   `groups[key] += [item]` (the part copied every time; #124, 40,000 items
   5.5 s → 4 ms). Writing into a value another name also holds copies it,
   which is what value semantics mean, so that stays.
+- The interpreter (what the playground and the npm package run) popped a
+  stack by copying the rest every time: 80,000 pops 62 s → 45 ms in #127.
+  `g[k] += [item]` is still quadratic there (#124 is the compiled half).
+- One message differs between the modes, found by the slice fuzzing: a
+  slice with two errors at once (`n = n[null, length - 2)` on a number)
+  reports the start bound interpreted and `length` compiled. Both fail;
+  only which of the two errors is named differs.
 - A build in one worktree could embed another worktree's C runtime when
   the two shared a target directory (`build.rs` used `env!`), so its tests
   ran against a runtime they did not change. Fixed in #125.
