@@ -6742,9 +6742,25 @@ impl<'a, 'm> Gen<'a, 'm> {
         let list = self.alone_list(slot, slow)?;
         let len = self.list_len(list)?;
         let class = self.block_word_i32(list, -12)?;
+        // runtime.c's `room_for`: a malloc'd block's word is MALLOC_ROOM and
+        // its units; a pool block's is its class under its pool's number.
+        let malloced = self
+            .builder
+            .build_int_compare(IntPredicate::SLT, class, self.i32_ty.const_zero(), "malloced")
+            .map_err(|e| e.to_string())?;
+        let mask = self
+            .builder
+            .build_select(
+                malloced,
+                self.i32_ty.const_int(0x7fff_ffff, false),
+                self.i32_ty.const_int(63, false),
+                "unitmask",
+            )
+            .map_err(|e| e.to_string())?
+            .into_int_value();
         let units = self
             .builder
-            .build_and(class, self.i32_ty.const_int(0x7fff_ffff, false), "units")
+            .build_and(class, mask, "units")
             .map_err(|e| e.to_string())?;
         let units = self
             .builder

@@ -402,9 +402,10 @@ typedef struct {
      * 32 GiB of slots first. Generated code reads it (codegen's in-place
      * list writes check it is 1) as the i32 at payload - 16. */
     int rc;
-    /* Native: the block's size class in the small-block pool; for a
-     * malloc'd block MALLOC_ROOM plus its size in 16-byte units, or 0 when
-     * that does not fit (see "Small blocks"). Unused in wasm. */
+    /* Native: the block's size class in the small-block pool, under its
+     * pool's number (POOL_ID_SHIFT); for a malloc'd block MALLOC_ROOM plus
+     * its size in 16-byte units, or 0 when that does not fit (see "Small
+     * blocks"). Unused in wasm. */
     unsigned int pool_class;
     /* A string block's byte length plus one in its low 58 bits, with a
      * capacity exponent in its high six bits (see `remember_text`), 0
@@ -496,9 +497,28 @@ static int blocks_counted(void) {
  * unchanged: a module has its own copy of this runtime and frees only what
  * it allocated (code_abi.h), so no block crosses between two pools.
  *
- * The lists are per thread: a module's own thread allocates and frees as
- * the program's does. A block freed on another thread than the one that
- * made it simply joins that thread's list.
+ * The lists are per thread, so the common case takes no lock: a thread
+ * allocates from its own lists and frees back to them. A pool block's
+ * `pool_class` also names the pool it came from (`POOL_ID_SHIFT`, read from
+ * the header the free already has in hand; codegen's `append_in_line`
+ * masks it off), so a block freed on *another* thread goes home instead of
+ * joining the freeing thread's lists: it is pushed, lock-free, on its pool's
+ * `remote` stack, and the pool takes the whole stack back the next time one
+ * of its lists runs dry (`pool_take_remote`). Without that (2.38.0), a
+ * module thread that builds values the program frees — every inbound push,
+ * every `later` request — carved fresh chunks forever while the program's
+ * lists grew without end: ~120 MB/h in euglena-host (2026-12-16). Checking
+ * the owner costs binary_trees about 2%.
+ *
+ * A free block keeps its `pool_class`: every list is linked through its
+ * `text_length` word, so taking one off a list writes nothing.
+ *
+ * A thread that ends leaves its pool behind (`thread_leaving`, run at thread
+ * exit), lists and chunks and all; the next thread that needs a pool adopts
+ * it instead of making one. A pool is never freed: there are only ever as
+ * many as there were threads at once, and its chunks hold blocks that may
+ * still be alive anywhere. So a server that starts a thread per request
+ * keeps a bounded number of pools, not one per request.
  *
  * wasm has its own small-block allocator in `wasm_shim.h`, under `malloc`;
  * this is only for native builds. */
@@ -506,9 +526,46 @@ static int blocks_counted(void) {
 #define POOL_CLASSES 32
 #define POOL_MAX ((size_t)POOL_CLASSES * 16)
 #define POOL_CHUNK ((size_t)16 * 1024)
+/* A pool block's `pool_class`: its size class in the low bits, its pool's
+ * number above them. More pools than numbers would take that many threads
+ * alive at once. */
+#define POOL_CLASS_MASK 63u
+#define POOL_ID_SHIFT 6
+#define POOL_IDS ((unsigned int)1 << 16)
+
+typedef struct CodePool {
+    /* Blocks other threads freed. Pushed by any thread, taken whole by
+     * whichever thread owns the pool. */
+    CodeHeader *remote;
+    /* A pool whose thread ended: its lists, kept for the thread that adopts
+     * it, and the next orphan. */
+    void *free[POOL_CLASSES + 1];
+    char *at[POOL_CLASSES + 1];
+    char *end[POOL_CLASSES + 1];
+    struct CodePool *next_orphan;
+    /* This pool's number, shifted into place for `pool_class`. */
+    unsigned int tag;
+} CodePool;
+
 static __thread void *pool_free[POOL_CLASSES + 1];
 static __thread char *pool_at[POOL_CLASSES + 1];
 static __thread char *pool_end[POOL_CLASSES + 1];
+/* This thread's pool, or NULL before its first small block (and again once
+ * it has been left behind at exit), and that pool's `tag` (0 with none). */
+static __thread CodePool *pool_self;
+static __thread unsigned int pool_tag;
+
+static pthread_mutex_t pool_orphans_lock = PTHREAD_MUTEX_INITIALIZER;
+static CodePool *pool_orphans;
+/* Every pool by number, so a free on any thread can find a block's home. */
+static CodePool *pool_table[POOL_IDS];
+static unsigned int pool_count;
+static int pool_key_made;
+#ifdef _WIN32
+static DWORD pool_key;
+#else
+static pthread_key_t pool_key;
+#endif
 
 /* A malloc'd block's `pool_class`: this bit, and its size in 16-byte
  * units, so growing a long list need not ask malloc how big it is each
@@ -517,7 +574,7 @@ static __thread char *pool_end[POOL_CLASSES + 1];
 
 static unsigned int block_class(const CodeHeader *h) {
     unsigned int cls = h->pool_class;
-    return cls & MALLOC_ROOM ? 0 : cls;
+    return cls & MALLOC_ROOM ? 0 : cls & POOL_CLASS_MASK;
 }
 
 static unsigned int malloc_room_mark(size_t bytes) {
@@ -525,18 +582,141 @@ static unsigned int malloc_room_mark(size_t bytes) {
     return units < MALLOC_ROOM ? MALLOC_ROOM | (unsigned int)units : 0;
 }
 
+/* Whether this thread has asked for `thread_leaving` at its exit. */
+static __thread int thread_hooked;
+
+static void release_stack_drop(void);
+
+/* Run on a thread's way out: `code_release`'s work stack is freed, the
+ * thread's lists go into its pool, and the pool onto the orphans for the
+ * next thread. Anything this thread frees after this point is another
+ * thread's free, and goes home through `remote`; anything it allocates
+ * after it adopts a pool again, and asks again to be told. */
+#ifdef _WIN32
+static void NTAPI thread_leaving(void *arg) {
+#else
+static void thread_leaving(void *arg) {
+#endif
+    (void)arg;
+    thread_hooked = 0;
+    release_stack_drop();
+    CodePool *pool = pool_self;
+    if (!pool) {
+        return;
+    }
+    memcpy(pool->free, pool_free, sizeof pool_free);
+    memcpy(pool->at, pool_at, sizeof pool_at);
+    memcpy(pool->end, pool_end, sizeof pool_end);
+    memset(pool_free, 0, sizeof pool_free);
+    memset(pool_at, 0, sizeof pool_at);
+    memset(pool_end, 0, sizeof pool_end);
+    pool_self = NULL;
+    pool_tag = 0;
+    pthread_mutex_lock(&pool_orphans_lock);
+    pool->next_orphan = pool_orphans;
+    pool_orphans = pool;
+    pthread_mutex_unlock(&pool_orphans_lock);
+}
+
+#ifndef _WIN32
+/* A module's copy of this runtime can be unloaded (`dlclose`) while
+ * threads that used it live on; a thread-exit hook left pointing into it
+ * would run unmapped code. Forgetting the key first means those pools are
+ * simply never adopted — the module is gone, so nothing would. */
+__attribute__((destructor)) static void pool_forget_key(void) {
+    if (__atomic_load_n(&pool_key_made, __ATOMIC_ACQUIRE)) {
+        pthread_key_delete(pool_key);
+    }
+}
+#endif
+
+/* Ask for `thread_leaving` when this thread ends: once per thread, the
+ * first time it has something of its own to give back. */
+static __attribute__((noinline)) void thread_hook_here(void) {
+    if (thread_hooked) {
+        return;
+    }
+    if (!__atomic_load_n(&pool_key_made, __ATOMIC_ACQUIRE)) {
+        pthread_mutex_lock(&pool_orphans_lock);
+        if (!pool_key_made) {
+#ifdef _WIN32
+            pool_key = FlsAlloc(thread_leaving);
+            int made = pool_key != FLS_OUT_OF_INDEXES;
+#else
+            int made = pthread_key_create(&pool_key, thread_leaving) == 0;
+#endif
+            if (!made) {
+                pthread_mutex_unlock(&pool_orphans_lock);
+                code_runtime_error("out of thread-local slots");
+            }
+            __atomic_store_n(&pool_key_made, 1, __ATOMIC_RELEASE);
+        }
+        pthread_mutex_unlock(&pool_orphans_lock);
+    }
+    /* Any non-null value: the hook runs only for a thread that set one. */
+#ifdef _WIN32
+    FlsSetValue(pool_key, (void *)1);
+#else
+    pthread_setspecific(pool_key, (void *)1);
+#endif
+    thread_hooked = 1;
+}
+
+/* This thread's first small block: adopt a pool a finished thread left, or
+ * make one, and ask to be told when this thread ends. */
+static __attribute__((noinline)) CodePool *pool_attach(void) {
+    thread_hook_here();
+    pthread_mutex_lock(&pool_orphans_lock);
+    CodePool *pool = pool_orphans;
+    if (pool) {
+        pool_orphans = pool->next_orphan;
+    } else if (pool_count + 1 < POOL_IDS && (pool = calloc(1, sizeof(CodePool)))) {
+        pool_count++;
+        pool->tag = pool_count << POOL_ID_SHIFT;
+        pool_table[pool_count] = pool;
+    }
+    pthread_mutex_unlock(&pool_orphans_lock);
+    if (!pool) {
+        code_runtime_error("out of memory");
+    }
+    memcpy(pool_free, pool->free, sizeof pool_free);
+    memcpy(pool_at, pool->at, sizeof pool_at);
+    memcpy(pool_end, pool->end, sizeof pool_end);
+    pool->next_orphan = NULL;
+    pool_self = pool;
+    pool_tag = pool->tag;
+    return pool;
+}
+
+/* Everything other threads have freed back to this thread's pool, onto its
+ * lists. 1 when there was anything. */
+static int pool_take_remote(CodePool *pool) {
+    if (!__atomic_load_n(&pool->remote, __ATOMIC_RELAXED)) {
+        return 0;
+    }
+    CodeHeader *h = __atomic_exchange_n(&pool->remote, NULL, __ATOMIC_ACQUIRE);
+    int any = h != NULL;
+    while (h) {
+        CodeHeader *next = (CodeHeader *)(uintptr_t)h->text_length;
+        unsigned int cls = h->pool_class & POOL_CLASS_MASK;
+        h->text_length = (long long)(uintptr_t)pool_free[cls];
+        pool_free[cls] = h;
+        h = next;
+    }
+    return any;
+}
+
 static CodeHeader *block_carve(size_t bytes);
 
 /* A block for a header and `bytes` after it (`bytes` counts the header),
- * its `pool_class` set. A freed block of the size, when there is one, with
- * no call; otherwise `block_carve`. */
+ * its `pool_class` set (a free block kept its own). A freed block of the
+ * size, when there is one, with no call; otherwise `block_carve`. */
 static inline CodeHeader *block_new(size_t bytes) {
     if (bytes <= POOL_MAX) {
         unsigned int cls = (unsigned int)((bytes + 15) >> 4);
         CodeHeader *h = pool_free[cls];
         if (h) {
-            pool_free[cls] = *(void **)h;
-            h->pool_class = cls;
+            pool_free[cls] = (void *)(uintptr_t)h->text_length;
             return h;
         }
     }
@@ -548,9 +728,22 @@ static __attribute__((noinline)) CodeHeader *block_carve(size_t bytes) {
     if (bytes <= POOL_MAX) {
         unsigned int cls = (unsigned int)((bytes + 15) >> 4);
         size_t size = (size_t)cls << 4;
+        CodePool *pool = pool_self ? pool_self : pool_attach();
+        /* Blocks freed elsewhere first: an adopted pool's lists, or what
+         * other threads sent home. */
+        if (!pool_free[cls]) {
+            pool_take_remote(pool);
+        }
+        if (pool_free[cls]) {
+            h = pool_free[cls];
+            pool_free[cls] = (void *)(uintptr_t)h->text_length;
+            return h;
+        }
         if ((size_t)(pool_end[cls] - pool_at[cls]) < size) {
             /* On a 64-byte line, so a 64-byte block is one line. Chunks
-             * are never freed, so the start malloc gave is not kept. */
+             * are never freed, so the start malloc gave is not kept. Not on
+             * a 16 KiB boundary: chunks that all start alike crowd the same
+             * cache sets (binary_trees 5% slower, 2026-12-16). */
             char *chunk = malloc(POOL_CHUNK + 64);
             if (!chunk) {
                 return NULL;
@@ -561,7 +754,7 @@ static __attribute__((noinline)) CodeHeader *block_carve(size_t bytes) {
         }
         h = (CodeHeader *)pool_at[cls];
         pool_at[cls] += size;
-        h->pool_class = cls;
+        h->pool_class = cls | pool->tag;
         return h;
     }
     bytes = (bytes + 15) & ~(size_t)15;
@@ -573,14 +766,36 @@ static __attribute__((noinline)) CodeHeader *block_carve(size_t bytes) {
     return h;
 }
 
-static void block_free(CodeHeader *h) {
-    unsigned int cls = block_class(h);
-    if (cls) {
-        *(void **)h = pool_free[cls];
+/* Another thread's block: onto its pool's `remote` stack. */
+static __attribute__((noinline)) void block_send_home(CodeHeader *h, CodePool *owner) {
+    CodeHeader *top = __atomic_load_n(&owner->remote, __ATOMIC_RELAXED);
+    do {
+        h->text_length = (long long)(uintptr_t)top;
+    } while (!__atomic_compare_exchange_n(&owner->remote, &top, h, 1, __ATOMIC_RELEASE,
+                                          __ATOMIC_RELAXED));
+}
+
+/* `mine` is this thread's `pool_tag`, read once by a caller that frees
+ * many blocks in a row. */
+static inline void block_free_as(CodeHeader *h, unsigned int mine) {
+    unsigned int word = h->pool_class;
+    unsigned int cls = word & POOL_CLASS_MASK;
+    /* A pool block: no MALLOC_ROOM bit, and a class (a malloc'd block too
+     * big to mark has a word of 0). */
+    if (!(word & MALLOC_ROOM) && cls) {
+        if (__builtin_expect((word & ~POOL_CLASS_MASK) != mine, 0)) {
+            block_send_home(h, pool_table[word >> POOL_ID_SHIFT]);
+            return;
+        }
+        h->text_length = (long long)(uintptr_t)pool_free[cls];
         pool_free[cls] = h;
         return;
     }
     free(h);
+}
+
+static void block_free(CodeHeader *h) {
+    block_free_as(h, pool_tag);
 }
 #else
 static CodeHeader *block_new(size_t bytes) {
@@ -589,6 +804,7 @@ static CodeHeader *block_new(size_t bytes) {
 static void block_free(CodeHeader *h) {
     free(h);
 }
+#define block_free_as(h, mine) block_free(h)
 #endif
 
 static inline void *heap_alloc(size_t bytes) {
@@ -693,6 +909,16 @@ static void *grow(void *buf, size_t *cap, size_t needed, size_t item_size) {
 static CODE_THREAD_LOCAL CodeValue *dead = NULL; /* values whose block is owed a free() */
 static CODE_THREAD_LOCAL size_t dead_cap = 0;
 
+#ifndef CODE_WASM
+/* At thread exit (`thread_leaving`): a thread that ever released a value
+ * holds this stack, and a thread per request would leave one each. */
+static void release_stack_drop(void) {
+    free(dead);
+    dead = NULL;
+    dead_cap = 0;
+}
+#endif
+
 /* Does NOT clear `v->heap` afterwards: every caller overwrites the slot
  * immediately, and leaving the field alone is what makes `code_copy`'s
  * self-assignment case (`x = x`) work — see its comment. */
@@ -716,10 +942,16 @@ void code_release(CodeValue *v) {
     CodeValue *stack = dead;
     size_t cap = dead_cap;
     if (cap == 0) {
+#ifndef CODE_WASM
+        thread_hook_here();
+#endif
         stack = grow(stack, &cap, 1, sizeof(CodeValue));
     }
     size_t len = 0;
     stack[len++] = *v;
+#ifndef CODE_WASM
+    unsigned int mine = pool_tag;
+#endif
 
     while (len > 0) {
         CodeValue current = stack[--len];
@@ -740,7 +972,11 @@ void code_release(CodeValue *v) {
                 drop_object_index(&current);
             }
         }
+#ifndef CODE_WASM
+        block_free_as(header_of(held_block(&current)), mine);
+#else
         block_free(header_of(held_block(&current)));
+#endif
         code_blocks_add(-1);
     }
     dead = stack;
@@ -5753,6 +5989,7 @@ static size_t block_room(void *block) {
     if (cls & MALLOC_ROOM) {
         return (size_t)(cls & ~MALLOC_ROOM) << 4;
     }
+    cls &= POOL_CLASS_MASK;
     if (cls) {
         return (size_t)cls << 4;
     }
@@ -5774,7 +6011,8 @@ static inline void *room_for(void *payload, size_t bytes) {
 #ifndef CODE_WASM
     /* The usual case, with no call: a block that already has the room,
      * its size read from its header. */
-    unsigned int cls = header_of(payload)->pool_class & ~MALLOC_ROOM;
+    unsigned int word = header_of(payload)->pool_class;
+    unsigned int cls = word & (word & MALLOC_ROOM ? ~MALLOC_ROOM : POOL_CLASS_MASK);
     if (cls && ((size_t)cls << 4) >= sizeof(CodeHeader) + bytes) {
         return payload;
     }
