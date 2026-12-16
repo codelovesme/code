@@ -6746,7 +6746,12 @@ impl<'a, 'm> Gen<'a, 'm> {
         // its units; a pool block's is its class under its pool's number.
         let malloced = self
             .builder
-            .build_int_compare(IntPredicate::SLT, class, self.i32_ty.const_zero(), "malloced")
+            .build_int_compare(
+                IntPredicate::SLT,
+                class,
+                self.i32_ty.const_zero(),
+                "malloced",
+            )
             .map_err(|e| e.to_string())?;
         let mask = self
             .builder
