@@ -545,6 +545,13 @@ typedef struct CodePool {
     struct CodePool *next_orphan;
     /* This pool's number, shifted into place for `pool_class`. */
     unsigned int tag;
+    /* Counted only under CODE_CHECK_LEAKS (`pool_check`), per size class:
+     * blocks carved fresh from a chunk, blocks of this pool alive now
+     * (any thread may free one, so atomic), and the most ever alive at once
+     * (written only by the owning thread, the only one that allocates). */
+    long long made[POOL_CLASSES + 1];
+    long long live[POOL_CLASSES + 1];
+    long long peak[POOL_CLASSES + 1];
 } CodePool;
 
 static __thread void *pool_free[POOL_CLASSES + 1];
@@ -560,6 +567,12 @@ static CodePool *pool_orphans;
 /* Every pool by number, so a free on any thread can find a block's home. */
 static CodePool *pool_table[POOL_IDS];
 static unsigned int pool_count;
+/* Under CODE_CHECK_LEAKS (`pool_check`), with `pool_orphans_lock` held:
+ * pools a thread holds now, and the most ever held at once. A new pool is
+ * made only when no finished thread left one behind, so there are never more
+ * pools than threads that once held one at the same time. */
+static unsigned int pools_held;
+static unsigned int pools_held_peak;
 static int pool_key_made;
 #ifdef _WIN32
 static DWORD pool_key;
@@ -615,6 +628,9 @@ static void thread_leaving(void *arg) {
     pthread_mutex_lock(&pool_orphans_lock);
     pool->next_orphan = pool_orphans;
     pool_orphans = pool;
+    if (pools_held) {
+        pools_held--;
+    }
     pthread_mutex_unlock(&pool_orphans_lock);
 }
 
@@ -675,6 +691,9 @@ static __attribute__((noinline)) CodePool *pool_attach(void) {
         pool->tag = pool_count << POOL_ID_SHIFT;
         pool_table[pool_count] = pool;
     }
+    if (pool && blocks_counted() && ++pools_held > pools_held_peak) {
+        pools_held_peak = pools_held;
+    }
     pthread_mutex_unlock(&pool_orphans_lock);
     if (!pool) {
         code_runtime_error("out of memory");
@@ -708,19 +727,94 @@ static int pool_take_remote(CodePool *pool) {
 
 static CodeHeader *block_carve(size_t bytes);
 
+/* CODE_CHECK_LEAKS' view of the pools. A pool carves a fresh block only when
+ * its lists and its `remote` stack are both empty, so every block it made
+ * before is alive, or on its way home from another thread's free: `made`
+ * never passes `peak` by more than the blocks in flight, at most one per
+ * thread. A pool that carves while its blocks wait somewhere it cannot reach
+ * them — another thread's lists (2.38.0), a pool lost with its thread — makes
+ * more than it ever used, and `pool_check` says so at exit. Off, this is one
+ * load and a branch not taken on each allocation and free. */
+static inline int pool_counted(void) {
+    return __builtin_expect(__atomic_load_n(&blocks_counted_flag, __ATOMIC_RELAXED) > 0, 0);
+}
+
+static __attribute__((noinline)) void pool_note_new(CodeHeader *h) {
+    unsigned int word = h->pool_class;
+    unsigned int cls = word & POOL_CLASS_MASK;
+    if ((word & MALLOC_ROOM) || !cls) {
+        return;
+    }
+    CodePool *pool = pool_table[word >> POOL_ID_SHIFT];
+    long long now = __atomic_add_fetch(&pool->live[cls], 1, __ATOMIC_RELAXED);
+    if (now > pool->peak[cls]) {
+        pool->peak[cls] = now;
+    }
+}
+
+static __attribute__((noinline)) void pool_note_free(CodeHeader *h) {
+    unsigned int word = h->pool_class;
+    unsigned int cls = word & POOL_CLASS_MASK;
+    if ((word & MALLOC_ROOM) || !cls) {
+        return;
+    }
+    __atomic_sub_fetch(&pool_table[word >> POOL_ID_SHIFT]->live[cls], 1, __ATOMIC_RELAXED);
+}
+
+/* At exit, under CODE_CHECK_LEAKS: the first pool and size class that made
+ * more blocks than it ever had alive at once (beyond one in flight per
+ * pool), written into `msg`; 0 when every pool reused what it freed. */
+static int pool_check(char *msg, size_t room) {
+    pthread_mutex_lock(&pool_orphans_lock);
+    unsigned int pools = pool_count;
+    unsigned int held_peak = pools_held_peak;
+    pthread_mutex_unlock(&pool_orphans_lock);
+    if (pools > held_peak) {
+        snprintf(msg, room,
+                 "%u thread pool(s) made while finished threads' pools sat unused "
+                 "(made %u, never more than %u threads holding one at once)",
+                 pools - held_peak, pools, held_peak);
+        return 1;
+    }
+    for (unsigned int id = 1; id <= pools; id++) {
+        CodePool *pool = pool_table[id];
+        if (!pool) {
+            continue;
+        }
+        for (unsigned int cls = 1; cls <= POOL_CLASSES; cls++) {
+            long long made = pool->made[cls];
+            long long peak = pool->peak[cls];
+            if (made > peak + (long long)pools) {
+                snprintf(msg, room,
+                         "%lld heap block(s) of %u bytes made while freed ones sat unused "
+                         "(made %lld, never more than %lld alive at once)",
+                         made - peak, cls * 16, made, peak);
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 /* A block for a header and `bytes` after it (`bytes` counts the header),
  * its `pool_class` set (a free block kept its own). A freed block of the
  * size, when there is one, with no call; otherwise `block_carve`. */
 static inline CodeHeader *block_new(size_t bytes) {
+    CodeHeader *h = NULL;
     if (bytes <= POOL_MAX) {
         unsigned int cls = (unsigned int)((bytes + 15) >> 4);
-        CodeHeader *h = pool_free[cls];
+        h = pool_free[cls];
         if (h) {
             pool_free[cls] = (void *)(uintptr_t)h->text_length;
-            return h;
         }
     }
-    return block_carve(bytes);
+    if (!h) {
+        h = block_carve(bytes);
+    }
+    if (pool_counted() && h) {
+        pool_note_new(h);
+    }
+    return h;
 }
 
 static __attribute__((noinline)) CodeHeader *block_carve(size_t bytes) {
@@ -755,6 +849,9 @@ static __attribute__((noinline)) CodeHeader *block_carve(size_t bytes) {
         h = (CodeHeader *)pool_at[cls];
         pool_at[cls] += size;
         h->pool_class = cls | pool->tag;
+        if (pool_counted()) {
+            pool->made[cls]++;
+        }
         return h;
     }
     bytes = (bytes + 15) & ~(size_t)15;
@@ -778,6 +875,9 @@ static __attribute__((noinline)) void block_send_home(CodeHeader *h, CodePool *o
 /* `mine` is this thread's `pool_tag`, read once by a caller that frees
  * many blocks in a row. */
 static inline void block_free_as(CodeHeader *h, unsigned int mine) {
+    if (pool_counted()) {
+        pool_note_free(h);
+    }
     unsigned int word = h->pool_class;
     unsigned int cls = word & POOL_CLASS_MASK;
     /* A pool block: no MALLOC_ROOM bit, and a class (a malloc'd block too
@@ -808,13 +908,15 @@ static void block_free(CodeHeader *h) {
 #endif
 
 static inline void *heap_alloc(size_t bytes) {
+    /* Counted first: whether to count is decided on the first block, and
+     * `block_new` counts by pool only once that is known. */
+    code_blocks_add(1);
     CodeHeader *h = block_new(sizeof(CodeHeader) + bytes);
     if (!h) {
         code_runtime_error("out of memory");
     }
     h->rc = 1;
     h->text_length = 0;
-    code_blocks_add(1);
     return (char *)h + sizeof(CodeHeader);
 }
 
@@ -1017,6 +1119,12 @@ void code_check_leaks(void) {
         snprintf(msg, sizeof msg, "%lld heap block(s) leaked", leaked);
         code_runtime_error(msg);
     }
+#ifndef CODE_WASM
+    char pool_msg[160];
+    if (pool_check(pool_msg, sizeof pool_msg)) {
+        code_runtime_error(pool_msg);
+    }
+#endif
 }
 
 void code_number(CodeValue *out, double n) {

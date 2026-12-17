@@ -16,6 +16,7 @@
 
 use code_native::*;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 #[no_mangle]
 pub extern "C" fn testevents_code_module_abi_version() -> u32 {
@@ -38,12 +39,13 @@ static ANSWERS: Mutex<(f64, f64)> = Mutex::new((0.0, 0.0));
 /// The host, telling this module what the program returned. `result` is a
 /// null value when nothing handled the push.
 fn answered(_particle: &CodeValue, result: &CodeValue) {
-    let value = find_field(result, "value").and_then(read_number).unwrap_or(-1.0);
+    let value = find_field(result, "value")
+        .and_then(read_number)
+        .unwrap_or(-1.0);
     let mut answers = ANSWERS.lock().unwrap_or_else(|e| e.into_inner());
     answers.0 += 1.0;
     answers.1 = value;
 }
-
 
 /// # Safety
 ///
@@ -66,13 +68,21 @@ pub unsafe extern "C" fn testevents_code_module_dispatch(
             buf.release_all();
             return;
         }
+        if read_field_str(particle, "_class") == Some("StartThread") {
+            start_thread(particle, out);
+            return;
+        }
         if read_field_str(particle, "_class") != Some("Start") {
             // Including `Tick`, which this module pushes but never answers.
             null(out);
             return;
         }
         let Some(count) = read_field_number(particle, "value") else {
-            exception(out, "test_events_static", "Start requires a numeric 'value'");
+            exception(
+                out,
+                "test_events_static",
+                "Start requires a numeric 'value'",
+            );
             return;
         };
         let count = count as i64;
@@ -86,4 +96,45 @@ pub unsafe extern "C" fn testevents_code_module_dispatch(
         }
         make_result(out, c"StartedResult", |slot| number(slot, count as f64));
     })
+}
+
+/// `StartThread { value: n }`: one thread of this module's own pushes n
+/// `Tick`s, each only after the program has answered the one before, and
+/// then ends. Every Tick is built on that thread and freed on the program's:
+/// the case a per-thread allocator must send home rather than keep
+/// (2.38.0 kept it, and a host grew ~120 MB/h). `cross_thread_frees.code`
+/// runs it under CODE_CHECK_LEAKS, whose pool check fails if the pushing
+/// thread had to make a fresh block for each Tick.
+fn start_thread(particle: &CodeValue, out: &mut CodeValue) {
+    let Some(count) = read_field_number(particle, "value") else {
+        exception(
+            out,
+            "test_events_static",
+            "StartThread requires a numeric 'value'",
+        );
+        return;
+    };
+    let count = count as i64;
+    let inbound = inbound_here();
+    let base = ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).0;
+    std::thread::spawn(move || {
+        for i in 0..count {
+            let mut tick = CodeValue::zeroed();
+            make_result(&mut tick, c"Tick", |slot| number(slot, i as f64));
+            inbound.emit(&tick);
+            release(&mut tick);
+            // Wait for this Tick's answer, so the queue never drops one and
+            // the program frees each before the next is built. Bounded: a
+            // program that stopped listening does not keep this thread.
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                let answered = ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).0;
+                if answered >= base + (i + 1) as f64 || Instant::now() > deadline {
+                    break;
+                }
+                std::thread::sleep(Duration::from_micros(20));
+            }
+        }
+    });
+    make_result(out, c"StartedResult", |slot| number(slot, count as f64));
 }

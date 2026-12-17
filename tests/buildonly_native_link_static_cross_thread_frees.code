@@ -1,0 +1,29 @@
+| Values a module's own thread builds and the program frees go home to
+| the thread that built them. `StartThread` pushes each `Tick` from one
+| long-lived thread only after the program has answered the one before, so
+| at most a couple are ever alive: run under CODE_CHECK_LEAKS (every fixture
+| is), the runtime's pool check fails the program at exit if that thread had
+| to make fresh memory for each Tick instead of reusing what came home.
+| 2.38.0 kept such frees on the freeing thread, and euglena-host grew
+| ~120 MB/h (2026-12-16).
+|
+| `buildonly_` because there is no `dlopen` for a static archive.
+link "native_modules/test_events_static.a" as ev
+
+seen = 0
+
+Tick { value } =>
+    seen = seen + 1
+    return Ack { value = value }
+
+emit StartThread { value = 5000 } to ev get started
+assert started.value = 5000
+
+emit Timestamp to core get began
+loop
+    if seen = 5000
+        break
+    emit Timestamp to core get now
+    if now.value > began.value + 60
+        break
+assert seen = 5000
