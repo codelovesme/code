@@ -1,0 +1,15 @@
+| Two literal shapes reach one loop variable, so each `.field` read guesses
+| its own: `a` and `b` where `{ a, b }` has them, `c` where `{ a, b, c }`
+| has it. For the first item, `a` and `b` are read in place into the new
+| object's scratch, then the guess for `c` fails and the statement starts
+| over. The fields already in the scratch must be let go on the way, or
+| each leaks a reference (2.38.0-2.38.1: smart-home's device list leaked
+| two values a device on every call). The harness runs this under
+| CODE_CHECK_LEAKS, which fails the program at exit if anything is left.
+s = "v"
+items = [{ a = s + "1", b = s + "2" }, { a = s + "1", b = s + "2", c = s + "3" }]
+out = []
+loop one over items
+    out += [{ a = one.a, b = one.b, c = one.c }]
+assert out[0] = { a = "v1", b = "v2", c = null }
+assert out[1] = { a = "v1", b = "v2", c = "v3" }
