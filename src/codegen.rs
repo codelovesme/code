@@ -3600,14 +3600,42 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// Where the current statement goes when an in-line check fails, in a
     /// loop's fast version — `None` anywhere else, and the check makes its
     /// own slow path as it always did.
+    ///
+    /// Each check gets a block of its own on the way there, which clears the
+    /// temporaries alive at that check. The shared block is generated after
+    /// the whole statement, when its temporaries have been cleared and
+    /// forgotten, or marked as holding nothing (an object literal's scratch
+    /// once the template has taken it); a check that fails halfway through
+    /// the statement still has the values read so far in them. Without this,
+    /// an object literal whose later field's guess failed leaked the fields
+    /// read before it (two literal shapes reaching one loop variable;
+    /// smart-home's device list, 2 values a device a call; 2.38.0-2.38.1).
     fn bail(&mut self) -> Option<BasicBlock<'a>> {
         let function = self.current_function();
-        let bail = self.bail.as_mut()?;
-        Some(
+        let shared = {
+            let bail = self.bail.as_mut()?;
             *bail
                 .block
-                .get_or_insert_with(|| self.context.append_basic_block(function, "bail")),
-        )
+                .get_or_insert_with(|| self.context.append_basic_block(function, "bail"))
+        };
+        let here = self.builder.get_insert_block()?;
+        let landing = self.context.append_basic_block(function, "bailhere");
+        self.builder.position_at_end(landing);
+        for i in self.fast_temps_mark..self.temps.len() {
+            let (buf, count, plain) = self.temps[i];
+            if plain {
+                continue;
+            }
+            for j in 0..count {
+                let slot = self.slot_at(buf, j, "temp").ok()?;
+                self.builder
+                    .build_call(self.fn_clear, &[slot.into()], "")
+                    .ok()?;
+            }
+        }
+        self.builder.build_unconditional_branch(shared).ok()?;
+        self.builder.position_at_end(here);
+        Some(landing)
     }
 
     /// The first block of a statement's generic version.
