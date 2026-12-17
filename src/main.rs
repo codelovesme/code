@@ -350,10 +350,14 @@ a refusal, never a merge.";
 const TEST_HELP: &str = "\
 usage: code test [path]...
 
-Interprets each fixture and reports it. A fixture passes by running to the
-end; one whose file name starts with `fail_` passes by *not* doing so. There
-is nothing else to declare — `assert` is already the language's way of saying
-what should hold.
+Runs each fixture twice, interpreted and built, and reports it. A fixture
+passes by running to the end both ways; one whose file name starts with
+`fail_` passes by *not* doing so, both ways. There is nothing else to declare
+— `assert` is already the language's way of saying what should hold.
+
+The built run has CODE_CHECK_LEAKS on: it also fails if the program ends
+still owning memory, or if its memory was not reused (a leak that would grow
+a long-running program).
 
 No path means ./tests, walked for *.code. A path may be a directory or a
 single fixture. Exits non-zero if any fixture did not do what its name says.";
@@ -647,30 +651,48 @@ fn cmd_test(args: Vec<String>) -> ExitCode {
         }
     };
 
+    // Where each fixture's compiled build goes: this run's own directory,
+    // removed at the end, so nothing is left beside the user's files.
+    let scratch = std::env::temp_dir().join(format!("code-test-{}", std::process::id()));
+
     let mut passed = 0usize;
     let mut failed = 0usize;
-    for file in &files {
+    for (n, file) in files.iter().enumerate() {
         let must_fail = file
             .file_name()
             .is_some_and(|name| name.to_string_lossy().starts_with("fail_"));
-        let outcome = run_fixture(&exe, file);
+        let output = scratch.join(format!("fixture-{n}"));
+        let modes = [
+            ("interpreted", run_fixture(&exe, file)),
+            ("compiled", run_fixture_compiled(&exe, file, &output)),
+        ];
 
-        if outcome.is_ok() != must_fail {
+        if modes
+            .iter()
+            .all(|(_, outcome)| outcome.is_ok() != must_fail)
+        {
             println!("ok    {}", file.display());
             passed += 1;
             continue;
         }
 
         println!("FAIL  {}", file.display());
-        match &outcome {
-            // Indented whole: an error carries its source excerpt over
-            // several lines, and only indenting the first would break the
-            // caret's alignment with the line above it.
-            Err(e) => e.lines().for_each(|line| println!("      {line}")),
-            Ok(()) => println!("      ran to the end, but `fail_` says it should not have"),
+        for (mode, outcome) in &modes {
+            if outcome.is_ok() != must_fail {
+                continue;
+            }
+            println!("      {mode}:");
+            match outcome {
+                // Indented whole: an error carries its source excerpt over
+                // several lines, and only indenting the first would break
+                // the caret's alignment with the line above it.
+                Err(e) => e.lines().for_each(|line| println!("        {line}")),
+                Ok(()) => println!("        ran to the end, but `fail_` says it should not have"),
+            }
         }
         failed += 1;
     }
+    let _ = std::fs::remove_dir_all(&scratch);
 
     println!();
     println!("{passed} passed, {failed} failed");
@@ -704,20 +726,53 @@ fn run_fixture(exe: &Path, file: &Path) -> Result<(), String> {
     if out.status.success() {
         return Ok(());
     }
+    Err(said(&out))
+}
 
+/// Build one fixture as a program and run it with `CODE_CHECK_LEAKS` on.
+///
+/// The interpreter is not what ships: a built program runs on the compiled
+/// runtime (`runtime.c`), with its own memory management, and that is where
+/// a leak lives. Under `CODE_CHECK_LEAKS` a built program fails at exit if
+/// it still owns a value, or if its memory was not reused the way it should
+/// have been (2.38.0's lost frees, which passed every interpreted test while
+/// a server grew ~120 MB/h). So every fixture runs both ways, and passes
+/// only when both do what its name says.
+fn run_fixture_compiled(exe: &Path, file: &Path, output: &Path) -> Result<(), String> {
+    let built = std::process::Command::new(exe)
+        .arg("build")
+        .arg(file)
+        .arg("-o")
+        .arg(output)
+        .output()
+        .map_err(|e| format!("cannot run '{}': {e}", exe.display()))?;
+    if !built.status.success() {
+        return Err(said(&built));
+    }
+    let ran = std::process::Command::new(output)
+        .env("CODE_CHECK_LEAKS", "1")
+        .output()
+        .map_err(|e| format!("cannot run '{}': {e}", output.display()))?;
+    if ran.status.success() {
+        return Ok(());
+    }
+    Err(said(&ran))
+}
+
+/// What a failed child said: its stderr, else its stdout, else its status
+/// (a child killed by a signal usually says nothing at all).
+fn said(out: &std::process::Output) -> String {
     let stderr = String::from_utf8_lossy(&out.stderr);
     let said = if stderr.trim().is_empty() {
         String::from_utf8_lossy(&out.stdout).into_owned()
     } else {
         stderr.into_owned()
     };
-    // A fixture killed by a signal — the linked-module case this runs in a
-    // child for — usually says nothing at all, so the status is the report.
-    Err(if said.trim().is_empty() {
+    if said.trim().is_empty() {
         format!("no output ({})", out.status)
     } else {
         said.trim_end().to_string()
-    })
+    }
 }
 
 /// `code check [path]` runs the agent-facing static checks and emits one JSON
