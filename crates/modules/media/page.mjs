@@ -13,6 +13,10 @@
 // microphone's level, waits for the person to start speaking, and stops
 // once they have been quiet for that long — one `Record`, one utterance.
 // Quiet with no speech at all fires nothing; the recorder keeps waiting.
+//
+// A recording can also say how loud it is: `Record { level_every_ms }`
+// fires `Level { value }` that often while it records — 0 a quiet room,
+// 1 a loud voice — for a line that moves with the voice. Unasked, nothing.
 (ctx) => {
   const { doc, fire } = ctx;
 
@@ -73,11 +77,17 @@
   // bytes it holds stay small; nothing is fired when it is.
   const WAITING_RESTART_MS = 20000;
   const DEFAULT_MAX_MS = 30000;
+  // What `Level` reports, on a scale a person sees: the RMS at this reads
+  // 1, and the square root lifts quiet speech off the floor.
+  const LEVEL_FULL = 0.3;
+  const levelOf = (rms) => Math.round(Math.sqrt(Math.min(1, rms / LEVEL_FULL)) * 100) / 100;
 
   /// Watch the microphone's level and stop the recorder when the person
-  /// has spoken and then gone quiet for `silenceMs`, or at `maxMs` whether
-  /// or not they have. Without an `AudioContext` only the cap applies.
-  function watchLevel(stream, silenceMs, maxMs) {
+  /// has spoken and then gone quiet for `silenceMs` (when it is > 0), or at
+  /// `maxMs` whether or not they have, and fire `Level` every
+  /// `reportEveryMs` (when it is > 0). Without an `AudioContext` only the
+  /// cap applies and no `Level` is fired.
+  function watchLevel(stream, silenceMs, maxMs, reportEveryMs) {
     const AC = globalThis.AudioContext ?? globalThis.webkitAudioContext;
     let analyser = null;
     let audio = null;
@@ -98,6 +108,7 @@
     let quietFor = 0;
     let waitingFor = 0;
     let spoke = false;
+    let sinceReport = reportEveryMs;
     const begun = Date.now();
     const timer = setInterval(() => {
       if (!recorder) return;
@@ -110,6 +121,14 @@
       let sum = 0;
       for (let i = 0; i < buffer.length; i++) sum += buffer[i] * buffer[i];
       const rms = Math.sqrt(sum / buffer.length);
+      if (reportEveryMs > 0) {
+        sinceReport += LEVEL_EVERY_MS;
+        if (sinceReport >= reportEveryMs) {
+          sinceReport = 0;
+          fire({ _class: "Level", value: levelOf(rms) });
+        }
+      }
+      if (silenceMs <= 0) return;
       if (rms >= SPEECH_LEVEL) {
         loudFor += LEVEL_EVERY_MS;
         quietFor = 0;
@@ -558,6 +577,10 @@
           // for speech and then for that much quiet; `max_ms` caps it
           // either way (thirty seconds when only silence was asked for).
           const untilSilence = Number(particle.until_silence_ms) > 0 ? Number(particle.until_silence_ms) : 0;
+          // Optional: how loud it is, as `Level`, this often — never more
+          // often than the level is read.
+          const reportEvery =
+            Number(particle.level_every_ms) > 0 ? Math.max(LEVEL_EVERY_MS, Number(particle.level_every_ms)) : 0;
           const maxMs =
             Number(particle.max_ms) > 0 ? Number(particle.max_ms) : untilSilence > 0 ? DEFAULT_MAX_MS : Infinity;
           opening = true;
@@ -578,7 +601,8 @@
               }
               micStream = stream;
               startRecorder(stream);
-              if (untilSilence > 0 || maxMs !== Infinity) watchLevel(stream, untilSilence, maxMs);
+              if (untilSilence > 0 || maxMs !== Infinity || reportEvery > 0)
+                watchLevel(stream, untilSilence, maxMs, reportEvery);
             })
             .catch((e) => {
               opening = false;

@@ -20,8 +20,9 @@ Recorded { audio_base64, format, ms } => {
 ## The handlers
 
 ```
-Record { until_silence_ms?, max_ms? }
+Record { until_silence_ms?, max_ms?, level_every_ms? }
                    → RecordResult      { ok }   · later: Recorded { audio_base64, format, ms }
+                                                   while recording, if asked: Level { value }
 StopRecording {}   → StopResult        { ok }
 StartCamera { camera_id?, facing? }
                    → StartCameraResult { ok }   · later: CameraReady { camera_id, facing, cameras, width, height, zoom }
@@ -59,6 +60,15 @@ recorder keeps waiting (and is quietly restarted every twenty seconds so it
 holds little). `max_ms` caps the recording whether or not it went quiet —
 thirty seconds unless said otherwise — and `StopRecording` still ends it
 early. A browser without an `AudioContext` keeps only the cap.
+
+## How loud it is
+
+`Record { level_every_ms = 100 }` fires `Level { value }` that often while it
+records: 0 is a quiet room, 1 a loud voice (the square root of the signal's
+RMS against 0.3, so quiet speech still shows). It is for a line that moves
+with the voice; nothing is fired unless it is asked for, and never more often
+than every 50 ms. It goes with or without `until_silence_ms`. A browser
+without an `AudioContext` fires none.
 
 ## The answer comes later
 
