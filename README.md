@@ -311,7 +311,10 @@ A `$` that is not followed by an identifier is a lex error, not literal
 text — so a stray dollar is reported rather than silently printed.
 
 **Fields are read, as deep as they are written**: `"$box.lid.colour"` is the
-colour. A field that is not there is null, exactly as `.` is outside a string.
+colour. It reads exactly as `.` does outside a string: a field that is not
+there is null (`"$box.lid"` on an empty box is `"null"`), and reading a field
+of that null is an error (`"$box.lid.colour"` on an empty box stops, as
+`box.lid.colour` would). Check the level above first when it may be absent.
 Until 1.8.7 only the name was read and `.lid` was left as literal text, which
 nobody ever meant and which said nothing about it.
 
@@ -817,7 +820,9 @@ assert n.value = 3
   [defines itself](#handlers).
 - **`to <alias>`** dispatches to a [linked module](#modules).
 - **`get <name>`** binds the result. Without it the result is discarded —
-  `get` is optional, and an emit sent for its effect names nothing.
+  `get` is optional, and an emit sent for its effect names nothing; `get _`
+  says the same thing out loud, and binds nothing, so it may be written on
+  any number of lines.
 
 `get` also takes a **field list**, the same one a
 [handler](#handlers) declares — the two sides of an emit ask the same
@@ -2054,7 +2059,7 @@ difference in what a program *computes*.
 
 ## Tests
 
-`code test` interprets every `*.code` file under `./tests` and reports it.
+`code test` runs every `*.code` file under `./tests`, interpreted and built, and reports it.
 There is nothing to declare and no framework to learn: a fixture passes by
 running to the end, and a fixture whose file name starts with `fail_` passes
 by *not* getting there.
@@ -2064,11 +2069,18 @@ $ code test
 ok    tests/loops.code
 ok    tests/fail_type_mismatch.code
 FAIL  tests/handlers.code
-      assertion failed
-       --> tests/handlers.code:12:1
-        |
-     12 | assert reply.text = "hi"
-        | ^
+      interpreted:
+        error: assertion failed
+         --> tests/handlers.code:12:1
+          |
+       12 | assert reply.text = "hi"
+          | ^
+      compiled:
+        error: assertion failed
+         --> tests/handlers.code:12:1
+          |
+       12 | assert reply.text = "hi"
+          | ^
 
 2 passed, 1 failed
 ```
@@ -2077,10 +2089,10 @@ That is the same convention this repository's own suite runs on, and it works
 because `assert` is already the language's way of saying what should hold — a
 test is just a program, so a runner only has to say which programs stopped.
 
-It interprets, and does not also build. This repository's own suite runs its
-fixtures through both output modes, because those fixtures exist to prove the
-two modes agree; *your* fixtures assert what your program computes, and are
-entitled to assume what the language already guarantees.
+Each fixture runs twice: interpreted, and built and run with
+`CODE_CHECK_LEAKS` on. It passes only when both runs do what its name says,
+so a difference between the two modes, or a built program that ends still
+owning memory, fails the test even when every `assert` holds.
 
 A path may be a directory (walked for `*.code`) or a single fixture. `link`
 resolves relative to the file doing the linking, so a fixture under `tests/`

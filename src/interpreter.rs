@@ -2263,6 +2263,11 @@ fn slice_operand(value: &Value, start: f64, end: f64) -> Result<Value, String> {
 
 fn range_bound(v: &Value, which: &str) -> Result<f64, String> {
     match v {
+        // NaN orders with nothing, so no clamp gives it one answer; it is
+        // refused here and in `runtime.c`'s `code_slice` alike.
+        Value::Number(n) if n.is_nan() => Err(format!(
+            "a range's {which} must be a number, found NaN (not a number)"
+        )),
         Value::Number(n) => Ok(*n),
         other => Err(format!(
             "a range's {which} must be a number, found {}",

@@ -7,7 +7,7 @@ assert r1 = { _class = "ContainsResult", value = true }
 emit Contains { value = "AbC", search = "bc", ignore_case = true } to s get r2
 assert r2 = { _class = "ContainsResult", value = true }
 emit Contains { value = "Éclair", search = "é", ignore_case = true } to s get r3
-assert r3 = { _class = "ContainsResult", value = false }
+assert r3 = { _class = "ContainsResult", value = true }
 emit Contains { value = "abc", search = "z", ignore_case = false } to s get r4
 assert r4 = { _class = "ContainsResult", value = false }
 emit Contains { value = "abc", search = "", ignore_case = false } to s get r5
@@ -29,7 +29,7 @@ assert r12 = { _class = "StartsWithResult", value = false }
 emit StartsWith { value = "AbC", search = "bc", ignore_case = true } to s get r13
 assert r13 = { _class = "StartsWithResult", value = false }
 emit StartsWith { value = "Éclair", search = "é", ignore_case = true } to s get r14
-assert r14 = { _class = "StartsWithResult", value = false }
+assert r14 = { _class = "StartsWithResult", value = true }
 emit StartsWith { value = "abc", search = "z", ignore_case = false } to s get r15
 assert r15 = { _class = "StartsWithResult", value = false }
 emit StartsWith { value = "abc", search = "", ignore_case = false } to s get r16
@@ -73,7 +73,7 @@ assert r34 = { _class = "IndexOfResult", value = 2 }
 emit IndexOf { value = "AbC", search = "bc", ignore_case = true } to s get r35
 assert r35 = { _class = "IndexOfResult", value = 1 }
 emit IndexOf { value = "Éclair", search = "é", ignore_case = true } to s get r36
-assert r36 = { _class = "IndexOfResult", value = -1 }
+assert r36 = { _class = "IndexOfResult", value = 0 }
 emit IndexOf { value = "abc", search = "z", ignore_case = false } to s get r37
 assert r37 = { _class = "IndexOfResult", value = -1 }
 emit IndexOf { value = "abc", search = "", ignore_case = false } to s get r38

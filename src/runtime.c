@@ -301,12 +301,12 @@ int code_start_failure(CodeValue *out) {
  * report trouble by returning `code_make_exception`, which needs no channel
  * because a return value already is one. */
 int code_failed = 0;
-/* Wide enough for the longest diagnostic anywhere in this file — a refusal
- * quoting a rooted module path is the one that sets the size. Sized to match
- * so that copying into it is not a truncation the compiler has to warn
- * about: a warning nobody can act on is noise, and noise is how the ones
- * that matter get missed. */
-static char failure_message[1024];
+/* The failure's words, whole: a copy on the heap, as long as the message is.
+ * A fixed buffer cut long ones (a module path and the loader's reason) where
+ * the interpreter kept them, and the message is a value a program reads.
+ * `failure_fallback` holds a shortened one only if that copy cannot be made. */
+static char failure_fallback[256];
+static char *failure_message = failure_fallback;
 
 /* Where the top-level statement now running came from, as the rendered
  * `--> file:line:col` block `span.rs`'s `location_block` produces — or NULL
@@ -328,7 +328,18 @@ const char *code_location = NULL;
  * most callers build their message in a stack buffer. */
 static void fail(const char *message) {
     if (!code_failed) {
-        snprintf(failure_message, sizeof failure_message, "%s", message);
+        size_t n = strlen(message);
+        char *copy = malloc(n + 1);
+        if (failure_message != failure_fallback) {
+            free(failure_message);
+        }
+        if (copy) {
+            memcpy(copy, message, n + 1);
+            failure_message = copy;
+        } else {
+            snprintf(failure_fallback, sizeof failure_fallback, "%s", message);
+            failure_message = failure_fallback;
+        }
         code_failed = 1;
     }
 }
@@ -1714,6 +1725,14 @@ void code_slice(CodeValue *out, const CodeValue *value, const CodeValue *from,
         fail(msg);
         return;
     }
+    /* NaN orders with nothing, so no clamp gives it one answer: refused,
+     * as interpreter.rs's `range_bound` refuses it. */
+    if (__builtin_isnan(from->number) || __builtin_isnan(to->number)) {
+        fail(__builtin_isnan(from->number)
+                 ? "a range's start must be a number, found NaN (not a number)"
+                 : "a range's end must be a number, found NaN (not a number)");
+        return;
+    }
     if (value->tag == CODE_STR) {
         if (__builtin_isfinite(from->number) && __builtin_isfinite(to->number)) {
             /* Find both character boundaries in one forward walk. A prefix
@@ -2657,7 +2676,7 @@ static NativeHandle *open_native(const char *path, char *err, size_t errlen) {
 }
 
 void *code_native_open(const char *path) {
-    char err[256];
+    char err[2 * 4096 + 512];
     NativeHandle *nh = open_native(path, err, sizeof err);
     if (!nh) {
         code_runtime_error(err);
@@ -4798,7 +4817,7 @@ void code_runtime_link(CodeValue *out, const CodeValue *path, const char *name) 
      * such pass, so "taken as written" has to be made to mean "as a path",
      * which is what a program that just built a path out of a directory and
      * a name meant by it. */
-    char rooted[512];
+    char rooted[4096 + 8];
     int has_slash = 0;
     /* A loop rather than `strchr`: the freestanding wasm shim declares only
      * the handful of string functions this file actually needed, and one
@@ -4814,7 +4833,7 @@ void code_runtime_link(CodeValue *out, const CodeValue *path, const char *name) 
         text = rooted;
     }
 
-    char err[256];
+    char err[2 * 4096 + 512];
     NativeHandle *nh = open_native(text, err, sizeof err);
     if (!nh) {
         fail(err);

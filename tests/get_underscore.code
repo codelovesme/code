@@ -1,0 +1,10 @@
+| `get _` takes no answer: it binds nothing, so it may be written on any
+| number of lines (the README's own example used it twice, and an outside
+| audit found that refused as shadowing).
+Ping { n ∈ Number } =>
+    return Pong { n = n }
+
+emit Ping { n = 1 } to this get _
+emit Ping { n = 2 } to this get _
+emit Ping { n = 3 } to this get answer
+assert answer.n = 3

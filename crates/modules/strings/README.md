@@ -8,8 +8,8 @@ Stateless: the same handlers, inputs and results on a machine and in a browser.
 | Echo | value (any, default null) | Unchanged value |
 | Split | value (string), separator (nonempty string) | Array of substrings; empty parts survive |
 | Join | value (array of strings), separator (string, may be empty) | Joined text |
-| Trim | value (string) | Remove leading/trailing ASCII whitespace |
-| Upper / Lower | value (string) | ASCII case conversion |
+| Trim | value (string) | Remove leading/trailing whitespace (Unicode's) |
+| Upper / Lower | value (string) | Unicode case conversion |
 | Length | value (string) | Unicode scalar count |
 | Contains / StartsWith / EndsWith | value, search (strings), ignore_case? (Bool, default false) | Bool |
 | IndexOf | value, search (strings), ignore_case? (Bool, default false) | First zero-based scalar position, or -1 |
@@ -28,8 +28,8 @@ units or visual graphemes: `a😀é` has length 3; `e` plus a combining accent
 has length 2. Slice can separate a combining mark from its base character.
 
 Search is literal, with no regular expressions. Contains/StartsWith/EndsWith
-match an empty search; IndexOf returns 0. `ignore_case` folds ASCII A-Z only:
-`ABC` matches `bc`, but `É` does not match `é`. Replace is case-sensitive,
+match an empty search; IndexOf returns 0. `ignore_case` folds every letter to its lower case,
+one character for one: `ABC` matches `bc`, `É` matches `é`, `İ` matches `i`. Replace is case-sensitive,
 refuses an empty search and treats replacement text literally (including `$`).
 For example, replacing `aa` with `b` in `aaa` gives `ba`.
 
@@ -52,9 +52,10 @@ multi-character separators now succeed, empty Join separators now succeed,
 and empty Split reports "Split requires a non-empty 'separator' field".
 Successful single-character behavior and other prior error messages remain.
 
-Case conversion leaves non-ASCII characters untouched. Trim removes only
-space, tab, newline, carriage return, form feed and vertical tab, leaving
-non-breaking spaces intact. Full Unicode case folding is separate work.
+Case conversion is Unicode's and not language-aware: `café` → `CAFÉ`,
+`Straße` → `STRASSE` (so Upper can lengthen text), `İ` lowers to `i` plus a
+combining dot, and `I` lowers to `i` in every language, Turkish included.
+Trim removes Unicode whitespace, the no-break space among it.
 
 Length now lives in strings for text and arrays for lists; core Length is
 gone. Index-context length remains in the language.
