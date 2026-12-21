@@ -7,9 +7,9 @@ link "native_modules/arrays.so" as a
 emit Length { value = "a😀é" } to s get counted
 assert counted.value = 3
 emit Upper { value = "éclair" } to s get upper
-assert upper.value = "éCLAIR"
+assert upper.value = "ÉCLAIR"
 emit Trim { value = "  x  " } to s get trimmed
-assert trimmed.value = "  x  "
+assert trimmed.value = "x"
 emit Split { value = "a😀😀b", separator = "😀" } to s get split
 assert split.value = ["a", "", "b"]
 emit Join { value = ["a", "b"], separator = "😀" } to s get joined
