@@ -1,0 +1,31 @@
+| A NaN range bound is refused, the same way interpreted and built: NaN
+| orders with nothing, so no clamp gives it one answer (an outside audit
+| found the two modes answering differently).
+big = 10000000000
+loop i over [1, 2, 3, 4, 5, 6]
+    big = big * big
+nan = big - big
+
+Cut { value ∈ Any, from ∈ Any, upto ∈ Any, shape ∈ String } =>
+    if shape = "closed"
+        return Cut { value = value[from, upto] }
+    if shape = "open_start"
+        return Cut { value = value(from, upto] }
+    if shape = "open_end"
+        return Cut { value = value[from, upto) }
+    return Cut { value = value[from, length) }
+
+loop shape over ["closed", "open_start", "open_end", "to_end"]
+    emit Cut { value = [10, 20, 30], from = nan, upto = 2, shape = shape } to this get a
+    assert a ∈ Exception
+    emit Cut { value = "abc", from = nan, upto = 2, shape = shape } to this get s
+    assert s ∈ Exception
+emit Cut { value = [10, 20, 30], from = 1, upto = nan, shape = "closed" } to this get b
+assert b ∈ Exception
+emit Cut { value = "abc", from = 1, upto = nan, shape = "closed" } to this get c
+assert c ∈ Exception
+assert c.message = b.message
+
+| Infinite bounds are still clamped, as before.
+emit Cut { value = [10, 20, 30], from = 1, upto = big, shape = "closed" } to this get d
+assert d.value = [20, 30]

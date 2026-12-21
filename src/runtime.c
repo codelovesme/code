@@ -1714,6 +1714,14 @@ void code_slice(CodeValue *out, const CodeValue *value, const CodeValue *from,
         fail(msg);
         return;
     }
+    /* NaN orders with nothing, so no clamp gives it one answer: refused,
+     * as interpreter.rs's `range_bound` refuses it. */
+    if (__builtin_isnan(from->number) || __builtin_isnan(to->number)) {
+        fail(__builtin_isnan(from->number)
+                 ? "a range's start must be a number, found NaN (not a number)"
+                 : "a range's end must be a number, found NaN (not a number)");
+        return;
+    }
     if (value->tag == CODE_STR) {
         if (__builtin_isfinite(from->number) && __builtin_isfinite(to->number)) {
             /* Find both character boundaries in one forward walk. A prefix
