@@ -4,7 +4,10 @@
 //! Every path a handler is given is resolved **inside** the base directory
 //! set by `Config`. A leading `/` is treated as base-relative, and a `..` that
 //! would climb above the base is an `Exception` — there is no way to name a
-//! file outside the sandbox.
+//! file outside the sandbox. A symbolic link on the way is followed only if
+//! it lands inside the base too: a link that leads out (or nowhere) is an
+//! `Exception`, so a link dropped into the base — by an unpacked archive, a
+//! clone, an upload — cannot carry a read or a write outside it.
 //!
 //! Handlers:
 //!
@@ -100,11 +103,11 @@ fn config(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
 }
 
 fn read_file(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
-    let (rel, full) = target(particle)?;
+    let (rel, full) = target(particle, Last::Follow)?;
     match fs::read(&full) {
         Ok(bytes) => {
-            let content = String::from_utf8(bytes)
-                .map_err(|_| format!("'{rel}' is not valid UTF-8"))?;
+            let content =
+                String::from_utf8(bytes).map_err(|_| format!("'{rel}' is not valid UTF-8"))?;
             let mut b = SlotBuffer::new(3);
             borrowed_str(b.slot_mut(0), c"FileContent");
             owned_str(b.slot_mut(1), &rel);
@@ -119,7 +122,7 @@ fn read_file(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
 }
 
 fn write_file(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
-    let (rel, full) = target(particle)?;
+    let (rel, full) = target(particle, Last::Follow)?;
     let content = find_field(particle, "content")
         .and_then(read_str)
         .ok_or("WriteFile requires a string 'content'")?;
@@ -134,7 +137,23 @@ fn write_file(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
         ".{}.tmp",
         full.file_name().and_then(|n| n.to_str()).unwrap_or("write")
     ));
-    fs::write(&tmp, content).map_err(|e| format!("cannot write '{rel}': {e}"))?;
+    // The temp name is predictable, so something already there (a link
+    // above all) is removed, and the file is made fresh: `create_new` is
+    // O_EXCL, which never follows a link.
+    match fs::remove_file(&tmp) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("cannot write '{rel}': {e}")),
+    }
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .and_then(|mut f| io::Write::write_all(&mut f, content.as_bytes()))
+        .map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("cannot write '{rel}': {e}")
+        })?;
     if let Err(e) = fs::rename(&tmp, &full) {
         let _ = fs::remove_file(&tmp);
         return Err(format!("cannot finalize '{rel}': {e}"));
@@ -150,7 +169,7 @@ fn write_file(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
 }
 
 fn delete_file(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
-    let (rel, full) = target(particle)?;
+    let (rel, full) = target(particle, Last::Itself)?;
     let existed = match fs::remove_file(&full) {
         Ok(()) => true,
         Err(e) if e.kind() == io::ErrorKind::NotFound => false,
@@ -161,7 +180,7 @@ fn delete_file(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> 
 }
 
 fn create_dir(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
-    let (rel, full) = target(particle)?;
+    let (rel, full) = target(particle, Last::Follow)?;
     fs::create_dir_all(&full).map_err(|e| format!("cannot create dir '{rel}': {e}"))?;
     let mut b = SlotBuffer::new(2);
     borrowed_str(b.slot_mut(0), c"CreateDirResult");
@@ -172,8 +191,14 @@ fn create_dir(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
 }
 
 fn remove_dir(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
-    let (rel, full) = target(particle)?;
-    let existed = if full.is_dir() {
+    let (rel, full) = target(particle, Last::Itself)?;
+    let link = fs::symlink_metadata(&full)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false);
+    let existed = if link {
+        fs::remove_file(&full).map_err(|e| format!("cannot remove link '{rel}': {e}"))?;
+        true
+    } else if full.is_dir() {
         fs::remove_dir_all(&full).map_err(|e| format!("cannot remove dir '{rel}': {e}"))?;
         true
     } else {
@@ -184,7 +209,8 @@ fn remove_dir(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
 }
 
 fn list_dir(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
-    let (rel, full) = target(particle)?;
+    let (rel, full) = target(particle, Last::Follow)?;
+    let base = base_path()?;
     let read = match fs::read_dir(&full) {
         Ok(rd) => rd,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -195,7 +221,13 @@ fn list_dir(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
     let mut entries: Vec<(String, bool)> = Vec::new();
     for entry in read.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+        let is_dir = match entry.file_type() {
+            Ok(t) if t.is_symlink() => fs::canonicalize(entry.path())
+                .map(|real| real.starts_with(&base) && real.is_dir())
+                .unwrap_or(false),
+            Ok(t) => t.is_dir(),
+            Err(_) => false,
+        };
         entries.push((name, is_dir));
     }
     entries.sort();
@@ -207,7 +239,11 @@ fn list_dir(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
         borrowed_str(e.slot_mut(0), c"DirEntry");
         owned_str(e.slot_mut(1), name);
         boolean(e.slot_mut(2), *is_dir);
-        object(buf.slot_mut(i as i64), &[c"_class", c"name", c"is_dir"], &mut e);
+        object(
+            buf.slot_mut(i as i64),
+            &[c"_class", c"name", c"is_dir"],
+            &mut e,
+        );
         e.release_all();
     }
     array(&mut list, &mut buf);
@@ -224,7 +260,7 @@ fn list_dir(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
 }
 
 fn exists(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
-    let (rel, full) = target(particle)?;
+    let (rel, full) = target(particle, Last::Follow)?;
     let mut b = SlotBuffer::new(5);
     borrowed_str(b.slot_mut(0), c"ExistsResult");
     owned_str(b.slot_mut(1), &rel);
@@ -246,15 +282,72 @@ fn exists(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
 
 /// The `path` field, and where it resolves to inside the sandbox. `Err` if
 /// `Config` has not run, `path` is missing, or the path would escape the base.
-fn target(particle: &CodeValue) -> Result<(String, PathBuf), String> {
+fn target(particle: &CodeValue, last: Last) -> Result<(String, PathBuf), String> {
     let raw = find_field(particle, "path")
         .and_then(read_str)
         .ok_or("this handler requires a string 'path'")?;
-    let guard = BASE.lock().unwrap_or_else(|e| e.into_inner());
-    let base = guard
-        .as_ref()
-        .ok_or("fs has no base — send Config { base_path } first")?;
-    Ok((raw.to_string(), contain(base, raw)?))
+    let base = base_path()?;
+    let full = contain(&base, raw)?;
+    links_stay_inside(&base, &full, last, raw)?;
+    Ok((raw.to_string(), full))
+}
+
+fn base_path() -> Result<PathBuf, String> {
+    BASE.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .ok_or_else(|| "fs has no base — send Config { base_path } first".to_string())
+}
+
+/// Whether the path's last part, if it is a link, is followed (read, write,
+/// list, check, make a directory) or acted on itself (delete, remove).
+#[derive(Clone, Copy, PartialEq)]
+enum Last {
+    Follow,
+    Itself,
+}
+
+/// Every link on the way from `base` to `full` must lead to a place inside
+/// `base`; a link that leads out, or to nothing, is refused. `full` is
+/// already inside `base` by name (`contain`); this makes it inside on disk.
+///
+/// The check and the use are two steps, so a program that can swap links in
+/// the base between them still races it; what this closes is a link that is
+/// simply there.
+fn links_stay_inside(base: &Path, full: &Path, last: Last, raw: &str) -> Result<(), String> {
+    let Ok(rest) = full.strip_prefix(base) else {
+        return Err(format!("path '{raw}' escapes the sandbox"));
+    };
+    let parts: Vec<_> = rest.components().collect();
+    let mut at = base.to_path_buf();
+    for (i, part) in parts.iter().enumerate() {
+        at.push(part);
+        let meta = match fs::symlink_metadata(&at) {
+            Ok(meta) => meta,
+            // Not there yet: nothing below it can be a link.
+            Err(_) => return Ok(()),
+        };
+        if !meta.file_type().is_symlink() {
+            continue;
+        }
+        if i + 1 == parts.len() && last == Last::Itself {
+            return Ok(());
+        }
+        match fs::canonicalize(&at) {
+            Ok(real) if real.starts_with(base) => {}
+            Ok(_) => {
+                return Err(format!(
+                    "path '{raw}' leads out of the sandbox through a link"
+                ))
+            }
+            Err(_) => {
+                return Err(format!(
+                    "path '{raw}' goes through a link that leads nowhere"
+                ))
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Resolve `raw` **inside** `base`. A leading `/` is dropped (paths are
@@ -325,6 +418,55 @@ mod tests {
             contain(base, "a/b/../c").unwrap(),
             Path::new("/srv/data/a/c")
         );
+    }
+
+    /// A fresh base with `secret.txt` beside it (outside), canonical.
+    fn scratch(name: &str) -> (PathBuf, PathBuf) {
+        let root =
+            std::env::temp_dir().join(format!("code-fs-links-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("base/inner")).unwrap();
+        fs::write(root.join("secret.txt"), "SECRET").unwrap();
+        let root = fs::canonicalize(root).unwrap();
+        (root.join("base"), root)
+    }
+
+    fn check(base: &Path, raw: &str, last: Last) -> Result<(), String> {
+        links_stay_inside(base, &contain(base, raw)?, last, raw)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_that_lead_out_are_refused() {
+        use std::os::unix::fs::symlink;
+        let (base, root) = scratch("out");
+        symlink(root.join("secret.txt"), base.join("f_link")).unwrap();
+        symlink(&root, base.join("d_link")).unwrap();
+        symlink(root.join("gone"), base.join("dangling")).unwrap();
+        assert!(check(&base, "f_link", Last::Follow).is_err());
+        assert!(check(&base, "d_link/secret.txt", Last::Follow).is_err());
+        assert!(check(&base, "d_link/new/escaped.txt", Last::Follow).is_err());
+        assert!(check(&base, "d_link", Last::Follow).is_err());
+        assert!(check(&base, "dangling", Last::Follow).is_err());
+        // Deleting a link removes the link: allowed; through it, not.
+        assert!(check(&base, "d_link", Last::Itself).is_ok());
+        assert!(check(&base, "d_link/secret.txt", Last::Itself).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_that_stay_inside_are_followed() {
+        use std::os::unix::fs::symlink;
+        let (base, root) = scratch("in");
+        fs::write(base.join("inner/a.txt"), "a").unwrap();
+        symlink(base.join("inner"), base.join("here")).unwrap();
+        symlink("inner/a.txt", base.join("rel_link")).unwrap();
+        assert!(check(&base, "here/a.txt", Last::Follow).is_ok());
+        assert!(check(&base, "rel_link", Last::Follow).is_ok());
+        assert!(check(&base, "here/not-yet/b.txt", Last::Follow).is_ok());
+        assert!(check(&base, "plain/new.txt", Last::Follow).is_ok());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
