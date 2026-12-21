@@ -51,7 +51,21 @@ Every `path` is resolved *relative to* `base_path`, always:
 | `""` | `<base>` itself (list it, check it) |
 
 `..` is allowed as long as the result stays inside; it is only refused when
-it would leave. This is a real change from the euglena `fs` organelle, whose
+it would leave.
+
+**Links.** A symbolic link on the way is followed only when it lands inside
+the base: a link that leads out, or to nothing, makes the call an
+`Exception` — reading, writing, making a directory, `Exists`, `ListDir`
+through it. So a link dropped into the base (by an unpacked archive, a
+clone, an upload) cannot carry a read or a write outside it. `DeleteFile`
+and `RemoveDir` on a link remove the link itself, never what it points at.
+`ListDir` reports a link as `is_dir` only when it leads to a directory
+inside. `WriteFile`'s temp file is created fresh (`O_EXCL`), so a link
+planted at its name is never followed.
+
+The check and the use are two steps: a program that can swap links inside
+the base while another reads it can still race them. The base is for one
+program's files; who may ask for which of them is that program's rule. This is a real change from the euglena `fs` organelle, whose
 path resolution returned an absolute path unchanged and had no `..` check —
 `ReadFile { path = "/etc/passwd" }` read `/etc/passwd`.
 
@@ -74,7 +88,7 @@ has strings and no byte type. A file whose bytes are not valid UTF-8 is a
 - **No `status_code` on results.** The organelle put HTTP status codes on
   every answer; nothing here speaks HTTP.
 
-**No `stat`, no permissions, no symlink control, no watching.** Each is its
+**No `stat`, no permissions, no making links, no watching.** Each is its
 own feature and none of the euglena apps needed them. `Exists` covers "is it
 there, and is it a file or a directory".
 
