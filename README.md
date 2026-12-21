@@ -817,7 +817,9 @@ assert n.value = 3
   [defines itself](#handlers).
 - **`to <alias>`** dispatches to a [linked module](#modules).
 - **`get <name>`** binds the result. Without it the result is discarded —
-  `get` is optional, and an emit sent for its effect names nothing.
+  `get` is optional, and an emit sent for its effect names nothing; `get _`
+  says the same thing out loud, and binds nothing, so it may be written on
+  any number of lines.
 
 `get` also takes a **field list**, the same one a
 [handler](#handlers) declares — the two sides of an emit ask the same

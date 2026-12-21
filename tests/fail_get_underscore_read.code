@@ -1,0 +1,6 @@
+| `_` from `get _` is not a name: reading it is an undefined variable.
+Ping =>
+    return Pong {}
+
+emit Ping to this get _
+x = _
