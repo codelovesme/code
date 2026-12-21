@@ -1,0 +1,19 @@
+| A failure's message is kept whole when built, as it is interpreted: a long
+| module path and the loader's reason both reach the program (an outside
+| audit found the built one cut at 255 bytes, losing the reason).
+link "native_modules/strings.so" as strs
+
+Load { p ∈ String } =>
+    link p as m
+    return Loaded {}
+
+name = "/tmp/"
+loop i over [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    name = name + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+name = name + ".so"
+emit Load { p = name } to this get r
+assert r ∈ Exception
+emit Contains { value = r.message, search = name } to strs get whole_path
+assert whole_path.value
+emit Contains { value = r.message, search = "File name too long" } to strs get reason
+assert reason.value
