@@ -253,31 +253,27 @@ mod handlers {
         Ok(())
     }
 
-    /// Remove leading and trailing whitespace (ASCII set). Interior whitespace
+    /// Remove leading and trailing whitespace — Unicode's, so a no-break
+    /// space (U+00A0) and the ideographic space go too. Interior whitespace
     /// is untouched — `Trim` trims, it does not collapse.
     fn trim(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
         let s = require_string(particle, "Trim")?;
-        let trimmed =
-            s.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c' | '\x0b'));
+        let trimmed = s.trim();
         make_result(out, c"TrimResult", |slot| owned_str(slot, trimmed));
         Ok(())
     }
 
-    /// ASCII case conversion shared by `Upper` and `Lower` — one loop, one flag,
-    /// no reason to write it twice.
+    /// Unicode case conversion shared by `Upper` and `Lower`: `café` → `CAFÉ`,
+    /// `αβγ` → `ΑΒΓ`, `Straße` → `STRASSE`. Not language-aware — `I` lowers
+    /// to `i` everywhere, Turkish included.
     fn case(out: &mut CodeValue, particle: &CodeValue, upper: bool) -> Result<(), String> {
         let class = if upper { "Upper" } else { "Lower" };
         let s = require_string(particle, class)?;
-        let converted: String = s
-            .chars()
-            .map(|c| {
-                if upper {
-                    c.to_ascii_uppercase()
-                } else {
-                    c.to_ascii_lowercase()
-                }
-            })
-            .collect();
+        let converted: String = if upper {
+            s.to_uppercase()
+        } else {
+            s.to_lowercase()
+        };
         make_result(
             out,
             if upper {
@@ -299,10 +295,7 @@ mod handlers {
                 .ok_or_else(|| format!("{class} requires a boolean 'ignore_case' field"))?,
         };
         let (value, needle) = if ignore_case {
-            (
-                Cow::Owned(value.to_ascii_lowercase()),
-                Cow::Owned(needle.to_ascii_lowercase()),
-            )
+            (Cow::Owned(fold(value)), Cow::Owned(fold(needle)))
         } else {
             (Cow::Borrowed(value), Cow::Borrowed(needle))
         };
@@ -325,6 +318,16 @@ mod handlers {
             }
         }
         Ok(())
+    }
+
+    /// One character for one character, each to its lower case (the first
+    /// of it, where lowering makes more than one: `İ` → `i`). Character for
+    /// character, so a position found in the folded text is the same
+    /// position in the text as given — which `IndexOf` answers in.
+    fn fold(text: &str) -> String {
+        text.chars()
+            .map(|c| c.to_lowercase().next().unwrap_or(c))
+            .collect()
     }
 
     fn replace(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {

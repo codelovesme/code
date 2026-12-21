@@ -1,7 +1,6 @@
-| `Upper`/`Lower` convert ASCII case. Non-letter bytes pass through
-| untouched, and the conversion is explicitly ASCII-only: the language has
-| no Unicode story yet, so the module says what it does instead of
-| pretending.
+| `Upper`/`Lower` convert case by Unicode's rules, not only ASCII's: an
+| outside audit found `café` upper-cased to `CAFé`. Not language-aware:
+| `I` lowers to `i` everywhere.
 link "native_modules/strings.so" as s
 emit Upper { value = "mixed CASE 123" } to s get u
 assert u = { _class = "UpperResult", value = "MIXED CASE 123" }
@@ -9,3 +8,22 @@ emit Lower { value = "MiXeD CaSe 123" } to s get l
 assert l = { _class = "LowerResult", value = "mixed case 123" }
 emit Upper { value = "already" } to s get a
 assert a = { _class = "UpperResult", value = "ALREADY" }
+emit Upper { value = "café naïve αβγ çğıöşü" } to s get accents
+assert accents.value = "CAFÉ NAÏVE ΑΒΓ ÇĞIÖŞÜ"
+emit Upper { value = "Straße" } to s get strasse
+assert strasse.value = "STRASSE"
+emit Lower { value = "ÇĞÖŞÜ ÉCLAIR" } to s get lowered
+assert lowered.value = "çğöşü éclair"
+
+| Trim takes Unicode whitespace, the no-break space among it.
+emit Trim { value = "  padded　" } to s get trimmed
+assert trimmed.value = "padded"
+
+| ignore_case folds every letter, one character for one, so IndexOf's
+| position is still the text's own.
+emit Contains { value = "CAFÉ", search = "café", ignore_case = true } to s get cafe
+assert cafe.value
+emit IndexOf { value = "İSTANBUL ŞEHRİ", search = "şehri", ignore_case = true } to s get at
+assert at.value = 9
+emit StartsWith { value = "İstanbul", search = "is", ignore_case = true } to s get starts
+assert starts.value
