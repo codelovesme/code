@@ -2054,7 +2054,7 @@ difference in what a program *computes*.
 
 ## Tests
 
-`code test` interprets every `*.code` file under `./tests` and reports it.
+`code test` runs every `*.code` file under `./tests`, interpreted and built, and reports it.
 There is nothing to declare and no framework to learn: a fixture passes by
 running to the end, and a fixture whose file name starts with `fail_` passes
 by *not* getting there.
@@ -2064,11 +2064,18 @@ $ code test
 ok    tests/loops.code
 ok    tests/fail_type_mismatch.code
 FAIL  tests/handlers.code
-      assertion failed
-       --> tests/handlers.code:12:1
-        |
-     12 | assert reply.text = "hi"
-        | ^
+      interpreted:
+        error: assertion failed
+         --> tests/handlers.code:12:1
+          |
+       12 | assert reply.text = "hi"
+          | ^
+      compiled:
+        error: assertion failed
+         --> tests/handlers.code:12:1
+          |
+       12 | assert reply.text = "hi"
+          | ^
 
 2 passed, 1 failed
 ```
@@ -2077,10 +2084,10 @@ That is the same convention this repository's own suite runs on, and it works
 because `assert` is already the language's way of saying what should hold — a
 test is just a program, so a runner only has to say which programs stopped.
 
-It interprets, and does not also build. This repository's own suite runs its
-fixtures through both output modes, because those fixtures exist to prove the
-two modes agree; *your* fixtures assert what your program computes, and are
-entitled to assume what the language already guarantees.
+Each fixture runs twice: interpreted, and built and run with
+`CODE_CHECK_LEAKS` on. It passes only when both runs do what its name says,
+so a difference between the two modes, or a built program that ends still
+owning memory, fails the test even when every `assert` holds.
 
 A path may be a directory (walked for `*.code`) or a single fixture. `link`
 resolves relative to the file doing the linking, so a fixture under `tests/`

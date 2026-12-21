@@ -607,14 +607,11 @@ const TESTS_DIR: &str = "tests";
 /// file, and reading the `fail_` prefix are all things `code` already knows
 /// how to do, and every project that has fixtures wants the same answer.
 ///
-/// **It interprets, and does not also build — deliberately.**
-/// `tests/run_language_tests.rs` runs this repository's own fixtures through
-/// *both* output modes, because those fixtures exist to prove the two modes
-/// agree. The fixtures this command runs are somebody's *application* tests:
-/// they assert what their program computes, and they are entitled to assume
-/// what the language already guarantees. Compiling each one to check the same
-/// assertion twice would double the wait to re-prove a property that is not
-/// theirs to prove.
+/// **Both ways: interpreted, and built with `CODE_CHECK_LEAKS`.** Fixtures
+/// assert what an application computes; running them through both output
+/// modes also catches what the language promises and an application relies
+/// on — the two modes agreeing, and a built program not leaking — before it
+/// ships (see `run_fixture_compiled`).
 fn cmd_test(args: Vec<String>) -> ExitCode {
     if let Some(unknown) = args.iter().find(|a| a.starts_with('-')) {
         eprintln!("error: code test takes paths, not '{unknown}'");
@@ -718,9 +715,14 @@ fn cmd_test(args: Vec<String>) -> ExitCode {
 /// failing one shows what it said, verbatim: that text is the diagnostic,
 /// and re-wording it here would only hide it.
 fn run_fixture(exe: &Path, file: &Path) -> Result<(), String> {
+    // `--interpret`, explicitly: a plain `code run` compiles (and caches)
+    // by default, which would make this a second compiled run under the
+    // "interpreted" label and leave the interpreter untested.
     let out = std::process::Command::new(exe)
         .arg("run")
+        .arg("--interpret")
         .arg(file)
+        .env_remove("CODE_RUN")
         .output()
         .map_err(|e| format!("cannot run '{}': {e}", exe.display()))?;
     if out.status.success() {
