@@ -311,7 +311,10 @@ A `$` that is not followed by an identifier is a lex error, not literal
 text — so a stray dollar is reported rather than silently printed.
 
 **Fields are read, as deep as they are written**: `"$box.lid.colour"` is the
-colour. A field that is not there is null, exactly as `.` is outside a string.
+colour. It reads exactly as `.` does outside a string: a field that is not
+there is null (`"$box.lid"` on an empty box is `"null"`), and reading a field
+of that null is an error (`"$box.lid.colour"` on an empty box stops, as
+`box.lid.colour` would). Check the level above first when it may be absent.
 Until 1.8.7 only the name was read and `.lid` was left as literal text, which
 nobody ever meant and which said nothing about it.
 
