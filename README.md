@@ -113,6 +113,7 @@ code run program.code                      # run a file (built and cached first)
 code run                                   # ...or a project: ./main.code
 code run --interpret                       # interpret instead (CODE_RUN=interpret)
 code run --strict                          # refuse errors `code check` can prove first
+code run program.code -- notes.txt --all   # words for the program: `env`'s Args reads them
 code build program.code                    # -> ./build/program
 code build                                 # -> ./build/<this directory>
 code build --strict                        # check before writing an artifact
@@ -324,7 +325,8 @@ there is no `"$a + b"` and no `"$items[0]"`.
 
 A **String** splices in bare; every other type renders as compact JSON, which
 means a string *nested* inside an interpolated array or object keeps its
-quotes. Interpolation is total — no value is uninterpolable.
+quotes, and its control characters are escaped, so the text is JSON a reader
+takes back. Interpolation is total — no value is uninterpolable.
 
 ```
 s = "hi"
@@ -354,7 +356,7 @@ the real spellings, and `==`, `!=`, `<=`, `>=` are rejected with a message
 saying so. The only two-character operator in the language is `+=`.
 
 `=` is both the equality operator and the separator in `x = …`.
-They cannot collide: a statement's `[let] NAME =` prefix is consumed before
+They cannot collide: a statement's `NAME =` prefix is consumed before
 expression parsing starts, so every `=` the expression grammar sees is an
 equality.
 
@@ -366,8 +368,12 @@ comparing them is an error. Equality (`= ≠`) is the opposite: defined for any
 two values, so mismatched types are simply unequal — see
 [Equality](#equality) for how it reads a container. `- * /` require Numbers;
 `and`/`or`/`not` require Bools; a type mismatch is an error, in both modes.
-`+` is the exception — see below. Division by zero is an error too — the
-value model is JSON, which has no way to spell infinity.
+`+` is the exception — see below. Division by zero is an error too. A
+result too large for a Number is not: it is an infinity (and `inf - inf` is
+NaN, which equals nothing, itself included), printed `inf` and `NaN` on its
+own and `null` inside a list or an object, since JSON has no way to spell
+either. A number *written* too large — in the source, or in text `json` reads
+— is an error.
 
 "An error" here means what it means everywhere in this language: the frame
 ends and answers with an `Exception`, rather than the program stopping. See
@@ -1055,8 +1061,9 @@ the other side of an [emit](#emit).
 The rest of the rules:
 
 - **Top level only**, like `link` — dispatch is one program-wide table, and
-  a linked module's handlers join it. A second definition of the same class
-  is an error.
+  a linked source file's handlers join it: `to this` reaches a handler in any
+  of a program's files, whichever of them links which. A second definition of
+  the same class is an error.
 - **`return` must yield a particle**, so every result has a class to test
   with `∈`. A body that never returns yields null, which is fine: plenty of
   handlers exist for their effect rather than their answer.
@@ -1289,7 +1296,9 @@ which half of a module is public.
 **A link has a direction, and now it is a wall in both directions.** A module
 cannot name anything in the file that linked it, and does not know it was
 linked at all; nothing of its own travels up either. Its one way back up is
-`emit ... to base`, which reaches handlers, never names.
+`emit ... to base`, which reaches handlers, never names — and only those
+written in the file that linked it. A handler in another file the same
+program links is reached with `to this`, and `to base` answers null for it.
 
 That world is the module's, and it is where its handlers live:
 
@@ -1992,12 +2001,10 @@ Each of these is a decision, not an omission waiting to be filled:
 - **No shared mutation.** `fish.x = 1` changes the variable `fish`, never a
   value anything else holds: there are no references, so nothing can change
   under you.
-- **No type checking.** There are no type keywords, and a declaration that
-  names a type (`let port ∈ Number = 8080`) is read and dropped — it is there
-  for whoever reads the line, and it can be wrong the way a comment can be
-  wrong.
 - **No core I/O.** Reaching the outside world goes through a module, which
   keeps the runtime itself small and the dependency explicit in the source.
+  Printing and standard input are `console`'s (`Print`, `ReadLine`,
+  `ReadAll`), a program's arguments `env`'s (`Args`).
 
 Everything currently known to be missing or imperfect is written up, one file
 per task, in [`docs/todo/`](docs/todo).

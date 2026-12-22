@@ -8,16 +8,16 @@ with your provider's SMTP settings, then `Send`.
 link "mailer.so" as mail
 
 emit Config {
-    host = "email-smtp.us-east-1.amazonaws.com",
-    username = "${SMTP_USER}",
-    password = "${SMTP_PASS}",
+    host = "email-smtp.us-east-1.amazonaws.com"
+    username = "<SMTP_USER>"
+    password = "<SMTP_PASS>"
     from = "no-reply@myapp.com"
 } to mail get c
 assert c.ok
 
 emit Send {
-    recipient = "user@example.com",
-    subject = "Welcome",
+    recipient = "user@example.com"
+    subject = "Welcome"
     html = "<h1>Hi</h1><p>Thanks for signing up.</p>"
 } to mail get _
 ```

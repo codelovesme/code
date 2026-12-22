@@ -11,6 +11,7 @@ Stateless: the same handlers, inputs and results on a machine and in a browser.
 | Trim | value (string) | Remove leading/trailing whitespace (Unicode's) |
 | Upper / Lower | value (string) | Unicode case conversion |
 | Length | value (string) | Unicode scalar count |
+| Characters | value (string) | Array of the text's characters, in order |
 | Contains / StartsWith / EndsWith | value, search (strings), ignore_case? (Bool, default false) | Bool |
 | IndexOf | value, search (strings), ignore_case? (Bool, default false) | First zero-based scalar position, or -1 |
 | Replace | value, search, replacement (strings) | All literal, non-overlapping matches replaced |
@@ -23,9 +24,13 @@ Missing required fields and wrong types are errors. Optional fields default
 only when absent; explicit null is an error. Echo is the exception: it accepts
 any value, including null.
 
-Length, IndexOf, Slice and Pad count Unicode scalars, not UTF-8 bytes, UTF-16
+Length, Characters, IndexOf, Slice and Pad count Unicode scalars, not UTF-8 bytes, UTF-16
 units or visual graphemes: `a😀é` has length 3; `e` plus a combining accent
 has length 2. Slice can separate a combining mark from its base character.
+
+To walk a long text, loop over its Characters: `text[i]` finds its place from
+the start of the text each time, so indexing every position of a long one
+takes time in proportion to the square of its length.
 
 Search is literal, with no regular expressions. Contains/StartsWith/EndsWith
 match an empty search; IndexOf returns 0. `ignore_case` folds every letter to its lower case,

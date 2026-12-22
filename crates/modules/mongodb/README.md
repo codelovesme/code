@@ -6,7 +6,7 @@ and a key/value shortcut for the common "one blob per key" case.
 ```code
 link "mongodb.so" as db
 
-emit Config { url = "${MONGO_URI}", database = "myapp" } to db get c
+emit Config { url = "<MONGO_URI>", database = "myapp" } to db get c
 assert c.ok
 
 emit Insert { collection = "events", doc = { kind = "signup", user = "u1" } } to db get _

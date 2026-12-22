@@ -6,10 +6,9 @@ link "dom.so" as dom
 link "storage.so" as store
 
 | A launcher: the reader picks an application, and it opens in the panel.
-Open { app } => {
+Open { app } =>
     emit Load { app = app, url = "/apps/$app.wasm", into = "#panel" } to guest get r
     return r
-}
 ```
 
 That is a whole shell. It signs in once, keeps the token where it keeps
@@ -22,20 +21,15 @@ opt-in:
 
 ```code
 | The demo may run, but it remembers nothing between visits.
-Offer { app, name } => {
-    if app = "demo" {
-        if name = "storage" {
-            return Offered { }
-        }
-    }
-}
+Offer { app, name } =>
+    if app = "demo"
+        if name = "storage"
+            return Offered {}
 
-Module { app, name, particle } => {
-    if particle._class = "Get" {
+Module { app, name, particle } =>
+    if particle._class = "Get"
         return GetResult { value = null }
-    }
     return SetResult { ok = true }
-}
 ```
 
 ## The handlers

@@ -12,9 +12,9 @@ emit StopRecording to media
 
 | The recording arrives on its own, because it did not exist when it was
 | asked for.
-Recorded { audio_base64, format, ms } => {
+Recorded { audio_base64, format, ms } =>
     | …hand it to whatever wants it
-}
+    return Noted {}
 ```
 
 ## The handlers

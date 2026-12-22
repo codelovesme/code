@@ -573,6 +573,15 @@ pub fn tokenize(src: &str) -> Result<Lexed, Located> {
             let n: f64 = text
                 .parse()
                 .map_err(|_| Located::at(start, format!("invalid number literal '{text}'")))?;
+            if !n.is_finite() {
+                return Err(Located::at(
+                    start,
+                    format!(
+                        "a number of {} digits is larger than a Number can hold",
+                        text.len()
+                    ),
+                ));
+            }
             tokens.push(Token::Number(n));
             starts.push(start as u32);
             ends.push(i as u32);

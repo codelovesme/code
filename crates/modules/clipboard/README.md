@@ -9,6 +9,7 @@ assert copied.ok
 CopyFailed { reason } =>
     | the browser said no after the fact — outside a click, or on an
     | insecure page
+    return Noted {}
 ```
 
 ## The handlers

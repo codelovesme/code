@@ -19,6 +19,7 @@ assert l.ok
 ```
 Get     { name, default? } → EnvResult { name, value, found }
 Require { name }           → EnvResult, or an Exception when it is unset
+Args    {}                 → ArgsResult { value } — the words the program was started with
 Config  { file }           → ConfigResult { ok, file, names } — optional, see below
 ```
 
@@ -35,8 +36,7 @@ get any other way.
 
 ## The default says how to read it
 
-There are no type keywords in this language and this module invents none. The
-kind of the `default` decides how the variable is read:
+The kind of the `default` decides how the variable is read:
 
 | `default` | read as |
 |---|---|
@@ -63,10 +63,23 @@ cannot run without:
 
 ```code
 emit Require { name = "DATABASE_URL" } to env get db
-if db ∈ Exception {
+if db ∈ Exception
     | say so and stop, rather than starting half-configured
-}
+    assert false
 ```
+
+## Arguments
+
+```code
+link "env.so" as env
+emit Args {} to env get args
+name = "world"
+if args.value ≠ [], name = args.value[0]
+```
+
+`./hello ada` and `code run hello.code -- ada` both give `["ada"]`: a list of
+texts, the program's own name not among them. Words only — what `--flag` means
+is the program's to decide. An application held inside a host sees the host's.
 
 ## Deliberately not here
 
@@ -75,12 +88,9 @@ if db ∈ Exception {
   module. It would be a way to write something nobody can read.
 - **No `List`.** Enumerating the environment is how a secret ends up in a log.
   Ask for what you need by name.
-- **No `.env` file loading.** That is a file-format decision and a filesystem
-  capability, neither of which is this module's business. The shell, systemd,
-  Docker and every CI runner already put variables in the environment; this
-  reads what they put there.
-- **No CLI arguments.** Same idea, different source — `Args` wants its own
-  module, and the CLI has no way to pass arguments through to a program yet.
+- **No `.env` file unless asked.** The shell, systemd, Docker and every CI
+  runner already put variables in the environment, and this reads what they
+  put there; a file is read only when `Config { file }` names one.
 
 ## A note on capability
 

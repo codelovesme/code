@@ -8,12 +8,11 @@ handlers, and sends back whatever they returned.
 ```code
 link "net_server.so" as net
 
-Ping { value } => {
+Ping { value } =>
     return Pong { value = value }
-}
 
 emit Config { port = 9000 } to net get _
-emit Listen { } to net get l
+emit Listen {} to net get l
 assert l.ok
 ```
 
@@ -72,10 +71,9 @@ a handler, which means a sender can ask the program
 to shut itself down:
 
 ```code
-Quit { } => {
-    emit Stop { } to net get _
-    return Bye { }
-}
+Quit {} =>
+    emit Stop {} to net get _
+    return Bye {}
 ```
 
 `accept()` blocks with no portable interrupt, so `Stop` opens a connection to
@@ -92,24 +90,24 @@ allows — a handler may emit to another, as long as the call graph stays
 acyclic (see `src/handlers.rs`):
 
 ```code
-Impulse { token, particle } => {
+Impulse { token, particle } =>
     emit Decode { token = token } to jwt get who
-    if not who.valid { return Denied { reason = "bad token" } }
+    if not who.valid
+        return Denied { reason = "bad token" }
 
     | The allow-list: the classes this program offers, and what each needs.
-    if particle._class = "Ping" {
+    if particle._class = "Ping"
         emit DoPing { user = who.sub } to this get r
         return r
-    }
-    if particle._class = "Report" {
-        if who.role ≠ "admin" { return Forbidden { } }
-        emit DoReport { } to this get r
+    if particle._class = "Report"
+        if who.role ≠ "admin"
+            return Forbidden {}
+        emit DoReport {} to this get r
         return r
-    }
     return Unknown { class = particle._class }
-}
 
-DoPing { user } => { … }
+DoPing { user } =>
+    …
 ```
 
 **Name the classes you offer; do not emit what arrived.** `emit particle to

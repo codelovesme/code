@@ -417,9 +417,13 @@ impl fmt::Display for Value {
     /// format for free, since every value already lives in JSON's value
     /// space.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Inside a list or an object the text is JSON, which cannot spell NaN
+        // or an infinity: `null`, as `json` and `runtime.c` write them.
+        let nested = matches!(self, Value::Array(_) | Value::Object(_));
         let mut stack = vec![Step::Value(self)];
         while let Some(step) = stack.pop() {
             match step {
+                Step::Value(Value::Number(n)) if nested && !n.is_finite() => f.write_str("null")?,
                 Step::Punct(s) => f.write_str(s)?,
                 Step::Key(key) => {
                     write_json_string(f, key)?;
@@ -466,6 +470,12 @@ fn write_json_string(f: &mut fmt::Formatter<'_>, s: &str) -> fmt::Result {
             '\\' => write!(f, "\\\\")?,
             '\n' => write!(f, "\\n")?,
             '\t' => write!(f, "\\t")?,
+            '\r' => write!(f, "\\r")?,
+            '\u{8}' => write!(f, "\\b")?,
+            '\u{c}' => write!(f, "\\f")?,
+            // Every other control character, or the text is not JSON. The
+            // same spellings as `runtime.c`'s `json_text_string`.
+            c if c < ' ' => write!(f, "\\u{:04x}", c as u32)?,
             c => write!(f, "{c}")?,
         }
     }

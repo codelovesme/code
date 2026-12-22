@@ -9,14 +9,14 @@ can send without a mailbox and a password existing anywhere.
 link "azure_mailer.so" as mail
 
 emit Config {
-    connection_string = "${AZURE_EMAIL_CONNECTION_STRING}",
+    connection_string = "<AZURE_EMAIL_CONNECTION_STRING>"
     from = "DoNotReply@example.com"
 } to mail get c
 assert c.ok
 
 emit Send {
-    recipient = "reader@example.com",
-    subject = "Welcome",
+    recipient = "reader@example.com"
+    subject = "Welcome"
     html = "<h1>Hi</h1><p>Thanks for signing up.</p>"
 } to mail get r
 assert r.ok

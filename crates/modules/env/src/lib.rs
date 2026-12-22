@@ -7,6 +7,7 @@
 //!
 //! - `Get { name, default? }` → `EnvResult { name, value, found }`
 //! - `Require { name }` → `EnvResult` or an `Exception` when it is unset
+//! - `Args` → `ArgsResult { value }` — the words the program was started with
 //! - `Config { file }` → `ConfigResult { ok, file, names }` — optional: this
 //!   link answers from that `.env` file instead of the process environment
 //!
@@ -99,8 +100,35 @@ fn dispatch(instance: &Instance, out: &mut CodeValue, particle: &CodeValue) {
         Some("Config") => config(instance, out, particle),
         Some("Get") => get(instance, out, particle, false),
         Some("Require") => get(instance, out, particle, true),
+        Some("Args") => args(out),
         _ => null(out),
     })
+}
+
+/// The words after the program's own name. Under `code run --interpret` this
+/// process is `code`, whose own words come first: it says how many in
+/// `CODE_ARGS_FROM`, beside its process id, so that a program it starts does
+/// not take the note for its own.
+fn args(out: &mut CodeValue) {
+    let skip = env::var("CODE_ARGS_FROM")
+        .ok()
+        .and_then(|note| {
+            let (pid, from) = note.split_once(':')?;
+            (pid == std::process::id().to_string()).then_some(from.parse().ok()?)
+        })
+        .unwrap_or(1usize);
+    let words: Vec<String> = env::args_os()
+        .skip(skip)
+        .map(|word| word.to_string_lossy().into_owned())
+        .collect();
+    let mut buf = SlotBuffer::new(words.len());
+    for (i, word) in words.iter().enumerate() {
+        owned_str(buf.slot_mut(i as i64), word);
+    }
+    make_result(out, c"ArgsResult", |slot| {
+        array(slot, &mut buf);
+        buf.release_all();
+    });
 }
 
 /// `Config { file }`: from now on this link answers from `file` only.

@@ -4,7 +4,7 @@ The language already renders any value as compact JSON through string
 interpolation:
 
 ```code
-let payload = { ok = true, items = [1, 2] }
+payload = { ok = true, items = [1, 2] }
 assert "$payload" = "{\"ok\":true,\"items\":[1,2]}"
 ```
 
@@ -74,11 +74,10 @@ nested one — so `Stringify { value = received }` gives the data a program is
 carrying, not the plumbing:
 
 ```code
-Handle { id } => {
+Handle { id } =>
     | `received` here is `{ _class = "Handle", id = … }`
     emit Stringify { value = received } to json get s
     | s.value is `{"id":…}`, no _class
-}
 ```
 
 No other `_`-prefixed key is touched. A `_id` from a database row survives a
@@ -96,16 +95,15 @@ The value model is JSON's, so there is one number type (`f64`).
   exactly as it would anywhere else in the language.
 - No `NaN`/`Infinity`: JSON cannot spell them, so a non-finite number
   serializes as `null` rather than failing the whole document. `Parse` never
-  produces one — the JSON grammar has no syntax for it.
+  produces one: a number too large to hold (`1e999`) is refused.
 
 ## Field order
 
 `Stringify` preserves the order a program's fields were written
 (`{ z = 1, a = 2 }` → `{"z":1,"a":2}`), and `Parse` preserves a document's
 order. This is what keeps `Stringify` in step with interpolation, whose
-output is also in declaration order — and it matters here because the
-language compares objects field-by-field *in order*, so a reordered round
-trip would not be equal to the original.
+output is also in declaration order. Equality does
+not depend on it: two objects with the same fields are equal in any order.
 
 ## The decisions, and why
 
