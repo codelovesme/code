@@ -1,6 +1,6 @@
 "$code_cli" init hello
 cd hello
-CODE_MODULE_RELEASE=https://github.com/codelovesme/code/releases/tag/v2.38.0 \
+CODE_MODULE_RELEASE=https://github.com/codelovesme/code/releases/tag/v2.40.0 \
     "$code_cli" install console
 cat > main.code <<'CODE'
 __HOME_CODE__
