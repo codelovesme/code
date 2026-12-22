@@ -19,6 +19,7 @@ assert l.ok
 ```
 Get     { name, default? } → EnvResult { name, value, found }
 Require { name }           → EnvResult, or an Exception when it is unset
+Args    {}                 → ArgsResult { value } — the words the program was started with
 Config  { file }           → ConfigResult { ok, file, names } — optional, see below
 ```
 
@@ -67,6 +68,19 @@ if db ∈ Exception
     assert false
 ```
 
+## Arguments
+
+```code
+link "env.so" as env
+emit Args {} to env get args
+name = "world"
+if args.value ≠ [], name = args.value[0]
+```
+
+`./hello ada` and `code run hello.code -- ada` both give `["ada"]`: a list of
+texts, the program's own name not among them. Words only — what `--flag` means
+is the program's to decide. An application held inside a host sees the host's.
+
 ## Deliberately not here
 
 - **No `Set`.** A program setting a variable in its own process affects only
@@ -77,8 +91,6 @@ if db ∈ Exception
 - **No `.env` file unless asked.** The shell, systemd, Docker and every CI
   runner already put variables in the environment, and this reads what they
   put there; a file is read only when `Config { file }` names one.
-- **No CLI arguments.** Same idea, different source — `Args` wants its own
-  module, and the CLI has no way to pass arguments through to a program yet.
 
 ## A note on capability
 

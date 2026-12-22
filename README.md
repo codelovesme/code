@@ -113,6 +113,7 @@ code run program.code                      # run a file (built and cached first)
 code run                                   # ...or a project: ./main.code
 code run --interpret                       # interpret instead (CODE_RUN=interpret)
 code run --strict                          # refuse errors `code check` can prove first
+code run program.code -- notes.txt --all   # words for the program: `env`'s Args reads them
 code build program.code                    # -> ./build/program
 code build                                 # -> ./build/<this directory>
 code build --strict                        # check before writing an artifact
@@ -2002,6 +2003,8 @@ Each of these is a decision, not an omission waiting to be filled:
   under you.
 - **No core I/O.** Reaching the outside world goes through a module, which
   keeps the runtime itself small and the dependency explicit in the source.
+  Printing and standard input are `console`'s (`Print`, `ReadLine`,
+  `ReadAll`), a program's arguments `env`'s (`Args`).
 
 Everything currently known to be missing or imperfect is written up, one file
 per task, in [`docs/todo/`](docs/todo).

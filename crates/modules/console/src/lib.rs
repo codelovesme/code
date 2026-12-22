@@ -9,6 +9,13 @@
 //! - `Print` — `{ value = … }`, renders one line and answers
 //!   `PrintResult` carrying how many characters landed on the wire, so a
 //!   program can `assert` that the print happened.
+//! - `ReadLine` — waits for one line of standard input and answers
+//!   `ReadLineResult { value, found }`: the line without its ending, or
+//!   `found = false` (and an empty `value`) once there is no more.
+//! - `ReadAll` — `ReadAllResult { value }`, everything left on standard input.
+//!
+//! The two that read are a machine's only: a page has no standard input, and
+//! they answer null there, as a class this module does not have.
 //!
 //! **Where the line goes depends on where the program is running**, and that
 //! is the whole of the difference between the two builds. On a machine it is
@@ -85,9 +92,14 @@ mod machine {
     unsafe fn dispatch(out: *mut CodeValue, particle: *const CodeValue) {
         let particle = &*particle;
         guarded(&mut *out, "console", |out| {
-            if read_field_str(particle, "_class") != Some("Print") {
-                null(out);
-                return;
+            match read_field_str(particle, "_class") {
+                Some("Print") => {}
+                Some("ReadLine") => return read_line(out),
+                Some("ReadAll") => return read_all(out),
+                _ => {
+                    null(out);
+                    return;
+                }
             }
             // A field the particle does not carry is null, and null renders as
             // "null" like any other value — `Print { }` is `Print { value =
@@ -105,6 +117,54 @@ mod machine {
             // that `render` keeps ASCII except for a string the caller supplied.
             make_result(out, c"PrintResult", |slot| number(slot, line.len() as f64));
         })
+    }
+
+    fn read_line(out: &mut CodeValue) {
+        use std::io::BufRead;
+        let mut bytes = Vec::new();
+        let read = std::io::stdin().lock().read_until(b'\n', &mut bytes);
+        let Some(line) = input_text(out, read, bytes) else {
+            return;
+        };
+        let found = !line.is_empty();
+        let line = line.strip_suffix('\n').unwrap_or(&line);
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let mut b = SlotBuffer::new(3);
+        borrowed_str(b.slot_mut(0), c"ReadLineResult");
+        owned_str(b.slot_mut(1), line);
+        boolean(b.slot_mut(2), found);
+        object(out, &[c"_class", c"value", c"found"], &mut b);
+        b.release_all();
+    }
+
+    fn read_all(out: &mut CodeValue) {
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        let read = std::io::stdin().lock().read_to_end(&mut bytes);
+        if let Some(text) = input_text(out, read, bytes) {
+            make_result(out, c"ReadAllResult", |slot| owned_str(slot, &text));
+        }
+    }
+
+    /// What was read, as a text — or an `Exception` in `out` and `None` when
+    /// it could not be read or is not one: a text here is UTF-8 and ends at
+    /// its first zero byte, and half an input would be a wrong answer.
+    fn input_text(
+        out: &mut CodeValue,
+        read: std::io::Result<usize>,
+        bytes: Vec<u8>,
+    ) -> Option<String> {
+        if let Err(e) = read {
+            exception(out, "console", &format!("cannot read standard input: {e}"));
+            return None;
+        }
+        match String::from_utf8(bytes) {
+            Ok(text) if !text.contains('\0') => Some(text),
+            _ => {
+                exception(out, "console", "standard input is not text (UTF-8)");
+                None
+            }
+        }
     }
 
     /// Render a value the way a person expects to read it: strings bare (they

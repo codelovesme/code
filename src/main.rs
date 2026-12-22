@@ -21,8 +21,9 @@ fn main() -> ExitCode {
     // `-h`/`--help` anywhere after the command asks about *that* command, so
     // it is answered before the command's own arguments are parsed — a help
     // flag should never have to be in the right position, and asking for help
-    // is never an error (stdout, exit 0).
-    if rest.iter().any(|a| a == "-h" || a == "--help") {
+    // is never an error (stdout, exit 0). After `--` it is the program's.
+    let ours = rest.iter().take_while(|a| *a != "--");
+    if ours.into_iter().any(|a| a == "-h" || a == "--help") {
         println!("{}", help_for(&command));
         return ExitCode::SUCCESS;
     }
@@ -43,8 +44,10 @@ fn main() -> ExitCode {
             let mut path = None;
             let mut strict = false;
             let mut interpret = std::env::var("CODE_RUN").is_ok_and(|v| v == "interpret");
-            for arg in args {
+            // What follows `--` is the program's own, unread here.
+            for arg in args.by_ref() {
                 match arg.as_str() {
+                    "--" => break,
                     "--strict" => strict = true,
                     "--interpret" => interpret = true,
                     unknown if unknown.starts_with('-') => {
@@ -58,6 +61,7 @@ fn main() -> ExitCode {
                     _ => path = Some(arg),
                 }
             }
+            let words: Vec<String> = args.collect();
             let path = path.unwrap_or_else(|| ".".to_string());
             match entry_point(&path) {
                 Ok(entry) => {
@@ -68,9 +72,9 @@ fn main() -> ExitCode {
                         }
                     }
                     if interpret {
-                        run_file(&entry)
+                        run_interpreted(&entry, &words)
                     } else {
-                        run_built(&entry)
+                        run_built(&entry, &words)
                     }
                 }
                 Err(message) => {
@@ -211,12 +215,13 @@ fn main() -> ExitCode {
 /// gains a flag and a command that gains a line of help are the same edit.
 fn help_for(command: &str) -> &'static str {
     match command {
-        "run" => "usage: code run [path] [--strict] [--interpret]\n\nRuns a file, or a project's main.code. Defaults to `.`. `link` \
+        "run" => "usage: code run [path] [--strict] [--interpret] [-- argument...]\n\nRuns a file, or a project's main.code. Defaults to `.`. `link` \
 resolves relative to the file doing the linking. The program is built first and
 the build kept in the shared cache (`code cache`), so running it again starts
 at once; where it cannot be built (no LLVM, no linker) it is interpreted.
 --interpret (or CODE_RUN=interpret) always interprets. --strict refuses errors
-that `code check` can prove before the program runs.",
+that `code check` can prove before the program runs. What follows `--` is given
+to the program, which reads it with the `env` module's `Args`.",
         "build" => BUILD_HELP,
         "install" | "uninstall" | "list" | "module" => MODULE_HELP,
         // Reachable as `code help init` too: someone who knows the command
@@ -1664,17 +1669,17 @@ fn artifact_name(stem: &str, target: BuildTarget) -> String {
 /// cannot be built here (no LLVM in this build, no linker, a program the
 /// compiler refuses) is interpreted instead, so its errors read exactly as
 /// they always have.
-fn run_built(path: &str) -> ExitCode {
+fn run_built(path: &str, words: &[String]) -> ExitCode {
     #[cfg(feature = "llvm")]
     if let Some(exe) = code::run_executable(Path::new(path)) {
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
-            let e = std::process::Command::new(&exe).exec();
+            let e = std::process::Command::new(&exe).args(words).exec();
             eprintln!("note: could not start the built program ({e}); interpreting it");
         }
         #[cfg(not(unix))]
-        match std::process::Command::new(&exe).status() {
+        match std::process::Command::new(&exe).args(words).status() {
             Ok(status) => {
                 return match status.code() {
                     Some(code) => ExitCode::from(code as u8),
@@ -1684,6 +1689,15 @@ fn run_built(path: &str) -> ExitCode {
             Err(e) => eprintln!("note: could not start the built program ({e}); interpreting it"),
         }
     }
+    run_interpreted(path, words)
+}
+
+/// Interprets here, in this process — whose arguments are `code`'s, the
+/// program's own `words` last. `env`'s `Args` reads the process's, so it is
+/// told where they start (see `args` in `crates/modules/env`).
+fn run_interpreted(path: &str, words: &[String]) -> ExitCode {
+    let from = std::env::args_os().count() - words.len();
+    std::env::set_var("CODE_ARGS_FROM", format!("{}:{from}", std::process::id()));
     run_file(path)
 }
 

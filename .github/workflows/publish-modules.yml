@@ -746,14 +746,14 @@ jobs:
             # Handlers live with their module — keep this in sync when a
             # module gains one (the index consumers show it in docs/help).
             case "$m" in
-              console) handlers='["Print"]' ;;
+              console) handlers='["Print", "ReadLine", "ReadAll"]' ;;
               arrays) handlers='["Length", "Contains", "IndexOf", "Reverse", "Slice", "Unique", "Sort", "Sum", "Min", "Max"]' ;;
-              strings) handlers='["Shout", "Echo", "Split", "Join", "Trim", "Upper", "Lower", "Length", "Contains", "StartsWith", "EndsWith", "IndexOf", "Replace", "Slice", "Pad"]' ;;
+              strings) handlers='["Shout", "Echo", "Split", "Join", "Trim", "Upper", "Lower", "Length", "Characters", "Contains", "StartsWith", "EndsWith", "IndexOf", "Replace", "Slice", "Pad"]' ;;
               math) handlers='["Double", "Sum", "Floor", "Ceil", "Round", "Trunc", "Div", "Mod", "Abs", "Min", "Max", "Parse", "Sqrt", "Pow", "Sin", "Cos", "Ln", "Exp"]' ;;
               objects) handlers='["Keys", "Values", "Has", "Delete"]' ;;
-            env) handlers='["Get", "Require", "Config"]' ;;
+            env) handlers='["Get", "Require", "Args", "Config"]' ;;
               http_client) handlers='["Get", "Post", "Put", "Patch", "Delete", "Head", "Options"]' ;;
-              http_server) handlers='["Config", "Listen"]' ;;
+              http_server) handlers='["Config", "Listen", "Stop"]' ;;
               json) handlers='["Parse", "Stringify"]' ;;
               searchxng) handlers='["Config", "Search"]' ;;
               api_registry) handlers='["Config", "Warm", "Search", "Stop"]' ;;
