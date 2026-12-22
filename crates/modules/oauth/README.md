@@ -9,20 +9,20 @@ holds it.
 link "oauth.so" as oauth
 
 emit Config {
-    client_id     = "${GOOGLE_CLIENT_ID}",
-    client_secret = "${GOOGLE_CLIENT_SECRET}",
-    redirect_uri  = "https://myapp.com/oauth/callback",
-    auth_url      = "https://accounts.google.com/o/oauth2/v2/auth",
-    token_url     = "https://oauth2.googleapis.com/token",
-    userinfo_url  = "https://openidconnect.googleapis.com/v1/userinfo",
+    client_id     = "<GOOGLE_CLIENT_ID>"
+    client_secret = "<GOOGLE_CLIENT_SECRET>"
+    redirect_uri  = "https://myapp.com/oauth/callback"
+    auth_url      = "https://accounts.google.com/o/oauth2/v2/auth"
+    token_url     = "https://oauth2.googleapis.com/token"
+    userinfo_url  = "https://openidconnect.googleapis.com/v1/userinfo"
     scope         = "openid email profile"
 } to oauth get _
 
 | redirect the browser here
-emit AuthUrl { state = "${csrf_token}", extra = { access_type = "offline" } } to oauth get a
+emit AuthUrl { state = "<csrf_token>", extra = { access_type = "offline" } } to oauth get a
 
 | ...user comes back to redirect_uri with ?code=...&state=...
-emit ExchangeCode { code = "${code_from_callback}" } to oauth get id
+emit ExchangeCode { code = "<code_from_callback>" } to oauth get id
 assert id.email = "…"
 ```
 
@@ -62,11 +62,11 @@ claims:
 
 ```code
 emit Config {
-    client_id = "${ENTRA_CLIENT_ID}"
-    client_secret = "${ENTRA_CLIENT_SECRET}"
+    client_id = "<ENTRA_CLIENT_ID>"
+    client_secret = "<ENTRA_CLIENT_SECRET>"
     redirect_uri = "https://api.example.org/auth/callback"
-    auth_url = "https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/authorize"
-    token_url = "https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/token"
+    auth_url = "https://login.microsoftonline.com/<TENANT_ID>/oauth2/v2.0/authorize"
+    token_url = "https://login.microsoftonline.com/<TENANT_ID>/oauth2/v2.0/token"
     scope = "openid email profile"
 } to oauth get _
 

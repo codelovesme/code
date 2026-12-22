@@ -35,8 +35,7 @@ get any other way.
 
 ## The default says how to read it
 
-There are no type keywords in this language and this module invents none. The
-kind of the `default` decides how the variable is read:
+The kind of the `default` decides how the variable is read:
 
 | `default` | read as |
 |---|---|
@@ -63,9 +62,9 @@ cannot run without:
 
 ```code
 emit Require { name = "DATABASE_URL" } to env get db
-if db ∈ Exception {
+if db ∈ Exception
     | say so and stop, rather than starting half-configured
-}
+    assert false
 ```
 
 ## Deliberately not here
@@ -75,10 +74,9 @@ if db ∈ Exception {
   module. It would be a way to write something nobody can read.
 - **No `List`.** Enumerating the environment is how a secret ends up in a log.
   Ask for what you need by name.
-- **No `.env` file loading.** That is a file-format decision and a filesystem
-  capability, neither of which is this module's business. The shell, systemd,
-  Docker and every CI runner already put variables in the environment; this
-  reads what they put there.
+- **No `.env` file unless asked.** The shell, systemd, Docker and every CI
+  runner already put variables in the environment, and this reads what they
+  put there; a file is read only when `Config { file }` names one.
 - **No CLI arguments.** Same idea, different source — `Args` wants its own
   module, and the CLI has no way to pass arguments through to a program yet.
 

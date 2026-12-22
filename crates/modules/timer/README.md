@@ -7,9 +7,9 @@ link "timer.a" as clock
 
 emit Delay { ms = 5000, then = { _class = "Refresh", what = "prices" } } to clock get d
 
-Refresh { what } => {
+Refresh { what } =>
     | ...and re-arm here, if it should keep going
-}
+    return Noted {}
 ```
 
 ## The handlers

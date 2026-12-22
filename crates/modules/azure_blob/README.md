@@ -8,8 +8,8 @@ own module — but it does not need its own vocabulary.
 link "azure_blob.so" as blobs
 
 emit Config {
-    bucket = "${AZURE_BLOB_CONTAINER}"
-    connection_string = "${AZURE_BLOB_CONNECTION_STRING}"
+    bucket = "<AZURE_BLOB_CONTAINER>"
+    connection_string = "<AZURE_BLOB_CONNECTION_STRING>"
     create = true
 } to blobs get c
 assert c.ok

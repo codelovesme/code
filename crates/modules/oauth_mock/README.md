@@ -8,9 +8,9 @@ no HTTP anywhere.
 link "oauth_mock.so" as oauth
 
 emit Config {
-    client_id = "id", client_secret = "shh",
-    redirect_uri = "https://app.example/callback",
-    auth_url = "https://mock-provider.local/choose",
+    client_id = "id", client_secret = "shh"
+    redirect_uri = "https://app.example/callback"
+    auth_url = "https://mock-provider.local/choose"
     token_url = "https://mock-provider.local/token"
 } to oauth get c
 

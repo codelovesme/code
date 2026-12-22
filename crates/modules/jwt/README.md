@@ -16,7 +16,7 @@ private key and every verifier holds only the public one.
 ```code
 link "jwt.so" as jwt
 
-emit Config { secret = "${JWT_SECRET}" } to jwt get _
+emit Config { secret = "<JWT_SECRET>" } to jwt get _
 emit Sign   { sub = "user-42", role = "admin" } to jwt get s
 
 emit Decode { token = s.token } to jwt get d

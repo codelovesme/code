@@ -4,16 +4,16 @@
 link "dom.so" as dom
 
 emit Render {
-    into = "#app",
+    into = "#app"
     styles = {
-        ".cart"  = { "max-width" = "24rem", padding = "1rem 1.4rem" },
+        ".cart"  = { "max-width" = "24rem", padding = "1rem 1.4rem" }
         ".total" = { "font-weight" = "600" }
-    },
+    }
     tree = {
-        tag = "section",
-        attrs = { class = "cart" },
+        tag = "section"
+        attrs = { class = "cart" }
         children = [
-            { tag = "h1", children = ["Sepet"] },
+            { tag = "h1", children = ["Sepet"] }
             { tag = "p", attrs = { class = "total" }, children = ["Toplam: $total TL"] }
         ]
     }
@@ -73,11 +73,11 @@ text a reader typed, or whatever the application wrote on the node — as
 `value`, unless the particle already names one:
 
 ```code
-Remove { id } => { ... }
-Typed { value } => {
+Remove { id } =>
+    ...
+Typed { value } =>
     draft = value
     return Noted {}
-}
 ```
 
 So one shape serves every component. A text box carries what the reader typed,

@@ -7,7 +7,7 @@ download, list and delete against Google Drive v3.
 link "cloud_drive.so" as drive
 
 emit Config {
-    client_id = "${GOOGLE_CLIENT_ID}", client_secret = "${GOOGLE_CLIENT_SECRET}",
+    client_id = "<GOOGLE_CLIENT_ID>", client_secret = "<GOOGLE_CLIENT_SECRET>"
     redirect_uri = "https://myapp.example/oauth/callback"
 } to drive get c
 assert c.ok
@@ -22,7 +22,7 @@ assert t.access_token ≠ ""
 
 | 3. use the token
 emit UploadFile {
-    access_token = t.access_token, file_name = "notes.txt",
+    access_token = t.access_token, file_name = "notes.txt"
     data = "remember the milk", content_type = "text/plain"
 } to drive get f
 assert f.file_id ≠ ""

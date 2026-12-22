@@ -82,9 +82,8 @@ Exception { source: "http_client", message: "Get <url>: <reason>" }
 into the program, dispatched to *its* handlers between top-level statements.
 
 ```code
-Exception { source, message } => {
+Exception { source, message } =>
     emit Print { value = message } to term
-}
 ```
 
 `Log` and `Exception` are the language's **common particles**, not names

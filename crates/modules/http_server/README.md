@@ -6,12 +6,11 @@ a question; this lets the world ask one of your program.
 ```code
 link "http_server.so" as srv
 
-Request { method, path } => {
+Request { method, path } =>
     return Response { status = 200, body = "hi from $path" }
-}
 
 emit Config { port = 8080 } to srv get _
-emit Listen { } to srv get l
+emit Listen {} to srv get l
 assert l.ok
 ```
 
@@ -54,13 +53,11 @@ wakes on a real request, not on a poll interval.
 program open any more, and `main` finishes on its own:
 
 ```code
-Request { method, path } => {
-    if path = "/shutdown" {
-        emit Stop { } to srv get s
+Request { method, path } =>
+    if path = "/shutdown"
+        emit Stop {} to srv get s
         return Response { status = 200, body = "bye" }
-    }
     return Response { status = 200, body = "ok" }
-}
 ```
 
 `accept()` blocks and there is no portable way to interrupt it, so `Stop`
@@ -100,12 +97,10 @@ There is no `Respond` particle and no request id. A `Request` is answered the
 way every particle in this language is answered — by returning one:
 
 ```code
-Request { method, path } => {
-    if path = "/health" {
+Request { method, path } =>
+    if path = "/health"
         return Response { status = 200, body = "ok" }
-    }
     return Response { status = 404, body = "no" }
-}
 ```
 
 | Returned | Sent |
@@ -171,7 +166,7 @@ the config fields directly; splitting them was worth the extra particle.
 as compact JSON, in both output modes:
 
 ```code
-let payload = { ok = true, items = [1, 2] }
+payload = { ok = true, items = [1, 2] }
 return Response { status = 200, body = "$payload", content_type = "application/json" }
 ```
 
@@ -181,9 +176,10 @@ return Response { status = 200, body = "$payload", content_type = "application/j
   that earns its own module can be written in `.code`.
 - **No JWT, no sessions, no static files.** Each is its own module, or its
   own twenty lines of program.
-- **No graceful shutdown.** The program ends when something kills it, which
-  is what `loop { }` means. The ABI has no shutdown call on purpose: a module
-  that must be asked before the program may exit is a module that can hang it.
+- **No draining.** `Stop { }` ends the accepting and lets the program finish;
+  it does not wait for a slow client or refuse new work first. The ABI has no
+  shutdown call on purpose: a module that must be asked before the program may
+  exit is a module that can hang it.
 
 ## Build
 

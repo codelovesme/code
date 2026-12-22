@@ -1,6 +1,6 @@
 # time — clock queries
 
-Stateless first-party module for native and browser targets. Unreleased.
+Stateless first-party module for native and browser targets.
 
 ```code
 link "time" as time
@@ -27,8 +27,7 @@ Date timezone offset. The result shapes match core's existing handlers.
 
 `time` remains separate from `timer`: timer owns Delay/Cancel and pending
 callbacks, whereas time only queries a clock. Core Timestamp/TimezoneOffset
-remain compatible entry points so existing programs do not break. Core Length
-also remains generic; its text-specific counterpart is strings Length.
+remain compatible entry points so existing programs do not break.
 The calendar is the proleptic Gregorian one, by Howard Hinnant's
 days_from_civil / civil_from_days, with no timezone: a day number is a date,
 not an instant. Fields are whole numbers (year within ±1e8, days within

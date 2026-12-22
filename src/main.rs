@@ -241,7 +241,7 @@ usage:
 
 commands:
   init [name]                    scaffold a project here, or in <name>
-  run [path] [--strict]          interpret a file, or a project's main.code
+  run [path] [--strict]          run a file, or a project's main.code (built once, then cached)
   build [path] [options]         compile one, into a build/ beside it
   install <name-or-url>          fetch a module into ./.code/modules
                                  (--platform wasm32 for a browser build)

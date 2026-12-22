@@ -4,12 +4,12 @@
 link "router.a" as router
 
 emit Watch { then = "Went" } to router get w
-emit Route { } to router get here
+emit Route {} to router get here
 emit Draw { path = here.value } to this get _
 
-Went { path } => {
+Went { path } =>
     | every change of path arrives here: a link, Back, Forward, a typed address
-}
+    return Noted {}
 ```
 
 ## The handlers
@@ -53,8 +53,8 @@ module knows a deployment's address for it; the page it was loaded from
 already *is* that address.
 
 ```code
-emit Where { } to router get here
-let api = here.origin + "/api"
+emit Where {} to router get here
+api = here.origin + "/api"
 ```
 
 `origin` is null for a page with no address at all — one opened straight off

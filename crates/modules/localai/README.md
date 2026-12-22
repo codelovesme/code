@@ -7,7 +7,7 @@ OpenAI shim, vLLM, anything that speaks `/v1/chat/completions` and
 ```code
 link "localai.so" as ai
 
-emit Config { endpoint = "${LOCALAI_ENDPOINT}", api_key = "${LOCALAI_API_KEY}", model = "${LOCALAI_MODEL}" } to ai get c
+emit Config { endpoint = "<LOCALAI_ENDPOINT>", api_key = "<LOCALAI_API_KEY>", model = "<LOCALAI_MODEL>" } to ai get c
 assert c.ok
 
 emit Chat { system = "You are terse.", user = "Capital of France?" } to ai get r
@@ -45,9 +45,9 @@ particle — everything else is an `Exception` until it has run.
 
 ```code
 emit Chat { messages = [
-    { role = "system", content = "You are a helpful assistant." },
-    { role = "user", content = "Remember the number 7." },
-    { role = "assistant", content = "Got it — 7." },
+    { role = "system", content = "You are a helpful assistant." }
+    { role = "user", content = "Remember the number 7." }
+    { role = "assistant", content = "Got it — 7." }
     { role = "user", content = "What was the number?" }
 ] } to ai get r
 ```

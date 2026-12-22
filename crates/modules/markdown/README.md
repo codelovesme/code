@@ -10,7 +10,7 @@ link "markdown.so" as md
 emit RenderMarkdown { src = "# Title\n\nA [link](https://x).\n\n## Details\n" } to md get r
 assert r.title = "Title"
 assert r.toc = [
-    { _class = "HeadingEntry", level = 1, text = "Title",   slug = "title" },
+    { _class = "HeadingEntry", level = 1, text = "Title",   slug = "title" }
     { _class = "HeadingEntry", level = 2, text = "Details", slug = "details" }
 ]
 | r.html has `<h1 id="title">` and `<h2 id="details">`
