@@ -20,7 +20,7 @@ Key { id, name, text } =>
 ## Handlers
 
 ```
-Open   { title?, cols?, rows?, font?, bold_font?, font_size?, headless? } → WindowOpened { id, cols, rows, cell_width, cell_height }
+Open   { title?, app_id?, cols?, rows?, font?, bold_font?, font_size?, headless? } → WindowOpened { id, cols, rows, cell_width, cell_height }
 Copy   { text }                        → Copied { ok }                 (the desktop clipboard)
 Paste  {}                              → Pasted { text }
 Draw   { id, rows?, overlays?, cursor_row?, cursor_col? }                 → Drawn { id }
@@ -42,6 +42,12 @@ Mouse          { id, kind, button, row, col, mods, lines? }   kind: press releas
 Focus          { id, focused }
 CloseRequested { id }                                         the close button; the program decides
 ```
+
+`app_id` names the app the window belongs to — its desktop entry's file
+name without `.desktop` (`codelovesme-console`) — so the window switcher and
+the dock show that app's name and icon, not "Unknown". It is Wayland's
+app_id and X11's WM_CLASS; without it Wayland is told none and X11 the
+program's own name.
 
 `font` is a font file (TTF/OTF); without one, the system's monospace
 (`fc-match monospace`) and its bold. `font_size` is in pixels (15), times
