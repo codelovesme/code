@@ -53,13 +53,15 @@ emit Print { value = "$name won $rounds rounds" } to term
 
 ## Running it
 
-Prebuilt tarballs for Linux (x86_64, ARM64) and macOS (Apple silicon) are
-attached to each [release](https://github.com/codelovesme/code/releases).
+Prebuilt tarballs for Linux (x86_64, ARM64) are attached to each
+[release](https://github.com/codelovesme/code/releases). macOS (Apple silicon)
+ones come with some; the newest are in
+[v2.38.0](https://github.com/codelovesme/code/releases/tag/v2.38.0).
 Keep the extracted `code` launcher and `code-driver` together. Native compilation
 needs a system C compiler (`cc`); downloading modules needs `curl`.
 
 This README describes the source on `main`. The quick start below uses the
-published **v2.38.0** release.
+published **v2.40.0** release.
 
 ### First program on Linux x86_64
 
@@ -69,9 +71,9 @@ installs its output module, and runs the same program interpreted and compiled:
 ```sh
 mkdir code-language-demo
 cd code-language-demo
-curl -fL https://github.com/codelovesme/code/releases/download/v2.38.0/code-v2.38.0-x86_64-linux.tar.gz -o code.tar.gz
+curl -fL https://github.com/codelovesme/code/releases/download/v2.40.0/code-v2.40.0-x86_64-linux.tar.gz -o code.tar.gz
 tar -xzf code.tar.gz
-code_cli="$PWD/code-v2.38.0-x86_64-linux/code"
+code_cli="$PWD/code-v2.40.0-x86_64-linux/code"
 "$code_cli" --version
 "$code_cli" init hello
 cd hello
