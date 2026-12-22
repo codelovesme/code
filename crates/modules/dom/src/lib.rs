@@ -2,10 +2,12 @@
 //!
 //! Handlers:
 //!
-//! - `Render { into?, styles?, tree }` — replaces the contents of `into` (a
-//!   CSS selector, `"body"` by default) with `tree`, sets `styles` as the
-//!   page's stylesheet, and answers `RenderResult { ok }`. `ok` is false when
-//!   the selector matched nothing.
+//! - `Render { into?, styles?, page?, tree }` — replaces the contents of
+//!   `into` (a CSS selector, `"body"` by default) with `tree`, sets `styles`
+//!   as the page's stylesheet, and answers `RenderResult { ok }`. `ok` is
+//!   false when the selector matched nothing. `page` names the page shown: a
+//!   new name starts at the top, one shown before returns to where it was
+//!   left, and without it every render keeps the scroll.
 //! - `Download { uri, name }` — asks the page to download an already fetched
 //!   URI under `name`, and answers `DownloadResult { ok }`.
 //! - `ReadFilePart { handle, start, length, then }` — reads part of a chosen

@@ -1350,6 +1350,42 @@
     }
   }
 
+  // The pages a target has shown, by the names the application gave them
+  // (`Render { page }`), oldest first and the one on screen last. Each keeps
+  // where it was scrolled when it was left.
+  const pages = new WeakMap();
+  const PAGES_KEPT = 50;
+
+  // Where the reader should be after this render: `scroll` itself while the
+  // page stays the same, or is not named; the top for a page just opened;
+  // where they left it for one they came back to. Going back forgets the
+  // pages opened after it, so opening one of those again starts at its top.
+  function turnPage(target, name, scroll) {
+    if (typeof name !== "string") return { turned: false, scroll };
+    const trail = pages.get(target);
+    if (!trail) {
+      pages.set(target, [{ name, scroll: null }]);
+      return { turned: false, scroll };
+    }
+    const shown = trail[trail.length - 1];
+    if (shown.name === name) return { turned: false, scroll };
+    shown.scroll = scroll;
+    const at = trail.findIndex((one) => one.name === name);
+    if (at >= 0) {
+      trail.length = at + 1;
+      return { turned: true, scroll: trail[at].scroll };
+    }
+    trail.push({ name, scroll: null });
+    if (trail.length > PAGES_KEPT) trail.shift();
+    return {
+      turned: true,
+      scroll: {
+        entries: scroll.entries.map(({ el }) => ({ el, top: 0, left: 0 })),
+        viewport: scroll.viewport && { x: 0, y: 0 },
+      },
+    };
+  }
+
   // Capture before the application handles the keydown. This works for
   // controls created by the tree and for controls supplied by the shell.
   if (doc && typeof doc.addEventListener === "function") {
@@ -1463,7 +1499,7 @@
       // caret and all. A redraw while someone types is then nothing they
       // notice, which is what lets an application redraw whenever it likes.
       const was = caretPath(target);
-      const scroll = scrollState(target);
+      const { turned, scroll } = turnPage(target, particle.page, scrollState(target));
       const activeBefore = doc.activeElement;
       const oldModal = openModal();
       const previous = rendered.get(target);
@@ -1488,7 +1524,9 @@
       if (wanted && typeof wanted.focus === "function") {
         if (wanted !== doc.activeElement) wanted.focus();
       }
-      else if (was) giveBack(target, was);
+      // On another page the same path is another control, not the one the
+      // reader was in.
+      else if (was && !turned) giveBack(target, was);
       if (!nextModal && modalFocus.dialog) {
         const previous = modalFocus;
         modalFocus = { dialog: null, opener: null, hint: null };

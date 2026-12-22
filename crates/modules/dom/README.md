@@ -23,8 +23,9 @@ assert r.ok
 
 ## The handlers
 
-`Render { into?, styles?, tree } → RenderResult { ok }` replaces the selected
-page contents and stylesheet. `ok` is false when `into` matched nothing.
+`Render { into?, styles?, page?, tree } → RenderResult { ok }` replaces the
+selected page contents and stylesheet. `ok` is false when `into` matched
+nothing. `page` names the page being shown — see *Which page this is* below.
 
 `ReadFilePart { handle, start, length, then } → ReadFilePartResult { ok }`
 and `ForgetFile { handle } → ForgetFileResult { existed }` read a large
@@ -41,6 +42,26 @@ one, so an application can restyle itself.
 
 One handler, one payload. The rules and the tree travel together, because
 they describe one page.
+
+## Which page this is
+
+A redraw keeps the reader where they had scrolled to, which is right while
+they stay on a page and wrong when they open another: it would start in its
+middle. The two look the same from here, so the application says which it is
+by naming the page:
+
+```code
+emit Render { into = "#app", page = "item:" + id, tree = tree } to dom
+```
+
+The same name as the last render keeps the scroll. A new name starts at the
+top. A name shown before is a way back, and returns to where that page was
+left; the pages opened after it are forgotten, so opening one of them again
+starts at its top. The caret is not carried from one page to another.
+
+Name what a person would call another page: a list, one item, the settings. A
+sheet, a menu or a filter over the same page is not one. Without `page`, every
+render keeps the scroll.
 
 ## The tree is a value, not markup
 
