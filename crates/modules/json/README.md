@@ -96,7 +96,7 @@ The value model is JSON's, so there is one number type (`f64`).
   exactly as it would anywhere else in the language.
 - No `NaN`/`Infinity`: JSON cannot spell them, so a non-finite number
   serializes as `null` rather than failing the whole document. `Parse` never
-  produces one — the JSON grammar has no syntax for it.
+  produces one: a number too large to hold (`1e999`) is refused.
 
 ## Field order
 

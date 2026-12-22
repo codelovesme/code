@@ -324,7 +324,8 @@ there is no `"$a + b"` and no `"$items[0]"`.
 
 A **String** splices in bare; every other type renders as compact JSON, which
 means a string *nested* inside an interpolated array or object keeps its
-quotes. Interpolation is total — no value is uninterpolable.
+quotes, and its control characters are escaped, so the text is JSON a reader
+takes back. Interpolation is total — no value is uninterpolable.
 
 ```
 s = "hi"
@@ -366,8 +367,12 @@ comparing them is an error. Equality (`= ≠`) is the opposite: defined for any
 two values, so mismatched types are simply unequal — see
 [Equality](#equality) for how it reads a container. `- * /` require Numbers;
 `and`/`or`/`not` require Bools; a type mismatch is an error, in both modes.
-`+` is the exception — see below. Division by zero is an error too — the
-value model is JSON, which has no way to spell infinity.
+`+` is the exception — see below. Division by zero is an error too. A
+result too large for a Number is not: it is an infinity (and `inf - inf` is
+NaN, which equals nothing, itself included), printed `inf` and `NaN` on its
+own and `null` inside a list or an object, since JSON has no way to spell
+either. A number *written* too large — in the source, or in text `json` reads
+— is an error.
 
 "An error" here means what it means everywhere in this language: the frame
 ends and answers with an `Exception`, rather than the program stopping. See

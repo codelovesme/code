@@ -4143,7 +4143,14 @@ static int json_value(JsonReader *r, CodeValue *out) {
                 r->at++;
             }
         }
-        code_number(out, number_parse(start, (size_t)(r->at - start)));
+        double number = number_parse(start, (size_t)(r->at - start));
+        if (!__builtin_isfinite(number)) {
+            /* `1e999`: grammatical, but no Number holds it, and an infinity
+             * is not a value JSON has. Refused rather than turned into one. */
+            r->failed = 1;
+            return 0;
+        }
+        code_number(out, number);
         return 1;
     }
     r->failed = 1;
@@ -5600,19 +5607,8 @@ static void text_push_number(TextBuf *t, double d) {
     text_push(t, tmp, out);
 }
 
-static void text_push_json_string(TextBuf *t, const char *s) {
-    text_push(t, "\"", 1);
-    for (const char *p = s; *p; p++) {
-        switch (*p) {
-        case '"':  text_push(t, "\\\"", 2); break;
-        case '\\': text_push(t, "\\\\", 2); break;
-        case '\n': text_push(t, "\\n", 2); break;
-        case '\t': text_push(t, "\\t", 2); break;
-        default:   text_push(t, p, 1); break;
-        }
-    }
-    text_push(t, "\"", 1);
-}
+/* One spelling of a quoted text for interpolation and `json` alike. */
+static void json_text_string(TextBuf *t, const char *s);
 
 /* One entry of the render work stack. `value` is a value still to write;
  * otherwise `punct` is literal text to emit (a bracket, a comma, or a key
@@ -5637,7 +5633,7 @@ static void render_text(TextBuf *t, const CodeValue *v) {
         TextStep step = steps[--len];
         if (!step.value) {
             if (step.is_key) {
-                text_push_json_string(t, step.punct);
+                json_text_string(t, step.punct);
                 text_push(t, ":", 1);
             } else {
                 text_push_str(t, step.punct);
@@ -5647,13 +5643,19 @@ static void render_text(TextBuf *t, const CodeValue *v) {
         const CodeValue *current = step.value;
         switch (current->tag) {
         case CODE_NUMBER:
-            text_push_number(t, current->number);
+            /* Inside a list or an object this is JSON, which cannot spell
+             * NaN or an infinity: `null`, as `json` writes them. */
+            if (!top_level && !__builtin_isfinite(current->number)) {
+                text_push_str(t, "null");
+            } else {
+                text_push_number(t, current->number);
+            }
             break;
         case CODE_STR:
             if (top_level) {
                 text_push_str(t, current->str);
             } else {
-                text_push_json_string(t, current->str);
+                json_text_string(t, current->str);
             }
             break;
         case CODE_BOOL:
