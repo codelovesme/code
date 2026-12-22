@@ -9,7 +9,7 @@ concurrency:
 env:
   # The public release the website's charts show; its manifest is in
   # benchmarks/website-evidence/releases/.
-  RELEASE: v2.38.0
+  RELEASE: v2.40.0
 jobs:
   measure:
     runs-on: ubuntu-24.04

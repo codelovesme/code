@@ -1,0 +1,8 @@
+{
+  "tag": "v2.40.0",
+  "source_commit": "28da4e0eca5bd303c00512f36c3be3af19d603c0",
+  "artifact_url": "https://github.com/codelovesme/code/releases/download/v2.40.0/code-v2.40.0-x86_64-linux.tar.gz",
+  "artifact_sha256": "e37a7051a958a7a3736d012942a8993a50397a01a872ba2efaeded565eebbfee",
+  "launcher_sha256": "f2cf6e21fb35836a6eb2c9fe785092bf8c0a3c2bd51c280eda3c752973367a47",
+  "driver_sha256": "17a4213a4031febd606d20eaba062c921202daf94bf35017af3ebac10605a090"
+}
