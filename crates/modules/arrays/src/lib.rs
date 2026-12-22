@@ -7,11 +7,59 @@ extern crate alloc;
 /// built for wasm32, inside a page's program — there is no JavaScript half.
 /// A page build exports under the `arrays_` prefix a linked `.a` is found by.
 mod handlers {
+    use alloc::collections::BTreeMap;
     use alloc::format;
     use alloc::string::String;
     use alloc::vec::Vec;
     use code_native::*;
     use core::{cmp::Ordering, ffi::CStr};
+
+    /// A number equal values share (`values_equal`'s equality): an object's
+    /// does not depend on its fields' order, and `-0` has `0`'s. Unequal
+    /// values may share one too. Looks `DEEP` levels in, no further, so a
+    /// deeply nested value cannot run the stack out.
+    fn fingerprint(v: &CodeValue, depth: u32) -> u64 {
+        const DEEP: u32 = 4;
+        // FNV-1a, with a final mix so that sums of these stay spread out.
+        fn mix(seed: u64, bytes: &[u8]) -> u64 {
+            let mut h = 0xcbf2_9ce4_8422_2325u64 ^ seed;
+            for b in bytes {
+                h = (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+            }
+            h ^= h >> 32;
+            h = h.wrapping_mul(0xd6e8_feb8_6659_fd93);
+            h ^ (h >> 32)
+        }
+        match v.tag {
+            CodeTag::Number => {
+                let n = read_number(v).unwrap_or(0.0);
+                let n = if n == 0.0 { 0.0 } else { n };
+                mix(1, &n.to_bits().to_le_bytes())
+            }
+            CodeTag::Str => mix(2, read_str(v).unwrap_or("").as_bytes()),
+            CodeTag::Bool => mix(3, &[u8::from(read_bool(v).unwrap_or(false))]),
+            CodeTag::Array => {
+                let mut h = mix(4, &v.len().to_le_bytes());
+                if depth < DEEP {
+                    for item in array_elems(v) {
+                        h = mix(h, &fingerprint(item, depth + 1).to_le_bytes());
+                    }
+                }
+                h
+            }
+            CodeTag::Object => {
+                let mut h = mix(5, &v.len().to_le_bytes());
+                if depth < DEEP {
+                    for (key, field) in object_entries(v) {
+                        let named = mix(fingerprint(field, depth + 1), key.as_bytes());
+                        h = h.wrapping_add(named);
+                    }
+                }
+                h
+            }
+            _ => 0,
+        }
+    }
 
     #[cfg_attr(not(target_arch = "wasm32"), export_name = "code_module_abi_version")]
     #[cfg_attr(target_arch = "wasm32", export_name = "arrays_code_module_abi_version")]
@@ -137,9 +185,14 @@ mod handlers {
                 array_result(out, c"SliceResult", &items[start..end.max(start)]);
             }
             "Unique" => {
+                // Only values with the same fingerprint can be equal, so each
+                // is compared with those alone; `values_equal` still decides.
                 let mut unique: Vec<&CodeValue> = Vec::new();
+                let mut alike: BTreeMap<u64, Vec<&CodeValue>> = BTreeMap::new();
                 for item in items {
-                    if !unique.iter().any(|v| values_equal(v, item)) {
+                    let seen = alike.entry(fingerprint(item, 0)).or_default();
+                    if !seen.iter().any(|v| values_equal(v, item)) {
+                        seen.push(item);
                         unique.push(item);
                     }
                 }

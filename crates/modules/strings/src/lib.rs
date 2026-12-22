@@ -20,6 +20,7 @@
 //! - `Upper`   — ASCII uppercased
 //! - `Lower`   — ASCII lowercased
 //! - `Length`  — Unicode scalar count
+//! - `Characters` — the text's characters, in order
 //! - `Contains` / `StartsWith` / `EndsWith` / `IndexOf` — literal search, optional ASCII folding
 //! - `Replace` — literal non-overlapping replacement
 //! - `Slice` — scalar-indexed, clamped range
@@ -123,6 +124,7 @@ mod handlers {
                 "Upper" => case(out, particle, true),
                 "Lower" => case(out, particle, false),
                 "Length" => length(out, particle),
+                "Characters" => characters(out, particle),
                 "Contains" | "StartsWith" | "EndsWith" | "IndexOf" => search(out, particle, class),
                 "Replace" => replace(out, particle),
                 "Slice" => slice(out, particle),
@@ -400,6 +402,23 @@ mod handlers {
             value.to_owned() + &padding
         };
         make_result(out, c"PadResult", |slot| owned_str(slot, &result));
+        Ok(())
+    }
+
+    /// Every character as a text of its own — the way to walk a long text:
+    /// one pass here, where `text[i]` in a loop finds its place from the
+    /// start each time.
+    fn characters(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
+        let text = require_string(particle, "Characters")?;
+        let mut buf = SlotBuffer::new(text.chars().count());
+        let mut spelled = [0u8; 4];
+        for (i, c) in text.chars().enumerate() {
+            owned_str(buf.slot_mut(i as i64), c.encode_utf8(&mut spelled));
+        }
+        make_result(out, c"CharactersResult", |slot| {
+            array(slot, &mut buf);
+            buf.release_all();
+        });
         Ok(())
     }
 
