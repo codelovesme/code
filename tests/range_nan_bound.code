@@ -29,3 +29,12 @@ assert c.message = b.message
 | Infinite bounds are still clamped, as before.
 emit Cut { value = [10, 20, 30], from = 1, upto = big, shape = "closed" } to this get d
 assert d.value = [20, 30]
+
+| The same inside a text built from pieces, whose slices are not cut first.
+Join { value ∈ String, from ∈ Any } =>
+    return Joined { value = "<" + value[from, 2) + ">" + value[2, length) }
+emit Join { value = "abcd", from = nan } to this get e
+assert e ∈ Exception
+assert e.message = "a range's start must be a number, found NaN (not a number)"
+emit Join { value = "abcd", from = 0 } to this get f
+assert f.value = "<ab>cd"

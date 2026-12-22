@@ -523,6 +523,13 @@ pub(crate) fn compile_to_object_traced(
         None,
     );
     let fn_add_field = module.add_function("code_add_field", fn_set_at.get_type(), None);
+    let set_at_params: Vec<_> = fn_set_at
+        .get_type()
+        .get_param_types()
+        .into_iter()
+        .map(Into::into)
+        .collect();
+    let fn_add_at = module.add_function("code_add_at", i32_ty.fn_type(&set_at_params, false), None);
     let fn_field = module.add_function(
         "code_field",
         void_ty.fn_type(
@@ -719,6 +726,39 @@ pub(crate) fn compile_to_object_traced(
         None,
     );
     let fn_append_text = module.add_function("code_append_text", fn_text_parts.get_type(), None);
+    // A join built once (`gen_join`, docs/todo/join-once.md).
+    let fn_slice_piece = module.add_function(
+        "code_slice_piece",
+        void_ty.fn_type(
+            &[
+                i8_ptr_ty.into(),
+                i8_ptr_ty.into(),
+                i8_ptr_ty.into(),
+                i8_ptr_ty.into(),
+                i8_ptr_ty.into(),
+            ],
+            false,
+        ),
+        None,
+    );
+    let fn_join_check = module.add_function(
+        "code_join_check",
+        void_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into(), i32_ty.into()], false),
+        None,
+    );
+    let fn_join = module.add_function(
+        "code_join",
+        void_ty.fn_type(
+            &[
+                i8_ptr_ty.into(),
+                i8_ptr_ptr_ty.into(),
+                i8_ptr_ty.into(),
+                i64_ty.into(),
+            ],
+            false,
+        ),
+        None,
+    );
     let fn_check_particle = module.add_function(
         "code_check_particle",
         void_ty.fn_type(&[i8_ptr_ty.into()], false),
@@ -1035,6 +1075,7 @@ pub(crate) fn compile_to_object_traced(
         fn_take_last,
         fn_set_at,
         fn_add_field,
+        fn_add_at,
         fn_slice_into,
         fn_drop_last,
         fn_slice_to_end,
@@ -1052,6 +1093,9 @@ pub(crate) fn compile_to_object_traced(
         fn_neg,
         fn_text_parts,
         fn_append_text,
+        fn_slice_piece,
+        fn_join_check,
+        fn_join,
         fn_not,
         fn_is_particle,
         fn_class_hash,
@@ -1445,6 +1489,8 @@ struct Gen<'a, 'm> {
     fn_set_at: FunctionValue<'a>,
     /// `runtime.c`'s `code_add_field` — `name = name + { key = value }`.
     fn_add_field: FunctionValue<'a>,
+    /// `runtime.c`'s `code_add_at` — `name[k] += value`, grown in place.
+    fn_add_at: FunctionValue<'a>,
     /// `runtime.c`'s `code_slice_into` — `name = name[from, to)`.
     fn_slice_into: FunctionValue<'a>,
     /// `name = name[0, length - 1)`: `code_drop_last`.
@@ -1469,6 +1515,9 @@ struct Gen<'a, 'm> {
     fn_neg: FunctionValue<'a>,
     fn_text_parts: FunctionValue<'a>,
     fn_append_text: FunctionValue<'a>,
+    fn_slice_piece: FunctionValue<'a>,
+    fn_join_check: FunctionValue<'a>,
+    fn_join: FunctionValue<'a>,
     fn_not: FunctionValue<'a>,
     fn_is_particle: FunctionValue<'a>,
     /// `code_class_hash`: the particle's class name hashed as `key_hash`
@@ -5068,13 +5117,40 @@ impl<'a, 'm> Gen<'a, 'm> {
         {
             if let (Expr::Ident(read), Some(slot)) = (&**base, self.lookup(name)) {
                 if read == name && !self.scalar_slots.contains_key(&slot) {
-                    return self.gen_set_at(
-                        self.fn_set_at,
-                        value as *const Expr as usize,
-                        slot,
-                        path,
-                        part,
-                    );
+                    let site = value as *const Expr as usize;
+                    // `name[k] += piece`: the part grown where it stands
+                    // (`code_add_at`), and the statement as written only when
+                    // the path does not lead to a part that is there. Only a
+                    // piece that cannot fail (`grows_in_place`): it is worked
+                    // out before the path is walked, which the statement as
+                    // written does the other way round, so a failing piece
+                    // could change which error a broken path reports.
+                    if let Expr::Binary(lhs, BinOp::Add, piece) = &**part {
+                        if reads_part(lhs, name, path) && grows_in_place(piece) {
+                            let grown = self.gen_set_at(self.fn_add_at, site, slot, path, piece)?;
+                            let grown = grown.expect("code_add_at answers").into_int_value();
+                            let function = self.current_function();
+                            let done = self.context.append_basic_block(function, "addedat");
+                            let as_written = self.context.append_basic_block(function, "addat");
+                            let zero = self.i32_ty.const_zero();
+                            let applied = self
+                                .builder
+                                .build_int_compare(IntPredicate::NE, grown, zero, "grown")
+                                .map_err(|e| e.to_string())?;
+                            self.builder
+                                .build_conditional_branch(applied, done, as_written)
+                                .map_err(|e| e.to_string())?;
+                            self.builder.position_at_end(as_written);
+                            self.gen_set_at(self.fn_set_at, site, slot, path, part)?;
+                            self.builder
+                                .build_unconditional_branch(done)
+                                .map_err(|e| e.to_string())?;
+                            self.builder.position_at_end(done);
+                            return Ok(());
+                        }
+                    }
+                    self.gen_set_at(self.fn_set_at, site, slot, path, part)?;
+                    return Ok(());
                 }
             }
         }
@@ -5253,7 +5329,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         target: PointerValue<'a>,
         path: &[Expr],
         value: &Expr,
-    ) -> Result<(), String> {
+    ) -> Result<Option<inkwell::values::BasicValueEnum<'a>>, String> {
         let len = path.len() as u64;
         let count = self.i64_ty.const_int(len, false);
         // The keys, then the value — the order the program wrote them.
@@ -5291,7 +5367,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             None
         };
         let merge = match shaped {
-            Some(Written::Done) => return Ok(()),
+            Some(Written::Done) => return Ok(None),
             Some(Written::Slow(merge)) => Some(merge),
             None => None,
         };
@@ -5362,7 +5438,8 @@ impl<'a, 'm> Gen<'a, 'm> {
         slots.set_constant(true);
         slots.set_linkage(inkwell::module::Linkage::Private);
         let value = self.box_val(value_val)?;
-        self.builder
+        let answer = self
+            .builder
             .build_call(
                 call,
                 &[
@@ -5377,7 +5454,9 @@ impl<'a, 'm> Gen<'a, 'm> {
                 ],
                 "",
             )
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())?
+            .try_as_basic_value()
+            .left();
         self.check_failed()?;
         if let Some(merge) = merge {
             self.builder
@@ -5385,7 +5464,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                 .map_err(|e| e.to_string())?;
             self.builder.position_at_end(merge);
         }
-        Ok(())
+        Ok(answer)
     }
 
     /// The in-line half of a part write (see `gen_set_at`): returns the block
@@ -5932,7 +6011,10 @@ impl<'a, 'm> Gen<'a, 'm> {
             Expr::Binary(lhs, op @ (BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge), rhs) => {
                 self.gen_compare(lhs, *op, rhs).map(Val::Bool)
             }
-            Expr::Binary(lhs, BinOp::Add, rhs) => self.gen_add(lhs, rhs),
+            Expr::Binary(lhs, BinOp::Add, rhs) => match join_chain(expr) {
+                Some(leaves) => self.gen_join(&leaves).map(Val::Boxed),
+                None => self.gen_add(lhs, rhs),
+            },
             Expr::Binary(lhs, op, rhs) => {
                 let lhs = self.gen_operand(lhs)?;
                 let rhs = self.gen_operand(rhs)?;
@@ -7729,6 +7811,100 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// is `code_add`'s, as it always was: it can join text and lists, so its
     /// slow side is not a dead end, and an in-line number path merging back
     /// cost more code than it saved.
+    /// A chain of `+` built once (`join_chain`, docs/todo/join-once.md):
+    /// each leaf evaluated where `gen_add` would evaluate it, a slice as a
+    /// piece of its text (`code_slice_piece`), each `+` checked right after
+    /// its right side (`code_join_check`), and the value built at the end
+    /// (`code_join`) with one copy of each byte.
+    fn gen_join(&mut self, leaves: &[&Expr]) -> Result<PointerValue<'a>, String> {
+        let count = self.i64_ty.const_int(leaves.len() as u64, false);
+        // In the entry block, as `gen_text_parts`'s: once a function.
+        let pointers = self
+            .entry_builder()
+            .build_array_alloca(self.i8_ptr_ty, count, "joinleaves")
+            .map_err(|e| e.to_string())?;
+        let bytes = self
+            .entry_builder()
+            .build_array_alloca(self.i64_ty, count, "joinbytes")
+            .map_err(|e| e.to_string())?;
+        let kind = self
+            .entry_builder()
+            .build_alloca(self.i32_ty, "joinkind")
+            .map_err(|e| e.to_string())?;
+        for (i, leaf) in leaves.iter().enumerate() {
+            let at = self.i64_ty.const_int(i as u64, false);
+            let size_at = unsafe {
+                self.builder
+                    .build_gep(self.i64_ty, bytes, &[at], "joinsize")
+            }
+            .map_err(|e| e.to_string())?;
+            let value = match leaf {
+                Expr::Slice { value, from, to } => {
+                    let to_end = matches!(&**to, Expr::LengthOf(measured) if **measured == **value);
+                    let value_ptr = self.gen_expr(value)?;
+                    let from_ptr = self.gen_expr(from)?;
+                    let to_ptr = if to_end {
+                        self.i8_ptr_ty.const_null()
+                    } else {
+                        self.gen_expr(to)?
+                    };
+                    let piece = self.alloc_temp("piece")?;
+                    self.builder
+                        .build_call(
+                            self.fn_slice_piece,
+                            &[
+                                piece.into(),
+                                size_at.into(),
+                                value_ptr.into(),
+                                from_ptr.into(),
+                                to_ptr.into(),
+                            ],
+                            "",
+                        )
+                        .map_err(|e| e.to_string())?;
+                    self.check_failed()?;
+                    piece
+                }
+                _ => {
+                    let value = self.gen_expr(leaf)?;
+                    self.builder
+                        .build_store(size_at, self.i64_ty.const_all_ones())
+                        .map_err(|e| e.to_string())?;
+                    value
+                }
+            };
+            let slot = unsafe {
+                self.builder
+                    .build_gep(self.i8_ptr_ty, pointers, &[at], "joinleaf")
+            }
+            .map_err(|e| e.to_string())?;
+            self.builder
+                .build_store(slot, value)
+                .map_err(|e| e.to_string())?;
+            let first = self.i32_ty.const_int(u64::from(i == 0), false);
+            self.builder
+                .build_call(
+                    self.fn_join_check,
+                    &[kind.into(), value.into(), first.into()],
+                    "",
+                )
+                .map_err(|e| e.to_string())?;
+            if i > 0 {
+                self.check_failed()?;
+            }
+        }
+        let out = self.alloc_temp("joined")?;
+        self.builder
+            .build_call(
+                self.fn_join,
+                &[out.into(), pointers.into(), bytes.into(), count.into()],
+                "",
+            )
+            .map_err(|e| e.to_string())?;
+        self.check_failed()?;
+        Ok(out)
+    }
+
     fn gen_add(&mut self, lhs: &Expr, rhs: &Expr) -> Result<Val<'a>, String> {
         let lhs = self.gen_operand(lhs)?;
         let lhs = self.settle(lhs)?;
@@ -9098,6 +9274,46 @@ fn trace_target_name(target: &EmitTarget) -> String {
     }
 }
 
+/// Whether `expr` reads exactly the part of `name` that `path` writes:
+/// `g[k].items` for the path `[k, "items"]`.
+fn reads_part(expr: &Expr, name: &str, path: &[Expr]) -> bool {
+    let mut expr = expr;
+    for key in path.iter().rev() {
+        expr = match expr {
+            Expr::Field(base, field) if matches!(key, Expr::Str(k) if k == field) => base,
+            Expr::Index(base, index) if **index == *key => base,
+            _ => return false,
+        };
+    }
+    matches!(expr, Expr::Ident(read) if read == name)
+}
+
+/// A piece `code_add_at` takes: a list, an object or a text written out
+/// (`[item]`, `{ k = v }`, `"…$name"`), whose working out can never fail —
+/// only names and literals inside, no read of a part (`.`, `[]`) and no
+/// arithmetic, both of which can. Never a number: `sums[i] += x` is
+/// already done in line where the program fills that part with numbers,
+/// and a call would be slower.
+fn grows_in_place(piece: &Expr) -> bool {
+    fn cannot_fail(expr: &Expr) -> bool {
+        match expr {
+            Expr::Number(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null | Expr::Ident(_) => true,
+            Expr::Interpolated(parts) => parts
+                .iter()
+                .all(|part| matches!(part, Expr::Str(_) | Expr::Ident(_))),
+            Expr::Array(items) => items.iter().all(cannot_fail),
+            Expr::Object(fields) => fields
+                .iter()
+                .all(|(key, value)| matches!(key, FieldKey::Literal(_)) && cannot_fail(value)),
+            _ => false,
+        }
+    }
+    matches!(
+        piece,
+        Expr::Array(_) | Expr::Object(_) | Expr::Str(_) | Expr::Interpolated(_)
+    ) && cannot_fail(piece)
+}
+
 /// A slot pointer as a key for `likely_numbers`.
 /// An expression's identity: its address, as `infer.rs` records reads.
 fn slot_key_expr(expr: &Expr) -> usize {
@@ -9178,6 +9394,26 @@ fn mark_rare_paths<'a>(context: &'a Context, module: &Module<'a>) {
         }
         function = f.get_next_function();
     }
+}
+
+/// The leaves of `a + b + c …` (left to right, the left spine only: a
+/// parenthesised `+` on the right is one leaf) when building it once saves
+/// copies: a slice among them, or three or more with a text literal among
+/// them. Anything else is `gen_add`'s, numbers above all.
+fn join_chain(expr: &Expr) -> Option<Vec<&Expr>> {
+    let mut leaves = Vec::new();
+    let mut at = expr;
+    while let Expr::Binary(lhs, BinOp::Add, rhs) = at {
+        leaves.push(&**rhs);
+        at = lhs;
+    }
+    leaves.push(at);
+    leaves.reverse();
+    let slice = leaves.iter().any(|e| matches!(e, Expr::Slice { .. }));
+    let text = leaves
+        .iter()
+        .any(|e| matches!(e, Expr::Str(_) | Expr::Interpolated(_)));
+    (slice || (text && leaves.len() >= 3)).then_some(leaves)
 }
 
 #[cfg(test)]

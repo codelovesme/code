@@ -9,8 +9,12 @@
 //!
 //! Handlers:
 //!
-//! - `Open { title?, cols?, rows?, font?, bold_font?, font_size?, headless? }`
-//!   → `WindowOpened { id, cols, rows, cell_width, cell_height }`. `font` is
+//! - `Open { title?, app_id?, cols?, rows?, font?, bold_font?, font_size?, headless? }`
+//!   → `WindowOpened { id, cols, rows, cell_width, cell_height }`. `app_id`
+//!   names the app the window belongs to — the desktop entry's file name
+//!   without `.desktop` — so the desktop shows its name and icon (in the
+//!   window switcher, the dock) instead of "Unknown": Wayland's app_id,
+//!   X11's WM_CLASS. `font` is
 //!   a font file (TTF/OTF); without one, the system's monospace (fontconfig's
 //!   `fc-match monospace`), and its bold for `bold_font`. `font_size` in
 //!   pixels, 15 by default, times the display's scale. `headless` draws into
@@ -86,6 +90,7 @@ struct Shared {
     width: usize,
     height: usize,
     title: String,
+    app_id: Option<String>,
     headless: bool,
     /// The display's scale, as the window thread last saw it.
     scale: f32,
@@ -257,6 +262,9 @@ fn open(out: &mut CodeValue, p: &CodeValue) {
         .filter(|n| *n >= 4.0 && *n <= 200.0)
         .unwrap_or(15.0) as f32;
     let title = read_field_str(p, "title").unwrap_or("code").to_string();
+    let app_id = read_field_str(p, "app_id")
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     let headless = read_field_bool(p, "headless") == Some(true);
     let face = match Face::new(
         read_field_str(p, "font"),
@@ -276,6 +284,7 @@ fn open(out: &mut CodeValue, p: &CodeValue) {
         width,
         height,
         title,
+        app_id,
         headless,
         scale: 1.0,
     }));
@@ -622,13 +631,26 @@ impl App {
 
     fn create(&mut self, el: &ActiveEventLoop, id: u64) -> Result<(), String> {
         let screen = shared(id).ok_or("the window was closed before it opened")?;
-        let (title, width, height) = {
+        let (title, app_id, width, height) = {
             let s = lock(&screen);
-            (s.title.clone(), s.width, s.height)
+            (s.title.clone(), s.app_id.clone(), s.width, s.height)
         };
         let attrs = Window::default_attributes()
             .with_title(title)
             .with_inner_size(PhysicalSize::new(width as u32, height as u32));
+        // Whose window it is: the desktop matches it to an app by this. Linux's
+        // two display systems only; elsewhere a window belongs to its program.
+        #[cfg(target_os = "linux")]
+        let attrs = match app_id {
+            Some(app_id) => {
+                use winit::platform::{wayland, x11};
+                let attrs = wayland::WindowAttributesExtWayland::with_name(attrs, &app_id, &app_id);
+                x11::WindowAttributesExtX11::with_name(attrs, &app_id, &app_id)
+            }
+            None => attrs,
+        };
+        #[cfg(not(target_os = "linux"))]
+        let _ = app_id;
         let window = Arc::new(
             el.create_window(attrs)
                 .map_err(|e| format!("the window could not be made: {e}"))?,

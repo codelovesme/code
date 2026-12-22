@@ -1705,6 +1705,27 @@ void code_length_of(CodeValue *out, const CodeValue *value) {
     fail(msg);
 }
 
+/* Where a text's characters [from, to) begin and end, in bytes, for finite
+ * bounds: both character boundaries found in one forward walk, so a prefix
+ * does not scan the whole input just to clamp its bounds. Saturated before
+ * converting: a finite double may exceed size_t's range, and reaching the
+ * terminator supplies the upper clamp instead. `from` at or after `to` is
+ * the empty range at 0. */
+static void text_range(const CodeValue *value, double from, double to, size_t *begin,
+                       size_t *end) {
+    size_t limit = (size_t)-1;
+    size_t lo = from <= 0 ? 0 : (from >= (double)limit ? limit : (size_t)from);
+    size_t hi = to <= 0 ? 0 : (to >= (double)limit ? limit : (size_t)to);
+    if (lo >= hi) {
+        *begin = *end = 0;
+        return;
+    }
+    const unsigned char *text = (const unsigned char *)value->str;
+    size_t n = text_length(value), seen = 0;
+    *begin = seek_char(text, n, 0, &seen, lo);
+    *end = seek_char(text, n, *begin, &seen, hi);
+}
+
 /* `value[from, to]` — half-open, both bounds clamped. A single index past the
  * end already answers null, so a range past the end answers the part that is
  * there; `from` at or after `to` is the empty array. Must match
@@ -1735,24 +1756,13 @@ void code_slice(CodeValue *out, const CodeValue *value, const CodeValue *from,
     }
     if (value->tag == CODE_STR) {
         if (__builtin_isfinite(from->number) && __builtin_isfinite(to->number)) {
-            /* Find both character boundaries in one forward walk. A prefix
-             * must not scan the whole input just to clamp its bounds. Saturate
-             * before converting: a finite double may exceed size_t's range,
-             * and reaching the terminator supplies the upper clamp instead.
-             * The original path below retains non-finite-bound behavior. */
-            size_t limit = (size_t)-1;
-            size_t lo = from->number <= 0 ? 0 :
-                (from->number >= (double)limit ? limit : (size_t)from->number);
-            size_t hi = to->number <= 0 ? 0 :
-                (to->number >= (double)limit ? limit : (size_t)to->number);
-            if (lo >= hi) {
+            /* The original path below retains non-finite-bound behavior. */
+            size_t begin, end;
+            text_range(value, from->number, to->number, &begin, &end);
+            if (begin == end) {
                 code_str(out, "");
                 return;
             }
-            const unsigned char *text = (const unsigned char *)value->str;
-            size_t n = text_length(value), seen = 0;
-            size_t begin = seek_char(text, n, 0, &seen, lo);
-            size_t end = seek_char(text, n, begin, &seen, hi);
             str_owned_n(out, value->str + begin, end - begin);
             return;
         }
@@ -6058,6 +6068,192 @@ void code_add(CodeValue *out, const CodeValue *a, const CodeValue *b) {
     fail_binary("+", a, b);
 }
 
+/* ---- A join built once ----------------------------------------------------
+ *
+ * `a + b + c` with a text in it, compiled as one chain (codegen's
+ * `gen_join`, docs/todo/join-once.md) instead of an add per `+` that copies
+ * everything to its left again. Each leaf is evaluated where it always was,
+ * and each `+` is checked right after its right side, as `code_add` would
+ * check it; only the copying waits for the chain's end, where it happens
+ * once. A slice in the chain is not copied at all: `code_slice_piece`
+ * records where its bytes are in the text it was cut from, which nothing can
+ * change before the chain ends (an expression has no side effects).
+ */
+
+/* `value[from, to)` (`to` NULL: `value[from, length)`) as a part of a join.
+ * A text with finite bounds is a piece: `out` points into `value`'s bytes
+ * (`heap` 0, not terminated there) and `*bytes` is how many there are.
+ * Anything else is `code_slice`'s or `code_slice_to_end`'s value, failures
+ * included, and `*bytes` is -1. */
+void code_slice_piece(CodeValue *out, long long *bytes, const CodeValue *value,
+                      const CodeValue *from, const CodeValue *to) {
+    *bytes = -1;
+    if (value->tag == CODE_STR && from->tag == CODE_NUMBER
+        && __builtin_isfinite(from->number)
+        && (!to || (to->tag == CODE_NUMBER && __builtin_isfinite(to->number)))) {
+        double end_at = to ? to->number : (double)text_length(value);
+        size_t begin, end;
+        text_range(value, from->number, end_at, &begin, &end);
+        code_release(out);
+        out->tag = CODE_STR;
+        out->heap = 0;
+        out->str = value->str + begin;
+        *bytes = (long long)(end - begin);
+        return;
+    }
+    if (to) {
+        code_slice(out, value, from, to);
+    } else {
+        code_slice_to_end(out, value, from);
+    }
+}
+
+/* A value of the given kind with nothing in it: what `code_join_check` hands
+ * `code_add` in place of the chain so far, whose kind is all a failure's
+ * words depend on (`fail_binary`). */
+static CodeValue empty_of_kind(int tag) {
+    CodeValue v;
+    memset(&v, 0, sizeof v);
+    v.tag = (CodeTag)tag;
+    if (tag == CODE_STR) {
+        v.str = "";
+    }
+    return v;
+}
+
+/* One `+` of the chain, checked: `*kind` is the kind (a `CodeTag`) of
+ * everything to its left (`first`: there is nothing to the left yet, and
+ * `leaf` starts it).
+ * Text and text, or text and a number, boolean or null, stay text with no
+ * call; any other pair asks `code_add` itself, on empty stand-ins, so the
+ * rules and the words are `code_add`'s own. */
+void code_join_check(int *kind, const CodeValue *leaf, int first) {
+    if (first) {
+        *kind = (int)leaf->tag;
+        return;
+    }
+    int a = *kind, b = (int)leaf->tag;
+    int scalar_a = a == CODE_NUMBER || a == CODE_BOOL || a == CODE_NULL;
+    int scalar_b = b == CODE_NUMBER || b == CODE_BOOL || b == CODE_NULL;
+    if ((a == CODE_STR && (b == CODE_STR || scalar_b)) || (b == CODE_STR && scalar_a)) {
+        *kind = CODE_STR;
+        return;
+    }
+    CodeValue left = empty_of_kind(a);
+    CodeValue right = empty_of_kind(b);
+    CodeValue sum;
+    memset(&sum, 0, sizeof sum);
+    code_add(&sum, &left, &right);
+    if (!code_failed) {
+        *kind = (int)sum.tag;
+    }
+    code_release(&sum);
+}
+
+/* A leaf as a value of its own: a piece copied out, anything else shared. */
+static void join_leaf_value(CodeValue *out, const CodeValue *leaf, long long bytes) {
+    if (bytes >= 0) {
+        str_owned_n(out, leaf->str, (size_t)bytes);
+    } else {
+        code_copy(out, leaf);
+    }
+}
+
+/* `parts` joined into one text, in one allocation, written to `out` (which
+ * may be one of the parts). A size of -1 is the whole text, or a number,
+ * boolean or null to render. */
+static void join_build(CodeValue *out, const CodeValue *const *parts, const long long *sizes,
+                       long long count) {
+    CodeValue *rendered = calloc((size_t)count, sizeof *rendered);
+    if (!rendered) {
+        code_runtime_error("out of memory");
+    }
+    size_t total = 0;
+    for (long long k = 0; k < count; k++) {
+        if (parts[k]->tag != CODE_STR) {
+            code_to_text(&rendered[k], parts[k]);
+            total += text_length(&rendered[k]);
+        } else {
+            total += sizes[k] >= 0 ? (size_t)sizes[k] : text_length(parts[k]);
+        }
+    }
+    TextBuf t = {heap_alloc(total + 1), 0, total + 1};
+    for (long long k = 0; k < count; k++) {
+        const CodeValue *part = parts[k]->tag != CODE_STR ? &rendered[k] : parts[k];
+        text_push(&t, part->str,
+                  sizes[k] >= 0 && parts[k]->tag == CODE_STR ? (size_t)sizes[k]
+                                                             : text_length(part));
+    }
+    for (long long k = 0; k < count; k++) {
+        code_release(&rendered[k]);
+    }
+    free(rendered);
+    finish_text(out, &t, 0);
+}
+
+/* A text, number, boolean or null: what joins a text and leaves a text. */
+static int texty(int tag) {
+    return tag == CODE_STR || tag == CODE_NUMBER || tag == CODE_BOOL || tag == CODE_NULL;
+}
+
+/* The chain's value, every `+` already checked by `code_join_check`. Left to
+ * right as `code_add` would go, but while the value so far is a text, each
+ * text, number, boolean or null joining it is only noted. The text is built
+ * in one allocation when the chain ends, or when something else (a list)
+ * joins it, which then goes through `code_add` as before. Numbers, booleans
+ * and nulls are rendered as `code_add` renders them. */
+void code_join(CodeValue *out, const CodeValue *const *leaves, const long long *bytes,
+               long long count) {
+    CodeValue acc;
+    memset(&acc, 0, sizeof acc);
+    /* The text not built yet: `parts[0..noted)`, `acc` first when it is one
+     * of them (it is then kept until the text is built). */
+    const CodeValue **parts = malloc((size_t)(count + 1) * sizeof *parts);
+    long long *sizes = malloc((size_t)(count + 1) * sizeof *sizes);
+    if (!parts || !sizes) {
+        code_runtime_error("out of memory");
+    }
+    long long noted = 0;
+    for (long long i = 0; i < count && !code_failed; i++) {
+        const CodeValue *leaf = leaves[i];
+        if (noted > 0 && texty(leaf->tag)) {
+            parts[noted] = leaf;
+            sizes[noted++] = bytes[i];
+            continue;
+        }
+        if (i == 0 ? leaf->tag == CODE_STR
+                   : (noted == 0 && leaf->tag == CODE_STR && texty(acc.tag))) {
+            if (i > 0) {
+                parts[noted] = &acc;
+                sizes[noted++] = -1;
+            }
+            parts[noted] = leaf;
+            sizes[noted++] = bytes[i];
+            continue;
+        }
+        if (noted > 0) {
+            join_build(&acc, parts, sizes, noted);
+            noted = 0;
+        }
+        CodeValue value;
+        memset(&value, 0, sizeof value);
+        join_leaf_value(&value, leaf, bytes[i]);
+        if (i == 0) {
+            acc = value;
+        } else {
+            code_add(&acc, &acc, &value);
+            code_release(&value);
+        }
+    }
+    if (noted > 0 && !code_failed) {
+        join_build(&acc, parts, sizes, noted);
+    }
+    free(parts);
+    free(sizes);
+    code_release(out);
+    *out = acc;
+}
+
 /* Only generated for a last-element read immediately followed by trimming
  * that same array, inside a loop (no inbound drain between the statements).
  * A shared array keeps its contents until the usual copy/slice finishes. */
@@ -6538,6 +6734,24 @@ static void own_level(CodeValue *v) {
     *v = copy;
 }
 
+/* Where field `key` is in object `current`, or -1, for step `step` of a part
+ * write (the arguments are `code_set_at`'s). */
+static long long part_field(const CodeValue *current, const CodeValue *key, long long step,
+                            const long long *hashes, const long long *guesses,
+                            const void *const *shapes, const long long *slots) {
+    if (shapes[step] && current->heap && SHAPE_OF(current) == (long long)(size_t)shapes[step]) {
+        /* Built the way the program builds it: the slot is known. */
+        return slots[step];
+    }
+    unsigned int hash = (hashes[step] >> 32) ? (unsigned int)hashes[step] : key_hash(key->str);
+    long long at = guesses[step];
+    if (at < LEN(current) && stored_hash(KEYS(current)[at]) == hash
+        && strcmp(KEYS(current)[at], key->str) == 0) {
+        return at;
+    }
+    return field_position(current, key->str, hash);
+}
+
 /* `keys` points at each step's key where it already is. `hashes[step]` is
  * a literal field name's hash with bit 32 set, or 0 for a key known only
  * when the program runs; `guesses` is this assignment's own memory of where
@@ -6577,20 +6791,7 @@ void code_set_at(CodeValue *target, const CodeValue *const *keys, long long coun
                          article_for(key), type_name(key));
                 goto failed;
             }
-            long long at;
-            if (shapes[step] && current->heap
-                && SHAPE_OF(current) == (long long)(size_t)shapes[step]) {
-                /* Built the way the program builds it: the slot is known. */
-                at = slots[step];
-            } else {
-                unsigned int hash = (hashes[step] >> 32) ? (unsigned int)hashes[step]
-                                                          : key_hash(key->str);
-                at = guesses[step];
-                if (!(at < LEN(current) && stored_hash(KEYS(current)[at]) == hash
-                      && strcmp(KEYS(current)[at], key->str) == 0)) {
-                    at = field_position(current, key->str, hash);
-                }
-            }
+            long long at = part_field(current, key, step, hashes, guesses, shapes, slots);
             if (at < 0) {
                 if (step + 1 < count) {
                     snprintf(msg, sizeof msg,
@@ -6626,6 +6827,46 @@ void code_set_at(CodeValue *target, const CodeValue *const *keys, long long coun
 failed:
     code_release(&v);
     fail(msg);
+}
+
+/* `name[k]… += value` (or `name[k]… = name[k]… + value`) where every step
+ * leads to a part that is there: each level made the target's own on the
+ * way down, as `code_set_at` does, and the part grown where it stands by
+ * `code_add_into`. Building the sum and setting it instead copied the part
+ * every time — `groups[key] += [item]` one item at a time was n² work.
+ * `value` is held first, so `xs[0] += xs` copies `xs` rather than growing
+ * something inside itself. Answers 0, having changed nothing anyone can
+ * see, when a step is missing or of the wrong kind: the caller then runs
+ * the statement as written, which gives that case its own answer or error.
+ * Same arguments as `code_set_at`. */
+int code_add_at(CodeValue *target, const CodeValue *const *keys, long long count,
+                const CodeValue *value, const long long *hashes, long long *guesses,
+                const void *const *shapes, const long long *slots) {
+    CodeValue v = *value;
+    code_retain(&v);
+    CodeValue *current = target;
+    for (long long step = 0; step < count; step++) {
+        const CodeValue *key = keys[step];
+        long long at;
+        if (current->tag == CODE_ARRAY && key->tag == CODE_NUMBER) {
+            at = (long long)key->number;
+            if (!((double)at == key->number && at >= 0 && at < LEN(current))) at = -1;
+        } else if (current->tag == CODE_OBJECT && key->tag == CODE_STR) {
+            at = part_field(current, key, step, hashes, guesses, shapes, slots);
+            if (at >= 0) guesses[step] = at;
+        } else {
+            at = -1;
+        }
+        if (at < 0) {
+            code_release(&v);
+            return 0;
+        }
+        own_level(current);
+        current = slot_at(ITEMS(current), at);
+    }
+    code_add_into(current, &v);
+    code_release(&v);
+    return 1;
 }
 
 /* `name = name + { key = value }`, one field: what `code_add_into` with that
