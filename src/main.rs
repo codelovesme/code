@@ -81,13 +81,11 @@ fn main() -> ExitCode {
         }
         #[cfg(feature = "llvm")]
         "build" => {
-            // The path is optional and defaults to `.`, like `run`'s. A flag
-            // in first position is not a path.
+            // The path is optional and defaults to `.`, like `run`'s, and
+            // may stand anywhere among the flags, as `run`'s does: anything
+            // that is not a flag or a flag's value is it.
             let mut args = args.peekable();
-            let path = match args.peek() {
-                Some(first) if !first.starts_with('-') => args.next().unwrap_or_default(),
-                _ => ".".to_string(),
-            };
+            let mut path: Option<String> = None;
             let mut out: Option<PathBuf> = None;
             let mut target = BuildTarget::Exe;
             let mut release = false;
@@ -128,12 +126,18 @@ fn main() -> ExitCode {
                             }
                         }
                     }
-                    other => {
-                        eprintln!("error: unknown argument '{other}'");
+                    unknown if unknown.starts_with('-') => {
+                        eprintln!("error: unknown argument '{unknown}'");
                         return ExitCode::FAILURE;
                     }
+                    _ if path.is_some() => {
+                        eprintln!("error: code build takes one path, not '{arg}'");
+                        return ExitCode::FAILURE;
+                    }
+                    _ => path = Some(arg),
                 }
             }
+            let path = path.unwrap_or_else(|| ".".to_string());
             code::timings::enable(timings);
             let started = std::time::Instant::now();
             let entry = match entry_point(&path) {
@@ -367,7 +371,8 @@ usage: code format [--check] <path>...
 
 Rewrites .code files in the one canonical layout. A path may be a directory,
 walked for *.code. --check writes nothing and exits non-zero if anything
-would change. A file that does not parse is reported and skipped.";
+would change. A file that does not parse is an error, except a `fail_*.code`
+fixture, which may be broken on purpose: it is reported and skipped.";
 
 const HANDLERS_HELP: &str = "\
 usage: code handlers [path]
@@ -1501,10 +1506,10 @@ fn json_quote(value: &str) -> String {
 /// that `link`s a module which isn't installed still formats — resolving
 /// anything is not the formatter's business.
 ///
-/// A file that does not parse is reported and **skipped**, not failed. That
-/// is the point rather than a leniency: `tests/` is full of `fail_*.code`
-/// fixtures that are deliberate parse errors, and they have no layout to
-/// canonicalize. Failing on them would make the CI gate unusable.
+/// A file that does not parse fails, unless its name starts with `fail_`:
+/// such a fixture may be a deliberate parse error, with no layout to
+/// canonicalize, so it is reported and **skipped**. Every other one is a
+/// broken file, and a CI gate that passed over it would say it was fine.
 fn cmd_format(args: Vec<String>) -> ExitCode {
     let check = args.iter().any(|a| a == "--check");
     let paths: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
@@ -1532,10 +1537,18 @@ fn cmd_format(args: Vec<String>) -> ExitCode {
         };
         let formatted = match code::format::format(&src) {
             Ok(formatted) => formatted,
-            // Reported, not counted against the exit status — see the doc
-            // comment above.
+            // A deliberate failure is only reported — see the doc comment
+            // above.
             Err(e) => {
-                eprintln!("skipped {} ({})", file.display(), e.msg);
+                let deliberate = file
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with("fail_"));
+                if deliberate {
+                    eprintln!("skipped {} ({})", file.display(), e.msg);
+                } else {
+                    eprintln!("error: {} does not parse ({})", file.display(), e.msg);
+                    failed = true;
+                }
                 continue;
             }
         };

@@ -1007,3 +1007,55 @@ fn the_module_commands_are_install_uninstall_list() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn build_takes_its_path_anywhere_among_the_flags() {
+    let dir = temp_dir("build-order");
+    fs::write(dir.join("ok.code"), "x = 1\nassert x = 1\n").expect("write source");
+    let exe = format!("out{}", std::env::consts::EXE_SUFFIX);
+
+    for args in [
+        ["build", "ok.code", "--release", "-o", &exe],
+        ["build", "--release", "ok.code", "-o", &exe],
+        ["build", "-o", &exe, "--release", "ok.code"],
+    ] {
+        let out = code(&dir, &args);
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        fs::remove_file(dir.join(&exe)).expect("the program was built");
+    }
+
+    let out = code(&dir, &["build", "ok.code", "other.code"]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("one path, not 'other.code'"));
+    let out = code(&dir, &["build", "--fast", "ok.code"]);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("unknown argument '--fast'"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn format_fails_on_a_file_that_does_not_parse_unless_it_is_meant_to() {
+    let dir = temp_dir("format-broken");
+    fs::write(dir.join("broken.code"), "x = 1 == 2\n").expect("write source");
+    fs::write(dir.join("fail_broken.code"), "x = 1 == 2\n").expect("write source");
+
+    for args in [
+        &["format", "broken.code"][..],
+        &["format", "--check", "broken.code"],
+    ] {
+        let out = code(&dir, args);
+        assert!(!out.status.success(), "{args:?} passed over a broken file");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("does not parse"));
+    }
+    let out = code(&dir, &["format", "--check", "fail_broken.code"]);
+    assert!(
+        out.status.success(),
+        "a deliberate failure is only reported"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
