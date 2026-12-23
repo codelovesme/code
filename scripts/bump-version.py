@@ -138,6 +138,13 @@ def main() -> None:
     if "--no-test" not in flags:
         subprocess.run(["cargo", "test", "--quiet", "--test", "one_version"], cwd=ROOT, check=True)
     print(f"Next: commit, push, check CI is green, then `git tag -a v{new}`.")
+    if new.endswith(".0"):
+        # A minor release is for every platform (issue #147).
+        print(
+            f"Then, once its modules are out: tags v{new}-macos and v{new}-windows on the same\n"
+            "commit, and the install check of each platform green before it is announced.\n"
+            "The README and site/docs.html name the version with those packages."
+        )
 
 
 if __name__ == "__main__":
