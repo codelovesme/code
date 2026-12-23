@@ -23,6 +23,7 @@ assert bad = {
     message = "assertion failed"
     innerException = null
     at = bad.at
+    handler = "Check"
 }
 | Where it failed. The folder in front is the one the program was given in.
 name = "handler_assert_failure_is_exception.code:10:5"

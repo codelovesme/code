@@ -60,6 +60,11 @@ And "a handler's `return` must yield a particle" still holds unchanged —
 Exception { source, message, innerException }
 ```
 
+Since 2026-12-23 the language's own Exceptions also say where they happened
+(#149, #193): `at`, the statement as `file:line:col`, and `handler`, the
+class of the handler it is in. A module's have neither, and the common
+particle a module pushes is unchanged.
+
 ~~No `source`.~~ Put back the same day, at the owner's call, and it earns its
 place: it is the only *machine-readable* thing an Exception carries. `_class`
 is always `"Exception"` (`∈ Exception` is the whole check) and `message` is
