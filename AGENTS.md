@@ -994,7 +994,7 @@ arena, makes an arena for nearly every thread, and raises its own limits after
 one big block is freed. `code_program_start` (first call in an executable's
 `main`) allows 4 arenas; `code_give_memory_back` runs `malloc_trim` from
 `code_host_park`, when nothing is waiting. `malloc_trim` alone does nothing for
-the free end of a thread's arena, and fixed `M_TRIM_THRESHOLD` /
+the free end of a thread's arena (up to 64 MB in each of three may stay), and fixed `M_TRIM_THRESHOLD` /
 `M_MMAP_THRESHOLD` made a 1 MB document take twice as long. Only glibc, only
 built executables: a library leaves its host's settings alone, and
 `tests/idle_memory.rs` reads the process's own memory to prove it.

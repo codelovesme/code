@@ -2929,7 +2929,8 @@ int code_native_serving(void *handle) {
  * (2026-12-23). Two halves, and neither is enough alone:
  *
  *  - `code_program_start`: few arenas. `malloc_trim` cannot give back the free
- *    end of a thread's arena, so what is left there is bounded by their number.
+ *    end of a thread's arena, so what is left there is bounded by their number:
+ *    64 MB for each arena but the main one.
  *  - `code_give_memory_back`: `malloc_trim`, when the program is about to wait.
  *
  * Fixed low limits (M_TRIM_THRESHOLD / M_MMAP_THRESHOLD) would also bound it,

@@ -22,6 +22,10 @@ fn own_memory_mb(pid: u32) -> u64 {
     kb.parse::<u64>().expect("a number") / 1024
 }
 
+/// What may stay: the free end of each arena but the main one, which nothing
+/// can give back for a thread (3 of 64 MB), and the program itself.
+const MOST_LEFT_MB: u64 = 3 * 64 + 24;
+
 #[test]
 fn an_idle_program_gives_freed_memory_back() {
     let dir = std::env::temp_dir().join(format!("code-idle-memory-{}", std::process::id()));
@@ -55,15 +59,13 @@ fn an_idle_program_gives_freed_memory_back() {
     let deadline = Instant::now() + Duration::from_secs(100);
     let mut most = 0;
     let mut now = 0;
-    // For a while, not for a moment: before the threads have all started, a
-    // look can fall between two of them.
     let mut low_since = None;
     while Instant::now() < deadline {
         thread::sleep(Duration::from_millis(20));
         assert!(child.try_wait().expect("ask").is_none(), "it ended early");
         now = own_memory_mb(child.id());
         most = most.max(now);
-        if most > 100 && now < 64 {
+        if most > 600 && now < MOST_LEFT_MB {
             let since = *low_since.get_or_insert_with(Instant::now);
             if since.elapsed() > Duration::from_secs(3) {
                 break;
@@ -75,6 +77,6 @@ fn an_idle_program_gives_freed_memory_back() {
     let _ = child.kill();
     let _ = child.wait();
     let _ = fs::remove_dir_all(&dir);
-    assert!(most > 100, "the module never used much: {most} MB");
-    assert!(now < 64, "{now} MB still held, of {most} MB");
+    assert!(most > 600, "the module never used much: {most} MB");
+    assert!(now < MOST_LEFT_MB, "{now} MB still held, of {most} MB");
 }

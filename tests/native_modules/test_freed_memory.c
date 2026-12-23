@@ -9,12 +9,18 @@
 #define THREADS 24
 #define BLOCK ((size_t)15 << 20)
 
+/* Every thread holds its blocks a while before any is freed: the same peak
+ * each time, long enough to be seen. */
+static pthread_barrier_t all_hold;
+
 static void *use_and_free(void *unused) {
     (void)unused;
     char *volatile first = malloc(BLOCK);
     char *volatile second = malloc(BLOCK);
     memset(first, 1, BLOCK);
     memset(second, 1, BLOCK);
+    pthread_barrier_wait(&all_hold);
+    usleep(200 * 1000);
     free(first);
     free(second);
     for (;;) {
@@ -32,6 +38,7 @@ void code_module_dispatch(CodeValue *out, const CodeValue *particle) {
      * large reply does; from then on blocks this big stay in the arenas. */
     char *volatile large = malloc((size_t)31 << 20);
     free(large);
+    pthread_barrier_init(&all_hold, NULL, THREADS);
     for (int i = 0; i < THREADS; i++) {
         pthread_t thread;
         pthread_create(&thread, NULL, use_and_free, NULL);
