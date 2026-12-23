@@ -110,24 +110,12 @@ impl ExpectedType {
 /// which also permits forward references. Dynamic particle expressions are
 /// left alone because their class is not knowable here.
 pub fn check_handlers(program: &Program) -> Vec<Diagnostic> {
-    let mut diagnostics = Vec::new();
+    // What the program is refused for whether it is checked or not. Broken
+    // `type`s first: everything after is read through them.
+    let (mut diagnostics, refused): (Vec<_>, Vec<_>) = crate::verify::refusals(program)
+        .into_iter()
+        .partition(|d| d.code == "type-definition");
     let defs = Types::of(program);
-    if let Some(message) = Types::problem(program) {
-        diagnostics.push(Diagnostic {
-            code: "type-definition",
-            severity: Severity::Error,
-            message,
-            handler: None,
-            particle: None,
-            target: None,
-            field: None,
-            expected: None,
-            actual: None,
-            suggestion: None,
-            span: None,
-            origin: program.origin.clone(),
-        });
-    }
     let mut handlers = HashMap::new();
     collect_handlers(&program.statements, program.origin.as_ref(), &mut handlers);
     check_file(
@@ -146,9 +134,9 @@ pub fn check_handlers(program: &Program) -> Vec<Diagnostic> {
         .map(|d| d.span)
         .collect();
     diagnostics.extend(
-        crate::infer::kind_warnings(program)
+        refused
             .into_iter()
-            .filter(|warning| warning.span.is_none() || !broken.contains(&warning.span)),
+            .filter(|d| d.code != "type-change" || d.span.is_none() || !broken.contains(&d.span)),
     );
     diagnostics
 }
@@ -165,9 +153,8 @@ pub fn has_errors(diagnostics: &[Diagnostic]) -> bool {
 type Handlers<'a> = HashMap<String, (&'a [Field], Option<&'a Origin>)>;
 
 /// Every handler in the resolved program, through every `Stmt::Import`
-/// body, the way the backends register them. A class defined twice is the
-/// runtime's "duplicate handler" error, not this checker's; the first
-/// definition's fields are the ones checked against.
+/// body, the way the backends register them. A class defined twice is refused
+/// (`verify.rs`); the first definition's fields are the ones checked against.
 fn collect_handlers<'a>(
     statements: &'a [Stmt],
     origin: Option<&'a Origin>,
@@ -910,7 +897,7 @@ fn static_object_fields(expr: &Expr) -> Option<Vec<(&str, &Expr)>> {
     )
 }
 
-fn closest_name<'a, I>(needle: &str, candidates: I) -> Option<String>
+pub(crate) fn closest_name<'a, I>(needle: &str, candidates: I) -> Option<String>
 where
     I: IntoIterator<Item = &'a str>,
 {
@@ -1157,7 +1144,7 @@ mod tests {
 
     #[test]
     fn leaves_unchecked_unary_operands_dynamic() {
-        let program = parse("x = other\nemit -x to this\n");
+        let program = parse("other ∈ Any = 1\nx = other\nemit -x to this\n");
         assert!(check_handlers(&program).is_empty());
     }
 
@@ -1175,7 +1162,7 @@ mod tests {
 
     #[test]
     fn leaves_dynamic_particle_classes_unchecked() {
-        let program = parse("emit { _class = class_name } to this\n");
+        let program = parse("class_name = \"Point\"\nemit { _class = class_name } to this\n");
         assert!(check_handlers(&program).is_empty());
     }
 
