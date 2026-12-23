@@ -9,6 +9,9 @@
 //! resizes the backing surface for its display density while preserving those
 //! logical coordinates.
 //!
+//! `Picture`, `Measure` and `Export`, and a `Draw` with a `board`, hold
+//! pictures, let a finger draw, and make a file of the drawing: `README.md`.
+//!
 //! The page half interprets data commands only; it does not evaluate code or
 //! accept raw HTML. See `README.md` for the command vocabulary and limits.
 
@@ -35,7 +38,7 @@ mod machine {
         let particle = &*particle;
         guarded(&mut *out, "canvas", |out| {
             match read_field_str(particle, "_class") {
-                Some("Draw") | Some("Keep") => exception(out, "canvas", NO_BROWSER),
+                Some("Draw" | "Keep" | "Picture" | "Measure" | "Export") => exception(out, "canvas", NO_BROWSER),
                 _ => null(out),
             }
         })
