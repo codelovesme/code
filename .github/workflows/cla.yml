@@ -1,14 +1,17 @@
 # A pull request from someone who has not agreed to CLA.md cannot merge: the
 # ruleset on `main` requires the status `.github/cla/cla.py` sets.
 #
-# `pull_request_target` and `issue_comment` run with this repository's own
-# token, also for a fork. So nothing of the pull request is checked out or run:
-# the script comes from `main`, and reads the event as data.
+# A fork's own run cannot set a status, so this follows CI's: `workflow_run`
+# and `issue_comment` run the workflow on `main`, with this repository's token.
+# So nothing of the pull request is checked out or run: the script comes from
+# `main`, and reads the event as data. (`pull_request_target` would do the same,
+# and GitHub blocks it in public repositories by default.)
 name: Contributor agreement
 
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize]
+  workflow_run:
+    workflows: [CI]
+    types: [requested, completed]
   issue_comment:
     types: [created]
 
@@ -20,7 +23,7 @@ permissions:
 jobs:
   agreement:
     name: Ask or record
-    if: github.event_name == 'pull_request_target' || github.event.issue.pull_request
+    if: github.event.workflow_run.event == 'pull_request' || github.event.issue.pull_request
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

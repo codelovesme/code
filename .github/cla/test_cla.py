@@ -28,8 +28,13 @@ class GitHub:
                 self.signatures.append(self.busy.pop())
                 raise RuntimeError("409: signatures.json does not match s1")
             self.signatures = json.loads(base64.b64decode(body["content"]))
+        elif "/pulls?" in path:
+            assert path.endswith(f"&head={self.pull['user']['login']}%3Afix"), path
+            return [self.pull]
         elif "/pulls/" in path:
             return self.pull
+        elif "/comments?" in path:
+            return [{"body": text, "user": {"type": "Bot"}} for text in self.comments]
         elif "/statuses/abc" in path:
             self.statuses.append(body["state"])
         elif path.endswith("/issues/7/comments"):
@@ -37,9 +42,13 @@ class GitHub:
         else:
             raise AssertionError(path)
 
-    def open(self, action="opened"):
-        event = {"repository": REPO, "action": action, "pull_request": self.pull}
-        return cla.run(event, "pull_request_target", self)
+    def pushed(self, sha="abc"):
+        ran = {
+            "head_repository": {"owner": self.pull["user"]},
+            "head_branch": "fix",
+            "head_sha": sha,
+        }
+        return cla.run({"repository": REPO, "workflow_run": ran}, "workflow_run", self)
 
     def comment(self, user, text):
         event = {
@@ -54,8 +63,8 @@ class GitHub:
 class Agreement(unittest.TestCase):
     def test_an_author_who_has_not_signed_is_blocked_and_asked_once(self):
         hub = GitHub(ADA)
-        hub.open()
-        hub.open("synchronize")
+        hub.pushed()
+        hub.pushed()
         self.assertEqual(hub.statuses, ["failure", "failure"])
         self.assertEqual(len(hub.comments), 1)
         self.assertIn(cla.SENTENCE, hub.comments[0])
@@ -75,7 +84,7 @@ class Agreement(unittest.TestCase):
 
     def test_nobody_is_asked_again_even_under_a_new_name(self):
         hub = GitHub({"login": "ada-l", "id": 2}, [{"account": "ada", "id": 2}])
-        self.assertEqual(hub.open(), "already signed")
+        self.assertEqual(hub.pushed(), "already signed")
         self.assertEqual((hub.statuses, hub.comments), (["success"], []))
 
     def test_only_the_author_can_sign_and_only_with_the_sentence(self):
@@ -85,9 +94,14 @@ class Agreement(unittest.TestCase):
         hub.comment(ADA, f"I do not say: {cla.SENTENCE}")
         self.assertEqual((hub.signatures, hub.statuses), ([], []))
 
+    def test_a_run_for_an_older_commit_says_nothing(self):
+        hub = GitHub(ADA)
+        hub.pushed(sha="older")
+        self.assertEqual((hub.statuses, hub.comments), ([], []))
+
     def test_the_owner_is_not_blocked(self):
         hub = GitHub(OWNER)
-        self.assertEqual(hub.open(), "owner")
+        self.assertEqual(hub.pushed(), "owner")
         self.assertEqual((hub.statuses, hub.comments), (["success"], []))
 
     def test_the_agreement_shows_the_sentence_and_version_checked_here(self):
