@@ -100,7 +100,7 @@ Said { text } =>
         [
             ("unknown-field", 4, Some("vlaue"), Some("value")),
             ("unknown-handler", 5, None, Some("Print")),
-            ("unknown-field", 6, Some("value"), Some("text")),
+            ("unknown-field", 6, Some("value"), None),
             ("unknown-field", 7, Some("valeu"), Some("value")),
             ("type-mismatch", 8, Some("value"), None),
             ("unknown-field", 10, Some("valu"), Some("value")),
@@ -110,6 +110,11 @@ Said { text } =>
     assert_eq!(
         found[0]["message"],
         "'Print' of module 'console' has no field 'vlaue' (try 'value')"
+    );
+    // Nothing is like `value` there, so it says what there is.
+    assert_eq!(
+        found[2]["message"],
+        "'Parse' of module 'json' has no field 'value' (it takes text, wide_as_text)"
     );
 }
 
