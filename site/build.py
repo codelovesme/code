@@ -248,6 +248,8 @@ def main() -> None:
     lesson_examples = []
     assets = lesson_assets(site_dir, home["code"], plan)
     for filename, (page, title, description) in pages.items():
+        # "code" alone cannot be searched for; "codelovesme code" can.
+        title += " · codelovesme code"
         if filename in lesson_pages:
             content, variants = render_lesson(site_dir, plan, lesson_pages[filename], previews, assets, by_name)
             lesson_examples.extend(variants)
