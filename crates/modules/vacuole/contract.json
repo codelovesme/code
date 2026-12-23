@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "budget_bytes", "type": "Number"}
+      ],
+      "result_class": "ConfigResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "budget_bytes", "type": "Number"},
+        {"wire_name": "evicted", "type": "Array of String"}
+      ]
+    },
+    {
+      "name": "Set",
+      "fields": [
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "value", "type": "Any"}
+      ],
+      "result_class": "SetResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "bytes", "type": "Number"},
+        {"wire_name": "evicted", "type": "Array of String"},
+        {"wire_name": "reason", "type": "String"}
+      ]
+    },
+    {
+      "name": "Get",
+      "fields": [
+        {"wire_name": "key", "type": "String"}
+      ],
+      "result_class": "GetResult",
+      "result_fields": [
+        {"wire_name": "found", "type": "Boolean"},
+        {"wire_name": "value", "type": "Any"}
+      ]
+    },
+    {
+      "name": "GetMany",
+      "fields": [
+        {"wire_name": "keys", "type": "Array of String"}
+      ],
+      "result_class": "GetManyResult",
+      "result_fields": [
+        {"wire_name": "items", "type": "Array of Object"}
+      ]
+    },
+    {
+      "name": "Remove",
+      "fields": [
+        {"wire_name": "key", "type": "String"}
+      ],
+      "result_class": "RemoveResult",
+      "result_fields": [
+        {"wire_name": "removed", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "RemovePrefix",
+      "fields": [
+        {"wire_name": "prefix", "type": "String"}
+      ],
+      "result_class": "RemovePrefixResult",
+      "result_fields": [
+        {"wire_name": "removed", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Keys",
+      "fields": [
+        {"wire_name": "prefix", "type": "String"},
+        {"wire_name": "limit", "type": "Number"}
+      ],
+      "result_class": "KeysResult",
+      "result_fields": [
+        {"wire_name": "items", "type": "Array of String"}
+      ]
+    },
+    {
+      "name": "Stats",
+      "fields": [],
+      "result_class": "StatsResult",
+      "result_fields": [
+        {"wire_name": "count", "type": "Number"},
+        {"wire_name": "bytes", "type": "Number"},
+        {"wire_name": "budget_bytes", "type": "Number"},
+        {"wire_name": "evictions", "type": "Number"},
+        {"wire_name": "hits", "type": "Number"},
+        {"wire_name": "misses", "type": "Number"}
+      ]
+    }
+  ]
+}

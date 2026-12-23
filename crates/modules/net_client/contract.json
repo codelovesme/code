@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "url", "type": "String"}
+      ],
+      "result_class": "ConfigResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Send",
+      "fields": [
+        {"wire_name": "particle", "type": "Object"},
+        {"wire_name": "timeout_ms", "type": "Number"}
+      ]
+    }
+  ]
+}

@@ -803,12 +803,20 @@ pub(crate) fn compile_to_object_traced(
         module.add_function("code_abort_failure", void_ty.fn_type(&[], false), None);
     let fn_take_failure = module.add_function(
         "code_take_failure",
-        void_ty.fn_type(&[i8_ptr_ty.into()], false),
+        void_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
         None,
     );
     // Used for the one failure that doesn't travel by the flag: a re-entered
     // handler, which knows its own message and answers with it directly.
     let fn_not_finite = module.add_function("code_not_finite", void_ty.fn_type(&[], false), None);
+    let fn_refuse_handler = module.add_function(
+        "code_refuse_handler",
+        void_ty.fn_type(
+            &[i8_ptr_ty.into(), i8_ptr_ty.into(), i8_ptr_ty.into()],
+            false,
+        ),
+        None,
+    );
     let fn_make_exception = module.add_function(
         "code_make_exception",
         void_ty.fn_type(
@@ -1156,6 +1164,7 @@ pub(crate) fn compile_to_object_traced(
         fn_str_text,
         fn_abort_failure,
         fn_take_failure,
+        fn_refuse_handler,
         fn_make_exception,
         fn_not_finite,
         failed_flag,
@@ -1671,6 +1680,7 @@ struct Gen<'a, 'm> {
     /// See `check_failed`.
     fn_abort_failure: FunctionValue<'a>,
     fn_take_failure: FunctionValue<'a>,
+    fn_refuse_handler: FunctionValue<'a>,
     fn_make_exception: FunctionValue<'a>,
     fn_not_finite: FunctionValue<'a>,
     failed_flag: PointerValue<'a>,
@@ -2408,16 +2418,11 @@ impl<'a, 'm> Gen<'a, 'm> {
             ),
             "toodeep",
         )?;
-        let source = self.global_str("core", "excsource")?;
+        let handler = self.global_str(class_name, "handlername")?;
         self.builder
             .build_call(
-                self.fn_make_exception,
-                &[
-                    out.into(),
-                    source.into(),
-                    msg.into(),
-                    self.i8_ptr_ty.const_null().into(),
-                ],
+                self.fn_refuse_handler,
+                &[out.into(), msg.into(), handler.into()],
                 "",
             )
             .map_err(|e| e.to_string())?;
@@ -3366,8 +3371,10 @@ impl<'a, 'm> Gen<'a, 'm> {
             // the re-entry guard and releases this invocation's slots, so a
             // failing handler cleans up exactly as a returning one does.
             Some((out, exit)) => {
+                let class = self.current_handler.as_deref().unwrap_or_default();
+                let handler = self.global_str(class, "handlername")?;
                 self.builder
-                    .build_call(self.fn_take_failure, &[out.into()], "")
+                    .build_call(self.fn_take_failure, &[out.into(), handler.into()], "")
                     .map_err(|e| e.to_string())?;
                 self.builder
                     .build_unconditional_branch(exit)

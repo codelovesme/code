@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Hash",
+      "fields": [
+        {"wire_name": "password", "type": "String"},
+        {"wire_name": "cost", "type": "Number"}
+      ],
+      "result_class": "HashResult",
+      "result_fields": [
+        {"wire_name": "hash", "type": "String"}
+      ]
+    },
+    {
+      "name": "Verify",
+      "fields": [
+        {"wire_name": "password", "type": "String"},
+        {"wire_name": "hash", "type": "String"}
+      ],
+      "result_class": "VerifyResult",
+      "result_fields": [
+        {"wire_name": "valid", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "RandomCode",
+      "fields": [
+        {"wire_name": "length", "type": "Number"}
+      ],
+      "result_class": "RandomCodeResult",
+      "result_fields": [
+        {"wire_name": "code", "type": "String"}
+      ]
+    }
+  ]
+}

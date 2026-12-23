@@ -1,9 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::ast::{
-    BinOp, EmitTarget, Expr, Field, FieldKey, Label, LabelValue, Program, Span, Stmt, UnOp,
-    ValueKind,
+    BinOp, EmitResult, EmitTarget, Expr, Field, FieldKey, Label, LabelValue, Program, Span, Stmt,
+    UnOp, ValueKind,
 };
+use crate::introspection::HandlerDescription;
 use crate::span::Origin;
 use crate::types::Types;
 
@@ -109,30 +110,61 @@ impl ExpectedType {
 /// is collected from the whole resolved program before any body is walked,
 /// which also permits forward references. Dynamic particle expressions are
 /// left alone because their class is not knowable here.
+///
+/// An emit to a linked native module is checked against the module's
+/// contract, which is not in the program: `check_with` is handed them. Here
+/// nothing is known about any module, and nothing is said about one.
 pub fn check_handlers(program: &Program) -> Vec<Diagnostic> {
-    let mut diagnostics = Vec::new();
+    check(program, None)
+}
+
+/// `check_handlers`, and every emit to a module against its contract. A
+/// linked module `contracts` has nothing for is not checked, and one warning
+/// names them all.
+pub fn check_with(program: &Program, contracts: &Contracts) -> Vec<Diagnostic> {
+    check(program, Some(contracts))
+}
+
+/// What is known of the linked native modules, by the path each was resolved
+/// to (`Stmt::ImportNative`).
+pub type Contracts = HashMap<String, ModuleContract>;
+
+/// What one module says it takes and answers (`capabilities` in its
+/// manifest).
+#[derive(Debug, Clone)]
+pub struct ModuleContract {
+    pub name: String,
+    /// `None` when its manifest carries no contract.
+    pub handlers: Option<Vec<HandlerDescription>>,
+    /// Classes beyond `handlers` are taken too, whatever they are called.
+    pub other_classes: bool,
+}
+
+/// What every failed emit answers, whatever class the handler promises: a
+/// `get { … }` may always ask for these.
+const EXCEPTION_FIELDS: &[&str] = &["source", "message", "innerException", "at", "handler"];
+
+fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
+    // What the program is refused for whether it is checked or not. Broken
+    // `type`s first: everything after is read through them.
+    let (mut diagnostics, refused): (Vec<_>, Vec<_>) = crate::verify::refusals(program)
+        .into_iter()
+        .partition(|d| d.code == "type-definition");
     let defs = Types::of(program);
-    if let Some(message) = Types::problem(program) {
-        diagnostics.push(Diagnostic {
-            code: "type-definition",
-            severity: Severity::Error,
-            message,
-            handler: None,
-            particle: None,
-            target: None,
-            field: None,
-            expected: None,
-            actual: None,
-            suggestion: None,
-            span: None,
-            origin: program.origin.clone(),
-        });
-    }
-    let mut handlers = HashMap::new();
-    collect_handlers(&program.statements, program.origin.as_ref(), &mut handlers);
+    let mut known = Known {
+        handlers: HashMap::new(),
+        contracts,
+        natives: HashMap::new(),
+        unknown: BTreeSet::new(),
+    };
+    collect_handlers(
+        &program.statements,
+        program.origin.as_ref(),
+        &mut known.handlers,
+    );
     check_file(
         &program.statements,
-        &handlers,
+        &mut known,
         program.origin.as_ref(),
         &mut diagnostics,
         &defs,
@@ -146,10 +178,30 @@ pub fn check_handlers(program: &Program) -> Vec<Diagnostic> {
         .map(|d| d.span)
         .collect();
     diagnostics.extend(
-        crate::infer::kind_warnings(program)
+        refused
             .into_iter()
-            .filter(|warning| warning.span.is_none() || !broken.contains(&warning.span)),
+            .filter(|d| d.code != "type-change" || d.span.is_none() || !broken.contains(&d.span)),
     );
+    if !known.unknown.is_empty() {
+        let names: Vec<String> = known.unknown.into_iter().collect();
+        diagnostics.push(Diagnostic {
+            code: "unchecked-module",
+            severity: Severity::Warning,
+            message: format!(
+                "what is sent to {} was not checked: the module comes with no contract",
+                names.join(", ")
+            ),
+            handler: None,
+            particle: None,
+            target: None,
+            field: None,
+            expected: None,
+            actual: None,
+            suggestion: None,
+            span: None,
+            origin: None,
+        });
+    }
     diagnostics
 }
 
@@ -164,10 +216,19 @@ pub fn has_errors(diagnostics: &[Diagnostic]) -> bool {
 /// in the caller's.
 type Handlers<'a> = HashMap<String, (&'a [Field], Option<&'a Origin>)>;
 
+/// What an emit is checked against.
+struct Known<'a> {
+    handlers: Handlers<'a>,
+    contracts: Option<&'a Contracts>,
+    /// The native modules the file being read links, by alias.
+    natives: HashMap<&'a str, &'a str>,
+    /// The modules sent something with no contract to check it against.
+    unknown: BTreeSet<String>,
+}
+
 /// Every handler in the resolved program, through every `Stmt::Import`
-/// body, the way the backends register them. A class defined twice is the
-/// runtime's "duplicate handler" error, not this checker's; the first
-/// definition's fields are the ones checked against.
+/// body, the way the backends register them. A class defined twice is refused
+/// (`verify.rs`); the first definition's fields are the ones checked against.
 fn collect_handlers<'a>(
     statements: &'a [Stmt],
     origin: Option<&'a Origin>,
@@ -192,29 +253,38 @@ fn collect_handlers<'a>(
     }
 }
 
-fn check_file(
-    statements: &[Stmt],
-    handlers: &Handlers<'_>,
+fn check_file<'a>(
+    statements: &'a [Stmt],
+    known: &mut Known<'a>,
     origin: Option<&Origin>,
     diagnostics: &mut Vec<Diagnostic>,
     defs: &Types,
 ) {
     // A file's own world for bindings: nothing from the file that linked it.
     let mut types = HashMap::new();
+    let natives = statements
+        .iter()
+        .filter_map(|statement| match statement {
+            Stmt::ImportNative { alias, path, .. } => Some((alias.as_str(), path.as_str())),
+            _ => None,
+        })
+        .collect();
+    let linking = std::mem::replace(&mut known.natives, natives);
     check_statements(
         statements,
-        handlers,
+        known,
         None,
         &mut types,
         origin,
         diagnostics,
         defs,
     );
+    known.natives = linking;
 }
 
-fn check_statements(
-    statements: &[Stmt],
-    handlers: &Handlers<'_>,
+fn check_statements<'a>(
+    statements: &'a [Stmt],
+    known: &mut Known<'a>,
     current_handler: Option<&str>,
     types: &mut HashMap<String, StaticType>,
     origin: Option<&Origin>,
@@ -240,7 +310,7 @@ fn check_statements(
                 }
                 check_statements(
                     body,
-                    handlers,
+                    known,
                     Some(class_name),
                     &mut handler_types,
                     origin,
@@ -252,12 +322,12 @@ fn check_statements(
                 body,
                 origin: imported_origin,
                 ..
-            } => check_file(body, handlers, Some(imported_origin), diagnostics, defs),
+            } => check_file(body, known, Some(imported_origin), diagnostics, defs),
             Stmt::If { body, .. } | Stmt::Loop { body, .. } => {
                 let mut nested_types = types.clone();
                 check_statements(
                     body,
-                    handlers,
+                    known,
                     current_handler,
                     &mut nested_types,
                     origin,
@@ -299,23 +369,33 @@ fn check_statements(
             Stmt::Emit {
                 particle,
                 target,
+                result,
                 span,
-                ..
             } => {
                 let mut context = CheckContext {
                     origin,
                     diagnostics,
                     defs,
                 };
-                check_emit(
-                    particle,
-                    target,
-                    handlers,
-                    current_handler,
-                    types,
-                    &mut context,
-                    *span,
-                );
+                match target {
+                    EmitTarget::This => check_emit(
+                        particle,
+                        &known.handlers,
+                        current_handler,
+                        types,
+                        &mut context,
+                        *span,
+                    ),
+                    EmitTarget::Module(alias) => check_module_emit(
+                        (particle, alias, result.as_ref()),
+                        known,
+                        current_handler,
+                        types,
+                        &mut context,
+                        *span,
+                    ),
+                    _ => {}
+                }
             }
             Stmt::Return { value, span } => {
                 let mut context = CheckContext {
@@ -330,18 +410,165 @@ fn check_statements(
     }
 }
 
+/// An emit to a native module linked in this file, against its contract. A
+/// particle built elsewhere is left alone, as one sent to `this` is; so is a
+/// target that is a variable (`link` inside a handler).
+fn check_module_emit(
+    (particle, alias, result): (&Expr, &str, Option<&EmitResult>),
+    known: &mut Known<'_>,
+    current_handler: Option<&str>,
+    types: &HashMap<String, StaticType>,
+    context: &mut CheckContext<'_>,
+    span: Option<Span>,
+) {
+    let (Some(contracts), Some(path)) = (known.contracts, known.natives.get(alias)) else {
+        return;
+    };
+    let contract = contracts.get(*path);
+    let handlers = contract.and_then(|c| c.handlers.as_ref());
+    let (Some(contract), Some(handlers)) = (contract, handlers) else {
+        // Its own name, or the file's when no manifest was found at all.
+        let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+        let name = contract.map_or(file.split('.').next().unwrap_or(file), |c| &c.name);
+        known.unknown.insert(name.to_string());
+        return;
+    };
+    let Some(class_name) = static_particle_class(particle) else {
+        return;
+    };
+    let module = &contract.name;
+    let report = |code, message, field: Option<&str>, expected, suggestion, at| Diagnostic {
+        code,
+        severity: Severity::Error,
+        message,
+        handler: current_handler.map(str::to_owned),
+        particle: Some(class_name.to_owned()),
+        target: Some(alias.to_string()),
+        field: field.map(str::to_owned),
+        expected,
+        actual: field.map(str::to_owned),
+        suggestion,
+        span: at,
+        origin: context.origin.cloned(),
+    };
+    let or_try = |suggestion: &Option<String>| match suggestion {
+        Some(name) => format!(" (try '{name}')"),
+        None => String::new(),
+    };
+    let Some(handler) = handlers.iter().find(|h| h.name == class_name) else {
+        if !contract.other_classes {
+            let names = handlers.iter().map(|h| h.name.as_str());
+            let suggestion = closest_name(class_name, names);
+            let message = format!(
+                "module '{module}' has no handler named '{class_name}'{}",
+                or_try(&suggestion)
+            );
+            let found = report("unknown-handler", message, None, None, suggestion, span);
+            context.diagnostics.push(found);
+        }
+        return;
+    };
+
+    let listed = |names: &[&str]| Some(names.join(", "));
+    let declared: Vec<&str> = handler
+        .fields
+        .iter()
+        .map(|field| field.wire_name.as_str())
+        .collect();
+    let mut found = Vec::new();
+    let mut labelled = Vec::new();
+    for (name, value) in static_object_fields(particle).unwrap_or_default() {
+        if name == "_class" {
+            continue;
+        }
+        match handler.fields.iter().find(|field| field.wire_name == name) {
+            Some(field) => {
+                // A label this compiler cannot read says nothing: the
+                // contract may be a newer one's.
+                let label = field.type_name.as_deref();
+                if let Some(Ok(label)) = label.map(crate::parser::parse_label) {
+                    labelled.push((label, value, name));
+                }
+            }
+            None if handler.other_fields => {}
+            None => {
+                let suggestion = closest_name(name, declared.iter().copied())
+                    // One field and one name for it: that is the one meant.
+                    .or_else(|| match declared.as_slice() {
+                        [only] => Some(only.to_string()),
+                        _ => None,
+                    });
+                let message = format!(
+                    "'{class_name}' of module '{module}' has no field '{name}'{}",
+                    or_try(&suggestion)
+                );
+                let expected = listed(&declared);
+                let field = Some(name);
+                found.push(report(
+                    "unknown-field",
+                    message,
+                    field,
+                    expected,
+                    suggestion,
+                    span,
+                ));
+            }
+        }
+    }
+    if let (Some(EmitResult::Fields(asked)), Some(class), Some(answered)) =
+        (result, &handler.result_class, &handler.result_fields)
+    {
+        let answered: Vec<&str> = answered.iter().map(|f| f.wire_name.as_str()).collect();
+        for field in asked {
+            let name = field.field.as_str();
+            if name == "_class" || answered.contains(&name) || EXCEPTION_FIELDS.contains(&name) {
+                continue;
+            }
+            let suggestion =
+                closest_name(name, answered.iter().copied()).or_else(|| {
+                    match answered.as_slice() {
+                        [only] => Some(only.to_string()),
+                        _ => None,
+                    }
+                });
+            let message = format!(
+                "'{class}', the answer to '{class_name}' of module '{module}', has no field \
+                 '{name}'{}",
+                or_try(&suggestion)
+            );
+            let expected = listed(&answered);
+            let at = field.span.or(span);
+            found.push(report(
+                "unknown-field",
+                message,
+                Some(name),
+                expected,
+                suggestion,
+                at,
+            ));
+        }
+    }
+    context.diagnostics.extend(found);
+    for (label, value, name) in labelled {
+        let before = context.diagnostics.len();
+        let named = Some(name);
+        check_value_against_annotation(&label, value, types, current_handler, context, named, span);
+        for mismatch in &mut context.diagnostics[before..] {
+            mismatch.message = format!("'{class_name}' of module '{module}': {}", mismatch.message);
+            mismatch.particle = Some(class_name.to_owned());
+            mismatch.target = Some(alias.to_string());
+        }
+    }
+}
+
 fn check_emit(
     particle: &Expr,
-    target: &EmitTarget,
     handlers: &Handlers<'_>,
     current_handler: Option<&str>,
     types: &HashMap<String, StaticType>,
     context: &mut CheckContext<'_>,
     span: Option<Span>,
 ) {
-    if !matches!(target, EmitTarget::This) {
-        return;
-    }
     if let Some(actual_name) = static_non_particle_type(particle, types) {
         context.diagnostics.push(Diagnostic {
             code: "non-particle",
@@ -910,7 +1137,7 @@ fn static_object_fields(expr: &Expr) -> Option<Vec<(&str, &Expr)>> {
     )
 }
 
-fn closest_name<'a, I>(needle: &str, candidates: I) -> Option<String>
+pub(crate) fn closest_name<'a, I>(needle: &str, candidates: I) -> Option<String>
 where
     I: IntoIterator<Item = &'a str>,
 {
@@ -1157,7 +1384,7 @@ mod tests {
 
     #[test]
     fn leaves_unchecked_unary_operands_dynamic() {
-        let program = parse("x = other\nemit -x to this\n");
+        let program = parse("other ∈ Any = 1\nx = other\nemit -x to this\n");
         assert!(check_handlers(&program).is_empty());
     }
 
@@ -1175,7 +1402,7 @@ mod tests {
 
     #[test]
     fn leaves_dynamic_particle_classes_unchecked() {
-        let program = parse("emit { _class = class_name } to this\n");
+        let program = parse("class_name = \"Point\"\nemit { _class = class_name } to this\n");
         assert!(check_handlers(&program).is_empty());
     }
 

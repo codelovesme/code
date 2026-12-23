@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Parse",
+      "fields": [
+        {"wire_name": "value", "type": "String"}
+      ],
+      "result_class": "ParseResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Object"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "client_id", "type": "String"},
+        {"wire_name": "client_secret", "type": "String"},
+        {"wire_name": "redirect_uri", "type": "String"},
+        {"wire_name": "scope", "type": "String"},
+        {"wire_name": "auth_url", "type": "String"},
+        {"wire_name": "token_url", "type": "String"},
+        {"wire_name": "api_base", "type": "String"}
+      ],
+      "result_class": "ConfigResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "AuthUrl",
+      "fields": [
+        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "state", "type": "String"},
+        {"wire_name": "redirect_uri", "type": "String"},
+        {"wire_name": "extra", "type": "Object"}
+      ],
+      "result_class": "AuthUrlResult",
+      "result_fields": [
+        {"wire_name": "url", "type": "String"}
+      ]
+    },
+    {
+      "name": "BuildAuthUrl",
+      "fields": [
+        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "state", "type": "String"},
+        {"wire_name": "redirect_uri", "type": "String"},
+        {"wire_name": "extra", "type": "Object"}
+      ],
+      "result_class": "AuthUrlResult",
+      "result_fields": [
+        {"wire_name": "url", "type": "String"}
+      ]
+    },
+    {
+      "name": "ExchangeCode",
+      "fields": [
+        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "code", "type": "String"},
+        {"wire_name": "redirect_uri", "type": "String"}
+      ],
+      "result_class": "Tokens",
+      "result_fields": [
+        {"wire_name": "account_email", "type": "String"},
+        {"wire_name": "access_token", "type": "String"},
+        {"wire_name": "refresh_token", "type": "String"},
+        {"wire_name": "expires_in", "type": "Number"}
+      ]
+    },
+    {
+      "name": "RefreshToken",
+      "fields": [
+        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "refresh_token", "type": "String"}
+      ],
+      "result_class": "Tokens",
+      "result_fields": [
+        {"wire_name": "account_email", "type": "String"},
+        {"wire_name": "access_token", "type": "String"},
+        {"wire_name": "refresh_token", "type": "String"},
+        {"wire_name": "expires_in", "type": "Number"}
+      ]
+    },
+    {
+      "name": "GetQuota",
+      "fields": [
+        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "access_token", "type": "String"}
+      ],
+      "result_class": "Quota",
+      "result_fields": [
+        {"wire_name": "account_email", "type": "String"},
+        {"wire_name": "total", "type": "Number"},
+        {"wire_name": "used", "type": "Number"},
+        {"wire_name": "available", "type": "Number"}
+      ]
+    },
+    {
+      "name": "ListFiles",
+      "fields": [
+        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "access_token", "type": "String"},
+        {"wire_name": "query", "type": "String"},
+        {"wire_name": "page_size", "type": "Number"}
+      ],
+      "result_class": "FileList",
+      "result_fields": [
+        {"wire_name": "files", "type": "Array of Object"},
+        {"wire_name": "count", "type": "Number"}
+      ]
+    },
+    {
+      "name": "UploadFile",
+      "fields": [
+        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "access_token", "type": "String"},
+        {"wire_name": "file_name", "type": "String"},
+        {"wire_name": "data", "type": "String"},
+        {"wire_name": "content_type", "type": "String"},
+        {"wire_name": "base64", "type": "Boolean"}
+      ],
+      "result_class": "RemoteFile",
+      "result_fields": [
+        {"wire_name": "file_id", "type": "String"},
+        {"wire_name": "file_name", "type": "String"},
+        {"wire_name": "content_type", "type": "String"},
+        {"wire_name": "size", "type": "Number"},
+        {"wire_name": "web_view_url", "type": "String"}
+      ]
+    },
+    {
+      "name": "DownloadFile",
+      "fields": [
+        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "access_token", "type": "String"},
+        {"wire_name": "file_id", "type": "String"},
+        {"wire_name": "base64", "type": "Boolean"}
+      ],
+      "result_class": "FileContent",
+      "result_fields": [
+        {"wire_name": "file_id", "type": "String"},
+        {"wire_name": "file_name", "type": "String"},
+        {"wire_name": "content_type", "type": "String"},
+        {"wire_name": "data", "type": "String"}
+      ]
+    },
+    {
+      "name": "DeleteFile",
+      "fields": [
+        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "access_token", "type": "String"},
+        {"wire_name": "file_id", "type": "String"}
+      ],
+      "result_class": "DeleteResult",
+      "result_fields": [
+        {"wire_name": "existed", "type": "Boolean"}
+      ]
+    }
+  ]
+}

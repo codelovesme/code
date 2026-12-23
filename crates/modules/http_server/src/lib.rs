@@ -164,6 +164,10 @@ declare_inbound_reply!(answered);
 /// is the program saying it handled the request. Null is not an answer, and
 /// becomes a 404 — that is what "no handler for this class" looks like from
 /// here, and it is the honest status for it.
+///
+/// An `Exception` is the handler having failed: a 500 with an empty body.
+/// What it says went wrong stays in the program — it is not something to
+/// hand to whoever sent the request.
 fn answered(particle: &CodeValue, result: &CodeValue) {
     // Only replies to a `Request`. This module pushes `Log` and `Exception`
     // too, and every push gets an answer — so without this check a `Log`
@@ -180,12 +184,15 @@ fn answered(particle: &CodeValue, result: &CodeValue) {
         report_log("Warn", "an answer arrived after the request had timed out");
         return;
     };
+    let empty = |status| Reply {
+        status,
+        body: Vec::new(),
+        content_type: "text/plain; charset=utf-8".to_string(),
+    };
     let reply = if result.tag == CodeTag::Null {
-        Reply {
-            status: 404,
-            body: Vec::new(),
-            content_type: "text/plain; charset=utf-8".to_string(),
-        }
+        empty(404)
+    } else if read_field_str(result, "_class") == Some("Exception") {
+        empty(500)
     } else {
         let content_type = match find_field(result, "content_type").map(value_text) {
             Some(ct) if !ct.is_empty() => ct,

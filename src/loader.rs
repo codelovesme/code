@@ -906,6 +906,14 @@ struct Loader<'a> {
     visiting: Vec<String>,
 }
 
+/// Why a `link` could not be followed.
+enum LinkRefused {
+    /// For something about the `link` itself, which is where to point.
+    Here(String),
+    /// For something in the file it names, which says its own place.
+    Inside(String),
+}
+
 impl Loader<'_> {
     fn load_source(&mut self, identity: &str, text: &str) -> Result<Program, String> {
         // The only place that holds a module's source text *and* the name to
@@ -918,12 +926,20 @@ impl Loader<'_> {
         let program = parser::parse(&lexed).map_err(locate)?;
 
         let mut statements = Vec::with_capacity(program.statements.len());
-        for stmt in program.statements {
+        for (i, stmt) in program.statements.into_iter().enumerate() {
             // Only the top level is scanned, never inside a block — the
             // parser guarantees `link` appears nowhere else.
             match stmt {
                 Stmt::Link { path, alias } => {
-                    statements.push(self.resolve_link(identity, &path, alias)?);
+                    let link = self
+                        .resolve_link(identity, &path, alias)
+                        .map_err(|refused| match refused {
+                            LinkRefused::Here(message) => {
+                                span::render(text, shown, program.starts.get(i).copied(), &message)
+                            }
+                            LinkRefused::Inside(message) => message,
+                        })?;
+                    statements.push(link);
                 }
                 other => statements.push(other),
             }
@@ -945,8 +961,11 @@ impl Loader<'_> {
         from_identity: &str,
         path: &str,
         alias: Option<String>,
-    ) -> Result<Stmt, String> {
-        let resolved = self.resolver.resolve(from_identity, path)?;
+    ) -> Result<Stmt, LinkRefused> {
+        let resolved = self
+            .resolver
+            .resolve(from_identity, path)
+            .map_err(LinkRefused::Here)?;
         let (identity, text) = match resolved {
             ResolvedModule::Source { identity, text } => (identity, text),
             ResolvedModule::Native {
@@ -955,10 +974,10 @@ impl Loader<'_> {
                 ..
             } => {
                 let alias = alias.ok_or_else(|| {
-                    format!(
+                    LinkRefused::Here(format!(
                         "link \"{path}\" needs an alias (e.g. link \"{path}\" as m) — \
                          nothing else could name it in 'emit ... to <name>'"
-                    )
+                    ))
                 })?;
                 return Ok(Stmt::ImportNative {
                     alias,
@@ -971,15 +990,20 @@ impl Loader<'_> {
         if self.visiting.iter().any(|seen| seen == &identity) {
             let mut chain: Vec<&str> = self.visiting.iter().map(String::as_str).collect();
             chain.push(&identity);
-            return Err(format!("circular link: {}", chain.join(" -> ")));
+            return Err(LinkRefused::Here(format!(
+                "circular link: {}",
+                chain.join(" -> ")
+            )));
         }
 
         self.visiting.push(identity.clone());
         let loaded = self.load_source(&identity, &text);
         self.visiting.pop();
-        let module = loaded?;
+        let module = loaded.map_err(LinkRefused::Inside)?;
         let origin = module.origin.ok_or_else(|| {
-            format!("internal error: linked source module '{identity}' has no origin")
+            LinkRefused::Inside(format!(
+                "internal error: linked source module '{identity}' has no origin"
+            ))
         })?;
 
         // Taken *after* the body is loaded, so a file's own links are

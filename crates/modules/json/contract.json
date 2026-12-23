@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Parse",
+      "fields": [
+        {"wire_name": "text", "type": "String"}
+      ],
+      "result_class": "ParseResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Any"}
+      ]
+    },
+    {
+      "name": "Stringify",
+      "fields": [
+        {"wire_name": "value", "type": "Any"},
+        {"wire_name": "pretty", "type": "Boolean"}
+      ],
+      "result_class": "StringifyResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    }
+  ]
+}

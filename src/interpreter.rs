@@ -1769,7 +1769,7 @@ fn check_emittable(value: &Value) -> Result<(), String> {
     ))
 }
 
-/// `Exception { source, message, innerException }` — a frame's answer when it
+/// `Exception { source, message, innerException, at, handler }` — a frame's answer when it
 /// could not finish. Must stay byte-identical to `runtime.c`'s
 /// `code_make_exception`, field order included: it is an ordinary value the
 /// program can read, so the two backends building it differently would be a
@@ -1779,9 +1779,10 @@ fn check_emittable(value: &Value) -> Result<(), String> {
 /// a program's own statements; a module names itself instead. `inner` is null
 /// here — nothing wraps a language-level failure yet.
 ///
-/// `at` is the statement that failed, as `file:line:col`. Last, and only
-/// there when it is known: a module's own Exceptions have no such field.
-fn exception(message: String, at: Option<String>) -> Value {
+/// `at` is the statement that failed, as `file:line:col`, and `handler` the
+/// class of the handler it is in. Last, and each only there when it is known:
+/// a module's own Exceptions have neither.
+fn exception(message: String, at: Option<String>, handler: Option<&str>) -> Value {
     let mut fields = vec![
         ("_class".to_string(), Value::Str("Exception".into())),
         ("source".to_string(), Value::Str("core".into())),
@@ -1790,6 +1791,9 @@ fn exception(message: String, at: Option<String>) -> Value {
     ];
     if let Some(at) = at {
         fields.push(("at".to_string(), Value::Str(at.into())));
+    }
+    if let Some(handler) = handler {
+        fields.push(("handler".to_string(), Value::Str(handler.into())));
     }
     Value::Object(Rc::new(fields.into()))
 }
@@ -1822,7 +1826,7 @@ fn trace_target(target: &EmitTarget) -> String {
 pub fn ask_program(particle: &Value, env: &Environment) -> Value {
     match dispatch_handler(particle, env) {
         Ok(answer) => answer,
-        Err(message) => exception(message, env.take_position()),
+        Err(message) => exception(message, env.take_position(), None),
     }
 }
 
@@ -2057,6 +2061,7 @@ fn run_handler(
                      keeps re-entering itself is a loop"
                 ),
                 None,
+                Some(class),
             ));
         }
         *live += 1;
@@ -2108,7 +2113,7 @@ fn run_handler(
         // non-particle `emit` operand and a handler past its depth — happen
         // before the body runs and belong to the caller, so they still
         // propagate.
-        Err(e) => Ok(exception(e, env.take_position())),
+        Err(e) => Ok(exception(e, env.take_position(), Some(class))),
     };
     env.st_mut().failed = outer_failure;
 
