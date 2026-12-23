@@ -96,7 +96,8 @@ check(
 check(
   "run_with_modules: unregistered alias",
   mod.run_with_modules('link "nope" as m\n', modules),
-  "error: cannot link 'nope': no such module was provided to run_with_modules",
+  "error: cannot link 'nope': no such module was provided to run_with_modules\n" +
+    ' --> <source>:1:1\n  |\n1 | link "nope" as m\n  | ^',
 );
 
 // A module with no `vars` at all — should bind an empty object, matching
