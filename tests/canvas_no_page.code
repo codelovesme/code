@@ -20,3 +20,11 @@ assert other = null
 emit Keep { name = "sand", commands = [] } to canvas get kept
 assert kept ∈ Exception
 assert kept.source = "canvas"
+
+emit Picture { name = "photo", url = "/photo.jpg", then = "Ready" } to canvas get held
+assert held ∈ Exception
+emit Measure { text = "four", size = 20 } to canvas get wide
+assert wide ∈ Exception
+emit Export { width = 10, height = 10, commands = [], then = "Made" } to canvas get made
+assert made ∈ Exception
+assert made.source = "canvas"

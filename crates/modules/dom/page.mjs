@@ -124,8 +124,9 @@
 
   // A file too large to carry whole is kept here under a `handle`, so the
   // program can read it in parts (`ReadFilePart`). The last few only: a page
-  // that never forgets them does not keep every file ever chosen.
-  const heldFiles = new Map();
+  // that never forgets them does not keep every file ever chosen. Files the
+  // page's other halves make (`canvas`'s `Export`) are held here too.
+  const heldFiles = (ctx.files ??= new Map());
   let heldCount = 0;
   const holdFile = (chosen) => {
     heldCount += 1;
