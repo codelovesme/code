@@ -92,19 +92,19 @@ To install the editor extension, see [its README](editor/vscode/README.md).
 
 ### macOS and Windows
 
-Packages for macOS (Apple silicon) and Windows (x86_64, ARM64) come with each
-minor release, `x.y.0`; the small ones between are for Linux only. The newest
-is v2.41.0, so name it. On macOS:
+Packages for macOS (Apple silicon) and Windows (x86_64, ARM64) come with every
+minor release; the small ones after it can be for Linux only. The newest is
+v2.41.1, so name it. On macOS:
 
 ```sh
-curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh && CDLVSM_CODE_VERSION=v2.41.0 ~/.local/bin/cdlvsm install code
+curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh && CDLVSM_CODE_VERSION=v2.41.1 ~/.local/bin/cdlvsm install code
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.ps1 | iex
-$env:CDLVSM_CODE_VERSION = 'v2.41.0'
+$env:CDLVSM_CODE_VERSION = 'v2.41.1'
 & "$env:LOCALAPPDATA\cdlvsm\bin\cdlvsm.exe" install code
 ```
 
