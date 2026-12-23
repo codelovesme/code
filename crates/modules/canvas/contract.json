@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Draw",
+      "fields": [
+        {"wire_name": "into", "type": "String"},
+        {"wire_name": "width", "type": "Number"},
+        {"wire_name": "height", "type": "Number"},
+        {"wire_name": "commands", "type": "Array"},
+        {"wire_name": "event", "type": "String"},
+        {"wire_name": "clear", "type": "Boolean"},
+        {"wire_name": "density", "type": "Number"}
+      ],
+      "result_class": "CanvasResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "width", "type": "Number"},
+        {"wire_name": "height", "type": "Number"},
+        {"wire_name": "view_width", "type": "Number"},
+        {"wire_name": "view_height", "type": "Number"},
+        {"wire_name": "time", "type": "Number"},
+        {"wire_name": "reason", "type": "String"}
+      ]
+    },
+    {
+      "name": "Keep",
+      "fields": [
+        {"wire_name": "into", "type": "String"},
+        {"wire_name": "name", "type": "String"},
+        {"wire_name": "commands", "type": "Array"}
+      ],
+      "result_class": "CanvasResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "kept", "type": "Number"},
+        {"wire_name": "reason", "type": "String"}
+      ]
+    }
+  ]
+}

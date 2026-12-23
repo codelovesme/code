@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Timestamp",
+      "fields": [],
+      "result_class": "TimestampResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "TimezoneOffset",
+      "fields": [],
+      "result_class": "TimezoneOffsetResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "DaysFromDate",
+      "fields": [
+        {"wire_name": "year", "type": "Number"},
+        {"wire_name": "month", "type": "Number"},
+        {"wire_name": "day", "type": "Number"}
+      ],
+      "result_class": "DaysFromDateResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "DateFromDays",
+      "fields": [
+        {"wire_name": "days", "type": "Number"}
+      ],
+      "result_class": "DateFromDaysResult",
+      "result_fields": [
+        {"wire_name": "year", "type": "Number"},
+        {"wire_name": "month", "type": "Number"},
+        {"wire_name": "day", "type": "Number"},
+        {"wire_name": "weekday", "type": "Number"}
+      ]
+    }
+  ]
+}

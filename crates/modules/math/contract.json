@@ -1,0 +1,190 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Double",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "result_class": "DoubleResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Floor",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "result_class": "FloorResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Ceil",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "result_class": "CeilResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Round",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "result_class": "RoundResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Trunc",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "result_class": "TruncResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Abs",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "result_class": "AbsResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Sqrt",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "result_class": "SqrtResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Sin",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "result_class": "SinResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Cos",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "result_class": "CosResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Ln",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "result_class": "LnResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Exp",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "result_class": "ExpResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Sum",
+      "fields": [
+        {"wire_name": "value", "type": "Array of Number"}
+      ],
+      "result_class": "SumResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Min",
+      "fields": [
+        {"wire_name": "value", "type": "Number"},
+        {"wire_name": "other", "type": "Number"}
+      ],
+      "result_class": "MinResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Max",
+      "fields": [
+        {"wire_name": "value", "type": "Number"},
+        {"wire_name": "other", "type": "Number"}
+      ],
+      "result_class": "MaxResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Div",
+      "fields": [
+        {"wire_name": "value", "type": "Number"},
+        {"wire_name": "by", "type": "Number"}
+      ],
+      "result_class": "DivResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Mod",
+      "fields": [
+        {"wire_name": "value", "type": "Number"},
+        {"wire_name": "by", "type": "Number"}
+      ],
+      "result_class": "ModResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Pow",
+      "fields": [
+        {"wire_name": "value", "type": "Number"},
+        {"wire_name": "exponent", "type": "Number"}
+      ],
+      "result_class": "PowResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Parse",
+      "fields": [
+        {"wire_name": "text", "type": "String"}
+      ],
+      "result_class": "ParseResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    }
+  ]
+}

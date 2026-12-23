@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Put",
+      "fields": [
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "value", "type": "Any"}
+      ],
+      "result_class": "PutResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "id", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Get",
+      "fields": [
+        {"wire_name": "key", "type": "String"}
+      ],
+      "result_class": "GetResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "id", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Delete",
+      "fields": [
+        {"wire_name": "key", "type": "String"}
+      ],
+      "result_class": "DeleteResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "id", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Keys",
+      "fields": [
+        {"wire_name": "prefix", "type": "String"}
+      ],
+      "result_class": "KeysResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "id", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Space",
+      "fields": [],
+      "result_class": "SpaceResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "id", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Persist",
+      "fields": [],
+      "result_class": "PersistResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "id", "type": "Number"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Render",
+      "fields": [
+        {"wire_name": "into", "type": "String"},
+        {"wire_name": "styles", "type": "Object"},
+        {"wire_name": "page", "type": "String"},
+        {"wire_name": "tree", "type": "Any"}
+      ],
+      "result_class": "RenderResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Download",
+      "fields": [
+        {"wire_name": "uri", "type": "String"},
+        {"wire_name": "name", "type": "String"}
+      ],
+      "result_class": "DownloadResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "ReadFilePart",
+      "fields": [
+        {"wire_name": "handle", "type": "Any"},
+        {"wire_name": "start", "type": "Number"},
+        {"wire_name": "length", "type": "Number"},
+        {"wire_name": "then", "type": "Any"}
+      ],
+      "result_class": "ReadFilePartResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "ForgetFile",
+      "fields": [
+        {"wire_name": "handle", "type": "Any"}
+      ],
+      "result_class": "ForgetFileResult",
+      "result_fields": [
+        {"wire_name": "existed", "type": "Boolean"}
+      ]
+    }
+  ]
+}

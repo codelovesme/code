@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Get",
+      "fields": [
+        {"wire_name": "key", "type": "String"}
+      ],
+      "result_class": "GetResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    },
+    {
+      "name": "Set",
+      "fields": [
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "value", "type": "Any"}
+      ],
+      "result_class": "SetResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Remove",
+      "fields": [
+        {"wire_name": "key", "type": "String"}
+      ],
+      "result_class": "RemoveResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    }
+  ]
+}

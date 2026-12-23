@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "endpoint", "type": "String"},
+        {"wire_name": "max_results", "type": "Number"},
+        {"wire_name": "cache_seconds", "type": "Number"}
+      ],
+      "result_class": "ConfigResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Warm",
+      "fields": [
+        {"wire_name": "wait", "type": "Boolean"}
+      ],
+      "result_class": "WarmResult",
+      "result_fields": [
+        {"wire_name": "ready", "type": "Boolean"},
+        {"wire_name": "started", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Search",
+      "fields": [
+        {"wire_name": "query", "type": "String"},
+        {"wire_name": "limit", "type": "Number"}
+      ],
+      "result_class": "SearchResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "ready", "type": "Boolean"},
+        {"wire_name": "warming", "type": "Boolean"},
+        {"wire_name": "results", "type": "Array of Object"}
+      ]
+    },
+    {
+      "name": "Stop",
+      "fields": [],
+      "result_class": "Stopped",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,121 @@
+| Handlers no other fixture sends anything to, each answering the class its
+| contract names (crates/modules/<name>/contract.json). The fixture runner
+| holds every module emit it sees to those contracts, so a handler has to be
+| reached somewhere: here, when it needs nothing but itself.
+link "native_modules/console.so" as term
+link "native_modules/arrays.so" as arrays
+link "native_modules/env.so" as env
+link "native_modules/process.so" as process
+link "native_modules/oauth.so" as oauth
+link "native_modules/oauth_mock.so" as oauth_mock
+link "native_modules/cloud_drive.so" as drive
+link "native_modules/cloud_drive_mock.so" as drive_mock
+link "native_modules/blob_storage_mock.so" as blobs
+link "native_modules/git_mock.so" as git
+link "native_modules/http_server.so" as server
+link "native_modules/searchxng.so" as search
+link "native_modules/api_registry.so" as registry
+link "native_modules/localai.so" as ai
+
+| Standard input is empty here: nothing to read is an answer, not a failure.
+emit ReadLine to term get line
+assert line ∈ ReadLineResult
+emit ReadAll to term get rest
+assert rest ∈ ReadAllResult
+
+emit Args to env get words
+assert words ∈ ArgsResult
+emit Get { name = "PATH" } to env get path
+emit Require { name = "PATH" } to env get required
+assert required ∈ EnvResult
+assert required.value = path.value
+| From here on it reads the file, and only the file.
+emit Config { file = "/dev/null" } to env get prepared
+assert prepared ∈ ConfigResult
+
+numbers = [3, 1, 2]
+emit Contains { value = numbers, item = 2 } to arrays get contains
+assert contains ∈ ContainsResult
+emit IndexOf { value = numbers, item = 2 } to arrays get index
+assert index ∈ IndexOfResult
+emit Slice { value = numbers, start = 1, end = 2 } to arrays get slice
+assert slice.value = [1]
+emit Sort { value = numbers, descending = true } to arrays get sorted
+assert sorted.value = [3, 2, 1]
+emit Sum { value = numbers } to arrays get sum
+assert sum.value = 6
+emit Min { value = numbers } to arrays get least
+assert least.value = 1
+emit Max { value = numbers } to arrays get most
+assert most.value = 3
+
+emit Spawn { id = "answers", command = "true" } to process get spawned
+assert spawned ∈ SpawnResult
+emit WaitFor { id = "answers" } to process get waited
+assert waited ∈ StatusResult
+assert waited.code = 0
+
+provider = "https://provider.local"
+emit Config {
+    client_id = "id"
+    client_secret = "secret"
+    redirect_uri = "https://app.local/back"
+    auth_url = "$provider/auth"
+    token_url = "$provider/token"
+} to oauth get _
+emit BuildAuthUrl { state = "s" } to oauth get url
+assert url ∈ AuthUrlResult
+emit Config {
+    client_id = "id"
+    client_secret = "secret"
+    redirect_uri = "https://app.local/back"
+    auth_url = "$provider/auth"
+    token_url = "$provider/token"
+} to oauth_mock get _
+emit BuildAuthUrl { state = "s" } to oauth_mock get mock_url
+assert mock_url ∈ AuthUrlResult
+emit Config {
+    client_id = "id"
+    client_secret = "secret"
+    redirect_uri = "https://app.local/back"
+} to drive get _
+emit BuildAuthUrl { state = "s" } to drive get drive_url
+assert drive_url ∈ AuthUrlResult
+emit Config {
+    client_id = "id"
+    client_secret = "secret"
+    redirect_uri = "https://app.local/back"
+} to drive_mock get _
+emit BuildAuthUrl { state = "s" } to drive_mock get drive_mock_url
+assert drive_mock_url ∈ AuthUrlResult
+emit ExchangeCode { code = "someone" } to drive_mock get tokens
+emit RefreshToken { refresh_token = tokens.refresh_token } to drive_mock get refreshed
+assert refreshed ∈ Tokens
+
+emit Config { bucket = "b", access_key = "k", secret_key = "s" } to blobs get _
+emit Upload { key = "a", data = "text" } to blobs get uploaded
+assert uploaded ∈ PutResult
+emit Download { key = "a" } to blobs get downloaded
+assert downloaded ∈ GetResult
+assert downloaded.data = "text"
+
+emit Config { repo_path = "/repo" } to git get _
+emit Clone { url = "https://git.local/a.git", path = "/repo" } to git get cloned
+assert cloned ∈ CloneResult
+
+emit Config { port = 0 } to server get configured
+assert configured ∈ ConfigResult
+emit Listen to server get listening
+assert listening ∈ ListenResult
+assert listening.ok
+emit Stop to server get stopped
+assert stopped ∈ StopResult
+
+emit Config { endpoint = "http://127.0.0.1:9" } to search get searching
+assert searching ∈ ConfigResult
+emit Config { endpoint = "https://registry.local/list.json" } to registry get known
+assert known ∈ ConfigResult
+emit Stop to registry get ended
+assert ended ∈ Stopped
+emit ValidateImages { images = [] } to ai get images
+assert images ∈ ImagesValidated

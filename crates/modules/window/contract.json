@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Open",
+      "fields": [
+        {"wire_name": "title", "type": "String"},
+        {"wire_name": "app_id", "type": "String"},
+        {"wire_name": "cols", "type": "Number"},
+        {"wire_name": "rows", "type": "Number"},
+        {"wire_name": "font", "type": "String"},
+        {"wire_name": "bold_font", "type": "String"},
+        {"wire_name": "font_size", "type": "Number"},
+        {"wire_name": "headless", "type": "Boolean"}
+      ],
+      "result_class": "WindowOpened",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "cols", "type": "Number"},
+        {"wire_name": "rows", "type": "Number"},
+        {"wire_name": "cell_width", "type": "Number"},
+        {"wire_name": "cell_height", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Draw",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "rows", "type": "Array"},
+        {"wire_name": "overlays", "type": "Array of Object"},
+        {"wire_name": "cursor_row", "type": "Number"},
+        {"wire_name": "cursor_col", "type": "Number"}
+      ],
+      "result_class": "Drawn",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Title",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "text", "type": "String"}
+      ],
+      "result_class": "Titled",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Font",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "size", "type": "Number"}
+      ],
+      "result_class": "FontSized",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "cell_width", "type": "Number"},
+        {"wire_name": "cell_height", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Size",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "result_class": "WindowSize",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "cols", "type": "Number"},
+        {"wire_name": "rows", "type": "Number"},
+        {"wire_name": "cell_width", "type": "Number"},
+        {"wire_name": "cell_height", "type": "Number"},
+        {"wire_name": "width", "type": "Number"},
+        {"wire_name": "height", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Text",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "result_class": "WindowText",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "rows", "type": "Array of String"}
+      ]
+    },
+    {
+      "name": "Pixel",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "x", "type": "Number"},
+        {"wire_name": "y", "type": "Number"}
+      ],
+      "result_class": "WindowPixel",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "rgb", "type": "Array of Number"}
+      ]
+    },
+    {
+      "name": "Close",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "result_class": "Closed",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Copy",
+      "fields": [
+        {"wire_name": "text", "type": "String"}
+      ],
+      "result_class": "Copied",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Paste",
+      "fields": [],
+      "result_class": "Pasted",
+      "result_fields": [
+        {"wire_name": "text", "type": "String"}
+      ]
+    }
+  ]
+}
