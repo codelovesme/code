@@ -34,7 +34,7 @@ const element = (tag) => {
     getContext: () => context,
     getBoundingClientRect: () => canvas.rect,
     setPointerCapture() {},
-    toBlob: (done, type) => done(new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type })),
+    toDataURL: (type) => `data:${type};base64,/9j/2Q==`,
     addEventListener: (name, work) => (canvas.listeners[name] ||= []).push(work),
     send: (name, x, y, id = 1) => { for (const work of canvas.listeners[name] || []) work({ type: name, clientX: x, clientY: y, pointerId: id, pointerType: "touch", preventDefault() {} }); },
   });

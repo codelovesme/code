@@ -676,6 +676,17 @@
   const MOST_POINTS = 16_000_000;
   const STRIP_POINTS = 6_000_000;
 
+  // The canvas as a file's bytes, now. `toBlob` waits for the page to have
+  // nothing to do: up to seven seconds in Chromium while anything moves.
+  // Null when the browser cannot give one this large.
+  function fileOf(canvas, type, quality) {
+    const [head, held] = canvas.toDataURL(type, quality).split(",");
+    if (!held) return null;
+    const text = atob(held), bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+    return new Blob([bytes], { type: head.slice(5).split(";")[0] });
+  }
+
   function exported(particle) {
     const width = Math.round(number(particle.width)), height = Math.round(number(particle.height));
     if (width < 1 || height < 1 || width > 32768 || height > 32768) return result(false, { reason: "a file is between 1 and 32768 on each side" });
@@ -700,12 +711,13 @@
     };
     (async () => {
       let blob = null;
+      await new Promise((next) => setTimeout(next, 0)); // what was just said is shown first
       const most = finite(particle.most_points) ? Math.max(4096, particle.most_points) : MOST_POINTS;
       if (width * height <= most) {
         const whole = makeCanvas(width, height), ctx2d = whole.getContext("2d");
         if (ctx2d) {
           paintAll(ctx2d, [1, 0, 0, 1, 0, 0]);
-          blob = await new Promise((done) => whole.toBlob(done, png ? "image/png" : "image/jpeg", quality));
+          blob = fileOf(whole, png ? "image/png" : "image/jpeg", quality);
         }
         freeCanvas(whole);
       }
