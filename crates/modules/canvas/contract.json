@@ -10,7 +10,10 @@
         {"wire_name": "commands", "type": "Array"},
         {"wire_name": "event", "type": "String"},
         {"wire_name": "clear", "type": "Boolean"},
-        {"wire_name": "density", "type": "Number"}
+        {"wire_name": "density", "type": "Number"},
+        {"wire_name": "board", "type": "Object"},
+        {"wire_name": "above", "type": "Array"},
+        {"wire_name": "touch", "type": "Object"}
       ],
       "result_class": "CanvasResult",
       "result_fields": [
@@ -19,6 +22,7 @@
         {"wire_name": "height", "type": "Number"},
         {"wire_name": "view_width", "type": "Number"},
         {"wire_name": "view_height", "type": "Number"},
+        {"wire_name": "zoom", "type": "Number"},
         {"wire_name": "time", "type": "Number"},
         {"wire_name": "reason", "type": "String"}
       ]
@@ -28,12 +32,66 @@
       "fields": [
         {"wire_name": "into", "type": "String"},
         {"wire_name": "name", "type": "String"},
-        {"wire_name": "commands", "type": "Array"}
+        {"wire_name": "commands", "type": "Array"},
+        {"wire_name": "add", "type": "Boolean"},
+        {"wire_name": "drop", "type": "Number"}
       ],
       "result_class": "CanvasResult",
       "result_fields": [
         {"wire_name": "ok", "type": "Boolean"},
         {"wire_name": "kept", "type": "Number"},
+        {"wire_name": "reason", "type": "String"}
+      ]
+    },
+    {
+      "name": "Picture",
+      "fields": [
+        {"wire_name": "name", "type": "String"},
+        {"wire_name": "url", "type": "String"},
+        {"wire_name": "handle", "type": "String"},
+        {"wire_name": "image_base64", "type": "String"},
+        {"wire_name": "content_type", "type": "String"},
+        {"wire_name": "then", "type": "Any"}
+      ],
+      "result_class": "CanvasResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "existed", "type": "Boolean"},
+        {"wire_name": "reason", "type": "String"}
+      ]
+    },
+    {
+      "name": "Measure",
+      "fields": [
+        {"wire_name": "text", "type": "String"},
+        {"wire_name": "size", "type": "Number"},
+        {"wire_name": "weight", "type": "Number"},
+        {"wire_name": "font", "type": "String"}
+      ],
+      "result_class": "CanvasResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "width", "type": "Number"},
+        {"wire_name": "reason", "type": "String"}
+      ]
+    },
+    {
+      "name": "Export",
+      "fields": [
+        {"wire_name": "into", "type": "String"},
+        {"wire_name": "width", "type": "Number"},
+        {"wire_name": "height", "type": "Number"},
+        {"wire_name": "commands", "type": "Array"},
+        {"wire_name": "content_type", "type": "String"},
+        {"wire_name": "quality", "type": "Number"},
+        {"wire_name": "background", "type": "String"},
+        {"wire_name": "like", "type": "String"},
+        {"wire_name": "most_points", "type": "Number"},
+        {"wire_name": "then", "type": "Any"}
+      ],
+      "result_class": "CanvasResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
         {"wire_name": "reason", "type": "String"}
       ]
     }
