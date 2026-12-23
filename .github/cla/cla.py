@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import urllib.parse
 
 SENTENCE = "I have read the contributor agreement and I agree to it."
 CONTEXT = "Contributor agreement"
@@ -61,7 +62,15 @@ def run(event, name, api=gh, today=None):
         if not signing:
             return "not a signature"
     else:
-        pull = event["pull_request"]
+        # A run for a fork's pull request does not say which one it was for.
+        ran = event["workflow_run"]
+        head = urllib.parse.quote(
+            f"{ran['head_repository']['owner']['login']}:{ran['head_branch']}"
+        )
+        pulls = api("GET", f"repos/{repo}/pulls?state=open&head={head}")
+        pull = next((p for p in pulls if p["head"]["sha"] == ran["head_sha"]), None)
+        if pull is None:
+            return "no open pull request at this commit"
         number = pull["number"]
         signing = False
     author = pull["user"]
@@ -116,7 +125,8 @@ def run(event, name, api=gh, today=None):
         return "signed"
 
     status("failure", "Waiting for the author's agreement: see the comment")
-    if event["action"] == "opened":
+    comments = api("GET", f"repos/{repo}/issues/{number}/comments?per_page=100")
+    if not any(SENTENCE in c["body"] and c["user"]["type"] == "Bot" for c in comments):
         api(
             "POST",
             f"repos/{repo}/issues/{number}/comments",
