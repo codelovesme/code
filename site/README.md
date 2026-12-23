@@ -5,6 +5,14 @@ published through `.github/workflows/pages.yml`. It uses the published browser
 engine pinned in that workflow; building the site does not publish a language
 release or replace the engine with a source build.
 
+## Addresses
+
+The site stays at <https://codelovesme.github.io/code/>. `addresses.json` names
+the pages whose address is promised, and the tests fail when one is gone. Add a
+page there once other places may link to it. To move one, take it off the list
+and put its old and new address under `moved`: the old one then forwards. The
+build writes `sitemap.xml` from the pages it makes.
+
 ## Current release and validation
 
 The site shows public **Code v2.40.0** everywhere: CLI and module downloads,

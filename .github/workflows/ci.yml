@@ -64,6 +64,10 @@ jobs:
       - name: The contributor agreement check
         run: python3 -m unittest discover -s .github/cla -p 'test_*.py'
 
+      # pages.yml runs them too, but only once the change is on `main`.
+      - name: The site's routes, links and promised addresses
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s site -p 'test_*.py'
+
       # From quay.io, which is MinIO's own registry. Docker Hub started
       # denying `minio/minio` outright ("pull access denied ... may require
       # docker login"), which stopped this job at its first step — so every
