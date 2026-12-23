@@ -58,9 +58,12 @@ fn compiled_boundaries_match_and_replay() {
         .status
         .success());
     assert!(cli(&dir, &["replay", "trace.json"]).status.success());
-    assert!(cli(&dir, &["build", "main.code", "-o", "plain"])
-        .status
-        .success());
+    // Unchecked: `Missing` has no handler, which is part of what is traced.
+    assert!(
+        cli(&dir, &["build", "--no-check", "main.code", "-o", "plain"])
+            .status
+            .success()
+    );
     let plain = Command::new(dir.join("plain"))
         .env("CODE_TRACE_FILE", dir.join("off.json"))
         .output()

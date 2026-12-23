@@ -42,7 +42,7 @@ diffs = tested = 0
 for seed in range(start, start + count):
     src = subprocess.run([sys.executable, D / "gen.py", str(seed)], capture_output=True, text=True).stdout
     p = work / f"p{seed}.code"; p.write_text(src)
-    i = subprocess.run([code, "run", str(p)], capture_output=True, text=True, env=dict(env, CODE_RUN="interpret"), cwd=work)
+    i = subprocess.run([code, "run", "--no-check", str(p)], capture_output=True, text=True, env=dict(env, CODE_RUN="interpret"), cwd=work)
     if i.returncode != 0:
         p.unlink()
         continue  # only programs that run cleanly: their printed lines become asserts
@@ -59,7 +59,7 @@ for seed in range(start, start + count):
             out.append(line)
     q = work / f"w{seed}.code"; q.write_text("\n".join(out) + "\n")
     wasm = work / f"w{seed}.wasm"
-    b = subprocess.run([code, "build", str(q), "-t", "wasm", "-o", str(wasm)] + (["-r"] if release else []), capture_output=True, text=True, env=env, cwd=work)
+    b = subprocess.run([code, "build", "--no-check", str(q), "-t", "wasm", "-o", str(wasm)] + (["-r"] if release else []), capture_output=True, text=True, env=env, cwd=work)
     if b.returncode != 0:
         res = "build: " + b.stderr
     else:

@@ -46,16 +46,35 @@ pub fn run_file(path: &Path) -> Result<Environment, String> {
     interpreter::run(&program)
 }
 
+/// `run_file`, refusing first what can be proven wrong before it runs
+/// (`diagnostics::refuse_errors`): what `code run` does.
+pub fn run_checked_file(path: &Path) -> Result<Environment, String> {
+    let program = loader::load(&path.display().to_string(), &FilesystemResolver)?;
+    diagnostics::refuse_errors(&program)?;
+    interpreter::run(&program)
+}
+
 /// Run a program from source text alone, with no module story — `link` in it
 /// is refused rather than resolved. This is what a host without a filesystem
 /// uses (`crates/code-wasm`, and so the playground).
 pub fn run_source(src: &str) -> Result<Environment, String> {
+    interpreter::run(&load_source(src)?)
+}
+
+/// `run_source`, refusing first what can be proven wrong
+/// (`diagnostics::refuse_errors`): what the playground does.
+pub fn run_checked_source(src: &str) -> Result<Environment, String> {
+    let program = load_source(src)?;
+    diagnostics::refuse_errors(&program)?;
+    interpreter::run(&program)
+}
+
+fn load_source(src: &str) -> Result<ast::Program, String> {
     let resolver = NoModules {
         entry_identity: "<source>".to_string(),
         entry_text: src.to_string(),
     };
-    let program = loader::load("<source>", &resolver)?;
-    interpreter::run(&program)
+    loader::load("<source>", &resolver)
 }
 
 /// Run a program and record every particle boundary it crossed, in call
@@ -373,6 +392,26 @@ mod compile {
         compile_file_traced(source_path, target, out_path, release, false)
     }
 
+    /// `compile_file`, refusing first what can be proven wrong before the
+    /// program runs (`diagnostics::refuse_errors`): what `code build` does.
+    pub fn compile_checked_file(
+        source_path: &Path,
+        target: BuildTarget,
+        out_path: &Path,
+        release: bool,
+    ) -> Result<(), String> {
+        let program = load_for(source_path, target)?;
+        crate::timings::measure("check", || crate::diagnostics::refuse_errors(&program))?;
+        compile_program(&program, target, out_path, release, false)
+    }
+
+    fn load_for(source_path: &Path, target: BuildTarget) -> Result<Program, String> {
+        let resolver = loader::PolicyResolver(loader::LinkPolicy::for_target(target));
+        crate::timings::measure("load and parse", || {
+            loader::load(&source_path.display().to_string(), &resolver)
+        })
+    }
+
     pub(crate) fn compile_file_traced(
         source_path: &Path,
         target: BuildTarget,
@@ -380,10 +419,7 @@ mod compile {
         release: bool,
         tracing: bool,
     ) -> Result<(), String> {
-        let resolver = loader::PolicyResolver(loader::LinkPolicy::for_target(target));
-        let program: Program = crate::timings::measure("load and parse", || {
-            loader::load(&source_path.display().to_string(), &resolver)
-        })?;
+        let program = load_for(source_path, target)?;
         compile_program(&program, target, out_path, release, tracing)
     }
 
@@ -399,16 +435,29 @@ mod compile {
     /// optimised) is built quickly (`-O0`, a quarter of that) and started,
     /// and its optimised build is made in the background by `code` itself
     /// (`build_optimised_run`) for the runs after.
-    pub fn run_executable(source_path: &Path) -> Option<PathBuf> {
+    ///
+    /// With `checked`, a program that can be proven wrong is not built, and
+    /// the interpreter is what refuses it. A cached program was checked when
+    /// it was built, so a warm run pays nothing; one built without the check
+    /// is cached apart, and never answers a run that asks for it.
+    pub fn run_executable(source_path: &Path, checked: bool) -> Option<PathBuf> {
         let compiler = crate::run_cache::current_exe()?;
-        if let Some(hit) = crate::run_cache::lookup(source_path, true, &compiler) {
+        if let Some(hit) = crate::run_cache::lookup(source_path, true, checked, &compiler) {
             return Some(hit.executable);
         }
-        if let Some(hit) = crate::run_cache::lookup(source_path, false, &compiler) {
-            crate::run_cache::spawn_optimised_build(&compiler, source_path, &hit.optimised_name);
+        if let Some(hit) = crate::run_cache::lookup(source_path, false, checked, &compiler) {
+            crate::run_cache::spawn_optimised_build(
+                &compiler,
+                source_path,
+                checked,
+                &hit.optimised_name,
+            );
             return Some(hit.executable);
         }
-        let run = RunBuild::load(source_path)?;
+        let run = RunBuild::load(source_path, checked)?;
+        if checked && crate::diagnostics::refuse_errors(&run.program).is_err() {
+            return None;
+        }
         if let Some(hit) = run.cached(true) {
             return Some(hit);
         }
@@ -416,15 +465,18 @@ mod compile {
             return run.build(true);
         }
         let quick = run.cached(false).or_else(|| run.build(false))?;
-        crate::run_cache::spawn_optimised_build(&compiler, source_path, &run.name(true));
+        crate::run_cache::spawn_optimised_build(&compiler, source_path, checked, &run.name(true));
         Some(quick)
     }
 
     /// The optimised build of `source_path` for `code run`, into the cache
-    /// — what the background process `run_executable` starts does.
-    pub fn build_optimised_run(source_path: &Path) {
-        if let Some(run) = RunBuild::load(source_path) {
-            let _ = run.build(true);
+    /// — what the background process `run_executable` starts does. The source
+    /// may have changed since, so it is checked again.
+    pub fn build_optimised_run(source_path: &Path, checked: bool) {
+        if let Some(run) = RunBuild::load(source_path, checked) {
+            if !checked || crate::diagnostics::refuse_errors(&run.program).is_ok() {
+                let _ = run.build(true);
+            }
             let _ = fs::remove_file(crate::run_cache::building_marker(&run.name(true)));
         }
     }
@@ -439,6 +491,7 @@ mod compile {
         stamp: String,
         inputs: crate::run_cache::Inputs,
         source_len: usize,
+        checked: bool,
     }
 
     impl RunBuild {
@@ -446,7 +499,7 @@ mod compile {
         /// the whole loaded program (every linked file's source, as the
         /// loader resolved it), and the snapshot of source/module files,
         /// locks, resolution candidates, and the compiler itself.
-        fn load(source_path: &Path) -> Option<RunBuild> {
+        fn load(source_path: &Path, checked: bool) -> Option<RunBuild> {
             let resolver = crate::run_inputs::Resolver::new(source_path)?;
             let program = loader::load(&source_path.display().to_string(), &resolver).ok()?;
             let inputs = resolver.finish()?;
@@ -460,6 +513,7 @@ mod compile {
                 stamp,
                 inputs,
                 source_len,
+                checked,
             })
         }
 
@@ -476,6 +530,7 @@ mod compile {
                 std::env::consts::OS.as_bytes(),
                 self.shape.as_bytes(),
                 self.stamp.as_bytes(),
+                crate::run_cache::check_mark(self.checked),
             ]);
             // Windows starts only a program whose name says it is one.
             format!("{key}{}", std::env::consts::EXE_SUFFIX)
@@ -487,7 +542,13 @@ mod compile {
             }
             let name = self.name(optimised);
             let hit = crate::cache::get("run", &name)?;
-            crate::run_cache::remember(&self.inputs, optimised, &name, &self.name(true));
+            crate::run_cache::remember(
+                &self.inputs,
+                optimised,
+                self.checked,
+                &name,
+                &self.name(true),
+            );
             Some(hit)
         }
 
@@ -501,7 +562,13 @@ mod compile {
                     return None;
                 }
                 crate::cache::put("run", &name, &built);
-                crate::run_cache::remember(&self.inputs, optimised, &name, &self.name(true));
+                crate::run_cache::remember(
+                    &self.inputs,
+                    optimised,
+                    self.checked,
+                    &name,
+                    &self.name(true),
+                );
                 crate::cache::trim();
                 crate::cache::get("run", &name)
             });
@@ -1379,8 +1446,8 @@ mod compile {
 #[cfg(feature = "llvm")]
 pub use codegen::BuildTarget;
 #[cfg(feature = "llvm")]
-pub use compile::compile_file;
-#[cfg(feature = "llvm")]
 pub use compile::web_host_source;
 #[cfg(feature = "llvm")]
 pub use compile::{build_optimised_run, run_executable};
+#[cfg(feature = "llvm")]
+pub use compile::{compile_checked_file, compile_file};

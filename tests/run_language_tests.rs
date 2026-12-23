@@ -368,6 +368,9 @@ fn check_interpret(name: &str, path: &Path, expect: Expect, failures: &mut Vec<S
     let output = Command::new(env!("CARGO_BIN_EXE_code"))
         .arg("run")
         .arg("--interpret")
+        // As `compile_file` below: what a program does when it is wrong is
+        // what many of these are about.
+        .arg("--no-check")
         .arg(path)
         .output()
         .unwrap_or_else(|e| panic!("{name}: run `code run` subprocess: {e}"));

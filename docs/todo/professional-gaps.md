@@ -31,9 +31,9 @@ here adds to the language; each item is tooling, checking or precision.
    and is what Rust's and Elm's package pages are built on.
 4. **No interactive prompt.** The playground covers trying things out in a
    browser; a terminal REPL is a convenience, not a gap anyone is blocked on.
-5. **Static checking is opt-in** (`--strict`). Professional languages refuse
-   before running by default. Making `--strict` the default is a policy
-   decision with compatibility cost, not tooling work.
+5. **Closed for v3.0.0: static checking is the default** (issue #159).
+   `code run` and `code build` refuse a proven error; `--no-check` runs it
+   anyway, and `--strict` is gone.
 
 6. **Infinity and NaN get in anyway.** The README makes division by zero an
    error because "the value model is JSON, which has no way to spell

@@ -153,6 +153,37 @@ pub fn check_handlers(program: &Program) -> Vec<Diagnostic> {
     diagnostics
 }
 
+/// Refuses a program with an error that can be proven before it runs: what
+/// `code run` and `code build` ask before doing either. The same errors, in
+/// the same places, as `code check` reports, worded like any other error
+/// since a person is reading. Its stable code ends the message.
+///
+/// Several errors come as one text, each after the first with an `error: ` of
+/// its own; whoever prints it puts the first one there, as for every error.
+pub fn refuse_errors(program: &Program) -> Result<(), String> {
+    let errors: Vec<String> = check_handlers(program)
+        .iter()
+        .filter(|diagnostic| diagnostic.severity == Severity::Error)
+        .map(|diagnostic| {
+            let message = format!("{} [{}]", diagnostic.message, diagnostic.code);
+            match diagnostic.origin.as_ref().or(program.origin.as_ref()) {
+                Some(origin) => crate::span::render(
+                    &origin.source,
+                    &origin.file,
+                    diagnostic.span.map(|span| span.start),
+                    &message,
+                ),
+                None => message,
+            }
+        })
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n\nerror: "))
+    }
+}
+
 pub fn has_errors(diagnostics: &[Diagnostic]) -> bool {
     diagnostics
         .iter()

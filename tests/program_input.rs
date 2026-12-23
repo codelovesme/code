@@ -119,13 +119,13 @@ fn a_program_reads_its_words() {
     let program = "link \"env.{ext}\" as env\nlink \"console.{ext}\" as term\n\
                    emit Args {} to env get args\nemit Print { value = \"$args.value\" } to term\n";
     every_way("none", program, &[], b"", "[]\n");
-    // `--help` and `--strict` after `--` are the program's, not `code`'s.
+    // `--help` and `--no-check` after `--` are the program's, not `code`'s.
     every_way(
         "words",
         program,
-        &["ada", "--help", "--strict", "two words", "é", "--"],
+        &["ada", "--help", "--no-check", "two words", "é", "--"],
         b"",
-        "[\"ada\",\"--help\",\"--strict\",\"two words\",\"é\",\"--\"]\n",
+        "[\"ada\",\"--help\",\"--no-check\",\"two words\",\"é\",\"--\"]\n",
     );
 }
 

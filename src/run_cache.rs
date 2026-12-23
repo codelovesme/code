@@ -112,13 +112,24 @@ fn target() -> String {
     format!("{}-{}-exe", std::env::consts::ARCH, std::env::consts::OS)
 }
 
-fn index(entry: &Path, optimised: bool) -> Option<String> {
+/// What a key says of a program built after the check, or without it
+/// (`--no-check`).
+pub(crate) fn check_mark(checked: bool) -> &'static [u8] {
+    if checked {
+        b"checked"
+    } else {
+        b"unchecked"
+    }
+}
+
+fn index(entry: &Path, optimised: bool, checked: bool) -> Option<String> {
     Some(crate::cache::key(&[
         absolute(entry)?.to_str()?.as_bytes(),
         std::env::current_dir().ok()?.to_str()?.as_bytes(),
         env!("CARGO_PKG_VERSION").as_bytes(),
         target().as_bytes(),
         if optimised { b"O2" } else { b"O0" },
+        check_mark(checked),
     ]))
 }
 
@@ -213,8 +224,8 @@ fn name_is_valid(name: &str) -> bool {
     name.len() == 32 && name.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-pub(crate) fn lookup(entry: &Path, optimised: bool, compiler: &Path) -> Option<Hit> {
-    let pointer = crate::cache::get("run-index", &index(entry, optimised)?)?;
+pub(crate) fn lookup(entry: &Path, optimised: bool, checked: bool, compiler: &Path) -> Option<Hit> {
+    let pointer = crate::cache::get("run-index", &index(entry, optimised, checked)?)?;
     let name = fs::read_to_string(pointer).ok()?;
     if !name_is_valid(&name) {
         return None;
@@ -268,8 +279,14 @@ pub(crate) fn lookup(entry: &Path, optimised: bool, compiler: &Path) -> Option<H
     })
 }
 
-pub(crate) fn remember(inputs: &Inputs, optimised: bool, name: &str, optimised_name: &str) {
-    let Some(index) = index(&inputs.entry, optimised) else {
+pub(crate) fn remember(
+    inputs: &Inputs,
+    optimised: bool,
+    checked: bool,
+    name: &str,
+    optimised_name: &str,
+) {
+    let Some(index) = index(&inputs.entry, optimised, checked) else {
         return;
     };
     let Some(files) = inputs.lines() else {
@@ -290,7 +307,12 @@ pub(crate) fn building_marker(name: &str) -> PathBuf {
 /// Starts `code --build-optimised-run <path>` on its own, unless one for
 /// this build is under way already. It outlives this run, in a process
 /// group of its own so that the run's Ctrl+C does not stop it.
-pub(crate) fn spawn_optimised_build(compiler: &Path, source_path: &Path, name: &str) {
+pub(crate) fn spawn_optimised_build(
+    compiler: &Path,
+    source_path: &Path,
+    checked: bool,
+    name: &str,
+) {
     let marker = building_marker(name);
     if fs::File::options()
         .write(true)
@@ -304,6 +326,7 @@ pub(crate) fn spawn_optimised_build(compiler: &Path, source_path: &Path, name: &
     command
         .arg("--build-optimised-run")
         .arg(source_path)
+        .args((!checked).then_some("--no-check"))
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
