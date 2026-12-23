@@ -343,8 +343,9 @@ The build injects the canonical greeting into `project.sh`, emits the exact
 snippets and combines them into downloadable `start.sh`. It also emits the
 canonical `hello.code`. Assets follow lesson readiness and are removed when
 withdrawn; raw placeholder templates are not copied to the public artifact.
-Console and the CLI are pinned to v2.23.0; an absolute `code_cli` variable
-selects the language while leaving the VS Code editor command alone.
+The CLI is the newest release, installed with cdlvsm by the same line as the
+README's, and console comes from the CLI's own release; `code_cli` holds
+`cdlvsm-code`, which leaves the VS Code editor command alone.
 
 Check the real download/install/run/build flow in a new temporary directory:
 
@@ -353,7 +354,7 @@ python3 site/check_first_program.py /absolute/path/to/generated/site
 ```
 
 This needs Linux x86_64, `sh`, `curl`, `tar`, `cc` and network access. It runs
-the actual assembled commands, downloads the published CLI, checks the console
+the actual assembled commands in a home of its own, checks the console
 lock/version/hash and exact source, verifies the structured check report, and
 runs both original and edited programs interpreted, cached and prebuilt. It
 uses isolated cache/project directories, including a path containing spaces.

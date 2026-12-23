@@ -1,6 +1,6 @@
 # The path a new user takes, on each platform Code is released for
-# (ticket 383): cdlvsm's install script, `cdlvsm install code`, `code init`,
-# `code install`, then the README's first example run and built. Against
+# (ticket 383): the README's first steps as they are written there, then its
+# opening example run and built. Against
 # the published release, so it runs once a tag's release and modules are
 # both out: by hand (`gh workflow run install-check.yml -f platform=…`), or
 # after the module workflow of a tag finishes — Linux after a version's
@@ -53,10 +53,28 @@ jobs:
         runner: ${{ fromJSON(needs.which.outputs.platform == 'macos' && '["macos-latest"]' || '["ubuntu-latest","ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.runner }}
     steps:
-      - name: Install cdlvsm, then Code
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+
+      # What a reader copies from the README, from the README, on a machine
+      # whose `code` is Visual Studio Code's and which has not been told
+      # about ~/.local/bin.
+      - name: The README's first steps
         run: |
           set -euo pipefail
-          curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh
+          mkdir "$RUNNER_TEMP/editor" "$RUNNER_TEMP/first"
+          printf '#!/bin/sh\necho "this is the editor" >&2\nexit 1\n' > "$RUNNER_TEMP/editor/code"
+          chmod +x "$RUNNER_TEMP/editor/code"
+          steps="$(scripts/first-steps.sh)"
+          cd "$RUNNER_TEMP/first"
+          out="$(PATH="$RUNNER_TEMP/editor:$PATH" bash -euo pipefail -c "$steps")"
+          echo "$out"
+          test "$(grep -cx 'Hello, Code!' <<< "$out")" = 2
+
+      - name: The bare name, for whoever asks for it
+        run: |
+          set -euo pipefail
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.local/bin:$PATH"
           cdlvsm install code --link
