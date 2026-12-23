@@ -985,3 +985,19 @@ leave the existing null result intact. An older build's local-dispatch preflight
 is answered no and never warns. Release hosts retain silent behavior;
 `web_host_source` used by embedders retains its quiet default. Shell/guest
 manifest auditing belongs to Euglena, not this runtime.
+
+## Freed memory goes back to the system (2.40.1)
+
+A leak check that counts blocks says nothing about what the process holds. On
+2026-12-23 a host held 1.4 GB with 91 MB in use: glibc keeps freed memory per
+arena, makes an arena for nearly every thread, and raises its own limits after
+one big block is freed. `code_program_start` (first call in an executable's
+`main`) allows 4 arenas; `code_give_memory_back` runs `malloc_trim` from
+`code_host_park`, when nothing is waiting. `malloc_trim` alone does nothing for
+the free end of a thread's arena, and fixed `M_TRIM_THRESHOLD` /
+`M_MMAP_THRESHOLD` made a 1 MB document take twice as long. Only glibc, only
+built executables: a library leaves its host's settings alone, and
+`tests/idle_memory.rs` reads the process's own memory to prove it.
+
+A page's `TextDecoder` is renewed every 256 MiB (`web/runtime.mjs`): Safari 18
+refuses all text after 2 GiB through one (`tests/web_text_reader.rs`).

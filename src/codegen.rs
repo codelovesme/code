@@ -1031,6 +1031,15 @@ pub(crate) fn compile_to_object_traced(
     alloca_builder.position_at_end(entry);
     builder.position_at_end(start);
 
+    // Before any module can start a thread. Only a program that is its own
+    // process: a library leaves its host's memory settings alone.
+    if target == BuildTarget::Exe {
+        let begin = module.add_function("code_program_start", void_ty.fn_type(&[], false), None);
+        builder
+            .build_call(begin, &[], "")
+            .map_err(|e| e.to_string())?;
+    }
+
     // The page owns browser-module state. Give each linked alias a stable
     // identity without changing the module ABI or copying its wasm archive.
     let web_instance = if target == BuildTarget::Wasm {

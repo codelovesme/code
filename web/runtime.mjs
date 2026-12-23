@@ -49,6 +49,9 @@ const PARTS = [
   //__CODE_WEB_PARTS__
 ];
 
+/// How many bytes one `TextDecoder` reads before a fresh one takes over.
+const DECODER_LIFE = 256 * 1024 * 1024;
+
 /// Builds the import object a `code` wasm module needs, and the one call that
 /// starts it.
 ///
@@ -78,7 +81,19 @@ export function createHost({
   flowParent = null,
   program = null,
 } = {}) {
-  const dec = new TextDecoder();
+  // Safari 18 counts every byte a TextDecoder has ever read and refuses all
+  // text ("Bad value") once that passes 2 GiB, until the page is reloaded.
+  // A fresh one long before that; browsers without the count lose nothing.
+  let decoder = new TextDecoder();
+  let decoded = 0;
+  const decode = (bytes) => {
+    decoded += bytes.length;
+    if (decoded > DECODER_LIFE) {
+      decoder = new TextDecoder();
+      decoded = bytes.length;
+    }
+    return decoder.decode(bytes);
+  };
   const enc = new TextEncoder();
   let memory;
   let exports = null;
@@ -86,7 +101,7 @@ export function createHost({
   let fire = () => {};
   let ask = () => null;
 
-  const str = (ptr, len) => dec.decode(new Uint8Array(memory.buffer, ptr, len));
+  const str = (ptr, len) => decode(new Uint8Array(memory.buffer, ptr, len));
 
   // Questions in binary (runtime.c, "The question in binary"): on once the
   // runtime agrees in `start`. `readWire` makes what `JSON.parse` would have
@@ -97,11 +112,11 @@ export function createHost({
   const shortTexts = new Map();
   const shortText = (u8, from, n) => {
     const to = from + n;
-    if (n > 32) return dec.decode(u8.subarray(from, to));
+    if (n > 32) return decode(u8.subarray(from, to));
     let hash = n;
     for (let i = from; i < to; i++) {
       const c = u8[i];
-      if (c >= 0x80) return dec.decode(u8.subarray(from, to));
+      if (c >= 0x80) return decode(u8.subarray(from, to));
       hash = (Math.imul(hash, 31) + c) | 0;
     }
     const known = shortTexts.get(hash);
