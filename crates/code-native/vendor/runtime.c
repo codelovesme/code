@@ -2920,6 +2920,97 @@ int code_native_serving(void *handle) {
     return nh->serving ? nh->serving() : 0;
 }
 
+/* Memory a long-running program is done with goes back to the system.
+ *
+ * glibc keeps what is freed, per arena, and it makes an arena for nearly
+ * every thread (8 per core). Once one big block has been freed it also raises
+ * its own limits, and each arena may then sit on up to 64 MB of nothing. A
+ * host with many module threads held 1.4 GB that way with 91 MB in use
+ * (2026-12-23). Two halves, and neither is enough alone:
+ *
+ *  - `code_program_start`: few arenas. `malloc_trim` cannot give back the free
+ *    end of a thread's arena, so what is left there is bounded by their number:
+ *    64 MB for each arena but the main one.
+ *  - `code_give_memory_back`: `malloc_trim`, when the program is about to wait.
+ *
+ * Fixed low limits (M_TRIM_THRESHOLD / M_MMAP_THRESHOLD) would also bound it,
+ * and were measured: a 1 MB document took twice as long, because every large
+ * block was fetched from the system anew. Here a program at work pays nothing. */
+#if defined(__GLIBC__) && !defined(CODE_WASM)
+#define CODE_MOST_ARENAS 4
+#define CODE_TRIM_STEP ((size_t)64 << 20)
+#define CODE_TRIM_LOOK_SECONDS 5
+#define CODE_TRIM_AGAIN_SECONDS 20
+
+/* First in an executable's `main`, before any module can start a thread. A
+ * choice made through glibc's own environment variables stands. */
+void code_program_start(void) {
+    const char *tunables = getenv("GLIBC_TUNABLES");
+    if (getenv("MALLOC_ARENA_MAX") || (tunables && strstr(tunables, "arena_max"))) {
+        return;
+    }
+    mallopt(M_ARENA_MAX, CODE_MOST_ARENAS);
+}
+
+static double code_seconds(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (double)now.tv_sec + (double)now.tv_nsec / 1e9;
+}
+
+/* What this process holds that no file backs; 0 when it cannot be told. */
+static size_t code_own_memory(void) {
+    char text[128];
+    int fd = open("/proc/self/statm", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        return 0;
+    }
+    ssize_t n = read(fd, text, sizeof text - 1);
+    close(fd);
+    if (n <= 0) {
+        return 0;
+    }
+    text[n] = '\0';
+    unsigned long resident = 0, shared = 0;
+    if (sscanf(text, "%*u %lu %lu", &resident, &shared) != 2 || shared > resident) {
+        return 0;
+    }
+    return (size_t)(resident - shared) * (size_t)sysconf(_SC_PAGESIZE);
+}
+
+/* Only the program's own thread comes here, so the state is plain. Looks at
+ * most every few seconds, and gives back when the program has grown by a step
+ * since the last time, or, while it is large, every 20 s: what was in use
+ * then may be free by now. The next look waits a hundred times as long as this
+ * one took, so it is never more than a hundredth of the time. */
+static void code_give_memory_back(void) {
+    static double next_look = 0, last_trim = 0;
+    static size_t left = 0;
+    double now = code_seconds();
+    if (now < next_look) {
+        return;
+    }
+    next_look = now + CODE_TRIM_LOOK_SECONDS;
+    size_t own = code_own_memory();
+    if (own < left) {
+        left = own;
+    }
+    if (own < CODE_TRIM_STEP
+        || (own < left + CODE_TRIM_STEP && now < last_trim + CODE_TRIM_AGAIN_SECONDS)) {
+        return;
+    }
+    malloc_trim(0);
+    last_trim = code_seconds();
+    left = code_own_memory();
+    double rest = (last_trim - now) * 100;
+    if (rest > CODE_TRIM_LOOK_SECONDS) {
+        next_look = last_trim + rest;
+    }
+}
+#else
+void code_program_start(void) {}
+#endif
+
 /* Sleep until something is pushed, or until it is time to re-ask who is still
  * serving. Called once per iteration of the keep-alive loop generated at the
  * end of `main` (see codegen.rs's `gen_keep_alive`).
@@ -2932,6 +3023,15 @@ int code_native_serving(void *handle) {
  * have answered it. So: park, wake on a push, drain, park again. */
 void code_host_park(void) {
 #ifndef CODE_WASM
+#ifdef __GLIBC__
+    /* Only with nothing waiting: whoever pushed is served first. */
+    pthread_mutex_lock(&code_wakeup_lock);
+    int idle = code_wakeups == 0;
+    pthread_mutex_unlock(&code_wakeup_lock);
+    if (idle) {
+        code_give_memory_back();
+    }
+#endif
     struct timespec deadline;
     clock_gettime(CLOCK_REALTIME, &deadline);
     deadline.tv_sec += CODE_SERVING_RECHECK_SECONDS;
