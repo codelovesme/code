@@ -15,6 +15,9 @@ D = Path(__file__).parent
 code, start, count = str(Path(sys.argv[1]).resolve()), int(sys.argv[2]), int(sys.argv[3])
 release = "--release" in sys.argv
 out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else Path("fuzz-out")
+# Absolute: the programs run in a folder of their own, where a relative path
+# would name nothing, and both ways would "agree" on that error.
+out = out.resolve()
 work = out / "work"; work.mkdir(parents=True, exist_ok=True)
 bad = out / "bad"; bad.mkdir(exist_ok=True)
 env = dict(os.environ, CODE_CACHE="0")
