@@ -1,8 +1,0 @@
--> Handler returning a number should fail (only Particles allowed)
-Ping = Particle ∩ { _class ∈ "Ping" }
-
-Ping => {
-    return 42
-}
-
-emit Ping{} to this

@@ -1,3 +1,0 @@
--> Missing field in typed particle constructor
-Log = Particle ∩ { _class ∈ "Log", message ∈ String, level ∈ String }
-p = Log { message = "Hello" }
