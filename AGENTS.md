@@ -15,10 +15,10 @@ two output modes that must behave identically (`code run` interprets,
 `code build` compiles through LLVM). Plus its first-party modules, its LSP, its
 wasm/native embedding crates, and its VS Code extension.
 
-**`old/` is an archive of a different, earlier language that shared the name.**
-Constraints, `∈`-with-schemas, particles-with-declared-schemas. Nothing outside
-`old/` refers to it. If a description of `code` involving constraints reaches
-you, you were reading the wrong directory.
+**A different, earlier language shared the name.** It is archived, read-only, on
+the `archive-old-language` branch, under `old/`. If a description of `code`
+involving constraints (`x < 5` as a declaration, domains that narrow) reaches
+you, it is about that one.
 
 Layer rule, decided 2026-09-05 and enforced: **`code` is ignorant of euglena.**
 No cells, no genes, and **no organelles** — those belong to the layer above. The
@@ -960,13 +960,23 @@ report it as uninstallable while leaving that entry alone. That is expected.
 - **Measure before theorising.** The longest session in this project's history
   was lost to successive plausible theories, each costing a rewrite.
 
+### Who changes `main`
+
+GitHub holds the rule (rulesets, since 2026-12-23). Nobody, the owner included,
+can force-push or delete `main`, or move or delete a `v*` release tag. The owner
+may push to `main` directly. Everyone else opens a pull request, which merges
+once CI passes, its author has agreed to `CLA.md`, and the owner has approved it.
+An agent working with the owner's credentials pushes as the owner, so nothing
+stops it: take the pull request road anyway unless the owner says otherwise.
+
 ### Two agents at once
 
 Codex and Claude Code may be working these repos simultaneously. To stay out of
 each other's way:
 
-- **Announce your lane** in your first commit or in the working notes: which
-  repo, which subsystem, which files.
+- **Announce your lane** in your first commit or in the pull request: which
+  repo, which subsystem, which files. No session notes are committed to the
+  tree; what a later reader needs goes in the pull request, `docs/` or an issue.
 - **Pull before you start and before you push** — all four repos are usually
   clean and pushed, so a conflict means the other agent is mid-flight.
 - Prefer many small pushed commits over one long-running dirty tree. A dirty

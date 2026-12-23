@@ -1,0 +1,33 @@
+# A pull request from someone who has not agreed to CLA.md cannot merge: the
+# ruleset on `main` requires the status `.github/cla/cla.py` sets.
+#
+# `pull_request_target` and `issue_comment` run with this repository's own
+# token, also for a fork. So nothing of the pull request is checked out or run:
+# the script comes from `main`, and reads the event as data.
+name: Contributor agreement
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write # the signatures branch
+  statuses: write
+  pull-requests: write # the comment that asks
+
+jobs:
+  agreement:
+    name: Ask or record
+    if: github.event_name == 'pull_request_target' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: .github/cla
+      - run: python3 .github/cla/cla.py
+        env:
+          GH_TOKEN: ${{ github.token }}
