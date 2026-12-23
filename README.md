@@ -707,9 +707,10 @@ is one way to write each of the two shapes, not two:
 A **trailing** comma is refused for a different reason: the comma joins two
 things, so one with nothing after it is a line someone did not finish.
 
-A block written on one line takes exactly **one** statement, so
-`if x, a = 1, b = 2` runs `b = 2` either way — which is what the same code
-written across lines would show.
+A block written on one line takes exactly **one** statement. A second one on
+the same line, `if x, a = 1, b = 2`, would read as part of the block and is
+refused, after `if`, `loop` and `=>` alike: indent both on the lines below, or
+start a new line for the one that comes after the block.
 
 There is no `;`, and typing one says so.
 

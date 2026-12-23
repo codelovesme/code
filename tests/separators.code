@@ -43,8 +43,9 @@ Describe {
 emit Describe { name = "cart", title = "Cart" } to this get { text }
 assert text = "cart: Cart"
 
-| A block written on one line takes exactly one statement, so the second is
-| the `if`'s sibling and runs either way — what the newline form would show.
+| A block written on its header's line takes exactly one statement, and a
+| second on that line is refused (fail_second_statement_after_if.code).
 seen = 0
-if false, seen = 1, seen = seen + 10
+if false, seen = 1
+seen = seen + 10
 assert seen = 10
