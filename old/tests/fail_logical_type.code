@@ -1,2 +1,0 @@
--> Logical AND on non-boolean should fail
-x = 1 and 2

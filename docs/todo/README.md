@@ -49,7 +49,7 @@ Done and removed (git log has the detail):
   syntax for something the operator already does, so it goes. Nested spread
   (`{ ...a, ...b }`) has no `+` equivalent, but that was already out of scope
   when the ticket was written. The old language's implementation is still in
-  `old/` if this is ever reopened.
+  `old/` on the `archive-old-language` branch if this is ever reopened.
 
 - *merge `Array` and `Object` into one container* — **decided against,
   2026-08-26.** The two are already one container conceptually (`[]` and
@@ -68,7 +68,7 @@ Done and removed (git log has the detail):
 
 - *`code build --release`* — **shipped 2026-08-27.** The opt level was
   hardcoded at `-O2`; it is now `-O0` by default with `--release` for `-O2`,
-  matching `old/`. The tradeoff taken knowingly: build-and-ship in one step
+  matching the old language. The tradeoff taken knowingly: build-and-ship in one step
   now produces an unoptimized artifact unless the flag is remembered, the
   same bargain `cargo` makes. Detail in
   [release-flag.md](release-flag.md), which stays as the record.
@@ -85,7 +85,7 @@ Done and removed (git log has the detail):
 - *user-defined handlers* — `ClassName { fields } =>` with an indented body — braces
   at the time — and `emit … to this`, in both backends. Two claims in the old write-up turned
   out to be wrong and are corrected in the git history: duplicate handlers
-  were always an error in `old/` (not "stacked, last non-null wins"), and
+  were always an error in the old language (not "stacked, last non-null wins"), and
   `to base` meant the linking *module*, not an enclosing handler — that half
   moved to the inbound-emissions entry above. ~~`Exception`/catchable asserts
   stay unported.~~ Reversed 2026-08-28 — see the errors-as-particles entry
@@ -93,7 +93,7 @@ Done and removed (git log has the detail):
   design; what shipped needs no `try` and no `catch`, because a failed frame
   simply *returns* an `Exception` and `∈` already tests it.
 - *no language documentation* — the root `README.md` now documents the
-  language as it actually stands, states plainly that `old/` is an archive,
+  language as it actually stands, names the branch the old language is archived on,
   and covers the deliberate omissions so they don't read as gaps. Every
   example in it was executed in both output modes, and every error it
   promises was checked to actually error.

@@ -40,7 +40,7 @@ try {
   await page.locator('#linux-setup summary').focus(); await page.keyboard.press('Enter');
   assert.equal(await page.locator('#linux-setup').evaluate(el => el.open), true);
   const scripts = [];
-  for (const [id, file, name] of [['cli-install', 'install', 'Copy download commands'], ['cli-project', 'project', 'Copy project commands'], ['cli-run', 'run', 'Copy run commands']]) {
+  for (const [id, file, name] of [['cli-install', 'install', 'Copy install commands'], ['cli-project', 'project', 'Copy project commands'], ['cli-run', 'run', 'Copy run commands']]) {
     const response = await page.request.get(url(`lesson-examples/first-program/${file}.sh`));
     assert.equal(response.status(), 200);
     const text = await response.text(); scripts.push(text);
@@ -54,7 +54,7 @@ try {
   assert.equal(await all.text(), '#!/bin/sh\nset -eu\n' + scripts.join('\n'));
   const downloaded = await page.request.get(url('lesson-examples/first-program/hello.code'));
   assert.equal((await downloaded.text()).trim(), source);
-  assert.ok((await page.locator('#linux-setup').innerText()).includes('code-driver'));
+  assert.ok((await page.locator('#linux-setup').innerText()).includes('cdlvsm-code'));
   assert.ok((await page.locator('#linux-setup').innerText()).includes('Visual Studio Code'));
   assert.equal(await page.locator('a[href*="v2.40.0/README.md#running-it"]').count(), 1);
   for (const width of [360, 390, 768, 1440]) {

@@ -2,14 +2,17 @@
 """Run the lesson's exact assembled scripts in an empty Linux x86_64 project.
 
 Usage: python3 site/check_first_program.py /absolute/path/to/built-site
-Downloads the actual public v2.40.0 CLI and console. Needs sh/curl/tar/cc/network.
-No source-built CLI/modules or existing project/cache is used.
+Installs the newest published CLI with cdlvsm, as the lesson does, into a home
+of its own, beside a `code` that is somebody's editor. Needs
+sh/curl/tar/cc/network. No source-built CLI/modules or existing
+project/cache is used.
 """
 import hashlib
 import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -23,22 +26,31 @@ def main():
     script = assets / 'start.sh'
     with tempfile.TemporaryDirectory(prefix='code-lesson-219 space-') as directory:
         root = Path(directory)
-        env = dict(os.environ)
-        for key in ['CODE_RUN', 'CODE_LINK', 'CODE_MODULE_PATH', 'CODE_MODULE_RELEASE', 'CODE_CACHE_DIR']:
-            env.pop(key, None)
-        env.update(CODE_CACHE='1', CODE_CACHE_DIR=str(root / 'cache'))
+        home, editor = root / 'home', root / 'editor'
+        home.mkdir()
+        editor.mkdir()
+        (editor / 'code').write_text('#!/bin/sh\necho "this is the editor"\nexit 1\n')
+        (editor / 'code').chmod(0o755)
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(('CODE_', 'CDLVSM_', 'XDG_')) and key != 'PREFIX'}
+        env.update(HOME=str(home), PATH=f"{editor}:{env['PATH']}",
+                   CDLVSM_NO_SYSTEM_INSTALL='1', CODE_CACHE='1',
+                   CODE_CACHE_DIR=str(root / 'cache'))
         result = subprocess.run(['sh', str(script)], cwd=root, env=env,
                                 text=True, capture_output=True, check=True)
-        if 'Code v2.40.0' not in result.stdout or result.stdout.splitlines().count('hello, world') != 3:
+        version = re.search(r'^Code v(\d+\.\d+\.\d+)$', result.stdout, re.M)
+        if not version or result.stdout.splitlines().count('hello, world') != 3:
             raise AssertionError(result.stdout)
-        bundle = root / 'code-first-program/code-v2.40.0-x86_64-linux'
-        cli = bundle / 'code'
-        assert cli.is_file() and (bundle / 'code-driver').is_file()
-        project = root / 'code-first-program/hello'
+        version = version[1]
+        cli = home / '.local/bin/cdlvsm-code'
+        bundle = cli.resolve(strict=True).parent
+        assert (bundle / 'code-driver').is_file()
+        assert not (home / '.local/bin/code').exists()
+        project = root / 'hello'
         assert (project / 'main.code').read_bytes() == (assets / 'hello.code').read_bytes()
         console = json.loads((project / '.code/lock.json').read_text())['modules']['console']
-        assert console['version'] == '2.40.0'
-        assert console['source'] == 'https://github.com/codelovesme/code/releases/tag/v2.40.0'
+        assert console['version'] == version
+        assert console['source'] == f'https://github.com/codelovesme/code/releases/tag/v{version}'
         installed = project / '.code/modules/console' / console['version'] / console['asset']
         assert hashlib.sha256(installed.read_bytes()).hexdigest() == console['sha256']
 
@@ -60,7 +72,7 @@ def main():
                                 text=True, capture_output=True, check=True)
         assert answer.stdout.strip() == 'hello, Ada'
         for name in ['code', 'code-driver']:
-            print(f'Public {name} SHA256: {hashlib.sha256((bundle / name).read_bytes()).hexdigest()}')
+            print(f'Public v{version} {name} SHA256: {hashlib.sha256((bundle / name).read_bytes()).hexdigest()}')
     print('Lesson 1: exact displayed/downloaded commands, fresh public CLI/console hash, '
           'checks, original/edited interpreter + cached/native runs passed')
 

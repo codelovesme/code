@@ -24,13 +24,8 @@ emit Print { value = "$name won $rounds rounds" } to term
 > build/test invariants, the native-module ABI, both hosting models, and the
 > hard-won gotchas that are not derivable from the source.
 
-> **`old/` is an archive.** The directory `old/` holds a *different*,
-> earlier language that happened to share the name — constraints, `∈`,
-> particles with declared schemas. It is kept for reference only.
-> Nothing outside `old/` refers to it, and `old/README.md` documents that
-> archived language, not this one. If you arrived at a description of
-> `code` involving constraints or particles-with-schemas, you were reading
-> the wrong file.
+An earlier, different language that shared the name is archived on the
+[`archive-old-language`](https://github.com/codelovesme/code/tree/archive-old-language/old) branch.
 
 ## Contents
 
@@ -49,54 +44,71 @@ emit Print { value = "$name won $rounds rounds" } to term
 - [One canonical layout](#one-canonical-layout)
 - [What the language deliberately does not have](#what-the-language-deliberately-does-not-have)
 - [The two output modes](#the-two-output-modes)
+- [Contributing](#contributing)
 - [Repository layout](#repository-layout)
 
 ## Running it
 
-Prebuilt tarballs for Linux (x86_64, ARM64) are attached to each
-[release](https://github.com/codelovesme/code/releases). macOS (Apple silicon)
-ones come with some; the newest are in
-[v2.38.0](https://github.com/codelovesme/code/releases/tag/v2.38.0).
-Keep the extracted `code` launcher and `code-driver` together. Native compilation
-needs a system C compiler (`cc`); downloading modules needs `curl`.
+On Linux (x86_64, ARM64), one line installs the newest release. On macOS, see
+[below](#macos-and-windows):
 
-This README describes the source on `main`. The quick start below uses the
-published **v2.40.0** release.
+<!-- first-steps: .github/workflows/install-check.yml runs these blocks as written -->
+```sh
+curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh && ~/.local/bin/cdlvsm install code
+```
 
-### First program on Linux x86_64
+It installs [cdlvsm](https://github.com/codelovesme/cdlvsm), the small tool that
+installs and upgrades Code, and then Code itself, all under `~/.local`.
 
-The following downloads that release into a new directory, creates a project,
-installs its output module, and runs the same program interpreted and compiled:
+### First program
 
 ```sh
-mkdir code-language-demo
-cd code-language-demo
-curl -fL https://github.com/codelovesme/code/releases/download/v2.40.0/code-v2.40.0-x86_64-linux.tar.gz -o code.tar.gz
-tar -xzf code.tar.gz
-code_cli="$PWD/code-v2.40.0-x86_64-linux/code"
-"$code_cli" --version
-"$code_cli" init hello
+~/.local/bin/cdlvsm-code init hello
 cd hello
-"$code_cli" install console
+~/.local/bin/cdlvsm-code install console
 cat > main.code <<'CODE'
 link "console.so" as term
 emit Print { value = "Hello, Code!" } to term
 CODE
-"$code_cli" check
-"$code_cli" run --interpret
-"$code_cli" run
-"$code_cli" build --release
+~/.local/bin/cdlvsm-code run
+~/.local/bin/cdlvsm-code build --release
 ./build/hello
 ```
+<!-- /first-steps -->
 
-Each run prints `Hello, Code!`; a successful check prints an empty diagnostics
-array. The opening example additionally needs `"$code_cli" install arrays`.
+`run` and the built program each print `Hello, Code!`. The opening example
+additionally needs `cdlvsm-code install arrays`. Native compilation needs a
+system C compiler (`cc`); downloading needs `curl`.
 
-The language CLI and Visual Studio Code both use the command name `code`.
-The explicit `code_cli` path above selects the language without changing your
-editor command. In the reference commands below, `code` means the language CLI;
-use `"$code_cli"` instead when your `code` command opens the editor. To install
-the editor extension, see [its README](editor/vscode/README.md).
+### The command's name
+
+Visual Studio Code also calls its command `code`, so the language is installed
+as **`cdlvsm-code`** and leaves your editor's command alone. If `~/.local/bin`
+is on your `PATH`, `cdlvsm-code` is enough; the installer says so when it is
+not. `cdlvsm install code --link` adds the bare name `code` as well. In the
+reference commands below, `code` means the language.
+
+To install the editor extension, see [its README](editor/vscode/README.md).
+
+### macOS and Windows
+
+macOS (Apple silicon) packages come with some releases. The newest is
+v2.38.0, so name it:
+
+```sh
+curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh && CDLVSM_CODE_VERSION=v2.38.0 ~/.local/bin/cdlvsm install code
+```
+
+There is no Windows package yet. The
+[playground](https://codelovesme.github.io/code/playground.html) runs Code in
+any browser.
+
+### By hand
+
+Each [release](https://github.com/codelovesme/code/releases) has a tarball per
+platform, `code-<version>-<platform>.tar.gz`. Keep the extracted `code` launcher
+and `code-driver` together. This README describes the source on `main`, which
+can be ahead of the newest release.
 
 ### Build from source
 
@@ -2136,6 +2148,13 @@ as formatting once.
 
 A file that does not parse is reported and left alone, never half-rewritten.
 
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to build, test and propose a change.
+Questions, and things made with Code, are welcome in
+[Discussions](https://github.com/codelovesme/code/discussions). Report a
+vulnerability [privately](SECURITY.md).
+
 ## Repository layout
 
 ```
@@ -2158,7 +2177,6 @@ crates/
 site/           the playground; build.py embeds tests/*.code as examples
 templates/      module/ — a working starting point for publishing your own
 docs/todo/      open tasks, one file each, written to be picked up cold
-old/            archived earlier language — reference only, nothing links to it
 ```
 
 `src/ast.rs` carries the design decisions and their reasons per construct;

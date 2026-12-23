@@ -7,7 +7,7 @@
 
 The old CLI took `--release` and switched the LLVM opt level accordingly —
 default `-O0` for fast iteration, `--release` for `-O2`
-(`old/src/main.rs:47,52`; `old/src/codegen.rs:107–110`). The rewrite
+(`archive-old-language:old/src/main.rs:47,52`; `archive-old-language:old/src/codegen.rs:107–110`). The rewrite
 inverted the default: `OptimizationLevel::Default` (-O2) was hardcoded in
 `compile_to_object` with no flag anywhere in `src/main.rs`. So every build —
 including throwaway experiments — paid full optimization, and there was no
@@ -19,7 +19,7 @@ needed to during iteration.
 
 ## What shipped
 
-**The decision: option 1 — match `old/`.** Default `-O0`, `--release` for
+**The decision: option 1 — match the old language.** Default `-O0`, `--release` for
 `-O2`. The owner called the old behavior the reference, and `code build` is
 the inner loop of writing a program: paying `-O2` on every throwaway build
 costs more than it buys. The cost of the choice is real and worth stating —

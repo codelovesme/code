@@ -1,3 +1,0 @@
--> Reassignment is not allowed: variables are single-assignment
-x = 1
-x = 2

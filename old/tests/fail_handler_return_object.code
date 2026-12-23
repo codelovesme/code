@@ -1,8 +1,0 @@
--> Handler returning a plain object (not a Particle) should fail
-Ping = Particle ∩ { _class ∈ "Ping" }
-
-Ping => {
-    return { x = 1 }
-}
-
-emit Ping{} to this

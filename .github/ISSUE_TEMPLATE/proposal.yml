@@ -1,0 +1,29 @@
+name: A proposal
+description: A change to the language, a module or a tool.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Code leaves many things out on purpose. [What the language deliberately does not have](https://github.com/codelovesme/code#what-the-language-deliberately-does-not-have) may already answer it.
+  - type: textarea
+    id: lets
+    attributes:
+      label: What it would let someone do
+      description: Start from the program you wanted to write, and show how you have to write it today.
+    validations:
+      required: true
+  - type: textarea
+    id: looks
+    attributes:
+      label: What it would look like
+      description: The same program with the change.
+    validations:
+      required: true
+  - type: textarea
+    id: refuses
+    attributes:
+      label: What the language would stop refusing
+      description: A program that is an error today and would run, or one that runs today and would mean something else. Write "nothing" if neither exists.
+    validations:
+      required: true

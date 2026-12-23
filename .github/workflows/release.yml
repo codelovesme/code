@@ -214,6 +214,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: "*.tar.gz"
+          # Before the generated list: whoever lands here first sees 400 files.
+          body: |
+            **Install or upgrade** on Linux ([macOS and the first program](https://github.com/codelovesme/code#running-it)):
+
+            ```sh
+            curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh && ~/.local/bin/cdlvsm install code
+            ```
+
+            Already have it? `cdlvsm upgrade code`. The files below are for installing by hand; most of them are modules, which `cdlvsm-code install <name>` fetches.
           generate_release_notes: true
 
       - name: Add to the version's release

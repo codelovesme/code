@@ -1,3 +1,0 @@
--> Lifecycle particle type definitions
-EuglenaHasBeenBorn = Particle ∩ { _class ∈ "EuglenaHasBeenBorn", cell_name ∈ String }
-EuglenaWillDie = Particle ∩ { _class ∈ "EuglenaWillDie", cell_name ∈ String, reason ∈ String ∪ Null }

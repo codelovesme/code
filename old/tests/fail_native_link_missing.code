@@ -1,2 +1,0 @@
--> Test: linking a missing native module should fail.
-link native_modules/libnonexistent.so

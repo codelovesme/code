@@ -1,6 +1,3 @@
-mkdir code-first-program
-cd code-first-program
-curl -fL https://github.com/codelovesme/code/releases/download/v2.40.0/code-v2.40.0-x86_64-linux.tar.gz -o code.tar.gz
-tar -xzf code.tar.gz
-code_cli="$PWD/code-v2.40.0-x86_64-linux/code"
+curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh && ~/.local/bin/cdlvsm install code
+code_cli="$HOME/.local/bin/cdlvsm-code"
 "$code_cli" --version

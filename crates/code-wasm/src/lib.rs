@@ -6,7 +6,7 @@
 //! `run_with_modules` is this crate's answer to
 //! `docs/todo/native-module-linking.md`'s `.wasm` question: rather than
 //! embedding a wasm runtime and a byte-offset ABI in Rust (what the old
-//! language did, `old/src/wasm_module.rs` — real pain, confirmed by reading
+//! language did, `archive-old-language:old/src/wasm_module.rs` — real pain, confirmed by reading
 //! it), a linked module here is nothing more than a synchronous JS callback,
 //! JSON string in, JSON string out. Turning an actual third-party `.wasm`
 //! file into that shape (instantiating it, reading/writing its linear

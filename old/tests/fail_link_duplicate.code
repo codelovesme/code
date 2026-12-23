@@ -1,3 +1,0 @@
-link modules/shared_values
-link modules/shared_values as other
-assert greeting="hello"

@@ -1,3 +1,0 @@
--> Module that exports a type definition
-Log = Particle ∩ { _class ∈ "Log", message ∈ String, level ∈ String }
-greeting = "hello from typed module"

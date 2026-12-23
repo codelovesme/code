@@ -1,8 +1,0 @@
--> Handler returning a string should fail (only Particles allowed)
-Ping = Particle ∩ { _class ∈ "Ping" }
-
-Ping => {
-    return "hello"
-}
-
-emit Ping{} to this

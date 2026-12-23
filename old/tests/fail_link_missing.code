@@ -1,2 +1,0 @@
-link modules/does_not_exist
-assert x=1
