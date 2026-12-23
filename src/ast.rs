@@ -29,15 +29,56 @@ pub struct Program {
     /// `statements` — or empty, meaning "no idea", which is what a
     /// hand-built program gets.
     ///
-    /// This is the top-level runtime location table. The diagnostic checker
-    /// uses the more precise spans carried only by emit/return/assignment
-    /// boundaries and field-list entries below.
+    /// With `Body::starts`, this is where a runtime error learns its line.
+    /// The diagnostic checker uses the more precise spans carried only by
+    /// emit/return/assignment boundaries and field-list entries below.
     pub starts: Vec<u32>,
     /// The text these offsets index into, and the name to call it by.
-    /// Attached by `loader::load` for the entry module only, since only the
-    /// entry module's statements are still at the top level by the time the
-    /// program runs — a linked module's become a `Stmt::Import` body.
+    /// Attached by `loader::load` for the entry module; a linked file's is on
+    /// its `Stmt::Import`.
     pub origin: Option<crate::span::Origin>,
+}
+
+/// The statements of an `if`, a `loop`, a handler or a linked file, and where
+/// each one starts, as `Program::starts` is for the top level. It reads as
+/// the list of statements it holds.
+#[derive(Debug, Clone, Default)]
+pub struct Body {
+    pub statements: Vec<Stmt>,
+    /// Char offset where each statement begins, parallel to `statements`, or
+    /// empty for a body built by hand.
+    pub starts: Vec<u32>,
+}
+
+impl std::ops::Deref for Body {
+    type Target = [Stmt];
+    fn deref(&self) -> &[Stmt] {
+        &self.statements
+    }
+}
+
+impl<'a> IntoIterator for &'a Body {
+    type Item = &'a Stmt;
+    type IntoIter = std::slice::Iter<'a, Stmt>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.statements.iter()
+    }
+}
+
+impl From<Vec<Stmt>> for Body {
+    fn from(statements: Vec<Stmt>) -> Self {
+        Body {
+            statements,
+            starts: Vec::new(),
+        }
+    }
+}
+
+/// What a body does, not where it was written.
+impl PartialEq for Body {
+    fn eq(&self, other: &Self) -> bool {
+        self.statements == other.statements
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -80,7 +121,7 @@ pub enum Stmt {
     /// (visible after the `if`, whether or not the branch actually ran —
     /// an untaken branch simply leaves it unchanged), and is an error if
     /// no such outer binding exists.
-    If { condition: Expr, body: Vec<Stmt> },
+    If { condition: Expr, body: Body },
     /// `loop [var[, index] over iterable] [get name [= init]] { body }` —
     /// the language's only iteration construct.
     ///
@@ -128,7 +169,7 @@ pub enum Stmt {
         /// than three fields that would have to agree: there is no such
         /// thing as an iterable without a variable, or vice versa.
         over: Option<LoopOver>,
-        body: Vec<Stmt>,
+        body: Body,
     },
     /// `continue` — skips the rest of this iteration and starts the next
     /// one. In a `loop ... over`, that means the next element; in a bare
@@ -163,7 +204,7 @@ pub enum Stmt {
     /// runs.
     Import {
         alias: Option<String>,
-        body: Vec<Stmt>,
+        body: Body,
         /// Which linked file this is, numbered by the loader — the entry is
         /// 0 and every folded-in file gets the next number.
         ///
@@ -293,7 +334,7 @@ pub enum Stmt {
     HandlerDef {
         class_name: String,
         fields: Vec<Field>,
-        body: Vec<Stmt>,
+        body: Body,
     },
     /// `return <particle>` — ends a handler body early with that result.
     ///

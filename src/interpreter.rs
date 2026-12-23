@@ -254,7 +254,15 @@ pub struct State {
     flows: Option<crate::flows::Flows>,
     /// The program's `type`s, for `∈` (ticket 123).
     types: crate::types::Types,
+    /// The statement the error now on its way out came from, set where a body
+    /// stops (`Environment::failed_at`) and taken by whoever turns the error
+    /// into text or an `Exception`. Errors themselves stay plain `String`s,
+    /// and a statement that works never touches this.
+    failed: Option<Place>,
 }
+
+/// A file of the program and an offset into it.
+type Place = (Rc<crate::span::Source>, u32);
 
 /// A running program's whole world, reached through a shared reference.
 ///
@@ -330,6 +338,7 @@ impl Default for State {
     fn default() -> Self {
         State {
             types: crate::types::Types::predefined(),
+            failed: None,
             scopes: vec![Scope::default()],
             file_scopes: vec![Scope::default()],
             current_file: 0,
@@ -357,6 +366,22 @@ impl Environment {
     /// A short exclusive borrow of the state. Never held across an emit.
     fn st_mut(&self) -> std::cell::RefMut<'_, State> {
         self.state.borrow_mut()
+    }
+
+    /// Notes where the error now on its way out came from. The innermost
+    /// body it leaves says so first, and that one is kept.
+    fn failed_at(&self, source: Option<&Rc<crate::span::Source>>, at: Option<u32>) {
+        if let (Some(source), Some(at)) = (source, at) {
+            self.st_mut()
+                .failed
+                .get_or_insert_with(|| (Rc::clone(source), at));
+        }
+    }
+
+    /// The noted place as `file:line:col`, forgotten once read.
+    fn take_position(&self) -> Option<String> {
+        let (source, at) = self.st_mut().failed.take()?;
+        Some(source.position(at))
     }
 
     /// This environment's own wakeup, for a host wiring a module's queue to
@@ -1058,15 +1083,22 @@ pub fn prepare(program: &Program, env: &Environment) -> Result<(), String> {
         // `break` that isn't inside a loop, so nothing can propagate one up
         // to the top level.
         //
-        // The one place a runtime error learns where it came from. Every
-        // error site below stays a plain `String` — the position is attached
-        // once, here, from the statement being executed, exactly as
-        // `parser::parse` does it for parse errors. A failure nested in an
-        // `if` or `loop` body surfaces here too, and so reports the
-        // *enclosing* top-level statement; see `Program::starts`.
+        // The one place an error that ends the program is given its
+        // position. Every error site below stays a plain `String`. One nested
+        // in an `if`, a `loop` or a linked file has already left its own
+        // statement in `State::failed`; anything else is this statement's.
         exec(stmt, env)
             .and_then(|_| drain_inbound(env))
-            .map_err(|msg| locate(program, i, msg))?;
+            .map_err(|msg| {
+                env.failed_at(
+                    resolved.body.source.as_ref(),
+                    resolved.body.starts.get(i).copied(),
+                );
+                match env.st_mut().failed.take() {
+                    Some((source, at)) => format!("{msg}\n{}", source.block(at)),
+                    None => msg,
+                }
+            })?;
     }
     Ok(())
 }
@@ -1094,21 +1126,6 @@ pub fn run_with(program: &Program, env: Environment) -> Result<Environment, Stri
     // its own release point. `codegen.rs`'s `emit_cleanup` does the same.
     env.unlink_all();
     Ok(*env)
-}
-
-/// Renders `msg` against the source `program` came from, pointing at the
-/// top-level statement at index `i`. Returns it unchanged when the program
-/// carries no origin (a hand-built one) or no offset for `i`.
-fn locate(program: &Program, i: usize, msg: String) -> String {
-    let Some(origin) = &program.origin else {
-        return msg;
-    };
-    crate::span::render(
-        &origin.source,
-        &origin.file,
-        program.starts.get(i).copied(),
-        &msg,
-    )
 }
 
 /// Whether a statement finished normally or hit a `break` that the innermost
@@ -1694,7 +1711,18 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
         // Already collected by `register_handlers` before execution began —
         // reaching the definition in statement order does nothing.
         Stmt::HandlerDef { .. } => Ok(Flow::Normal),
-        Stmt::Return { value, .. } => Ok(Flow::Return(eval(value, env)?)),
+        Stmt::Return { value, .. } => {
+            let value = eval(value, env)?;
+            match &value {
+                Value::Object(fields) if fields.iter().any(|(k, _)| k == "_class") => {
+                    Ok(Flow::Return(value))
+                }
+                other => Err(format!(
+                    "a handler must return a particle — an object with a '_class' field — found {}",
+                    a_type_name(other)
+                )),
+            }
+        }
     }
 }
 
@@ -1750,16 +1778,20 @@ fn check_emittable(value: &Value) -> Result<(), String> {
 /// `source` is `"core"` because that is the language's own name for what runs
 /// a program's own statements; a module names itself instead. `inner` is null
 /// here — nothing wraps a language-level failure yet.
-fn exception(message: String) -> Value {
-    Value::Object(Rc::new(
-        vec![
-            ("_class".to_string(), Value::Str("Exception".into())),
-            ("source".to_string(), Value::Str("core".into())),
-            ("message".to_string(), Value::Str(message.into())),
-            ("innerException".to_string(), Value::Null),
-        ]
-        .into(),
-    ))
+///
+/// `at` is the statement that failed, as `file:line:col`. Last, and only
+/// there when it is known: a module's own Exceptions have no such field.
+fn exception(message: String, at: Option<String>) -> Value {
+    let mut fields = vec![
+        ("_class".to_string(), Value::Str("Exception".into())),
+        ("source".to_string(), Value::Str("core".into())),
+        ("message".to_string(), Value::Str(message.into())),
+        ("innerException".to_string(), Value::Null),
+    ];
+    if let Some(at) = at {
+        fields.push(("at".to_string(), Value::Str(at.into())));
+    }
+    Value::Object(Rc::new(fields.into()))
 }
 
 /// How a trace names an emit's recipient. `module:<alias>` keeps the alias,
@@ -1790,7 +1822,7 @@ fn trace_target(target: &EmitTarget) -> String {
 pub fn ask_program(particle: &Value, env: &Environment) -> Value {
     match dispatch_handler(particle, env) {
         Ok(answer) => answer,
-        Err(message) => exception(message),
+        Err(message) => exception(message, env.take_position()),
     }
 }
 
@@ -2019,13 +2051,19 @@ fn run_handler(
         let mut st = env.st_mut();
         let live = st.active.entry(class.to_string()).or_insert(0);
         if *live >= MOST_LIVE {
-            return Ok(exception(format!(
-                "handler '{class}' is already running {MOST_LIVE} times — a handler that \
-                 keeps re-entering itself is a loop"
-            )));
+            return Ok(exception(
+                format!(
+                    "handler '{class}' is already running {MOST_LIVE} times — a handler that \
+                     keeps re-entering itself is a loop"
+                ),
+                None,
+            ));
         }
         *live += 1;
     }
+    // An error may be on its way out while this runs (a loop hands over
+    // queued particles as it unwinds): its place is not this handler's.
+    let outer_failure = env.st_mut().failed.take();
 
     // The caller's world steps aside entirely, and the handler's own file
     // takes its place: a handler sees the file it was written in and nothing
@@ -2055,13 +2093,7 @@ fn run_handler(
         // No `return` at all: the result is null. Handlers that exist for
         // their effect rather than their answer are ordinary.
         Ok(Flow::Normal) => Ok(Value::Null),
-        Ok(Flow::Return(value)) => match &value {
-            Value::Object(fields) if fields.iter().any(|(k, _)| k == "_class") => Ok(value),
-            other => Ok(exception(format!(
-                "a handler must return a particle — an object with a '_class' field — found {}",
-                a_type_name(other)
-            ))),
-        },
+        Ok(Flow::Return(value)) => Ok(value),
         // The parser rejects `break`/`continue` outside a loop, so neither
         // can escape a body to here.
         Ok(_) => Ok(Value::Null),
@@ -2076,8 +2108,9 @@ fn run_handler(
         // non-particle `emit` operand and a handler past its depth — happen
         // before the body runs and belong to the caller, so they still
         // propagate.
-        Err(e) => Ok(exception(e)),
+        Err(e) => Ok(exception(e, env.take_position())),
     };
+    env.st_mut().failed = outer_failure;
 
     // The handler's file keeps whatever the body changed, and the caller
     // gets its own world back.

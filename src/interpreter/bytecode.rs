@@ -78,8 +78,14 @@ pub(super) struct Code {
     /// Small copies of actions/conditions; their child blocks share code via Rc.
     actions: Vec<Stmt>,
     conditions: Vec<Expr>,
+    /// The offset of the statement each op belongs to, parallel to `ops`, and
+    /// the file it is in: read only once something has failed.
+    starts: Vec<Option<u32>>,
+    source: Option<Rc<crate::span::Source>>,
 }
 struct Compiler {
+    /// The statement being lowered.
+    at: Option<u32>,
     code: Code,
     depth: usize,
     loops: Vec<Loop>,
@@ -127,14 +133,23 @@ impl Compiler {
         self.code.actions.push(stmt);
         index
     }
-    fn statements(&mut self, statements: &[Stmt]) {
-        for stmt in statements {
+    /// The ops made since the last call belong to the statement `at` names.
+    fn place(&mut self) {
+        self.code.starts.resize(self.code.ops.len(), self.at);
+    }
+    fn statements(&mut self, body: &Block) {
+        self.place();
+        let outer = self.at;
+        for (index, stmt) in body.iter().enumerate() {
+            self.at = body.starts.get(index).copied();
             // Registers die at each statement/condition. Reuse their indexes.
             let before = self.code.registers;
             self.code.registers = 0;
             self.statement(stmt);
             self.code.registers = self.code.registers.max(before);
+            self.place();
         }
+        self.at = outer;
     }
     fn statement(&mut self, stmt: &Stmt) {
         match stmt {
@@ -270,7 +285,11 @@ impl Compiler {
 impl Code {
     fn lower(body: &Block) -> Self {
         let mut compiler = Compiler {
-            code: Self::default(),
+            at: None,
+            code: Self {
+                source: body.source.clone(),
+                ..Self::default()
+            },
             depth: 0,
             loops: Vec::new(),
         };
@@ -452,7 +471,11 @@ impl Code {
         };
         // Every structured scope ends on error/return/escape, including loops'
         // delivery points. The caller clears the root scope it entered.
-        self.unwind(&mut stack, 0, env)?;
+        let result = self.unwind(&mut stack, 0, env).and(result);
+        if result.is_err() {
+            let at = pc.checked_sub(1).and_then(|op| self.starts[op]);
+            env.failed_at(self.source.as_ref(), at);
+        }
         result
     }
 }

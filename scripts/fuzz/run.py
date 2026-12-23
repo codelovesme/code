@@ -4,7 +4,7 @@
     scripts/fuzz/run.py CODE_BIN START COUNT [--release] [--out DIR]
 
 Every program must answer the same both ways: the same output, both
-succeeding or both failing with the same first error line; compiled ones
+succeeding or both failing with the same error, place included; compiled ones
 also leak nothing (CODE_CHECK_LEAKS). Programs that differ are kept in
 DIR/bad with both outputs. Needs the `console` module installed (`code
 install console`)."""
@@ -37,8 +37,8 @@ for seed in range(start, start + count):
         c = go([str(exe)], {"CODE_CHECK_LEAKS": "1"})
         exe.unlink(missing_ok=True)
     same = (i[0] == 0) == (c[0] == 0) and i[1] == c[1]
-    # Both failing: the message should match too.
-    if same and i[0] != 0 and i[2].strip().splitlines()[:1] != c[2].strip().splitlines()[:1]:
+    # Both failing: the message and the place it points at should match too.
+    if same and i[0] != 0 and i[2].strip() != c[2].strip():
         same = False
     if not same:
         diffs += 1

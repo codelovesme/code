@@ -22,7 +22,11 @@ assert bad = {
     source = "core"
     message = "assertion failed"
     innerException = null
+    at = bad.at
 }
+| Where it failed. The folder in front is the one the program was given in.
+name = "handler_assert_failure_is_exception.code:10:5"
+assert bad.at[length - 45, length) = name
 
 | The same handler still works afterwards: a failed frame leaves nothing
 | behind, including the re-entry guard its exit block clears.

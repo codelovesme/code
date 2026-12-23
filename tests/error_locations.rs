@@ -76,19 +76,42 @@ fn an_undefined_name_is_refused_before_the_program_starts() {
     assert!(err.contains("undefined variable 'q'"), "{err}");
 }
 
-/// The accepted imprecision of the top-level-only design: a failure inside
-/// an `if` or `loop` body is reported against the top-level statement that
-/// contains it, because that is the only statement the interpreter's
-/// top-level loop knows an offset for. Pinned rather than merely noted — if
-/// this ever becomes exact (spans on every `Stmt`), it should be because
-/// someone decided to pay for it, not by accident.
+/// A failure inside an `if` or `loop` body points at the statement that
+/// failed, however deep it is. One in an `if`'s condition or a loop's
+/// iterable belongs to the `if` or the `loop`.
+///
+/// `tests/message_parity.rs` holds the compiled program to the same lines.
 #[test]
-fn a_nested_failure_reports_the_enclosing_top_level_statement() {
-    let err = error_from("xs = [1, 2, 3]\nloop x over xs\n    assert x < 3\n");
-    assert!(
-        err.contains(":2:1") && err.contains("2 | loop x over xs"),
-        "expected the enclosing `loop` on line 2, not the inner assert on line 3:\n{err}"
-    );
+fn a_nested_failure_points_at_its_own_line() {
+    for (src, place, line) in [
+        (
+            "xs = [1, 2, 3]\nloop x over xs\n    assert x < 3\n",
+            ":3:5",
+            "3 |     assert x < 3",
+        ),
+        (
+            "a = 1\nif a = 1\n    b = 2\n    if b = 2\n        b = b - \"x\"\n",
+            ":5:9",
+            "5 |         b = b - \"x\"",
+        ),
+        (
+            "a = 1\nloop\n    a += 1\n    if a / 0 > 1\n        break\n",
+            ":4:5",
+            "4 |     if a / 0 > 1",
+        ),
+        (
+            "a = 1\nif a = 1\n    loop x over a\n        a = x\n",
+            ":3:5",
+            "3 |     loop x over a",
+        ),
+        ("a = 1\nif a = 1, assert a = 2\n", ":2:11", "2 | if a = 1"),
+    ] {
+        let err = error_from(src);
+        assert!(
+            err.contains(place) && err.contains(line),
+            "expected {place} and {line:?}:\n{err}"
+        );
+    }
 }
 
 /// A program with no `origin` — one built by hand rather than parsed, as
@@ -107,13 +130,9 @@ fn a_program_without_an_origin_reports_a_bare_message() {
     assert_eq!(err, "assertion failed");
 }
 
-/// The same enclosing-statement rule, one level up: a linked module's
-/// statements are folded into a `Stmt::Import` body by the loader, so they
-/// are no longer top-level and the failure is reported against the entry
-/// file's `link` line. Strictly more than the bare message it replaced, but
-/// worth pinning so nobody reads the caret as "the bug is on this line".
+/// A linked file's failure points into that file, not at the `link`.
 #[test]
-fn a_failure_inside_a_linked_module_reports_the_link_line() {
+fn a_failure_inside_a_linked_module_points_into_the_module() {
     use std::fs;
 
     let dir = std::env::temp_dir().join(format!("code-error-loc-{}", std::process::id()));
@@ -123,11 +142,19 @@ fn a_failure_inside_a_linked_module_reports_the_link_line() {
     let entry = dir.join("entry.code");
     fs::write(&entry, "before = 1\nlink \"m.code\" as m\n").expect("write entry");
 
-    let err = code::run_file(&entry).expect_err("expected this program to fail");
-    assert!(
-        err.contains("assertion failed") && err.contains("entry.code:2:1"),
-        "expected the entry file's link line, got:\n{err}"
-    );
+    let run = code::run_file(&entry).expect_err("expected this program to fail");
+    let exe = dir.join("entry");
+    code::compile_file(&entry, code::BuildTarget::Exe, &exe, false).expect("compile entry");
+    let output = std::process::Command::new(&exe).output().expect("run it");
+    let built = String::from_utf8_lossy(&output.stderr).into_owned();
+    for err in [run, built] {
+        assert!(
+            err.contains("assertion failed")
+                && err.contains("m.code:2:1")
+                && err.contains("2 | assert k = 2"),
+            "expected the module's own line, got:\n{err}"
+        );
+    }
     let _ = fs::remove_dir_all(&dir);
 }
 

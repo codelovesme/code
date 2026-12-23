@@ -6,6 +6,7 @@ use std::ops::{Deref, Range};
 use std::rc::Rc;
 
 use crate::ast::{self, BinOp, IsTest, NativeFormat, UnOp};
+use crate::span::Source;
 use crate::value::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -204,6 +205,9 @@ pub(super) struct Block {
     pub frame: usize,
     pub layout: Layout,
     pub code: Option<Rc<super::bytecode::Code>>,
+    /// Where each statement starts (`ast::Body::starts`), and in which file.
+    pub starts: Vec<u32>,
+    pub source: Option<Rc<Source>>,
 }
 impl Deref for Block {
     type Target = [Stmt];
@@ -226,6 +230,8 @@ struct Resolver {
     scalar: HashMap<String, crate::kinds::Kind>,
     numbers: HashMap<usize, usize>,
     inferred: crate::infer::Layouts,
+    /// The file being resolved.
+    source: Option<Rc<Source>>,
 }
 impl Resolver {
     fn lookup(&self, name: &str) -> Option<Binding> {
@@ -405,7 +411,7 @@ impl Resolver {
     }
     fn block(
         &mut self,
-        stmts: &[ast::Stmt],
+        stmts: &ast::Body,
         fields: &[ast::Field],
         over: Option<&ast::LoopOver>,
     ) -> (Block, Vec<Field>, Option<LoopOver>) {
@@ -438,6 +444,8 @@ impl Resolver {
                     size: self.next,
                     numbers: Rc::default(),
                 },
+                starts: stmts.starts.clone(),
+                source: self.source.clone(),
             },
             fields,
             over,
@@ -493,8 +501,13 @@ impl Resolver {
                     }
                 }
                 ast::Stmt::Import {
-                    alias, body, file, ..
+                    alias,
+                    body,
+                    file,
+                    origin,
                 } => {
+                    let source = Rc::new(Source::new(origin));
+                    let importing = self.source.replace(Rc::clone(&source));
                     let saved = std::mem::replace(&mut self.scopes, vec![HashMap::new()]);
                     let next = std::mem::replace(&mut self.next, 0);
                     let frame = std::mem::replace(&mut self.frame, 0);
@@ -511,7 +524,10 @@ impl Resolver {
                         frame: 0,
                         layout,
                         code: None,
+                        starts: body.starts.clone(),
+                        source: Some(source),
                     };
+                    self.source = importing;
                     self.scopes = saved;
                     self.next = next;
                     self.frame = frame;
@@ -597,6 +613,7 @@ pub(super) fn resolve(program: &ast::Program) -> Tree {
         scalar,
         numbers: HashMap::new(),
         inferred: crate::infer::field_layouts(program),
+        source: program.origin.as_ref().map(|o| Rc::new(Source::new(o))),
     };
     let statements = r.stmts(&program.statements);
     let layout = r.layout();
@@ -607,6 +624,8 @@ pub(super) fn resolve(program: &ast::Program) -> Tree {
         frame: 0,
         layout,
         code: None,
+        starts: program.starts.clone(),
+        source: r.source.clone(),
     };
     super::bytecode::lower(&mut body);
     Tree {
