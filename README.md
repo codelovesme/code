@@ -1208,15 +1208,17 @@ assert r.message = "division by zero"
 learn, because an `Exception` is an ordinary particle:
 
 ```
-Exception { source, message, innerException, at }
+Exception { source, message, innerException, at, handler }
 ```
 
 `source` names who could not do the work — `"core"` for the language's own
 failures, the module's own name for a module's. It is the one field worth
 branching on; `message` is prose for a person to read. `innerException`
 carries the failure underneath this one, or null. `at` is the statement in
-your own code that failed, as `"main.code:12:5"` (file, line, column) — worth
-putting beside `message` in a log. A module's own Exception has no `at`.
+your own code that failed, as `"main.code:12:5"` (file, line, column), and
+`handler` the class of the handler it is in — worth putting beside `message`
+in a log. A module's own Exception has neither. Passed on as it is, an
+`Exception` keeps the place where it first happened.
 
 **Receiving one is not itself an error.** There is no automatic propagation: if
 something you emitted to returns an `Exception` and you do not look, you carry

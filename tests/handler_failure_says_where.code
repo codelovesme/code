@@ -1,5 +1,5 @@
 | A handler that fails answers an Exception whose `at` is the statement that
-| failed, as file:line:col.
+| failed, as file:line:col, and whose `handler` is the class it is in.
 Divide { by } =>
     x = 1
     return Divided { x = x / by }
@@ -35,8 +35,11 @@ assert r1 ∈ Exception
 assert r1.source = "core"
 assert r1.at[length - 35, length) = "handler_failure_says_where.code:5:5"
 
+assert r1.handler = "Divide"
+
 emit Nested { items = [1, null, "a"] } to this get r2
 assert r2.at[length - 11, length) = ".code:11:13"
+assert r2.handler = "Nested"
 
 emit Check { ok = false } to this get r3
 assert r3.at[length - 10, length) = ".code:17:5"
@@ -50,8 +53,37 @@ assert r5.at[length - 9, length) = ".code:5:5"
 
 emit Deep { left = 3 } to this get r6
 assert r6.at[length - 10, length) = ".code:29:9"
+assert r6.handler = "Deep"
 
 | One that works has none.
 emit Divide { by = 2 } to this get r7
 assert r7.x = 0.5
 assert r7.at = null
+assert r7.handler = null
+
+| Passed on, whole or inside another particle, it keeps the first place. A
+| second failure on the way has its own.
+PassOn {} =>
+    emit Divide { by = 0 } to this get inner
+    return inner
+Wrap {} =>
+    emit Divide { by = 0 } to this get inner
+    return Report { inner = inner }
+Trip {} =>
+    emit Divide { by = 0 } to this get inner
+    return Sum { x = inner.x + 1 }
+emit PassOn {} to this get r8
+assert r8 = r1
+emit Wrap {} to this get r9
+assert r9.inner = r1
+emit Trip {} to this get r10
+assert r10.handler = "Trip"
+assert r10.at ≠ r1.at
+
+| Refused before it started: the handler is known, and no statement of it ran.
+Again {} =>
+    emit Again {} to this get r
+    return r
+emit Again {} to this get r11
+assert r11.handler = "Again"
+assert r11.at = null
