@@ -902,7 +902,7 @@ fn cmd_check(args: Vec<String>) -> ExitCode {
             }
         };
     }
-    let diagnostics = code::diagnostics::check_handlers(&program);
+    let diagnostics = check_program(&entry, &program);
     let failed = code::diagnostics::has_errors(&diagnostics);
     println!(
         "{}",
@@ -912,6 +912,30 @@ fn cmd_check(args: Vec<String>) -> ExitCode {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
+    }
+}
+
+/// What `code check` says about a program: its own handlers, and every emit
+/// to a module against the contract installed with it.
+fn check_program(entry: &str, program: &code::ast::Program) -> Vec<code::diagnostics::Diagnostic> {
+    #[cfg(feature = "install")]
+    {
+        let mut contracts = code::diagnostics::Contracts::new();
+        for (_, path) in code::introspection::native_links(program) {
+            // A manifest that cannot be read is a contract nobody has: the
+            // module is reported as not checked.
+            let metadata =
+                code::module_install::native_metadata_for(Path::new(entry), Path::new(&path));
+            if let Ok(Some(metadata)) = metadata {
+                contracts.insert(path, metadata.contract());
+            }
+        }
+        code::diagnostics::check_with(program, &contracts)
+    }
+    #[cfg(not(feature = "install"))]
+    {
+        let _ = entry;
+        code::diagnostics::check_handlers(program)
     }
 }
 
@@ -925,7 +949,7 @@ fn strict_check_entry(entry: &str) -> Result<(), String> {
         &code::loader::PolicyResolver(code::loader::LinkPolicy::Any),
     )
     .map_err(|message| format!("error: {message}"))?;
-    let diagnostics = code::diagnostics::check_handlers(&program);
+    let diagnostics = check_program(entry, &program);
     if code::diagnostics::has_errors(&diagnostics) {
         Err(render_check_report(&diagnostics, program.origin.as_ref()))
     } else {
@@ -1350,9 +1374,20 @@ fn render_handler(handler: &code::introspection::HandlerDescription, base: &str)
         output.push('\n');
     }
     output.push_str(&format!(
-        "{field_base}],\n{field_base}\"result_class\": {}\n{base}}}",
+        "{field_base}],\n{field_base}\"result_class\": {}",
         json_optional_string(&handler.result_class)
     ));
+    // Only a module's contract says either: left out, not null, elsewhere.
+    if handler.result_fields.is_some() {
+        output.push_str(&format!(
+            ",\n{field_base}\"result_fields\": {}",
+            json_optional_fields(&handler.result_fields)
+        ));
+    }
+    if handler.other_fields {
+        output.push_str(&format!(",\n{field_base}\"other_fields\": true"));
+    }
+    output.push_str(&format!("\n{base}}}"));
     output
 }
 

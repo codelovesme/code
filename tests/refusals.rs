@@ -85,7 +85,11 @@ fn every_refused_fixture_names_its_place_and_is_reported_by_check() {
         let placed = match &loaded {
             // What stops a file being read is one message, place included.
             Err(_) => report.contains("--> "),
-            Ok(_) => !report.contains("\"location\": null"),
+            // The one warning is about the modules, not about a line.
+            Ok(_) => serde_json::from_str::<serde_json::Value>(&report).is_ok_and(|report| {
+                let mut found = report["diagnostics"].as_array().into_iter().flatten();
+                found.all(|d| d["severity"] == "warning" || !d["location"].is_null())
+            }),
         };
         if check.status.success() || !placed {
             wrong.push(format!("{name}: check says:\n{report}"));

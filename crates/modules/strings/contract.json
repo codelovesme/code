@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Shout",
+      "fields": [
+        {"wire_name": "value", "type": "String"}
+      ],
+      "result_class": "ShoutResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    },
+    {
+      "name": "Trim",
+      "fields": [
+        {"wire_name": "value", "type": "String"}
+      ],
+      "result_class": "TrimResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    },
+    {
+      "name": "Upper",
+      "fields": [
+        {"wire_name": "value", "type": "String"}
+      ],
+      "result_class": "UpperResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    },
+    {
+      "name": "Lower",
+      "fields": [
+        {"wire_name": "value", "type": "String"}
+      ],
+      "result_class": "LowerResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    },
+    {
+      "name": "Echo",
+      "fields": [
+        {"wire_name": "value", "type": "Any"}
+      ],
+      "result_class": "EchoResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Any"}
+      ]
+    },
+    {
+      "name": "Split",
+      "fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "separator", "type": "String"}
+      ],
+      "result_class": "SplitResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Array of String"}
+      ]
+    },
+    {
+      "name": "Join",
+      "fields": [
+        {"wire_name": "value", "type": "Array of String"},
+        {"wire_name": "separator", "type": "String"}
+      ],
+      "result_class": "JoinResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    },
+    {
+      "name": "Length",
+      "fields": [
+        {"wire_name": "value", "type": "String"}
+      ],
+      "result_class": "LengthResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Characters",
+      "fields": [
+        {"wire_name": "value", "type": "String"}
+      ],
+      "result_class": "CharactersResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Array of String"}
+      ]
+    },
+    {
+      "name": "Contains",
+      "fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "search", "type": "String"},
+        {"wire_name": "ignore_case", "type": "Boolean"}
+      ],
+      "result_class": "ContainsResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "StartsWith",
+      "fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "search", "type": "String"},
+        {"wire_name": "ignore_case", "type": "Boolean"}
+      ],
+      "result_class": "StartsWithResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "EndsWith",
+      "fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "search", "type": "String"},
+        {"wire_name": "ignore_case", "type": "Boolean"}
+      ],
+      "result_class": "EndsWithResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "IndexOf",
+      "fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "search", "type": "String"},
+        {"wire_name": "ignore_case", "type": "Boolean"}
+      ],
+      "result_class": "IndexOfResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Replace",
+      "fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "search", "type": "String"},
+        {"wire_name": "replacement", "type": "String"}
+      ],
+      "result_class": "ReplaceResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    },
+    {
+      "name": "Slice",
+      "fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "start", "type": "Number"},
+        {"wire_name": "end", "type": "Number"}
+      ],
+      "result_class": "SliceResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    },
+    {
+      "name": "Pad",
+      "fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "width", "type": "Number"},
+        {"wire_name": "fill", "type": "String"},
+        {"wire_name": "side", "type": "String"}
+      ],
+      "result_class": "PadResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    }
+  ]
+}

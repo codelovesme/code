@@ -65,6 +65,11 @@ pub struct ModuleCapabilities {
     pub timeouts: Option<BTreeMap<String, u64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handler_contracts: Option<Vec<HandlerDescription>>,
+    /// The module takes classes beyond its contracts, whatever they are
+    /// called: one that carries particles somewhere else. What it does not
+    /// know the name of is then no mistake.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub other_classes: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -185,6 +190,20 @@ pub struct NativeModuleMetadata {
     pub capabilities: Option<ModuleCapabilities>,
 }
 
+impl NativeModuleMetadata {
+    /// What `code check` holds emits to this module to, as far as its
+    /// manifest says. `handlers` alone is not enough: the names in manifests written
+    /// before contracts were kept by hand, and some leave handlers out.
+    pub fn contract(&self) -> crate::diagnostics::ModuleContract {
+        let capabilities = self.capabilities.as_ref();
+        crate::diagnostics::ModuleContract {
+            name: self.name.clone(),
+            handlers: capabilities.and_then(|known| known.handler_contracts.clone()),
+            other_classes: capabilities.is_some_and(|known| known.other_classes),
+        }
+    }
+}
+
 /// Find explicit metadata for a resolved native module.
 ///
 /// Vendored modules may put `<module>.json` beside the library. Installed
@@ -227,12 +246,15 @@ pub fn native_metadata_for(
             .unwrap_or_default(),
     ];
     for entry in lock.modules.values() {
+        // Either file it was installed as: a program is read with the native
+        // archive when there is one, and run with the shared library.
+        let archive = entry.static_archive.as_ref().map(|archive| &archive.asset);
+        let files = || std::iter::once(&entry.asset).chain(archive);
         for root in roots.iter().filter(|root| !root.as_os_str().is_empty()) {
-            let candidate = root
-                .join(&entry.name)
-                .join(&entry.version)
-                .join(&entry.asset);
-            if crate::paths::canonical(&candidate).ok().as_ref() == Some(&resolved) {
+            let installed = root.join(&entry.name).join(&entry.version);
+            if files().any(|file| {
+                crate::paths::canonical(installed.join(file)).ok().as_ref() == Some(&resolved)
+            }) {
                 return Ok(Some(NativeModuleMetadata {
                     name: entry.name.clone(),
                     handlers: entry.handlers.clone(),
@@ -1046,6 +1068,7 @@ mod tests {
                     configuration: None,
                     timeouts: Some(BTreeMap::from([("ReadFile".to_string(), 1000)])),
                     handler_contracts: None,
+                    other_classes: false,
                 }),
                 global: false,
                 static_archive: None,
@@ -1091,6 +1114,38 @@ mod tests {
             r#"{"modules":{"a":{"name":"a","version":"1","source":"s","asset":"f","sha256":"h"}}}"#;
         let parsed = Lockfile::parse(minimal).unwrap();
         assert!(!parsed.modules["a"].global);
+    }
+
+    /// An installed module can be two files, and a program is read with the
+    /// archive when there is one: the lockfile's entry is found by either.
+    #[test]
+    fn installed_metadata_is_found_by_the_library_and_by_the_archive() {
+        let tmp =
+            std::env::temp_dir().join(format!("code-install-test-meta-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let installed = tmp.join(".code/modules/console/1.0.0");
+        fs::create_dir_all(&installed).unwrap();
+        for file in ["console.so", "console.a", "other.a"] {
+            fs::write(installed.join(file), "x").unwrap();
+        }
+        fs::write(
+            tmp.join(".code").join(LOCK_FILE_NAME),
+            r#"{"modules": {"console": {
+                "name": "console", "version": "1.0.0", "source": "here",
+                "asset": "console.so", "sha256": "h", "handlers": ["Print"],
+                "static_archive": {"asset": "console.a", "sha256": "h", "link": []}
+            }}}"#,
+        )
+        .unwrap();
+        let found = |file: &str| {
+            native_metadata_for(&tmp.join("main.code"), &installed.join(file))
+                .unwrap()
+                .map(|metadata| metadata.handlers)
+        };
+        assert_eq!(found("console.so"), Some(vec!["Print".to_string()]));
+        assert_eq!(found("console.a"), Some(vec!["Print".to_string()]));
+        assert_eq!(found("other.a"), None);
+        let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]

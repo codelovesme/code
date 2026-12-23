@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "client_id", "type": "String"},
+        {"wire_name": "client_secret", "type": "String"},
+        {"wire_name": "redirect_uri", "type": "String"},
+        {"wire_name": "auth_url", "type": "String"},
+        {"wire_name": "token_url", "type": "String"},
+        {"wire_name": "scope", "type": "String"}
+      ],
+      "result_class": "ConfigResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "AuthUrl",
+      "fields": [
+        {"wire_name": "state", "type": "String"},
+        {"wire_name": "extra", "type": "Object"}
+      ],
+      "result_class": "AuthUrlResult",
+      "result_fields": [
+        {"wire_name": "url", "type": "String"}
+      ]
+    },
+    {
+      "name": "BuildAuthUrl",
+      "fields": [
+        {"wire_name": "state", "type": "String"},
+        {"wire_name": "extra", "type": "Object"}
+      ],
+      "result_class": "AuthUrlResult",
+      "result_fields": [
+        {"wire_name": "url", "type": "String"}
+      ]
+    },
+    {
+      "name": "ExchangeCode",
+      "fields": [
+        {"wire_name": "code", "type": "String"}
+      ],
+      "result_class": "Identity",
+      "result_fields": [
+        {"wire_name": "sub", "type": "String"},
+        {"wire_name": "email", "type": "String"},
+        {"wire_name": "name", "type": "String"},
+        {"wire_name": "picture", "type": "String"},
+        {"wire_name": "access_token", "type": "String"},
+        {"wire_name": "refresh_token", "type": "String"},
+        {"wire_name": "id_token", "type": "String"},
+        {"wire_name": "claims", "type": "Object"}
+      ]
+    }
+  ]
+}

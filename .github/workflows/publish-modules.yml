@@ -737,79 +737,22 @@ jobs:
           path: dist
       - name: Flatten into dist/
         run: find dist -type f \( -name '*.so' -o -name '*.dylib' -o -name '*.a' -o -name '*.a.libs' \) -exec mv {} dist/ \;
+      - name: Check out the source, for each module's contract, description and README
+        uses: actions/checkout@v4
+        with:
+          path: src
       - name: Write one module.json per module
         run: |
           set -euo pipefail
           v="${{ needs.resolve.outputs.version }}"
           sum() { sha256sum "dist/$1" | cut -d' ' -f1; }
           for m in $(jq -r '.[]' <<<'${{ needs.plan.outputs.all }}'); do
-            # Handlers live with their module — keep this in sync when a
-            # module gains one (the index consumers show it in docs/help).
-            case "$m" in
-              console) handlers='["Print", "ReadLine", "ReadAll"]' ;;
-              arrays) handlers='["Length", "Contains", "IndexOf", "Reverse", "Slice", "Unique", "Sort", "Sum", "Min", "Max"]' ;;
-              strings) handlers='["Shout", "Echo", "Split", "Join", "Trim", "Upper", "Lower", "Length", "Characters", "Contains", "StartsWith", "EndsWith", "IndexOf", "Replace", "Slice", "Pad"]' ;;
-              math) handlers='["Double", "Sum", "Floor", "Ceil", "Round", "Trunc", "Div", "Mod", "Abs", "Min", "Max", "Parse", "Sqrt", "Pow", "Sin", "Cos", "Ln", "Exp"]' ;;
-              objects) handlers='["Keys", "Values", "Has", "Delete"]' ;;
-            env) handlers='["Get", "Require", "Args", "Config"]' ;;
-              http_client) handlers='["Get", "Post", "Put", "Patch", "Delete", "Head", "Options"]' ;;
-              http_server) handlers='["Config", "Listen", "Stop"]' ;;
-              json) handlers='["Parse", "Stringify"]' ;;
-              searchxng) handlers='["Config", "Search"]' ;;
-              api_registry) handlers='["Config", "Warm", "Search", "Stop"]' ;;
-              crypto) handlers='["Hash", "Verify", "RandomCode"]' ;;
-              uuid) handlers='["V7", "Parse"]' ;;
-              xml) handlers='["Parse"]' ;;
-              regex) handlers='["Match", "Find", "Replace", "Split"]' ;;
-              csv) handlers='["Parse", "Stringify"]' ;;
-              jwt) handlers='["Config", "Sign", "Decode"]' ;;
-              markdown) handlers='["RenderMarkdown", "SplitByHeading"]' ;;
-              fs) handlers='["Config", "ReadFile", "WriteFile", "DeleteFile", "CreateDir", "RemoveDir", "ListDir", "Exists"]' ;;
-              json_store) handlers='["Config", "Store", "Fetch", "Delete", "Remove"]' ;;
-              vacuole) handlers='["Config", "Set", "Get", "GetMany", "Remove", "RemovePrefix", "Keys", "Stats"]' ;;
-              process) handlers='["Run", "Spawn", "Status", "Wait", "WaitFor", "Kill", "List"]' ;;
-              git) handlers='["Config", "Stash", "StashPop", "Init", "Clone", "Add", "Commit", "Push", "SetRemote", "Status"]' ;;
-              mailer) handlers='["Config", "Send"]' ;;
-              azure_mailer) handlers='["Config", "Send"]' ;;
-              oauth) handlers='["Config", "AuthUrl", "BuildAuthUrl", "ExchangeCode"]' ;;
-              mongodb) handlers='["Config", "Store", "Fetch", "Delete", "Insert", "InsertMany", "Find", "Count", "ReplaceOne", "DeleteOne", "DeleteMany", "EnsureIndex", "Drop"]' ;;
-              azure_blob) handlers='["Config", "Put", "Upload", "Get", "Download", "Delete", "List"]' ;;
-              media) handlers='["Record", "StopRecording", "StartCamera", "SwitchCamera", "ZoomCamera", "TakePhoto", "StopCamera", "Play", "StopPlaying", "Locate", "Shrink"]' ;;
-              indexeddb) handlers='["Put", "Get", "Delete", "Keys", "Space", "Persist"]' ;;
-              blob_storage) handlers='["Config", "Put", "Upload", "Get", "Download", "Delete", "List"]' ;;
-              cloud_drive) handlers='["Config", "AuthUrl", "BuildAuthUrl", "ExchangeCode", "RefreshToken", "GetQuota", "ListFiles", "UploadFile", "DownloadFile", "DeleteFile"]' ;;
-              localai) handlers='["Config", "ValidateImages", "Chat", "ChatJson", "Transcribe", "TranscribeWithOptions", "Speak"]' ;;
-              interpreter) handlers='["Load", "Send", "Unload", "Loaded"]' ;;
-              mailer_mock) handlers='["Config", "Send", "Outbox"]' ;;
-              net_server) handlers='["Config", "Listen", "Stop"]' ;;
-              membrane) handlers='["Config", "Listen", "Stop"]' ;;
-              dom) handlers='["Render", "Download"]' ;;
-              canvas) handlers='["Draw", "Keep"]' ;;
-              guest) handlers='["Load", "Unload", "Tell"]' ;;
-              router) handlers='["Route", "Navigate", "Watch", "Where"]' ;;
-              storage) handlers='["Get", "Set", "Remove"]' ;;
-              clipboard) handlers='["Copy"]' ;;
-              telemetry) handlers='["Configure", "Note", "Flush", "Kept"]' ;;
-              time) handlers='["Timestamp", "TimezoneOffset", "DaysFromDate", "DateFromDays"]' ;;
-              timer) handlers='["Delay", "Cancel"]' ;;
-              mqtt) handlers='["Config", "Subscribe", "Unsubscribe", "Publish", "Status", "Disconnect", "SetWill"]' ;;
-              ntfy) handlers='["Config", "Notify"]' ;;
-              tty) handlers='["Start", "Stop", "Draw", "Size"]' ;;
-              pty) handlers='["Open", "Type", "Write", "Resize", "Screen", "Close", "Paste", "Mouse"]' ;;
-              syntax) handlers='["Highlight"]' ;;
-              window) handlers='["Open", "Draw", "Title", "Font", "Size", "Text", "Pixel", "Close", "Copy", "Paste"]' ;;
-              net_client) handlers='["Config","Send"]' ;;
-              oauth_mock) handlers='["Config", "AuthUrl", "BuildAuthUrl", "ExchangeCode"]' ;;
-              mongodb_mock) handlers='["Config", "Store", "Fetch", "Delete", "Insert", "InsertMany", "Find", "Count", "ReplaceOne", "DeleteOne", "DeleteMany", "EnsureIndex", "Drop"]' ;;
-              blob_storage_mock) handlers='["Config", "Put", "Upload", "Get", "Download", "Delete", "List"]' ;;
-              blob_fs) handlers='["Config", "Put", "Upload", "Get", "Download", "Delete", "List"]' ;;
-              cloud_drive_mock) handlers='["Config", "AuthUrl", "BuildAuthUrl", "ExchangeCode", "RefreshToken", "GetQuota", "ListFiles", "UploadFile", "DownloadFile", "DeleteFile"]' ;;
-              git_mock) handlers='["Config", "Stash", "StashPop", "Init", "Clone", "Add", "Commit", "Push", "SetRemote", "Status"]' ;;
-              localai_mock) handlers='["Config", "Chat", "ChatJson", "Transcribe", "TranscribeWithOptions", "Speak"]' ;;
-              # `set -u` would fail on the unbound variable below anyway; this
-              # says *why* instead of pointing at the heredoc.
-              *) echo "::error::no handler list for '$m' — add one here when a module is added"; exit 1 ;;
-            esac
+            # What the module takes and answers, which `code check` holds a
+            # program's emits to. It lives with the module, and the tests hold
+            # it to what the module does (tests/support/contracts.rs).
+            contract="src/crates/modules/${m}/contract.json"
+            capabilities="$(jq -c . "$contract")"
+            handlers="$(jq -c '[.handler_contracts[].name]' "$contract")"
             # `setup`: the handler a stateful module must be sent first. A
             # consumer (euglena) reads it to know what a manifest's config
             # block should emit. Stateless modules have none.
@@ -857,6 +800,7 @@ jobs:
             "handlers": ${handlers},
             "vars": [],
             ${setup}
+            "capabilities": ${capabilities},
             "platforms": {
               "linux-x86_64": { "asset": "${m}-linux-x86_64.so", "sha256": "$(sum ${m}-linux-x86_64.so)" }${others}${static}${wasm32}
             }
@@ -867,10 +811,6 @@ jobs:
       # What the site's module catalog is drawn from: every module this
       # release offers, its handlers and platforms (the files just written)
       # and, from the source it was built from, its description and README.
-      - name: Check out the source, for each module's description and README
-        uses: actions/checkout@v4
-        with:
-          path: src
       - name: Write modules-index.json
         run: |
           set -euo pipefail

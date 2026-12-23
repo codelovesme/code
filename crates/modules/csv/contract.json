@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Parse",
+      "fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "header", "type": "Boolean"},
+        {"wire_name": "separator", "type": "String"}
+      ],
+      "result_class": "ParseResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Array"}
+      ]
+    },
+    {
+      "name": "Stringify",
+      "fields": [
+        {"wire_name": "value", "type": "Array"},
+        {"wire_name": "header", "type": "Boolean"},
+        {"wire_name": "separator", "type": "String"}
+      ],
+      "result_class": "StringifyResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    }
+  ]
+}
