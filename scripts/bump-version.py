@@ -22,7 +22,7 @@ machine. This rewrites:
 
 Then it runs `cargo test --test one_version` (skip with `--no-test`).
 It refuses a new major version without `--major`, and refuses to go
-backwards. `old/` and `templates/` are not published and are not touched.
+backwards. `templates/` is not published and is not touched.
 """
 
 import re
@@ -63,7 +63,7 @@ def repo_files(suffix: str) -> list[Path]:
         ROOT / path
         for path in listed
         if path.endswith(suffix)
-        and not path.startswith(("old/", "templates/"))
+        and not path.startswith("templates/")
         and (ROOT / path).is_file()
     ]
 

@@ -5,7 +5,7 @@ members = [".", "crates/code-wasm", "crates/code-native", "crates/code-lsp", "cr
 name = "code"
 version = "2.40.1"
 edition = "2021"
-description = "The Code programming language — interpreter and compiler (rewrite; see old/ for the previous version kept as architectural reference)."
+description = "The Code programming language — interpreter and compiler."
 license = "GPL-3.0"
 
 [lib]

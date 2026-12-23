@@ -12,7 +12,7 @@ emit Notify {
     message = "The bedroom sensor is at 12%."
     priority = "high"
     tags = ["battery", "warning"]
-    click = "https://apps.codeloves.me/home"
+    click = "https://example.com/home"
 } to push get sent
 | sent ∈ Notified { ok, id }, or an Exception carrying the server's words
 ```

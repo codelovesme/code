@@ -22,18 +22,18 @@ modules can only answer, never speak.
 Old shape:
 
 - `EmitQueue = Arc<Mutex<VecDeque<EmittedValue>>>`, one per loaded module
-  (`old/src/native_module.rs:150`).
+  (`archive-old-language:old/src/native_module.rs:150`).
 - Compiled programs got a C bridge: `__native_bridge_poll_emission(out,
   out_class)` drained one queued particle,
   `__native_bridge_is_keep_alive()` told the generated loop whether to keep
-  polling (`old/src/runtime_native.c:265,279`; codegen declarations
-  `old/src/codegen.rs:1147–1153`).
+  polling (`archive-old-language:old/src/runtime_native.c:265,279`; codegen declarations
+  `archive-old-language:old/src/codegen.rs:1147–1153`).
 - The interpreter drained queues after every top-level statement and then
   spun a keep-alive loop: `while self.keep_alive { drain; sleep(10ms) }`
-  (`old/src/interpreter.rs:171–175`), with public `drain_emissions()` /
+  (`archive-old-language:old/src/interpreter.rs:171–175`), with public `drain_emissions()` /
   `set_keep_alive()` for hosts running their own loop (the cells organelle).
 - Routing came from each module's declared emissions — `(class_name,
-  target)` pairs read at load time (`old/src/native_module.rs:432–440`) —
+  target)` pairs read at load time (`archive-old-language:old/src/native_module.rs:432–440`) —
   telling the drainer which handler a queued particle belonged to.
 
 ## Design for the new architecture
@@ -383,7 +383,7 @@ now-removed `user-defined-handlers.md` described `emit ... to base` as
 "handlers visible outside the innermost enclosing handler
 (override-and-fallback)". That was a misreading of the old tree.
 
-`old/tests/base_target_single.code` states what it actually meant:
+`archive-old-language:old/tests/base_target_single.code` states what it actually meant:
 *"dispatch to the module that linked this module"*. A child module emits
 `to base` and the **parent module's** handler answers
 (`get_handlers_outside_current_scope`, keyed on module scope, not handler

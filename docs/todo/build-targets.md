@@ -43,7 +43,7 @@ reasoning is under "That recommendation was reversed, 2026-08-30".
 
 `code build` produced exactly one thing before that — a native executable —
 with no flag to ask for anything else. The archived language had
-`code build --target ir|exe|shared|static|wasm` (`old/src/main.rs`); the
+`code build --target ir|exe|shared|static|wasm` (`archive-old-language:old/src/main.rs`); the
 rewrite kept only `exe`. The owner wants the other three back (`ir` is not
 asked for and is not planned here).
 

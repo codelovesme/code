@@ -11,9 +11,15 @@
 /crates/code-wasm/npm/dist/
 /crates/code-wasm/npm/*.tgz
 
-# Editor / OS
+# Editor / OS / what a session leaves behind
 .DS_Store
 *.swp
+*.orig
+*.rej
+*.bak
+__pycache__/
+/WORKING_NOTES.md
+/editor/**/*.log
 
 # Native test modules — built by tests/run_language_tests.rs from the
 # checked-in source (Rust crates for the .so doubles, .c for the two .a

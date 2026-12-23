@@ -136,7 +136,7 @@ bytes. Modules are resolved entirely before the program starts running
 `link_module` and `interpreter::run_with` are the general hooks this
 needed, usable by any future embedder, not just `code-wasm`. Investigating
 this also meant properly reading the old language's own `.wasm` story
-(`old/src/wasm_module.rs`) for the first time — confirms the byte-offset
+(`archive-old-language:old/src/wasm_module.rs`) for the first time — confirms the byte-offset
 ABI approach is real pain worth avoiding, and that it was never even
 extended to a browser build there either.
 
@@ -177,7 +177,7 @@ for the fixture coverage (a new `buildonly_` fixture prefix in
   code-native`, published to crates.io) that compiles the vendored
   `code_abi.h`/`runtime.c` via its own `build.rs` and links them into a
   module's `cdylib` — no checkout of this repo needed. It is *not* the
-  old language's macro/descriptor-table design (`old/crates/code-native`):
+  old language's macro/descriptor-table design (`archive-old-language:old/crates/code-native`):
   the new ABI dropped that for one hand-written `code_module_dispatch`
   function, so there's no boilerplate left to generate — this crate is
   safe `CodeValue` builders/readers plus the linking mechanics, nothing

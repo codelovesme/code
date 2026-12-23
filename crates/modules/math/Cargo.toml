@@ -1,8 +1,7 @@
 # Standalone workspace, deliberately: first-party modules build on their own
 # (their release CI checks out the repo and builds each module alone), and
 # the empty `[workspace]` table stops `cargo` from walking up into the main
-# repo's workspace when the module is built in-tree. Same convention the
-# `old/` tree uses.
+# repo's workspace when the module is built in-tree.
 [workspace]
 
 [package]
