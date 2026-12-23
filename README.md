@@ -110,7 +110,8 @@ $env:CDLVSM_CODE_VERSION = 'v2.41.0'
 
 A new terminal then has `cdlvsm-code`. `code run` needs nothing else;
 `code build` links with Visual C++, so it needs the C++ build tools of Visual
-Studio.
+Studio. Every module is there for Windows except `pty` and `tty`, which are
+for Unix terminals.
 
 ### By hand
 
