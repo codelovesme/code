@@ -11,8 +11,8 @@
 //! (shipped 2026-08-27). `Origin` carries the source text and name for the
 //! parsed module whose offsets are being rendered. The entry `Program` owns
 //! the entry origin, while linked source modules carry theirs on `Stmt::Import`.
-//! The interpreter's top-level loop is the one place that renders runtime
-//! errors with the entry origin.
+//! Both backends turn a failing statement's offset into text through `Source`,
+//! and only once it has failed (the interpreter) or while building (codegen).
 
 /// An error that may know where in its source it happened.
 ///
@@ -85,9 +85,9 @@ pub fn render(source: &str, file: &str, at: Option<u32>, msg: &str) -> String {
 /// Split out (2026-08-28) so `code build` can have locations too. The
 /// compiled backend cannot call `render`: the message is only known once the
 /// program is running, while the location is fixed at compile time. So
-/// codegen bakes one of these per top-level statement into the binary and
-/// stores a pointer to the current one before each statement runs;
-/// `runtime.c`'s `code_abort_failure` joins the two back together in exactly
+/// codegen bakes one of these into the binary for every statement whose
+/// failure can end the program, and points `code_location` at it on the way
+/// out of a failed one; `runtime.c`'s `code_abort_failure` joins the two back together in exactly
 /// the order `render` would have. `tests/message_parity.rs` compares the
 /// whole of both backends' stderr, which is what keeps that true.
 pub fn location_block(source: &str, file: &str, at: u32) -> String {
@@ -99,18 +99,19 @@ pub fn location_block(source: &str, file: &str, at: u32) -> String {
 /// statement) costs a binary search each rather than a walk of everything
 /// before it: that walk made building a 40,000-line program take 39 s, all
 /// but a second of it here.
-pub struct Lines<'a> {
-    source: &'a str,
+#[derive(Debug)]
+pub struct Lines<S> {
+    source: S,
     /// One `(char offset, byte offset)` pair per line, in order.
     starts: Vec<(usize, usize)>,
     chars: usize,
 }
 
-impl<'a> Lines<'a> {
-    pub fn new(source: &'a str) -> Self {
+impl<S: AsRef<str>> Lines<S> {
+    pub fn new(source: S) -> Self {
         let mut starts = vec![(0, 0)];
         let mut chars = 0;
-        for (byte, c) in source.char_indices() {
+        for (byte, c) in source.as_ref().char_indices() {
             chars += 1;
             if c == '\n' {
                 starts.push((chars, byte + 1));
@@ -123,8 +124,9 @@ impl<'a> Lines<'a> {
         }
     }
 
-    /// The `--> file:line:col` block for char offset `at`.
-    pub fn block(&self, file: &str, at: u32) -> String {
+    /// The line and column of char offset `at`, both counted from 1, and the
+    /// text of that line.
+    fn find(&self, at: u32) -> (usize, usize, &str) {
         // Clamped rather than trusted: an offset one past the end is normal
         // (the synthetic `Eof` token points there), and it should render as
         // the last column rather than panic.
@@ -133,10 +135,14 @@ impl<'a> Lines<'a> {
         // ends that line, so it still counts as part of it).
         let index = self.starts.partition_point(|&(c, _)| c <= at) - 1;
         let (line_start, byte_start) = self.starts[index];
-        let rest = &self.source[byte_start..];
+        let rest = &self.source.as_ref()[byte_start..];
         let line = &rest[..rest.find('\n').unwrap_or(rest.len())];
-        let line_no = index + 1;
-        let col = at - line_start + 1;
+        (index + 1, at - line_start + 1, line)
+    }
+
+    /// The `--> file:line:col` block for char offset `at`.
+    pub fn block(&self, file: &str, at: u32) -> String {
+        let (line_no, col, line) = self.find(at);
 
         // The gutter is as wide as the line number, so the `|` rules line up
         // whether the error is on line 3 or line 1042.
@@ -148,9 +154,65 @@ impl<'a> Lines<'a> {
     }
 }
 
+/// One file of a running program, ready to say where in it an offset is. The
+/// walk that finds its lines happens the first time something fails there.
+#[derive(Debug)]
+pub struct Source {
+    origin: Origin,
+    lines: std::cell::OnceCell<Lines<std::sync::Arc<str>>>,
+}
+
+impl Source {
+    pub fn new(origin: &Origin) -> Self {
+        Source {
+            origin: origin.clone(),
+            lines: std::cell::OnceCell::new(),
+        }
+    }
+
+    fn lines(&self) -> &Lines<std::sync::Arc<str>> {
+        self.lines
+            .get_or_init(|| Lines::new(self.origin.source.clone()))
+    }
+
+    /// What follows the message when a failure ends the program.
+    pub fn block(&self, at: u32) -> String {
+        self.lines().block(&self.origin.file, at)
+    }
+
+    /// `file:line:col`, the `at` of a handler's `Exception`. The value may
+    /// travel further than the program does (a server's answer, a page's
+    /// report), so it carries no source line, and a file outside the working
+    /// directory gives its name alone, not the folders of the machine that
+    /// built it.
+    pub fn position(&self, at: u32) -> String {
+        let (line, col, _) = self.lines().find(at);
+        let file = std::path::Path::new(&self.origin.file);
+        let file = match file.file_name().filter(|_| file.is_absolute()) {
+            Some(name) => name.to_string_lossy(),
+            None => self.origin.file.as_str().into(),
+        };
+        format!("{file}:{line}:{col}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_position_never_names_folders_outside_the_working_directory() {
+        let position = |file: &str| {
+            Source::new(&Origin {
+                file: file.to_string(),
+                source: "a = 1\nb = 2\n".into(),
+            })
+            .position(6)
+        };
+        assert_eq!(position("src/main.code"), "src/main.code:2:1");
+        let outside = std::env::temp_dir().join("lib").join("m.code");
+        assert_eq!(position(&outside.to_string_lossy()), "m.code:2:1");
+    }
 
     /// Every offset of a text with multi-byte characters, an empty line and
     /// a trailing newline lands on the line and column a reader would count.

@@ -601,7 +601,8 @@ Programs are otherwise silent — there is no print statement in the language
 (see [emit](#emit)) — so `assert` is how a fixture states what it means. Every
 file in [`tests/`](tests) is a real program that asserts its own expectations.
 
-Under `code run`, a failure points at the statement it came from:
+A failure points at the statement it came from, however the program was
+started:
 
 ```text
 error: assertion failed
@@ -611,8 +612,9 @@ error: assertion failed
   | ^
 ```
 
-The caret finds the top-level statement, so a failure inside an `if` or
-`loop` body names the enclosing `loop` rather than the inner line.
+That is the innermost statement, whether it sits in an `if`, a `loop` or a
+linked file. A failure inside a handler does not end the program; it is the
+handler's answer, and says where it came from in [`at`](#errors).
 
 ### if and blocks
 
@@ -1206,13 +1208,15 @@ assert r.message = "division by zero"
 learn, because an `Exception` is an ordinary particle:
 
 ```
-Exception { source, message, innerException }
+Exception { source, message, innerException, at }
 ```
 
 `source` names who could not do the work — `"core"` for the language's own
 failures, the module's own name for a module's. It is the one field worth
 branching on; `message` is prose for a person to read. `innerException`
-carries the failure underneath this one, or null.
+carries the failure underneath this one, or null. `at` is the statement in
+your own code that failed, as `"main.code:12:5"` (file, line, column) — worth
+putting beside `message` in a log. A module's own Exception has no `at`.
 
 **Receiving one is not itself an error.** There is no automatic propagation: if
 something you emitted to returns an `Exception` and you do not look, you carry

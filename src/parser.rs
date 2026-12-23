@@ -1,6 +1,6 @@
 use crate::ast::{
-    BinOp, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, Label, LabelValue, LoopOver,
-    Program, Span, Stmt, UnOp, ValueKind,
+    BinOp, Body, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, Label, LabelValue,
+    LoopOver, Program, Span, Stmt, UnOp, ValueKind,
 };
 use crate::lexer::{Lexed, StringPart, Token};
 use crate::span::Located;
@@ -210,7 +210,7 @@ impl<'a> Parser<'a> {
         let mut statements = Vec::new();
         // Recorded before `statement()` runs, so it is the offset of the
         // statement's *first* token rather than wherever parsing it ended
-        // up. Only the top level is tracked — see `Program::starts`.
+        // up. `block_body` does the same for what is nested.
         let mut starts = Vec::new();
         self.skip_statement_separators();
         while !matches!(self.peek(), Token::Eof) {
@@ -750,7 +750,7 @@ impl<'a> Parser<'a> {
     /// statements written on one line. That is what keeps the guard run
     /// writable, and with no `else` in the language a run of guards *is* the
     /// multi-way conditional (see the README).
-    fn block(&mut self, after_arrow: bool) -> Result<Vec<Stmt>, String> {
+    fn block(&mut self, after_arrow: bool) -> Result<Body, String> {
         let same_line = if matches!(self.peek(), Token::Comma) {
             self.advance();
             true
@@ -763,12 +763,16 @@ impl<'a> Parser<'a> {
         body
     }
 
-    fn block_body(&mut self, same_line: bool) -> Result<Vec<Stmt>, String> {
+    fn block_body(&mut self, same_line: bool) -> Result<Body, String> {
         if same_line {
+            let start = self.starts[self.pos];
             self.block_depth += 1;
             let stmt = self.statement();
             self.block_depth -= 1;
-            return Ok(vec![stmt?]);
+            return Ok(Body {
+                statements: vec![stmt?],
+                starts: vec![start],
+            });
         }
 
         match self.advance() {
@@ -789,8 +793,10 @@ impl<'a> Parser<'a> {
             }
         }
         let mut statements = Vec::new();
+        let mut starts = Vec::new();
         self.block_depth += 1;
         while !matches!(self.peek(), Token::Dedent | Token::Eof) {
+            starts.push(self.starts[self.pos]);
             match self.statement() {
                 Ok(stmt) => statements.push(stmt),
                 Err(e) => {
@@ -802,7 +808,7 @@ impl<'a> Parser<'a> {
         }
         self.block_depth -= 1;
         self.advance(); // Dedent (or Eof, which the lexer always dedents before)
-        Ok(statements)
+        Ok(Body { statements, starts })
     }
 
     /// A statement ends at a separator, at end of input, or at the `Dedent`

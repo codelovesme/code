@@ -308,18 +308,14 @@ int code_failed = 0;
 static char failure_fallback[256];
 static char *failure_message = failure_fallback;
 
-/* Where the top-level statement now running came from, as the rendered
- * `--> file:line:col` block `span.rs`'s `location_block` produces — or NULL
- * when the program has no source to point into (a `Program` built by hand,
- * or an entry module the loader kept no text for).
+/* Where the statement that just failed is written, or NULL when the program
+ * has no source to point into (a `Program` built by hand).
  *
- * Written by generated code before each top-level statement (see codegen.rs)
- * and read only by `code_abort_failure`, which is the single place a
- * compiled program reports anything. That single place is what made this
- * cheap: before phases 3 and 4 an error could leave from any of `runtime.c`'s
- * `_Noreturn` helpers, and giving each of them a location would have meant
- * threading one through every call site in the generated IR. Now a failure
- * inside a handler is a value, so only the top level ever prints. */
+ * Written by generated code only on a failure's way out (codegen.rs's
+ * `unwind_block`), so a statement that works never pays for it, and read by
+ * the two places every failure ends in: `code_abort_failure` at the top
+ * level, where it is the rendered `--> file:line:col` block of `span.rs`, and
+ * `code_take_failure` in a handler, where it is `file:line:col` alone. */
 const char *code_location = NULL;
 
 /* First failure wins: with a check after every fallible call there is never a
@@ -370,6 +366,9 @@ _Noreturn void code_abort_failure(void) {
     code_runtime_error(message);
 }
 
+static void make_exception(CodeValue *out, const char *source, const char *message,
+                           const CodeValue *inner, const char *at);
+
 /* What a landing block ends in *inside a handler*: the frame's result becomes
  * an `Exception`, and the flag is cleared so the caller carries on. The
  * caller is under no obligation to look — a returned Exception is an ordinary
@@ -380,8 +379,9 @@ _Noreturn void code_abort_failure(void) {
  * `source` is "core" because that is the language's own name for what runs a
  * program's own statements; a module's exceptions name the module instead. */
 void code_take_failure(CodeValue *out) {
-    code_make_exception(out, "core",
-                        code_failed ? failure_message : "unknown runtime error", NULL);
+    make_exception(out, "core", code_failed ? failure_message : "unknown runtime error", NULL,
+                   code_location);
+    code_location = NULL;
     code_failed = 0;
 }
 
@@ -2005,8 +2005,17 @@ static void code_make_result(CodeValue *out, const char *class_name, const CodeV
  * See docs/todo/errors-as-particles.md for the model. */
 void code_make_exception(CodeValue *out, const char *source, const char *message,
                          const CodeValue *inner) {
-    const char *keys[4] = {"_class", "source", "message", "innerException"};
-    _Alignas(8) char slots[4 * CODE_VALUE_SLOT_SIZE] = {0};
+    make_exception(out, source, message, inner, NULL);
+}
+
+/* The same, with the statement that failed as `file:line:col` in a last field,
+ * `at`, when the program's own code is what failed and its place is known.
+ * Must match interpreter.rs's `exception`. */
+static void make_exception(CodeValue *out, const char *source, const char *message,
+                           const CodeValue *inner, const char *at) {
+    const char *keys[5] = {"_class", "source", "message", "innerException", "at"};
+    _Alignas(8) char slots[5 * CODE_VALUE_SLOT_SIZE] = {0};
+    int count = at ? 5 : 4;
     code_str(slot_at(slots, 0), "Exception");
     code_str_owned(slot_at(slots, 1), source);
     code_str_owned(slot_at(slots, 2), message);
@@ -2015,8 +2024,11 @@ void code_make_exception(CodeValue *out, const char *source, const char *message
     } else {
         code_null(slot_at(slots, 3));
     }
-    code_object(out, keys, slots, 4);
-    for (int i = 0; i < 4; i++) {
+    if (at) {
+        code_str_owned(slot_at(slots, 4), at);
+    }
+    code_object(out, keys, slots, count);
+    for (int i = 0; i < count; i++) {
         code_release(slot_at(slots, i));
     }
 }

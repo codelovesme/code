@@ -19,14 +19,10 @@ here adds to the language; each item is tooling, checking or precision.
 
 ## Gaps, in order of what a newcomer meets first
 
-1. **An error inside an `if` or `loop` points at the enclosing top-level
-   statement**, not at its own line (`tests/error_locations.rs` pins this
-   on purpose; `docs/todo/runtime-error-locations.md`). The first failing
-   `assert` inside a loop sends a newcomer to the wrong line. Of everything
-   here this is the one most worth paying for. The cost to weigh: spans on
-   nested statements in the parser, and, in compiled code, a location write
-   per statement, which must stay out of loops' fast versions (set it only
-   on the failure path, from a per-statement table).
+1. **Closed 2026-12-23: an error inside an `if` or `loop` points at its own
+   line**, and so does one in a handler or a linked file, in both modes, with
+   nothing paid by a statement that works
+   (`docs/todo/runtime-error-locations.md`).
 2. **Benchmarks on the site are for the last release** (v2.38.0). The speed
    work merged since (merge 16.5 → 7.5 ms, matrix 10.7 → 7.0 ms) shows only
    after a release is measured by the website-evidence workflow.

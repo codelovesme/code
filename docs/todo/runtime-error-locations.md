@@ -1,5 +1,10 @@
 # Runtime errors have no source location
 
+> **Closed 2026-12-23: every failure points at its own statement** (issue
+> #149), in an `if`, a `loop`, a handler and a linked file, in both modes. See
+> "Option 2" at the foot. What comes before it is how it got there, and is
+> out of date where it says a nested failure reports the enclosing statement.
+>
 > **Option 1 shipped 2026-08-27** under `code run`, and **2026-08-28 under
 > `code build`** — both modes now point at the top-level statement a runtime
 > error came from, with byte-identical output; a failure nested in an
@@ -151,3 +156,39 @@ just the first line as it did before — verified by mutation: making
 Option 2 (spans on every statement) stays unbuilt, and is now a decision
 about precision alone rather than about one backend being able to do
 something the other cannot.
+
+## Option 2 — shipped 2026-12-23
+
+Not `Vec<Spanned<Stmt>>`: a nested body became an `ast::Body`, the list of its
+statements beside where each one starts, exactly as `Program` already was. It
+reads as the list it holds, so the passes that never cared where a statement
+came from did not change.
+
+**The innermost statement that failed is the one reported.** A failure in an
+`if`'s condition or a loop's iterable belongs to the `if` or the `loop`. One in
+a linked file points into that file, whose origin the loader already kept on
+`Stmt::Import`.
+
+**Only a failure pays.**
+
+- Interpreted: errors are still plain `String`s. Lowered code carries a table
+  of which statement each op belongs to, read when a body stops with an error,
+  which notes the place in `State::failed` unless a body further in already
+  has.
+- Compiled: nothing is stored before a statement any more, not even at the top
+  level. A failed check goes to a block of its statement's own
+  (`codegen::unwind_block`), which sets `code_location` and joins the
+  function's one landing block. A loop's fast and generic versions share it.
+
+**A handler's failure is a value**, so it carries its place as one: the
+language's own Exceptions gained a last field, `at`, holding `file:line:col`.
+It holds no source text, and a file outside the working directory gives its
+name alone, since the value may leave the program.
+
+Cost: the loop benchmarks did not move (every one within 1.2%, the noise of
+the machine). A page grows by about 5% (todo-web 437 → 458 KB compressed), the
+places and the blocks that name them.
+
+`tests/message_parity.rs` holds both modes to the same report,
+`tests/error_locations.rs` pins the lines, and
+`tests/handler_failure_says_where.code` the `at` of a handler.

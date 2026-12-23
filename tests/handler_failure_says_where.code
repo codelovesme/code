@@ -1,0 +1,57 @@
+| A handler that fails answers an Exception whose `at` is the statement that
+| failed, as file:line:col.
+Divide { by } =>
+    x = 1
+    return Divided { x = x / by }
+
+Nested { items } =>
+    total = 0
+    loop item over items
+        if item ≠ null
+            total = total - item
+    return Total { total = total }
+
+Check { ok } =>
+    if ok = true
+        return Fine {}
+    assert ok
+
+Particle { value ∈ Any } =>
+    return value
+
+Outer {} =>
+    emit Divide { by = 0 } to this get inner
+    if inner ∈ Exception
+        return Seen { at = inner.at }
+
+Deep { left } =>
+    if left = 0
+        return Reached { x = 1 / left }
+    emit Deep { left = left - 1 } to this get r
+    return r
+
+emit Divide { by = 0 } to this get r1
+assert r1 ∈ Exception
+assert r1.source = "core"
+assert r1.at[length - 35, length) = "handler_failure_says_where.code:5:5"
+
+emit Nested { items = [1, null, "a"] } to this get r2
+assert r2.at[length - 11, length) = ".code:11:13"
+
+emit Check { ok = false } to this get r3
+assert r3.at[length - 10, length) = ".code:17:5"
+
+emit Particle { value = 5 } to this get r4
+assert r4.at[length - 10, length) = ".code:20:5"
+
+| The inner failure's place, and nothing left over from it.
+emit Outer {} to this get r5
+assert r5.at[length - 9, length) = ".code:5:5"
+
+emit Deep { left = 3 } to this get r6
+assert r6.at[length - 10, length) = ".code:29:9"
+
+| One that works has none.
+emit Divide { by = 2 } to this get r7
+assert r7.x = 0.5
+assert r7.at = null

@@ -17,8 +17,8 @@ use inkwell::OptimizationLevel;
 use inkwell::{FloatPredicate, IntPredicate};
 
 use crate::ast::{
-    BinOp, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, LoopOver, NativeFormat, Program,
-    Stmt, UnOp,
+    BinOp, Body, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, LoopOver, NativeFormat,
+    Program, Stmt, UnOp,
 };
 use crate::interpreter::MOST_LIVE;
 
@@ -826,9 +826,8 @@ pub(crate) fn compile_to_object_traced(
     let global_failed = module.add_global(i32_ty, None, "code_failed");
     global_failed.set_linkage(Linkage::External);
     let failed_flag = global_failed.as_pointer_value();
-    // Where the top-level statement now running came from. Also declared,
-    // not defined; `runtime.c` owns it and `code_abort_failure` is its only
-    // reader.
+    // Where the statement that just failed is written. Also declared, not
+    // defined; `runtime.c` owns it, and only a failure's way out sets it.
     let global_location = module.add_global(i8_ptr_ty, None, "code_location");
     global_location.set_linkage(Linkage::External);
     let location_slot = global_location.as_pointer_value();
@@ -1193,6 +1192,10 @@ pub(crate) fn compile_to_object_traced(
         drain_fn: None,
         handler_frame: None,
         top_unwind: std::cell::Cell::new(None),
+        sources: Vec::new(),
+        source: None,
+        place: None,
+        landings: Default::default(),
         global_count: 0,
         stream_fn,
     };
@@ -1232,15 +1235,16 @@ pub(crate) fn compile_to_object_traced(
     }
     gen.gen_publish_dispatch()?;
     gen.gen_flows_on()?;
-    let lines = program
-        .origin
-        .as_ref()
-        .map(|o| crate::span::Lines::new(&o.source));
+    if let Some(origin) = &program.origin {
+        gen.sources.push(crate::span::Source::new(origin));
+        gen.source = Some(0);
+    }
     for (i, stmt) in program.statements.iter().enumerate() {
-        gen.gen_locate(program, lines.as_ref(), i)?;
+        gen.place = gen.source.zip(program.starts.get(i).copied());
         gen.gen_stmt(stmt)?;
         gen.gen_drain_call()?;
     }
+    gen.place = None;
     // Before `emit_cleanup`, which takes `native_links` — the drain body is
     // generated from exactly those handles.
     gen.gen_drain_body()?;
@@ -1799,6 +1803,15 @@ struct Gen<'a, 'm> {
     /// Outside a handler, the landing block `check_failed` shares within one
     /// function (inside one, `HandlerFrame::unwind`).
     top_unwind: std::cell::Cell<Option<(FunctionValue<'a>, BasicBlock<'a>)>>,
+    /// The program's files, each added when its statements are reached.
+    sources: Vec<crate::span::Source>,
+    /// The file being generated, as an index into `sources`.
+    source: Option<usize>,
+    /// The statement being generated: its file and where it starts there.
+    place: Option<(usize, u32)>,
+    /// Each statement's own way to the shared landing block, by function and
+    /// place (`unwind_block`). A loop's two versions of it share one.
+    landings: std::cell::RefCell<HashMap<Landing<'a>, BasicBlock<'a>>>,
     /// Names the globals that back `main`'s slots apart. See `alloc_zeroed`.
     global_count: usize,
     /// The function the top-level statements are generated into — `main`
@@ -1806,6 +1819,9 @@ struct Gen<'a, 'm> {
     /// where it is created in `compile_to_object`).
     stream_fn: FunctionValue<'a>,
 }
+
+/// A function, and a statement in it by file and offset (`Codegen::place`).
+type Landing<'a> = (FunctionValue<'a>, (usize, u32));
 
 /// What an expression came to, before anything needs it in a slot.
 ///
@@ -2173,7 +2189,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         &mut self,
         class_name: &str,
         fields: &[Field],
-        body: &[Stmt],
+        body: &Body,
     ) -> Result<(), String> {
         let wrapper = self.handler_fns[class_name];
         let function = self.direct_fns[class_name].0;
@@ -2410,10 +2426,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                 self.bind(&entry.name, slot);
             }
 
-            for stmt in body {
-                self.gen_stmt(stmt)?;
-            }
-            Ok(())
+            self.gen_body(body)
         })();
 
         // Falling off the end of the body is the no-`return` case.
@@ -3203,41 +3216,6 @@ impl<'a, 'm> Gen<'a, 'm> {
     }
 
     /// Whichever function statements are currently being appended to.
-    /// Emitted before each *top-level* statement: point `code_location` at
-    /// the rendered `--> file:line:col` block for the statement about to run,
-    /// so `code_abort_failure` can say where a failure came from.
-    ///
-    /// Top-level only, which is not a shortcut — it is the same precision
-    /// `code run` has. A failure nested in an `if` or `loop` body reports the
-    /// enclosing top-level statement in both modes, and a failure inside a
-    /// `link`ed module reports the entry file's `link` line, because the
-    /// loader folded that module's statements into a `Stmt::Import` body and
-    /// they are no longer top-level anywhere. See
-    /// `docs/todo/runtime-error-locations.md`.
-    ///
-    /// Nothing is emitted at all when the program has no `origin` — a
-    /// hand-built `Program`, or a module rather than an entry file — leaving
-    /// `code_location` null and the message bare, exactly as before.
-    /// `lines` is the origin's line index, built once for all of them.
-    fn gen_locate(
-        &mut self,
-        program: &Program,
-        lines: Option<&crate::span::Lines>,
-        index: usize,
-    ) -> Result<(), String> {
-        let (Some(origin), Some(lines), Some(&at)) =
-            (&program.origin, lines, program.starts.get(index))
-        else {
-            return Ok(());
-        };
-        let block = lines.block(&origin.file, at);
-        let text = self.global_str(&block, "loc")?;
-        self.builder
-            .build_store(self.location_slot, text)
-            .map_err(|e| e.to_string())?;
-        Ok(())
-    }
-
     /// Emitted immediately after every runtime call that can fail: load
     /// `code_failed`, and branch to a landing block if a helper set it.
     ///
@@ -3283,12 +3261,53 @@ impl<'a, 'm> Gen<'a, 'm> {
         Ok(())
     }
 
+    /// Where a failed check in the current statement goes: a block that
+    /// points `code_location` at the statement and carries on to the
+    /// function's shared landing block. Only a failure ever runs it, so a
+    /// statement that works pays nothing to know its line, in a loop least of
+    /// all. Without a place (a `Program` built by hand) it is the shared
+    /// block itself.
+    ///
+    /// What it points at is what follows the message in `span::render`'s
+    /// block at the top level, where the failure ends the program, and a
+    /// plain `file:line:col` in a handler, where it is the `Exception`'s
+    /// `at`.
+    fn unwind_block(&self) -> Result<BasicBlock<'a>, String> {
+        let shared = self.shared_unwind_block()?;
+        let Some((source, at)) = self.place else {
+            return Ok(shared);
+        };
+        let function = self.current_function();
+        let key = (function, (source, at));
+        if let Some(landing) = self.landings.borrow().get(&key) {
+            return Ok(*landing);
+        }
+        let landing = self.context.append_basic_block(function, "unwindat");
+        let resume = self.builder.get_insert_block().expect("in a block");
+        self.builder.position_at_end(landing);
+        let text = if self.handler_frame.is_some() {
+            self.sources[source].position(at)
+        } else {
+            self.sources[source].block(at)
+        };
+        let text = self.global_str(&text, "loc")?;
+        self.builder
+            .build_store(self.location_slot, text)
+            .map_err(|e| e.to_string())?;
+        self.builder
+            .build_unconditional_branch(shared)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(resume);
+        self.landings.borrow_mut().insert(key, landing);
+        Ok(landing)
+    }
+
     /// Where a failed helper leaves the current function: one landing block
     /// per function, shared by every check in it — each check used to make
     /// its own, identical one, which was a good part of the code a program
     /// compiled to (ticket 117). Made the first time it is asked for; the
     /// builder is left where it was.
-    fn unwind_block(&self) -> Result<BasicBlock<'a>, String> {
+    fn shared_unwind_block(&self) -> Result<BasicBlock<'a>, String> {
         let function = self.current_function();
         let shared = match &self.handler_frame {
             Some(frame) => frame.unwind.get(),
@@ -3589,6 +3608,17 @@ impl<'a, 'm> Gen<'a, 'm> {
             .map_err(|e| e.to_string())
     }
 
+    /// The statements of a nested body, each failing at its own place.
+    fn gen_body(&mut self, body: &Body) -> Result<(), String> {
+        let outer = self.place;
+        for (i, stmt) in body.iter().enumerate() {
+            self.place = self.source.zip(body.starts.get(i).copied());
+            self.gen_stmt(stmt)?;
+        }
+        self.place = outer;
+        Ok(())
+    }
+
     /// One statement, then its temporaries — the values it computed on the
     /// way to its result, which nothing can name afterwards.
     ///
@@ -3751,12 +3781,17 @@ impl<'a, 'm> Gen<'a, 'm> {
             Stmt::Link { path, .. } => Err(format!(
                 "internal error: link \"{path}\" reached codegen unresolved"
             )),
-            Stmt::Import { alias, body, .. } => {
+            Stmt::Import {
+                alias,
+                body,
+                origin,
+                ..
+            } => {
                 // Depth bookkeeping for `emit ... to base`: the body's
                 // statements sit one level further out in the module graph.
                 // Decrement on every path — the body may fail.
                 self.dispatch_depth += 1;
-                let result = self.gen_import(alias.as_deref(), body);
+                let result = self.gen_import(alias.as_deref(), body, origin);
                 self.dispatch_depth -= 1;
                 result
             }
@@ -3844,7 +3879,7 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// no slow path joining back in, nothing a check found out is lost to a
     /// call that might have changed it: LLVM keeps it for the rest of the
     /// body — `pts[i]` is found once, not at every read.
-    fn gen_loop(&mut self, over: Option<&LoopOver>, body: &[Stmt]) -> Result<(), String> {
+    fn gen_loop(&mut self, over: Option<&LoopOver>, body: &Body) -> Result<(), String> {
         // `loop { }` has no iterable, no counter and no bound — `head_bb`
         // just falls into the body every time, and only a `break` leaves.
         let iteration = match over {
@@ -3889,7 +3924,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         &mut self,
         over: Option<&LoopOver>,
         iteration: Option<&LoopCursor<'a>>,
-        body: &[Stmt],
+        body: &Body,
         after_bb: BasicBlock<'a>,
         back_to: Option<BasicBlock<'a>>,
     ) -> Result<BasicBlock<'a>, String> {
@@ -3958,9 +3993,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             exit: after_bb,
             cont: cont_bb,
         });
-        for stmt in body {
-            self.gen_stmt(stmt)?;
-        }
+        self.gen_body(body)?;
         self.loop_blocks.pop();
         self.env.pop();
 
@@ -4073,7 +4106,12 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// slots under the enclosing scope. Slots live in `main`'s entry block
     /// (see `alloc_slot`), so they stay valid long after the scope that
     /// introduced them is gone.
-    fn gen_import(&mut self, alias: Option<&str>, body: &[Stmt]) -> Result<(), String> {
+    fn gen_import(
+        &mut self,
+        alias: Option<&str>,
+        body: &Body,
+        origin: &crate::span::Origin,
+    ) -> Result<(), String> {
         // The linked file is a world of its own: a fresh stack, not one
         // stacked on this file's. That is the direction of a link — nothing
         // travels down, so its statements and its handlers cannot name
@@ -4081,9 +4119,10 @@ impl<'a, 'm> Gen<'a, 'm> {
         // up either. `gen_handler` keeps the bottom frame of whatever stack
         // it finds, which is now exactly the file the handler is written in.
         let enclosing = std::mem::replace(&mut self.env, vec![HashMap::new()]);
-        for stmt in body {
-            self.gen_stmt(stmt)?;
-        }
+        self.sources.push(crate::span::Source::new(origin));
+        let importing = self.source.replace(self.sources.len() - 1);
+        self.gen_body(body)?;
+        self.source = importing;
         self.env = enclosing;
 
         // An alias binds an empty object — see the interpreter's `Import`
@@ -5948,7 +5987,7 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// mutating it here is correctly visible after the `if` — and, just as
     /// correctly, simply doesn't happen if the branch doesn't run, with no
     /// merge/phi logic needed (see `env`'s doc comment).
-    fn gen_if(&mut self, condition: &Expr, body: &[Stmt]) -> Result<(), String> {
+    fn gen_if(&mut self, condition: &Expr, body: &Body) -> Result<(), String> {
         let value = self.gen_operand(condition)?;
         // Not "'if' requires booleans": `if` is not an operator, and
         // interpreter.rs words this one differently for that reason.
@@ -5966,9 +6005,7 @@ impl<'a, 'm> Gen<'a, 'm> {
 
         self.builder.position_at_end(then_bb);
         self.env.push(HashMap::new());
-        for stmt in body {
-            self.gen_stmt(stmt)?;
-        }
+        self.gen_body(body)?;
         self.env.pop();
         self.builder
             .build_unconditional_branch(after_bb)

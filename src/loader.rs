@@ -12,7 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::ast::{NativeFormat, Program, Stmt};
+use crate::ast::{Body, NativeFormat, Program, Stmt};
 use crate::{lexer, parser, span};
 
 /// What a module reference resolved to.
@@ -989,7 +989,10 @@ impl Loader<'_> {
         self.next_file += 1;
         Ok(Stmt::Import {
             alias,
-            body: module.statements,
+            body: Body {
+                statements: module.statements,
+                starts: module.starts,
+            },
             file,
             origin,
         })

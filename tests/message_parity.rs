@@ -63,15 +63,39 @@ const CASES: &[(&str, &str)] = &[
     ("assert_failed", "assert 1 = 2\n"),
     ("loop_operand", "loop x over 5\n    assert true\n"),
     ("field_on_non_object", "a = 1\nb = a.name\n"),
-    // Nested failures, where the location is the *enclosing* top-level
-    // statement rather than the line that failed — the accepted imprecision
-    // of the top-level-only design, and worth pinning because both backends
-    // have to be imprecise in the same place.
+    // Nested failures: the location is the innermost statement that failed,
+    // and both backends have to find the same one, in each of the versions a
+    // compiled loop has.
     (
         "nested_in_loop",
         "xs = [1, 2]\nloop x over xs\n    assert x = 1\n",
     ),
     ("nested_in_if", "a = 1\nif a = 1\n    assert a = 2\n"),
+    (
+        "nested_in_bare_loop",
+        "i = 0\nloop\n    i += 1\n    if i > 3\n        i = i - \"a\"\n",
+    ),
+    (
+        "nested_in_fast_loop",
+        "xs ∈ Any = [1, 2, \"a\"]\nn = 0\nloop x over xs\n    n += 1\n    n = n * x\n",
+    ),
+    (
+        "nested_condition",
+        "xs = [1, 0]\nloop x over xs\n    y = 1\n    if 1 / x > 0\n        y = 2\n",
+    ),
+    (
+        "nested_loop_operand",
+        "a = 1\nif a = 1\n    b = 2\n    loop x over b\n        a = x\n",
+    ),
+    ("nested_on_one_line", "a = 1\nif a = 1, assert a = 2\n"),
+    (
+        "after_a_nested_body",
+        "xs = [1, 2]\nloop x over xs\n    if x = 2\n        y = x\n    assert x = 1\n",
+    ),
+    (
+        "after_a_handler_that_failed",
+        "Bad { x } =>\n    return { _class = \"R\", v = 1 - x }\n\nemit Bad { x = \"a\" } to this get r\nassert r ∉ Exception\n",
+    ),
     ("index_non_container", "a = 1\nb = a[0]\n"),
     ("emit_non_particle", "emit 5 to core get r\n"),
     ("emit_missing_class", "emit { value = 1 } to core get r\n"),
