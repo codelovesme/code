@@ -114,9 +114,17 @@ jobs:
       - name: Install LLVM 17 (Windows)
         if: runner.os == 'Windows'
         uses: ./.github/actions/llvm17-windows
-      - name: Static C library (Windows)
+      # The C runtime speaks GCC's builtins, which Visual C++ does not:
+      # clang-cl compiles it, as in ci.yml and publish-modules-platform.yml.
+      - name: Static C library, and clang-cl (Windows)
         if: runner.os == 'Windows'
-        run: echo "RUSTFLAGS=-C target-feature=+crt-static" >> "$GITHUB_ENV"
+        shell: bash
+        run: |
+          {
+            echo "RUSTFLAGS=-C target-feature=+crt-static"
+            echo "CC_x86_64_pc_windows_msvc=clang-cl"
+            echo "CC_aarch64_pc_windows_msvc=clang-cl"
+          } >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
