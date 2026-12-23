@@ -132,6 +132,38 @@ def module_index() -> bytes:
     return data
 
 
+SITE = "https://codelovesme.github.io/code/"
+
+
+def address(route):
+    return SITE + ("" if route == "index.html" else route)
+
+
+def write_addresses(site_dir, dist_dir, pages):
+    """The sitemap, and what keeps a link written down today working.
+
+    addresses.json names the pages whose address is promised; test_build.py
+    fails when one is missing. A page that has to move is listed under
+    "moved", old address to new, and its old address forwards.
+    """
+    moved = json.loads((site_dir / "addresses.json").read_text())["moved"]
+    for old, new in moved.items():
+        there = html.escape(address(new))
+        page = dist_dir / old
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(
+            '<!doctype html>\n<html lang="en">\n<meta charset="utf-8">\n<title>This page has moved</title>\n'
+            f'<link rel="canonical" href="{there}">\n<meta http-equiv="refresh" content="0; url={there}">\n'
+            f'<p>This page is now at <a href="{there}">{there}</a>.</p>\n</html>\n'
+        )
+    entries = "".join(f"  <url><loc>{html.escape(address(name + '.html'))}</loc></url>\n" for name in sorted(pages))
+    (dist_dir / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{entries}</urlset>\n'
+    )
+    (dist_dir / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {SITE}sitemap.xml\n")
+
+
 def main() -> None:
     repo_root = Path(sys.argv[1])
     dist_dir = Path(sys.argv[2])
@@ -279,7 +311,7 @@ def main() -> None:
             "__NAVIGATION__": nav, "__FOOTER__": footer,
             "__TITLE__": html.escape(title), "__DESCRIPTION__": html.escape(description),
             "__PAGE__": page, "__SCRIPTS__": scripts,
-            "__CANONICAL__": "https://codelovesme.github.io/code/" + ("" if filename == "index" else filename + ".html"),
+            "__CANONICAL__": address(filename + ".html"),
             "__ENGINE_VERSION__": html.escape(version),
             "__EXAMPLE_COUNT__": str(len(examples)),
             "__HOME_CODE__": html.escape(home["code"].strip()),
@@ -301,6 +333,8 @@ def main() -> None:
         destination = dist_dir / f'{filename}.html'
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(output)
+
+    write_addresses(site_dir, dist_dir, pages)
 
     asset_dir = dist_dir / 'lesson-examples'
     for old in asset_dir.rglob('*'):

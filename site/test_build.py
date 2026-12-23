@@ -3,15 +3,19 @@ import csv
 import json
 from collections import defaultdict
 from statistics import median
+import importlib.util
 import os
 import posixpath
 import shutil
+import sys
 from html.parser import HTMLParser
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPARISON = json.loads((ROOT / 'site/comparison-data.json').read_text())
@@ -117,6 +121,36 @@ class SiteBuild(unittest.TestCase):
         self.assertEqual(image[:8], b'\x89PNG\r\n\x1a\n')
         self.assertEqual((int.from_bytes(image[16:20], 'big'), int.from_bytes(image[20:24], 'big')), (1200, 630))
         self.assertLess(len(image), 1_000_000)
+
+    def test_the_sitemap_lists_the_pages_that_exist(self):
+        base = 'https://codelovesme.github.io/code/'
+        sitemap = ElementTree.parse(self.dist / 'sitemap.xml').getroot()
+        listed = {loc.text for loc in sitemap.iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')}
+        self.assertEqual(listed, {base + ('' if route == 'index.html' else route) for route in self.pages})
+        self.assertIn(f'Sitemap: {base}sitemap.xml', (self.dist / 'robots.txt').read_text())
+
+    def test_every_promised_address_is_there(self):
+        addresses = json.loads((ROOT / 'site/addresses.json').read_text())
+        for route in [*addresses['promised'], *addresses['moved'], *addresses['moved'].values()]:
+            self.assertTrue((self.dist / route).is_file(), f'{route} is promised in site/addresses.json')
+        self.assertFalse(set(addresses['moved']) & self.pages.keys(), 'a moved page is still built')
+
+    def test_a_moved_page_forwards(self):
+        spec = importlib.util.spec_from_file_location('build', ROOT / 'site/build.py')
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(sys, 'path', [str(ROOT / 'site'), *sys.path]):
+            build = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(build)
+            directory = Path(directory)
+            (directory / 'addresses.json').write_text('{"moved": {"old/name.html": "learn.html"}}')
+            build.write_addresses(directory, directory, {'learn': None})
+            page = (directory / 'old/name.html').read_text()
+        self.assertIn('content="0; url=https://codelovesme.github.io/code/learn.html"', page)
+
+    def test_the_site_has_one_address(self):
+        named = subprocess.run(['git', 'grep', '-hoiE', r'https?://[a-z0-9.-]*github\.io[^ )"\'`<>;]*', '--', ':!benchmarks'],
+                               cwd=ROOT, text=True, capture_output=True, check=True).stdout.split()
+        for link in named:
+            self.assertTrue(link.startswith('https://codelovesme.github.io/code'), link)
 
     def test_reference_and_gallery_are_not_rendered_on_homepage(self):
         home = (self.dist / 'index.html').read_text()

@@ -1,0 +1,19 @@
+{
+  "promised": [
+    "index.html",
+    "docs.html",
+    "learn.html",
+    "learn/quick-start.html",
+    "learn/first-program.html",
+    "learn/values.html",
+    "learn/messages.html",
+    "learn/small-program.html",
+    "playground.html",
+    "modules.html",
+    "catalog.html",
+    "execution.html",
+    "memory.html",
+    "compare.html"
+  ],
+  "moved": {}
+}
