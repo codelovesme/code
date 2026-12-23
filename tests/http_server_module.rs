@@ -264,6 +264,45 @@ loop, assert true
     });
 }
 
+/// A handler that failed did not handle the request, and the client is told
+/// so — without what went wrong, which is the program's own business. What
+/// is not an `Exception` is answered as before.
+#[test]
+fn a_handler_that_fails_is_a_500_that_does_not_say_why() {
+    let program = r#"link "http_server.so" as srv
+
+Request { path } =>
+    if path = "/fails"
+        x = 1 / 0
+        return Response { status = 200, body = "never reached" }
+    if path = "/returned"
+        return Exception { source = "shop", message = "secret", status = 200, body = "secret" }
+    if path = "/other"
+        return Done { ok = true }
+    if path = "/"
+        return Response { body = "fine" }
+
+emit Config { port = PORT } to srv get _
+emit Listen {} to srv get l
+assert l.ok = true
+"#;
+    serving("failed", program, |port, _| {
+        for (path, status, body) in [
+            ("/fails", 500, ""),
+            ("/returned", 500, ""),
+            ("/other", 200, ""),
+            // Ending without a `return` answers null: nobody claimed it.
+            ("/unclaimed", 404, ""),
+            // The server is still there after a failure.
+            ("/", 200, "fine"),
+        ] {
+            let response = request(port, "GET", path, "");
+            assert_eq!(status_of(&response), status, "{path}: {response}");
+            assert_eq!(body_of(&response), body, "{path}: {response}");
+        }
+    });
+}
+
 #[test]
 fn no_handler_is_a_404_rather_than_a_hang() {
     // A program that links the server and never handles `Request`. The push
