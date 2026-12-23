@@ -1,7 +1,25 @@
 //! Exercise the layout actually shipped: code beside code-driver.
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::RwLock;
+
+/// A program started while another test is still writing an executable takes
+/// that open file with it for a moment, and starting the executable then
+/// fails with "Text file busy". So nothing starts while one is being written.
+static EXECUTABLES: RwLock<()> = RwLock::new(());
+
+fn start(cmd: &mut Command) -> Child {
+    let _nothing_written = EXECUTABLES.read().unwrap_or_else(|e| e.into_inner());
+    cmd.spawn().unwrap()
+}
+
+fn output(cmd: &mut Command) -> Output {
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    start(cmd).wait_with_output().unwrap()
+}
 
 fn bundle(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("code-launcher-{tag}-{}", std::process::id()));
@@ -12,6 +30,7 @@ fn bundle(tag: &str) -> PathBuf {
         .parent()
         .unwrap()
         .join(format!("code{}", std::env::consts::EXE_SUFFIX));
+    let _nothing_started = EXECUTABLES.write().unwrap_or_else(|e| e.into_inner());
     fs::copy(
         launcher,
         dir.join(format!("code{}", std::env::consts::EXE_SUFFIX)),
@@ -34,7 +53,7 @@ fn command(dir: &Path) -> Command {
 }
 
 fn run(dir: &Path, args: &[&str]) -> Output {
-    command(dir).args(args).output().unwrap()
+    output(command(dir).args(args))
 }
 
 #[test]
@@ -93,6 +112,7 @@ fn cached(dir: &Path, script: &str) -> PathBuf {
         .map(|e| e.path())
         .find(|p| p.extension().is_none())
         .unwrap();
+    let _nothing_started = EXECUTABLES.write().unwrap_or_else(|e| e.into_inner());
     fs::write(&path, script).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     path
@@ -103,19 +123,18 @@ fn cached(dir: &Path, script: &str) -> PathBuf {
 fn the_frontend_execs_with_the_same_process_streams_and_status() {
     use std::io::Write;
     use std::os::unix::process::ExitStatusExt;
-    use std::process::Stdio;
     let dir = bundle("process");
     fs::write(dir.join("main.code"), "assert true\n").unwrap();
     assert!(run(&dir, &["run"]).status.success());
     cached(&dir, "#!/bin/sh\nread -r value\nprintf '%s:%s:%s:%s\\n' \"$$\" \"$#\" \"$CODE_EXEC_TEST\" \"$value\"\nprintf 'stderr intact\\n' >&2\nexit 7\n");
-    let mut child = command(&dir)
-        .arg("run")
-        .env("CODE_EXEC_TEST", "inherited")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut child = start(
+        command(&dir)
+            .arg("run")
+            .env("CODE_EXEC_TEST", "inherited")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    );
     let pid = child.id();
     child.stdin.take().unwrap().write_all(b"input\n").unwrap();
     let out = child.wait_with_output().unwrap();
@@ -159,23 +178,20 @@ fn a_linked_code_finds_its_driver_and_runs_warm() {
     std::os::unix::fs::symlink(dir.join("code"), bin.join("code")).unwrap();
     fs::write(dir.join("main.code"), "assert 1 + 1 = 2\n").unwrap();
     for pass in ["cold", "warm"] {
-        let out = Command::new(bin.join("code"))
-            .arg("run")
-            .current_dir(&dir)
-            .env_remove("CODE_RUN")
-            .env("CODE_CACHE_DIR", dir.join("cache"))
-            .output()
-            .unwrap();
+        let out = output(
+            Command::new(bin.join("code"))
+                .arg("run")
+                .current_dir(&dir)
+                .env_remove("CODE_RUN")
+                .env("CODE_CACHE_DIR", dir.join("cache")),
+        );
         assert!(
             out.status.success(),
             "{pass}: {}",
             String::from_utf8_lossy(&out.stderr)
         );
     }
-    let version = Command::new(bin.join("code"))
-        .arg("--version")
-        .output()
-        .unwrap();
+    let version = output(Command::new(bin.join("code")).arg("--version"));
     assert!(version.status.success());
     fs::remove_dir_all(dir).unwrap();
 }
