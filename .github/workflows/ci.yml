@@ -302,5 +302,10 @@ jobs:
             exit 1
           fi
 
-      - name: Build code-wasm for wasm32-unknown-unknown
-        run: cargo build -p code-wasm --release --target wasm32-unknown-unknown
+      # The npm package as a tag publishes it, and its own test: that ran on
+      # tags only, and a message it expected had changed (v2.41.0).
+      - name: Build code-wasm for wasm32-unknown-unknown, as the npm package
+        run: bash crates/code-wasm/npm/build.sh
+      - name: The npm package's smoke test
+        working-directory: crates/code-wasm/npm
+        run: node smoke-test.mjs
