@@ -323,18 +323,6 @@ pub fn analyze(documents: &HashMap<Url, Document>) -> Report {
                     .push(diagnostics::from_static(&diagnostic, &origin.source));
             }
         }
-        if let Err(error) = code::verify::check_bindings(program) {
-            if let Some(origin) = &error.origin {
-                if let Some(uri) = loaded.resolver.uri(&origin.file) {
-                    report.entry(uri).or_default().push(diagnostics::message(
-                        &origin.source,
-                        error.span,
-                        "binding",
-                        &error.message,
-                    ));
-                }
-            }
-        }
     }
     for problems in report.values_mut() {
         let mut unique = Vec::new();

@@ -1029,6 +1029,24 @@ Annotations do not insert runtime checks or coerce values. A dynamic particle
 still dispatches normally; operators and explicit `∈` tests act on its actual
 values.
 
+It also reports everything `code run` and `code build` refuse before the first
+statement, whether they check or not, each at the name it is about. They stop
+at the first; `code check` lists them all:
+
+| `code` | Refused |
+|---|---|
+| `undefined-variable` | a name nothing visible here has been given |
+| `shadowed-name` | a `get`, a loop or a handler's field taking a name already in scope |
+| `unknown-target` | `emit … to name` where nothing is linked as `name` |
+| `no-base` | `emit … to base` in a file nothing links |
+| `duplicate-link` | a second `link … as name` |
+| `duplicate-handler` | a second handler for one class |
+| `type-definition` | a `type` defined twice, or that is itself with nothing around it |
+| `type-change` | a variable given a value of another type |
+
+A file that cannot be read as Code at all, or a `link` that leads nowhere, is
+one `load-error`, with the place in its message.
+
 `code run --strict` and `code build --strict` run that same analysis before
 execution or artifact creation. A proven error is reported with the same JSON
 diagnostic and a non-zero status. Without `--strict`, both commands retain the
