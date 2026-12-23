@@ -94,5 +94,19 @@ jobs:
         with:
           path: dist
 
+      # GitHub lists an artifact a moment after it was uploaded. deploy-pages
+      # asks once, a third of a second later, and fails when it is not there.
+      - name: Wait until the artifact is listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 1 30); do
+            n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" --jq .total_count || true)"
+            [ "${n:-0}" -ge 1 ] && exit 0
+            sleep 2
+          done
+          echo "::error::the site's artifact was not listed within a minute"
+          exit 1
+
       - id: deployment
         uses: actions/deploy-pages@v4
