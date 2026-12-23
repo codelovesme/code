@@ -97,6 +97,22 @@ const CASES: &[(&str, &str)] = &[
         "Bad { x } =>\n    return { _class = \"R\", v = 1 - x }\n\nemit Bad { x = \"a\" } to this get r\nassert r ∉ Exception\n",
     ),
     ("index_non_container", "a = 1\nb = a[0]\n"),
+    // No element is ever at a fraction, whatever reads it.
+    ("index_fraction", "xs = [1, 2]\nx = xs[1.5]\n"),
+    ("index_fraction_negative", "xs = []\nn = -1 / 3\nx = xs[n]\n"),
+    ("index_fraction_in_text", "x = \"héllo\"[1.5]\n"),
+    (
+        "index_fraction_operand",
+        "xs = [1, 2]\nn = 1 / 2\nx = xs[n] + 1\n",
+    ),
+    (
+        "index_fraction_in_a_loop",
+        "xs = [1, 2, 3]\nsum = 0\nn = 0\nloop\n    if n > 2\n        break\n    sum += \
+         xs[n]\n    n += 0.5\n",
+    ),
+    ("index_fraction_of_a_part", "o = { xs = [[1], [2]] }\nx = o.xs[0.5][0]\n"),
+    ("grow_at_fraction", "xs = [1, 2]\nxs[0.5] += 1\n"),
+    ("grow_list_at_fraction", "xs = [[1], [2]]\nxs[0.5] += [1]\n"),
     ("emit_non_particle", "emit 5 to core get r\n"),
     ("emit_missing_class", "emit { value = 1 } to core get r\n"),
     ("set_part_of_number", "a = 1\na.x = 2\n"),

@@ -2167,6 +2167,10 @@ fn index_operand<'a>(value: &'a Value, index: &Value) -> Result<Cow<'a, Value>, 
                 .map(|c| Value::Str(c.to_string().into()))
                 .unwrap_or(Value::Null),
         )),
+        (Value::Array(_) | Value::Str(_), Value::Number(n)) if n.fract() != 0.0 => Err(format!(
+            "cannot read that element — an index is a whole number, and {n} is not one (round it \
+             with Floor, Ceil or Round of the math module)"
+        )),
         (Value::Array(_) | Value::Object(_) | Value::Str(_), _) => Ok(Cow::Owned(Value::Null)),
         (v, _) => Err(format!(
             "cannot index {} — '[]' requires an array, an object or a string",

@@ -1828,6 +1828,12 @@ void code_slice_to_end(CodeValue *out, const CodeValue *value, const CodeValue *
     code_release(&to);
 }
 
+/* A list or a text has nothing at `n`: null when it could have had (past the
+ * end, below zero), an error when no element is ever there. Asked only once
+ * the read has missed, so a read that finds its element pays nothing. Must
+ * match interpreter.rs's `index_operand`, message included. */
+static void missed_index(CodeValue *out, double n);
+
 void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
     if (arr->tag == CODE_ARRAY) {
         if (index->tag == CODE_NUMBER) {
@@ -1837,9 +1843,11 @@ void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
                 code_copy(out, slot_at(ITEMS(arr), i));
                 return;
             }
+            missed_index(out, n);
+            return;
         }
-        /* An out-of-range or non-integer index is still null, for the same
-         * reason a missing field is. */
+        /* An index of another kind is null, for the same reason a missing
+         * field is. */
         code_null(out);
         return;
     }
@@ -1871,6 +1879,8 @@ void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
                     return;
                 }
             }
+            missed_index(out, n);
+            return;
         }
         code_null(out);
         return;
@@ -1952,6 +1962,7 @@ const CodeValue *code_index_ref(CodeValue *scratch, const CodeValue *arr, const 
             if ((double)i == n && i >= 0 && i < LEN(arr)) {
                 return slot_at(ITEMS(arr), i);
             }
+            missed_index(scratch, n);
         }
         return &no_value;
     }
@@ -5846,6 +5857,24 @@ void code_to_text(CodeValue *out, const CodeValue *v) {
     TextBuf t = {NULL, 0, 0};
     render_text(&t, v);
     finish_text(out, &t, 0);
+}
+
+static void missed_index(CodeValue *out, double n) {
+    code_null(out);
+    /* Past 2^53 every double is whole; NaN and the infinities are not. */
+    int whole = n - n == 0 && (n <= -9007199254740992.0 || n >= 9007199254740992.0
+                               || (double)(long long)n == n);
+    if (whole) {
+        return;
+    }
+    TextBuf t = {NULL, 0, 0};
+    text_push_str(&t, "cannot read that element — an index is a whole number, and ");
+    text_push_number(&t, n);
+    text_push_str(&t, " is not one (round it with Floor, Ceil or Round of the math module)");
+    CodeValue message = {0};
+    finish_text(&message, &t, 0);
+    fail(message.str);
+    code_release(&message);
 }
 
 /* ---- JSON text, for the `json` module -------------------------------------

@@ -7,7 +7,6 @@ assert missing_field = null
 
 nums = [1, 2]
 assert nums[5] = null
-assert nums[0.5] = null
 assert nums["x"] = null
 assert nums[0 - 1] = null
 
