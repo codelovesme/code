@@ -1,5 +1,6 @@
 //! The in-place runtime shortcut must match generic addition even for IEEE
-//! values whose sign or NaN result cannot be distinguished by Code equality.
+//! values whose sign cannot be distinguished by Code equality, and must fail
+//! where it fails: a sum too large for a Number is no Number.
 #![cfg(feature = "llvm")]
 
 use std::{fs, path::Path, process::Command};
@@ -23,42 +24,58 @@ void code_add(CodeValue *, const CodeValue *, const CodeValue *);
 void code_add_into(CodeValue *, const CodeValue *);
 void code_add_take(CodeValue *, CodeValue *);
 void code_check_leaks(void);
+void code_take_failure(CodeValue *);
+void code_release(CodeValue *);
+extern int code_failed;
 
 static void same(const CodeValue *actual, const CodeValue *expected) {
     assert(actual->tag == CODE_NUMBER && actual->heap == 0);
     assert(expected->tag == CODE_NUMBER && expected->heap == 0);
-    if (isnan(expected->number)) {
-        assert(isnan(actual->number));
-    } else {
-        uint64_t a, b;
-        memcpy(&a, &actual->number, sizeof a);
-        memcpy(&b, &expected->number, sizeof b);
-        assert(a == b); /* includes the sign of zero and infinities */
+    uint64_t a, b;
+    memcpy(&a, &actual->number, sizeof a);
+    memcpy(&b, &expected->number, sizeof b);
+    assert(a == b); /* includes the sign of zero */
+}
+/* Whether the call just made failed, the failure cleared for the next. */
+static int refused(void) {
+    CodeValue why = {0};
+    int failed = code_failed;
+    if (failed) {
+        code_take_failure(&why);
+        code_release(&why);
     }
+    return failed;
 }
 int main(void) {
     double values[] = {0.0, -0.0, 1.0, -1.0, DBL_MIN, -DBL_MIN,
                        DBL_TRUE_MIN, -DBL_TRUE_MIN, DBL_MAX, -DBL_MAX,
-                       INFINITY, -INFINITY, NAN, -NAN, 1.0 / 3.0, 1e16};
+                       DBL_MAX / 2, -DBL_MAX / 2, 1.0 / 3.0, 1e16};
     for (unsigned i = 0; i < sizeof values / sizeof *values; ++i) {
         CodeValue a = {0}, expected = {0}, actual = {0};
         code_number(&a, values[i]);
         code_add(&expected, &a, &a);
+        int over = refused();
+        assert(over == !isfinite(values[i] + values[i]));
         code_number(&actual, values[i]);
         code_add_into(&actual, &actual); /* identical slot on both sides */
-        same(&actual, &expected);
+        assert(refused() == over);
+        if (!over) same(&actual, &expected);
         for (unsigned j = 0; j < sizeof values / sizeof *values; ++j) {
             CodeValue b = {0}, saved = {0};
             code_number(&b, values[j]);
             saved = b;
             code_add(&expected, &a, &b);
+            over = refused();
+            assert(over == !isfinite(values[i] + values[j]));
             code_number(&actual, values[i]);
             code_add_into(&actual, &b);
-            same(&actual, &expected);
+            assert(refused() == over);
+            if (!over) same(&actual, &expected);
             assert(memcmp(&b, &saved, sizeof b) == 0); /* RHS unchanged */
             code_number(&actual, values[i]);
             code_add_take(&actual, &b); /* consumed arithmetic scratch */
-            same(&actual, &expected);
+            assert(refused() == over);
+            if (!over) same(&actual, &expected);
             assert(b.tag == CODE_NUMBER && b.heap == 0 && b.number == 0);
         }
     }

@@ -35,16 +35,11 @@ here adds to the language; each item is tooling, checking or precision.
    before running by default. Making `--strict` the default is a policy
    decision with compatibility cost, not tooling work.
 
-6. **Infinity and NaN get in anyway.** The README makes division by zero an
-   error because "the value model is JSON, which has no way to spell
-   infinity", but other roads reach it silently, the same in both modes:
-   a literal past 1.8e308 (`x = 999…9`, 400 digits) is `inf`, so is
-   `1e200 * 1e200`, and `inf - inf` is `NaN`; interpolated they print as
-   `inf` and `NaN`, which is not JSON. The rule the README already states
-   would say: an overflowing literal is a parse error, an arithmetic result
-   that is not finite fails like division by zero. That is a check on every
-   `+ - *` (cheap: the result is already in a register, and LLVM folds it
-   where the operands are known), so it is the owner's call.
+6. ~~**Infinity and NaN get in anyway.**~~ **Done for v3.0.0 (#160).** An
+   overflowing literal is a parse error, and a result that is not finite
+   fails as division by zero does, with the same message in both modes and
+   on wasm (`tests/finite_numbers.code`). What the check costs a loop, and
+   where it is left out, is in `docs/performance-attempts.md`.
 
 ## Checked and found sound (2026-12-14)
 

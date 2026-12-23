@@ -382,12 +382,12 @@ comparing them is an error. Equality (`= ≠`) is the opposite: defined for any
 two values, so mismatched types are simply unequal — see
 [Equality](#equality) for how it reads a container. `- * /` require Numbers;
 `and`/`or`/`not` require Bools; a type mismatch is an error, in both modes.
-`+` is the exception — see below. Division by zero is an error too. A
-result too large for a Number is not: it is an infinity (and `inf - inf` is
-NaN, which equals nothing, itself included), printed `inf` and `NaN` on its
-own and `null` inside a list or an object, since JSON has no way to spell
-either. A number *written* too large — in the source, or in text `json` reads
-— is an error.
+`+` is the exception — see below. Division by zero is an error too, and
+so is any result too large for a Number (past about 1.8 × 10³⁰⁸): `the result
+is not a finite number`. Every Number is finite, since JSON has no way to
+spell an infinity or a NaN. A number *written* too large — in the source, or
+in text `json` reads — is an error as well. A result too *small* for a Number
+is 0.
 
 "An error" here means what it means everywhere in this language: the frame
 ends and answers with an `Exception`, rather than the program stopping. See

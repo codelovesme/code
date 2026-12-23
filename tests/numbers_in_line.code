@@ -45,29 +45,6 @@ assert flag = true
 assert flag ≠ false
 assert [a] = [6]
 
-| A NaN: a number grown out of range, then subtracted from itself. It is
-| neither less, greater nor equal to anything — not even itself. (Compiled
-| code used to answer `≤` and `≥` true for it, the interpreter false.)
-big = 1
-loop
-    if big > big * 10, break
-    if big = big * 10, break
-    big = big * 10
-nan = big - big
-assert (nan = nan) = false
-assert nan ≠ nan
-assert (nan < 1) = false
-assert (nan > 1) = false
-assert (nan ≤ 1) = false
-assert (nan ≥ 1) = false
-| The same NaN held in a list, where it is a boxed value rather than a
-| plain number: still neither.
-held = [nan]
-assert (held[0] ≤ 1) = false
-assert (held[0] ≥ 1) = false
-assert (1 ≤ held[0]) = false
-assert (held[0] ≤ held[0]) = false
-
 | Booleans in line.
 yes = a > b
 no = a < b

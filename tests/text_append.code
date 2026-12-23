@@ -26,20 +26,6 @@ loop v over values
     expected += part
 assert s = expected
 assert s = "-0,0,1,-123,9007199254740992,9007199254740994,1000000000000000000000,0.1,"
-big = 1
-i = 0
-loop
-    if i = 1100, break
-    big = big * 2
-    i += 1
-nan = big - big
-assert "$nan" = "NaN"
-assert "$big" = "inf"
-negative = -big
-assert "$negative" = "-inf"
-s = ""
-s += "$nan,$big,$negative"
-assert s = "NaN,inf,-inf"
 
 | Every value kind, in both assignment spellings and in a handler's loop.
 Append { count, item ∈ Any } =>
