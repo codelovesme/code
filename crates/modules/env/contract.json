@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "file", "type": "String"}
+      ],
+      "result_class": "ConfigResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "file", "type": "String"},
+        {"wire_name": "names", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Get",
+      "fields": [
+        {"wire_name": "name", "type": "String"},
+        {"wire_name": "default", "type": "Any"}
+      ],
+      "result_class": "EnvResult",
+      "result_fields": [
+        {"wire_name": "name", "type": "String"},
+        {"wire_name": "value", "type": "Any"},
+        {"wire_name": "found", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Require",
+      "fields": [
+        {"wire_name": "name", "type": "String"}
+      ],
+      "result_class": "EnvResult",
+      "result_fields": [
+        {"wire_name": "name", "type": "String"},
+        {"wire_name": "value", "type": "Any"},
+        {"wire_name": "found", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Args",
+      "fields": [],
+      "result_class": "ArgsResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Array of String"}
+      ]
+    }
+  ]
+}

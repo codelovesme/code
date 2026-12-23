@@ -120,14 +120,17 @@ language suite's property to prove.
 Miss one of these and it half-exists:
 
 `src/module_install.rs` FIRST_PARTY · `.github/workflows/publish-modules.yml`
-(dogfood case + handlers case + `setup` alternation — there are no module
+(dogfood case + `setup` alternation — there are no module
 lists to edit any more: every matrix comes from the `plan` job, which reads
 `crates/modules/`, and a `cfg(target_arch = "wasm32")` dependency section in
 the module's Cargo.toml is what sends it to the wasm32 build — not `page.mjs`,
 which `math` does not have; `tests/first_party_modules.rs` holds the workflow
 to that) ·
 `tests/run_language_tests.rs` stem list + doc comment ·
-`crates/modules/<name>/README.md` · `README.md` (2 spots) ·
+`crates/modules/<name>/README.md` · `crates/modules/<name>/contract.json`
+(every handler, its fields and its answer: what `code check` holds programs
+to; the fixture run watches the module against it, `tests/support/contracts.rs`) ·
+`README.md` (2 spots) ·
 `docs/todo/community-modules.md` · `.github/workflows/ci.yml` services if it
 needs one · `tests/<name>_module.rs` integration test.
 

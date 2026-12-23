@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Start",
+      "fields": [
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "resize", "type": "String"}
+      ],
+      "result_class": "StartResult",
+      "result_fields": [
+        {"wire_name": "cols", "type": "Number"},
+        {"wire_name": "rows", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Draw",
+      "fields": [
+        {"wire_name": "rows", "type": "Array"},
+        {"wire_name": "overlays", "type": "Array of Object"},
+        {"wire_name": "cursor_row", "type": "Number"},
+        {"wire_name": "cursor_col", "type": "Number"}
+      ],
+      "result_class": "DrawResult",
+      "result_fields": [
+        {"wire_name": "rows", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Size",
+      "fields": [],
+      "result_class": "SizeResult",
+      "result_fields": [
+        {"wire_name": "cols", "type": "Number"},
+        {"wire_name": "rows", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Stop",
+      "fields": [],
+      "result_class": "StopResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    }
+  ]
+}

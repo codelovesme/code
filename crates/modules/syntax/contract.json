@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Highlight",
+      "fields": [
+        {"wire_name": "source", "type": "String"},
+        {"wire_name": "from", "type": "Number"},
+        {"wire_name": "until", "type": "Number"}
+      ],
+      "result_class": "Highlighted",
+      "result_fields": [
+        {"wire_name": "lines", "type": "Array"}
+      ]
+    }
+  ]
+}

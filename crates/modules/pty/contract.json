@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Open",
+      "fields": [
+        {"wire_name": "cols", "type": "Number"},
+        {"wire_name": "rows", "type": "Number"},
+        {"wire_name": "command", "type": "String"},
+        {"wire_name": "args", "type": "Array of String"},
+        {"wire_name": "cwd", "type": "String"},
+        {"wire_name": "env", "type": "Object"},
+        {"wire_name": "scrollback", "type": "Number"}
+      ],
+      "result_class": "TerminalOpened",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Type",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "name", "type": "String"},
+        {"wire_name": "text", "type": "String"}
+      ],
+      "result_class": "Typed",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "bytes", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Paste",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "text", "type": "String"}
+      ],
+      "result_class": "Pasted",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "bytes", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Mouse",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "kind", "type": "String"},
+        {"wire_name": "button", "type": "Number"},
+        {"wire_name": "row", "type": "Number"},
+        {"wire_name": "col", "type": "Number"},
+        {"wire_name": "mods", "type": "Array of String"}
+      ],
+      "result_class": "MouseSent",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "sent", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Write",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "data", "type": "String"}
+      ],
+      "result_class": "Written",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "bytes", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Resize",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "cols", "type": "Number"},
+        {"wire_name": "rows", "type": "Number"}
+      ],
+      "result_class": "Resized",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Screen",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "scroll", "type": "Number"}
+      ],
+      "result_class": "TerminalScreen",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "lines", "type": "Array"},
+        {"wire_name": "cursor_row", "type": "Number"},
+        {"wire_name": "cursor_col", "type": "Number"},
+        {"wire_name": "cursor_visible", "type": "Boolean"},
+        {"wire_name": "alive", "type": "Boolean"},
+        {"wire_name": "code", "type": "Number"},
+        {"wire_name": "scrolled", "type": "Number"},
+        {"wire_name": "title", "type": "String"},
+        {"wire_name": "alternate", "type": "Boolean"},
+        {"wire_name": "mouse", "type": "String"},
+        {"wire_name": "keys", "type": "String"}
+      ]
+    },
+    {
+      "name": "Close",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "result_class": "Closed",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"}
+      ]
+    }
+  ]
+}
