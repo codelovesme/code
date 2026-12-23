@@ -25,13 +25,14 @@ assert s.value = "{\n  \"a\": 1\n}"
 ## Handlers
 
 ```
-Parse     { text }            → ParseResult     { value }
-Stringify { value, pretty? }  → StringifyResult { value }
+Parse     { text, wide_as_text? }  → ParseResult     { value }
+Stringify { value, pretty? }       → StringifyResult { value }
 ```
 
 | Field | Kind | Default | Meaning |
 |---|---|---|---|
 | `Parse.text` | String | — | the JSON document. A missing or non-string `text`, or text that isn't valid JSON, comes back as an `Exception` naming the byte where reading stopped (see *Strict* below) |
+| `Parse.wide_as_text` | Boolean | `false` | what to do with a whole number no Number holds, such as the identifier `9007199254740993`: `false` answers an `Exception` naming it and its byte, `true` reads it as a String of its digits |
 | `Stringify.value` | any | `null` | the value to serialize — `Stringify { }` serializes `null` |
 | `Stringify.pretty` | Bool | `false` | `true` indents nested structure with two spaces; `false` is compact, byte-for-byte what `"$value"` produces |
 
@@ -91,8 +92,14 @@ The value model is JSON's, so there is one number type (`f64`).
   same rule interpolation follows.
 - `Parse` maps both `1` and `1.0` to the same value; there is no separate
   integer type to preserve.
-- No bignum: a value outside `f64`'s exact-integer range loses precision,
-  exactly as it would anywhere else in the language.
+- No bignum, and no quiet rounding of one: a whole number is read when a
+  Number holds it exactly, or writes it back in the same digits (so whatever
+  `Stringify` wrote is read again). Any other would become a different number,
+  and it is usually an identifier. With `wide_as_text = true` those, and only
+  those, arrive as Strings: the same field can then be a Number in one
+  document and a String in the next (label it `String ∪ Number`), and
+  `Stringify` writes a string where a number was read. A number with a
+  fraction or an exponent is rounded to the nearest, as everywhere.
 - No `NaN`/`Infinity`: JSON cannot spell them, so a non-finite number
   serializes as `null` rather than failing the whole document. `Parse` never
   produces one: a number too large to hold (`1e999`) is refused.

@@ -256,6 +256,13 @@ extern "C" {
     fn code_str(out: *mut CodeValue, s: *const c_char);
     fn code_str_owned(out: *mut CodeValue, s: *const c_char);
     fn code_json_parse(text: *const c_char, len: i64, out: *mut CodeValue) -> i64;
+    fn code_json_parse_whole(
+        text: *const c_char,
+        len: i64,
+        out: *mut CodeValue,
+        as_text: c_int,
+    ) -> i64;
+    fn code_number_kept(digits: *const c_char, len: i64, held: f64) -> c_int;
     fn code_json_text(out: *mut CodeValue, v: *const CodeValue, flags: c_int);
     fn code_bool(out: *mut CodeValue, b: c_int);
     fn code_null(out: *mut CodeValue);
@@ -355,6 +362,37 @@ pub fn json_parse(out: &mut CodeValue, text: &str) -> Result<(), usize> {
     } else {
         Err(at as usize)
     }
+}
+
+/// Why `json_parse_whole` read nothing.
+pub enum JsonRefusal {
+    /// Not JSON, from this byte on.
+    Malformed(usize),
+    /// The whole number at this byte is one no Number holds.
+    Wide(usize),
+}
+
+/// `json_parse` for text from anywhere: a whole number no Number holds is an
+/// identifier that would come out as another one, so it refuses the text, or
+/// arrives as a String of its digits when `wide_as_text`.
+pub fn json_parse_whole(
+    out: &mut CodeValue,
+    text: &str,
+    wide_as_text: bool,
+) -> Result<(), JsonRefusal> {
+    let (start, len) = (text.as_ptr().cast(), text.len() as i64);
+    match unsafe { code_json_parse_whole(start, len, out, c_int::from(wide_as_text)) } {
+        -1 => Ok(()),
+        at if at < 0 => Err(JsonRefusal::Wide((-2 - at) as usize)),
+        at => Err(JsonRefusal::Malformed(at as usize)),
+    }
+}
+
+/// Whether `held`, the nearest Number to the whole number `digits` spell (no
+/// sign), is still that number: exactly, or in the digits it is written back
+/// in.
+pub fn number_kept(digits: &str, held: f64) -> bool {
+    unsafe { code_number_kept(digits.as_ptr().cast(), digits.len() as i64, held) != 0 }
 }
 
 /// Write `v` as JSON text into `out`, through the runtime's writer: `pretty`

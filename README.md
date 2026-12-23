@@ -389,6 +389,14 @@ own and `null` inside a list or an object, since JSON has no way to spell
 either. A number *written* too large — in the source, or in text `json` reads
 — is an error.
 
+So is a whole number written in more digits than a Number keeps, which is
+about 16: `x = 9007199254740993` is refused, because the program would hold
+9007199254740992. An identifier that long is a String. In text it is `json`'s
+`Parse` that refuses it, or answers a String if asked. What is kept is a
+number held exactly, or written back in the same digits, so
+`1000000000000000000000000000000` is fine. A number with a point is
+approximate and is never refused for it.
+
 "An error" here means what it means everywhere in this language: the frame
 ends and answers with an `Exception`, rather than the program stopping. See
 [Errors](#errors).

@@ -582,6 +582,15 @@ pub fn tokenize(src: &str) -> Result<Lexed, Located> {
                     ),
                 ));
             }
+            if !text.contains('.') && !kept(&text, n) {
+                return Err(Located::at(
+                    start,
+                    format!(
+                        "a Number cannot hold {text} — the nearest it can is {n}; an identifier \
+                         is better written as a String, \"{text}\""
+                    ),
+                ));
+            }
             tokens.push(Token::Number(n));
             starts.push(start as u32);
             ends.push(i as u32);
@@ -654,6 +663,16 @@ pub fn tokenize(src: &str) -> Result<Lexed, Located> {
         starts,
         ends,
     })
+}
+
+/// Whether `n`, the nearest Number to the whole number `digits` spell, is
+/// still that number: exactly, or in the digits it is written back in. The
+/// second lets `1000…0` stand for a very large number, since there is no
+/// other way to write one here. Must match `runtime.c`'s `code_number_kept`.
+fn kept(digits: &str, n: f64) -> bool {
+    let digits = digits.trim_start_matches('0');
+    // Below 2^53 every one is held.
+    digits.len() < 16 || n.to_string() == digits || format!("{n:.0}") == digits
 }
 
 #[cfg(test)]

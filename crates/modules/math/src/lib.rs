@@ -26,6 +26,8 @@ mod rules {
         /// `text`, already known to be strict decimal, as the nearest
         /// number: the platform's own reader (the language's, in a page).
         fn decimal_number(&self, text: &str) -> Option<f64>;
+        /// Whether `held` is still the whole number `digits` spell.
+        fn kept(&self, digits: &str, held: f64) -> bool;
     }
 
     /// Why a class refused.
@@ -37,6 +39,7 @@ mod rules {
         NotFinite,
         ParseText,
         ParseDecimal,
+        ParseWide,
         SumArray,
         SumNumbers,
     }
@@ -52,6 +55,7 @@ mod rules {
             Refusal::NotFinite => [class, " result must be finite", "", ""],
             Refusal::ParseText => ["Parse requires a string 'text'", "", "", ""],
             Refusal::ParseDecimal => ["Parse requires decimal text", "", "", ""],
+            Refusal::ParseWide => ["Parse: a Number cannot hold that whole number", "", "", ""],
             Refusal::SumArray => ["Sum requires an array 'value'", "", "", ""],
             Refusal::SumNumbers => ["Sum requires an array of numbers", "", "", ""],
         };
@@ -102,7 +106,13 @@ mod rules {
             if !decimal(text) {
                 return Err(Refusal::ParseDecimal);
             }
-            particle.decimal_number(text).ok_or(Refusal::ParseDecimal)?
+            let held = particle.decimal_number(text).ok_or(Refusal::ParseDecimal)?;
+            let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+            let whole = digits.bytes().all(|b| b.is_ascii_digit());
+            if whole && !particle.kept(digits, held) {
+                return Err(Refusal::ParseWide);
+            }
+            held
         } else if class == "Sum" {
             let items = particle.numbers("value").ok_or(Refusal::SumArray)?;
             let mut sum = 0.0;
@@ -252,6 +262,9 @@ mod rule_tests {
         fn decimal_number(&self, text: &str) -> Option<f64> {
             text.parse().ok()
         }
+        fn kept(&self, digits: &str, held: f64) -> bool {
+            code_native::number_kept(digits, held)
+        }
     }
 
     fn refused(class: &str, particle: P) -> String {
@@ -399,6 +412,9 @@ mod handlers {
                 fn code_host_number_parse(text: *const u8, len: u32) -> f64;
             }
             Some(unsafe { code_host_number_parse(text.as_ptr(), text.len() as u32) })
+        }
+        fn kept(&self, digits: &str, held: f64) -> bool {
+            number_kept(digits, held)
         }
     }
 

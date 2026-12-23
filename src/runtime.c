@@ -3924,9 +3924,19 @@ typedef struct {
     const char *end;
     int failed;
     int depth;
+    /* What a whole number no Number holds is: one of the three below. */
+    int wide;
+    const char *refused; /* where the one refused starts */
 } JsonReader;
 
+enum {
+    WIDE_ROUNDED, /* the nearest Number: events and answers, all Numbers once */
+    WIDE_REFUSED,
+    WIDE_TEXT, /* a text of its digits */
+};
+
 static int json_value(JsonReader *r, CodeValue *out);
+static long long json_parse(const char *text, long long len, CodeValue *out, int wide);
 
 static void json_space(JsonReader *r) {
     while (r->at < r->end && (*r->at == ' ' || *r->at == '\t' || *r->at == '\n' || *r->at == '\r')) {
@@ -4240,9 +4250,11 @@ static int json_value(JsonReader *r, CodeValue *out) {
          * number is the one value whose end is not marked by a character of
          * its own. */
         const char *start = r->at;
+        int whole = 1;
         if (*r->at == '-') {
             r->at++;
         }
+        const char *digits = r->at;
         /* JSON's own number grammar: an integer part with no leading zero,
          * then a fraction and an exponent each with at least one digit. */
         if (r->at < r->end && *r->at == '0') {
@@ -4257,6 +4269,7 @@ static int json_value(JsonReader *r, CodeValue *out) {
         }
         if (r->at < r->end && *r->at == '.') {
             r->at++;
+            whole = 0;
             if (r->at >= r->end || *r->at < '0' || *r->at > '9') {
                 r->failed = 1;
                 return 0;
@@ -4267,6 +4280,7 @@ static int json_value(JsonReader *r, CodeValue *out) {
         }
         if (r->at < r->end && (*r->at == 'e' || *r->at == 'E')) {
             r->at++;
+            whole = 0;
             if (r->at < r->end && (*r->at == '+' || *r->at == '-')) {
                 r->at++;
             }
@@ -4279,6 +4293,16 @@ static int json_value(JsonReader *r, CodeValue *out) {
             }
         }
         double number = number_parse(start, (size_t)(r->at - start));
+        if (whole && r->wide != WIDE_ROUNDED
+            && !code_number_kept(digits, (long long)(r->at - digits), number)) {
+            if (r->wide == WIDE_TEXT) {
+                str_owned_n(out, start, (size_t)(r->at - start));
+                return 1;
+            }
+            r->refused = start;
+            r->failed = 1;
+            return 0;
+        }
         if (!__builtin_isfinite(number)) {
             /* `1e999`: grammatical, but no Number holds it, and an infinity
              * is not a value JSON has. Refused rather than turned into one. */
@@ -4670,10 +4694,22 @@ char *code_web_answer_text(void) { return code_web_answer_buf; }
  * the same reader the language uses, so one spelled by a page and one spelled
  * here agree. */
 long long code_json_parse(const char *text, long long len, CodeValue *out) {
+    return json_parse(text, len, out, WIDE_ROUNDED);
+}
+
+/* The same for text from anywhere, where a whole number no Number holds
+ * (`code_number_kept`) is an identifier about to become another one: a text
+ * of its digits when `as_text`, otherwise refused, answering -2 less the
+ * offset where it starts. */
+long long code_json_parse_whole(const char *text, long long len, CodeValue *out, int as_text) {
+    return json_parse(text, len, out, as_text ? WIDE_TEXT : WIDE_REFUSED);
+}
+
+static long long json_parse(const char *text, long long len, CodeValue *out, int wide) {
     if (!text || len < 0 || !out) {
         return 0;
     }
-    JsonReader reader = {text, text + len, 0, 0};
+    JsonReader reader = {text, text + len, 0, 0, wide, NULL};
     CodeValue value = {0};
     int read = json_value(&reader, &value) && !reader.failed;
     if (read) {
@@ -4682,6 +4718,9 @@ long long code_json_parse(const char *text, long long len, CodeValue *out) {
     }
     if (!read) {
         code_release(&value);
+        if (reader.refused) {
+            return -2 - (long long)(reader.refused - text);
+        }
         return (long long)(reader.at - text);
     }
     code_release(out);
@@ -5846,6 +5885,72 @@ void code_to_text(CodeValue *out, const CodeValue *v) {
     TextBuf t = {NULL, 0, 0};
     render_text(&t, v);
     finish_text(out, &t, 0);
+}
+
+/* Whether `held`, the nearest Number to the whole number `digits` spell (no
+ * sign), is still that number: exactly, or in the digits it is written back
+ * in. The second is what lets a text this runtime wrote be read again (2^60
+ * is written 1152921504606847000) and `1000…0` stand for a very large number;
+ * an identifier that fits neither would come out as another one. Must match
+ * lexer.rs's `kept`. */
+int code_number_kept(const char *digits, long long len, double held) {
+    while (len > 1 && *digits == '0') {
+        digits++;
+        len--;
+    }
+    if (len < 16) {
+        return 1; /* below 2^53: every one is held */
+    }
+    if (!__builtin_isfinite(held)) {
+        return 0;
+    }
+    if (held < 0) {
+        held = -held;
+    }
+    CodeValue text = {0};
+    TextBuf t = {NULL, 0, 0};
+    text_push_number(&t, held);
+    int same = t.len == (size_t)len && memcmp(t.buf, digits, t.len) == 0;
+    finish_text(&text, &t, 0);
+    code_release(&text);
+    if (same || held < 9007199254740992.0) {
+        return same;
+    }
+    /* All of it: 53 bits doubled as often as the exponent says, nine digits
+     * to a limb. The largest has 309. */
+    unsigned long long bits;
+    memcpy(&bits, &held, sizeof bits);
+    int doublings = (int)(bits >> 52) - 1075;
+    unsigned long long carry = (bits & 0xFFFFFFFFFFFFFULL) | 0x10000000000000ULL;
+    unsigned int limbs[36];
+    int count = 0;
+    for (; carry; carry /= 1000000000) {
+        limbs[count++] = (unsigned int)(carry % 1000000000);
+    }
+    while (doublings > 0) {
+        int step = doublings > 29 ? 29 : doublings;
+        doublings -= step;
+        for (int i = 0; i < count; i++) {
+            carry += (unsigned long long)limbs[i] << step;
+            limbs[i] = (unsigned int)(carry % 1000000000);
+            carry /= 1000000000;
+        }
+        if (carry) {
+            limbs[count++] = (unsigned int)carry;
+            carry = 0;
+        }
+    }
+    char exact[36 * 9];
+    char *end = exact + sizeof exact;
+    char *at = end;
+    for (int i = 0; i < count; i++) {
+        unsigned int limb = limbs[i];
+        /* Nine digits each, but none before the first of the last. */
+        for (int k = 0; k < 9 && (limb || i < count - 1); k++, limb /= 10) {
+            *--at = (char)('0' + limb % 10);
+        }
+    }
+    return end - at == len && memcmp(at, digits, (size_t)len) == 0;
 }
 
 /* ---- JSON text, for the `json` module -------------------------------------

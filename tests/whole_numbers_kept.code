@@ -1,0 +1,66 @@
+| A whole number written in the source or read from a text is the number the
+| program holds, or it is refused (fail_number_not_held.code). It is held
+| when it is exact, or written back in the same digits.
+link "native_modules/json.so" as json
+link "native_modules/math.so" as math
+
+last = 9007199254740992
+assert "$last" = "9007199254740992"
+| 2^60 exactly, and as it is written back.
+assert 1152921504606846976 = 1152921504606847000
+large = 1000000000000000000000000000000
+assert "$large" = "1000000000000000000000000000000"
+| A fraction is approximate, and known to be.
+assert 0.1000000000000000055 = 0.1
+assert 9007199254740993.0 = 9007199254740992
+
+| An identifier one more than a Number holds.
+text = "{\"id\": 9007199254740993, \"n\": -9007199254740993}"
+emit Parse { text = text } to json get refused
+assert refused ∈ Exception
+assert refused.source = "json"
+assert refused.message = "a Number cannot hold 9007199254740993 (byte 7); `wide_as_text = true` reads it as a String"
+emit Parse { text = text, wide_as_text = true } to json get { value as read }
+assert read = { id = "9007199254740993", n = "-9007199254740993" }
+
+| Every other number is a Number either way.
+rest = "[9007199254740992,1152921504606846976,1152921504606847000,1e23,9007199254740993.5,-0,12]"
+emit Parse { text = rest } to json get plain
+emit Parse { text = rest, wide_as_text = true } to json get asked
+assert plain ∈ ParseResult
+assert plain.value = asked.value
+assert plain.value[0] = 9007199254740992
+assert plain.value[1] = plain.value[2]
+emit Parse { text = "[1,-123456789012345678901234567890]" } to json get longer
+assert longer.message = "a Number cannot hold -123456789012345678901234567890 (byte 3); `wide_as_text = true` reads it as a String"
+| Past the largest Number too.
+huge = "9"
+loop time over [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    huge = huge + huge
+emit Parse { text = huge } to json get past
+assert past ∈ Exception
+emit Parse { text = huge, wide_as_text = true } to json get as_text
+assert as_text.value = huge
+| What is not JSON is told apart as before.
+emit Parse { text = "[1,]", wide_as_text = true } to json get broken
+assert broken.message = "invalid JSON at byte 3"
+
+| What `Stringify` wrote is read again.
+n = 1
+turns = 0
+loop
+    if turns = 300
+        break
+    emit Stringify { value = [n] } to json get { value as written }
+    emit Parse { text = written } to json get back
+    assert back.value[0] = n
+    n = n * 7
+    turns += 1
+
+emit Parse { text = "9007199254740993" } to math get inexact
+assert inexact ∈ Exception
+assert inexact.message = "Parse: a Number cannot hold that whole number"
+emit Parse { text = "-0009007199254740992" } to math get exact
+assert exact.value = -9007199254740992
+emit Parse { text = "9007199254740993e0" } to math get scientific
+assert scientific.value = 9007199254740992
