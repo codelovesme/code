@@ -23,6 +23,8 @@
         {"wire_name": "view_width", "type": "Number"},
         {"wire_name": "view_height", "type": "Number"},
         {"wire_name": "zoom", "type": "Number"},
+        {"wire_name": "middle_x", "type": "Number"},
+        {"wire_name": "middle_y", "type": "Number"},
         {"wire_name": "time", "type": "Number"},
         {"wire_name": "reason", "type": "String"}
       ]

@@ -117,7 +117,8 @@ photo's pixels, up to 32,768 a side) and stands whole in the middle of the
 element, `margin` CSS pixels from its edges; `commands` are in its coordinates
 and end at its edges. `above` is painted after them and may go beyond (handles,
 a frame). The answer's `zoom` is how many CSS pixels one of the board's units
-is, so a handle can be drawn the same size however close one looks.
+is, so a handle can be drawn the same size however close one looks; `middle_x`
+and `middle_y` are the place on the board in the middle of the element.
 
 `touch = { event, pen? = { stroke, line_width, erase? } }` makes the element
 answer fingers, a mouse and a pencil. Two fingers (or the wheel, with Ctrl to

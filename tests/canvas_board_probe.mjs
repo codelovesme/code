@@ -9,7 +9,9 @@ const check = (what, got, want) => {
     process.exit(1);
   }
 };
+// Until so many answers have come: a slow machine takes its time.
 const settle = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+const heard = async (many) => { for (let i = 0; i < 500 && fired.length < many; i++) await settle(10); };
 
 const calls = [];
 class Context {
@@ -49,7 +51,7 @@ const b64 = (s) => Buffer.from(s).toString("base64");
 check("a picture without a name", canvas({ _class: "Picture", image_base64: "" }).ok, false);
 canvas({ _class: "Picture", name: "photo", image_base64: b64("4000x2000"), then: "Ready" });
 canvas({ _class: "Picture", name: "words", image_base64: b64("words"), then: { _class: "Ready", mine: 1 } });
-await settle();
+await heard(2);
 const ready = fired.splice(0).sort((a, b) => Number(b.ok) - Number(a.ok));
 check("the picture's size", [ready[0].ok, ready[0].width, ready[0].height], [true, 4000, 2000]);
 check("no picture", ready[1], { _class: "Ready", mine: 1, name: "words", ok: false, reason: "unreadable" });
@@ -58,7 +60,7 @@ check("no picture", ready[1], { _class: "Ready", mine: 1, name: "words", ok: fal
 const live = (extra = {}) => ({ op: "group", layer: true, live: true, transform: [1, 0, 0, 1, 100, 0], commands: [{ op: "use", name: "ink" }], ...extra });
 const board = (touch, more = {}) => canvas({ _class: "Draw", into, density: 1, board: { width: 4000, height: 2000 }, touch, commands: [{ op: "picture", name: "photo" }, live()], ...more });
 const answer = board({ event: "Hand", pen: { stroke: "red", line_width: 20 } });
-check("how it stands", [answer.ok, answer.zoom, answer.view_width], [true, 0.1, 400]);
+check("how it stands", [answer.ok, answer.zoom, answer.view_width, answer.middle_x, answer.middle_y], [true, 0.1, 400, 2000, 1000]);
 check("the page does not move under a finger", sheet.style.touchAction, "none");
 
 // A line: heard of when it is finished, in the coordinates of its group.
@@ -85,6 +87,18 @@ canvas({ _class: "Keep", into, name: "ink", drop: 1 });
 calls.length = 0;
 board({ event: "Hand" });
 check("one taken back", [calls.some((c) => c[0] === "mix" && c[1] === "destination-out"), calls.some((c) => c[0] === "quadraticCurveTo")], [false, true]);
+
+// A line more costs one line: what is painted already stays on its sheet.
+for (let i = 0; i < 40; i++) canvas({ _class: "Keep", into, name: "ink", add: true, commands: [{ op: "poly", xy: [i, i, i + 1, i], stroke: "red" }] });
+board({ event: "Hand" });
+calls.length = 0;
+canvas({ _class: "Keep", into, name: "ink", add: true, commands: [{ op: "poly", xy: [7, 7, 8, 8], stroke: "red" }] });
+board({ event: "Hand" });
+check("only the new line is painted", calls.filter((c) => c[0] === "stroke").length, 1);
+canvas({ _class: "Keep", into, name: "ink", drop: 1 });
+calls.length = 0;
+board({ event: "Hand" });
+check("and all of them once one is taken back", calls.filter((c) => c[0] === "stroke").length, 41);
 
 // With no pen: a tap, and something dragged.
 sheet.send("pointerdown", 100, 200); sheet.send("pointerup", 102, 200);
@@ -119,11 +133,11 @@ const exif = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0, 58]), Buffer
 const plainDecode = globalThis.fetch;
 globalThis.fetch = async (url, options) => (url === "/photo.jpg" ? new Response(new Blob([Buffer.from("40x30 "), exif], { type: "image/jpeg" })) : plainDecode(url, options));
 canvas({ _class: "Picture", name: "phone", url: "/photo.jpg", then: "Ready" });
-await settle();
+await heard(1);
 check("a picture by its address", fired.splice(0)[0].ok, true);
 const file = async (more) => {
   canvas({ _class: "Export", into, width: 40, height: 200, like: "phone", then: "Made", commands: [{ op: "picture", name: "phone" }], ...more });
-  await settle(80);
+  await heard(1);
   const told = fired.splice(0)[0];
   return { told, bytes: told.ok ? Buffer.from(await ctx.files.get(told.handle).arrayBuffer()) : null };
 };

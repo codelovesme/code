@@ -396,7 +396,8 @@
     if (!b.drawing) b.points = null;
     render(b);
     const time = typeof globalThis.performance?.now === "function" ? globalThis.performance.now() : Date.now();
-    return result(true, { width, height, view_width: b.seenWidth, view_height: b.seenHeight, zoom: b.scale, time });
+    return result(true, { width, height, view_width: b.seenWidth, view_height: b.seenHeight, zoom: b.scale,
+      middle_x: (b.seenWidth / 2 - b.x) / b.scale, middle_y: (b.seenHeight / 2 - b.y) / b.scale, time });
   }
 
   function leaveBoard(canvas) {
@@ -404,10 +405,11 @@
     if (!b) return;
     b.on = false; b.touch = null; b.points = null; b.drawing = false;
     b.sheets = drop(b.sheets);
+    if (b.ink) { freeCanvas(b.ink.sheet); b.ink = null; }
     if (canvas.style) canvas.style.touchAction = "";
   }
 
-  const drop = (sheets) => { if (sheets) { freeCanvas(sheets.under); freeCanvas(sheets.own); } return null; };
+  const drop = (sheets) => { if (sheets) { freeCanvas(sheets.under); if (sheets.own) freeCanvas(sheets.own); } return null; };
 
   // How the board stands in the element: whole and in the middle, or closer,
   // and never further away than its own edges.
@@ -439,6 +441,32 @@
     ctx2d.restore();
   };
 
+  // A drawing grows a line at a time: what the live group's one kept drawing
+  // has painted already stays on a sheet, and only what is new is added, so
+  // the thousandth line costs what the first did. Null for any other group.
+  function inked(b, group, matrix, kept, budget) {
+    const one = group?.layer === true && group.alpha === undefined && group.commands?.length === 1 ? group.commands[0] : null;
+    if (one?.op !== "use" || one.transform || one.alpha !== undefined || one.layer) return null;
+    const list = kept?.get(String(one.name)) ?? [];
+    const key = JSON.stringify([matrix, group.transform, b.canvas.width, b.canvas.height, b.width, b.height, one.name]);
+    let ink = b.ink;
+    if (!ink || ink.key !== key || ink.count > list.length || (ink.count && ink.last !== list[ink.count - 1])) {
+      if (ink) freeCanvas(ink.sheet);
+      ink = b.ink = { key, count: 0, last: null, sheet: makeCanvas(b.canvas.width, b.canvas.height) };
+    }
+    if (ink.count < list.length) {
+      const to = ink.sheet.getContext("2d"), own = isMatrix(group.transform) ? times(matrix, group.transform) : matrix;
+      clipped(to, b, matrix, () => {
+        to.setTransform(...own);
+        const state = frameState(own);
+        for (const child of list.slice(ink.count)) paint(to, child, budget, 2, kept, state);
+      });
+      ink.count = list.length;
+      ink.last = list[ink.count - 1];
+    }
+    return ink.sheet;
+  }
+
   function render(b) {
     const canvas = b.canvas, matrix = place(b);
     const wide = Math.min(8192, Math.round(b.seenWidth * b.dots)), high = Math.min(8192, Math.round(b.seenHeight * b.dots));
@@ -451,23 +479,29 @@
     ctx2d.setTransform(1, 0, 0, 1, 0, 0);
     ctx2d.clearRect(0, 0, wide, high);
     const at = commands.findIndex((one) => one?.live === true && one.op === "group");
+    const ink = at < 0 ? null : inked(b, commands[at], matrix, kept, budget);
+    const under = at < 0 ? commands : commands.slice(0, at);
     if (b.points && b.points.length) {
       // Everything under the line and everything beside it is painted once;
       // each move of the finger then lays two sheets and one line.
       const group = at < 0 ? { commands: [] } : commands[at];
       const own = isMatrix(group.transform) ? times(matrix, group.transform) : matrix;
       if (!b.sheets) {
-        b.sheets = { under: makeCanvas(wide, high), own: makeCanvas(wide, high) };
-        clipped(b.sheets.under.getContext("2d"), b, matrix, (state) => all(b.sheets.under.getContext("2d"), at < 0 ? commands : commands.slice(0, at), state));
-        clipped(b.sheets.own.getContext("2d"), b, matrix, (state) => all(b.sheets.own.getContext("2d"), [{ op: "group", transform: group.transform, commands: group.commands }], state));
+        b.sheets = { under: makeCanvas(wide, high), own: ink ? null : makeCanvas(wide, high) };
+        clipped(b.sheets.under.getContext("2d"), b, matrix, (state) => all(b.sheets.under.getContext("2d"), under, state));
+        if (!ink) clipped(b.sheets.own.getContext("2d"), b, matrix, (state) => all(b.sheets.own.getContext("2d"), [{ op: "group", transform: group.transform, commands: group.commands }], state));
       }
       ctx2d.drawImage(b.sheets.under, 0, 0);
       const sheet = makeCanvas(wide, high), to = sheet.getContext("2d");
-      to.drawImage(b.sheets.own, 0, 0);
+      to.drawImage(ink ?? b.sheets.own, 0, 0);
       clipped(to, b, matrix, () => { to.setTransform(...own); all(to, [lineOf(b)], frameState(own)); });
       ctx2d.drawImage(sheet, 0, 0);
       freeCanvas(sheet);
       if (at >= 0) clipped(ctx2d, b, matrix, (state) => all(ctx2d, commands.slice(at + 1), state));
+    } else if (ink) {
+      clipped(ctx2d, b, matrix, (state) => all(ctx2d, under, state));
+      ctx2d.drawImage(ink, 0, 0);
+      clipped(ctx2d, b, matrix, (state) => all(ctx2d, commands.slice(at + 1), state));
     } else {
       clipped(ctx2d, b, matrix, (state) => all(ctx2d, commands, state));
     }
