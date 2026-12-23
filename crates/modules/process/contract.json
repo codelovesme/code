@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Run",
+      "fields": [
+        {"wire_name": "command", "type": "String"},
+        {"wire_name": "args", "type": "Array of String"},
+        {"wire_name": "cwd", "type": "String"},
+        {"wire_name": "env", "type": "Object"},
+        {"wire_name": "stdin", "type": "String"}
+      ],
+      "result_class": "RunResult",
+      "result_fields": [
+        {"wire_name": "code", "type": "Number"},
+        {"wire_name": "success", "type": "Boolean"},
+        {"wire_name": "stdout", "type": "String"},
+        {"wire_name": "stderr", "type": "String"}
+      ]
+    },
+    {
+      "name": "Spawn",
+      "fields": [
+        {"wire_name": "id", "type": "String"},
+        {"wire_name": "command", "type": "String"},
+        {"wire_name": "args", "type": "Array of String"},
+        {"wire_name": "cwd", "type": "String"},
+        {"wire_name": "env", "type": "Object"}
+      ],
+      "result_class": "SpawnResult",
+      "result_fields": [
+        {"wire_name": "id", "type": "String"},
+        {"wire_name": "pid", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Status",
+      "fields": [
+        {"wire_name": "id", "type": "String"}
+      ],
+      "result_class": "StatusResult",
+      "result_fields": [
+        {"wire_name": "id", "type": "String"},
+        {"wire_name": "alive", "type": "Boolean"},
+        {"wire_name": "code", "type": "Number"},
+        {"wire_name": "status", "type": "String"}
+      ]
+    },
+    {
+      "name": "Wait",
+      "fields": [
+        {"wire_name": "id", "type": "String"}
+      ],
+      "result_class": "StatusResult",
+      "result_fields": [
+        {"wire_name": "id", "type": "String"},
+        {"wire_name": "alive", "type": "Boolean"},
+        {"wire_name": "code", "type": "Number"},
+        {"wire_name": "status", "type": "String"}
+      ]
+    },
+    {
+      "name": "WaitFor",
+      "fields": [
+        {"wire_name": "id", "type": "String"}
+      ],
+      "result_class": "StatusResult",
+      "result_fields": [
+        {"wire_name": "id", "type": "String"},
+        {"wire_name": "alive", "type": "Boolean"},
+        {"wire_name": "code", "type": "Number"},
+        {"wire_name": "status", "type": "String"}
+      ]
+    },
+    {
+      "name": "Kill",
+      "fields": [
+        {"wire_name": "id", "type": "String"}
+      ],
+      "result_class": "KillResult",
+      "result_fields": [
+        {"wire_name": "id", "type": "String"},
+        {"wire_name": "killed", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "List",
+      "fields": [],
+      "result_class": "ProcessList",
+      "result_fields": [
+        {"wire_name": "processes", "type": "Array of Object"},
+        {"wire_name": "count", "type": "Number"}
+      ]
+    }
+  ]
+}

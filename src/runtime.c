@@ -367,7 +367,7 @@ _Noreturn void code_abort_failure(void) {
 }
 
 static void make_exception(CodeValue *out, const char *source, const char *message,
-                           const CodeValue *inner, const char *at);
+                           const CodeValue *inner, const char *at, const char *handler);
 
 /* What a landing block ends in *inside a handler*: the frame's result becomes
  * an `Exception`, and the flag is cleared so the caller carries on. The
@@ -377,10 +377,11 @@ static void make_exception(CodeValue *out, const char *source, const char *messa
  * the failure actually happened unwinds.
  *
  * `source` is "core" because that is the language's own name for what runs a
- * program's own statements; a module's exceptions name the module instead. */
-void code_take_failure(CodeValue *out) {
+ * program's own statements; a module's exceptions name the module instead.
+ * `handler` is the class of the handler whose frame this is. */
+void code_take_failure(CodeValue *out, const char *handler) {
     make_exception(out, "core", code_failed ? failure_message : "unknown runtime error", NULL,
-                   code_location);
+                   code_location, handler);
     code_location = NULL;
     code_failed = 0;
 }
@@ -2005,17 +2006,24 @@ static void code_make_result(CodeValue *out, const char *class_name, const CodeV
  * See docs/todo/errors-as-particles.md for the model. */
 void code_make_exception(CodeValue *out, const char *source, const char *message,
                          const CodeValue *inner) {
-    make_exception(out, source, message, inner, NULL);
+    make_exception(out, source, message, inner, NULL, NULL);
 }
 
-/* The same, with the statement that failed as `file:line:col` in a last field,
- * `at`, when the program's own code is what failed and its place is known.
- * Must match interpreter.rs's `exception`. */
+/* What a handler answers when it may not start: it is running too many times
+ * already. There is no statement of its own to point at. */
+void code_refuse_handler(CodeValue *out, const char *message, const char *handler) {
+    make_exception(out, "core", message, NULL, NULL, handler);
+}
+
+/* The same, saying where, when the program's own code is what failed: the
+ * statement as `file:line:col` in `at`, and the class of the handler it is in
+ * in `handler`. Last, and each only there when it is known. Must match
+ * interpreter.rs's `exception`. */
 static void make_exception(CodeValue *out, const char *source, const char *message,
-                           const CodeValue *inner, const char *at) {
-    const char *keys[5] = {"_class", "source", "message", "innerException", "at"};
-    _Alignas(8) char slots[5 * CODE_VALUE_SLOT_SIZE] = {0};
-    int count = at ? 5 : 4;
+                           const CodeValue *inner, const char *at, const char *handler) {
+    const char *keys[6] = {"_class", "source", "message", "innerException"};
+    _Alignas(8) char slots[6 * CODE_VALUE_SLOT_SIZE] = {0};
+    int count = 4;
     code_str(slot_at(slots, 0), "Exception");
     code_str_owned(slot_at(slots, 1), source);
     code_str_owned(slot_at(slots, 2), message);
@@ -2025,7 +2033,12 @@ static void make_exception(CodeValue *out, const char *source, const char *messa
         code_null(slot_at(slots, 3));
     }
     if (at) {
-        code_str_owned(slot_at(slots, 4), at);
+        keys[count] = "at";
+        code_str_owned(slot_at(slots, count++), at);
+    }
+    if (handler) {
+        keys[count] = "handler";
+        code_str_owned(slot_at(slots, count++), handler);
     }
     code_object(out, keys, slots, count);
     for (int i = 0; i < count; i++) {

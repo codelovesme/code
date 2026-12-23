@@ -900,7 +900,7 @@ fn cmd_check(args: Vec<String>) -> ExitCode {
             }
         };
     }
-    let diagnostics = code::diagnostics::check_handlers(&program);
+    let diagnostics = code::diagnostics::check_program(&program);
     let failed = code::diagnostics::has_errors(&diagnostics);
     println!(
         "{}",
@@ -1334,9 +1334,20 @@ fn render_handler(handler: &code::introspection::HandlerDescription, base: &str)
         output.push('\n');
     }
     output.push_str(&format!(
-        "{field_base}],\n{field_base}\"result_class\": {}\n{base}}}",
+        "{field_base}],\n{field_base}\"result_class\": {}",
         json_optional_string(&handler.result_class)
     ));
+    // Only a module's contract says either: left out, not null, elsewhere.
+    if handler.result_fields.is_some() {
+        output.push_str(&format!(
+            ",\n{field_base}\"result_fields\": {}",
+            json_optional_fields(&handler.result_fields)
+        ));
+    }
+    if handler.other_fields {
+        output.push_str(&format!(",\n{field_base}\"other_fields\": true"));
+    }
+    output.push_str(&format!("\n{base}}}"));
     output
 }
 

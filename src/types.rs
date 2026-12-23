@@ -82,12 +82,14 @@ impl Types {
     /// a name defined twice (or a predefined one defined again), and a type
     /// that reaches itself without going inside a value (`type A = A ∪
     /// String`), which no value could ever be checked against: asking would
-    /// never end. Both backends refuse such a program (`verify.rs`).
-    pub fn problem(program: &Program) -> Option<String> {
+    /// never end. Both backends refuse such a program (`verify.rs`). With the
+    /// name of the type it is about.
+    pub fn problem(program: &Program) -> Option<(String, String)> {
         if let Some(name) = Types::duplicates(program).first() {
-            return Some(format!(
+            let message = format!(
                 "type '{name}' is defined more than once — a type's name is the whole program's"
-            ));
+            );
+            return Some((message, name.to_string()));
         }
         let types = Types::of(program);
         let mut names: Vec<&String> = types.defs.keys().collect();
@@ -96,11 +98,12 @@ impl Types {
             types
                 .reaches_unguarded(&types.defs[name], name, &mut HashSet::new())
                 .then(|| {
-                    format!(
+                    let message = format!(
                         "type '{name}' is itself without anything around it — a type may \
                          contain itself only inside a list or an object, as an element's \
                          children are elements"
-                    )
+                    );
+                    (message, name.clone())
                 })
         })
     }

@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Load",
+      "fields": [
+        {"wire_name": "source", "type": "String"},
+        {"wire_name": "name", "type": "String"},
+        {"wire_name": "host", "type": "Boolean"}
+      ],
+      "result_class": "Loaded",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "version", "type": "Number"},
+        {"wire_name": "hash", "type": "String"}
+      ]
+    },
+    {
+      "name": "Check",
+      "fields": [
+        {"wire_name": "source", "type": "String"},
+        {"wire_name": "name", "type": "String"},
+        {"wire_name": "host", "type": "Boolean"}
+      ],
+      "result_class": "Checked",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "hash", "type": "String"},
+        {"wire_name": "modules", "type": "Array of String"},
+        {"wire_name": "offered", "type": "Array of String"},
+        {"wire_name": "missing", "type": "Array of String"},
+        {"wire_name": "stage", "type": "String"},
+        {"wire_name": "message", "type": "String"}
+      ]
+    },
+    {
+      "name": "Replace",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "source", "type": "String"},
+        {"wire_name": "name", "type": "String"},
+        {"wire_name": "version", "type": "Number"},
+        {"wire_name": "host", "type": "Boolean"}
+      ],
+      "result_class": "Replaced",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "version", "type": "Number"},
+        {"wire_name": "hash", "type": "String"}
+      ]
+    },
+    {
+      "name": "Send",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "particle", "type": "Any"}
+      ]
+    },
+    {
+      "name": "Stop",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "result_class": "Stopped",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "was", "type": "String"}
+      ]
+    },
+    {
+      "name": "Start",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "result_class": "Started",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "was", "type": "String"}
+      ]
+    },
+    {
+      "name": "Unload",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "result_class": "Unloaded",
+      "result_fields": [
+        {"wire_name": "existed", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Status",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "result_class": "Status",
+      "result_fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "name", "type": "String"},
+        {"wire_name": "version", "type": "Number"},
+        {"wire_name": "hash", "type": "String"},
+        {"wire_name": "state", "type": "String"},
+        {"wire_name": "busy", "type": "Boolean"},
+        {"wire_name": "modules", "type": "Array of String"},
+        {"wire_name": "calls", "type": "Number"},
+        {"wire_name": "failures", "type": "Number"},
+        {"wire_name": "errors", "type": "Array of Object"}
+      ]
+    },
+    {
+      "name": "Loaded",
+      "fields": [],
+      "result_class": "Programs",
+      "result_fields": [
+        {"wire_name": "items", "type": "Array of Object"}
+      ]
+    }
+  ]
+}

@@ -41,6 +41,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[cfg(feature = "install")]
+#[path = "support/contracts.rs"]
+mod contracts;
 #[path = "support/modules.rs"]
 mod modules;
 
@@ -127,6 +130,10 @@ fn code_fixtures_run_as_expected() {
         .min(fixtures.len());
     let chunk = fixtures.len().div_ceil(threads);
     let tmp_dir = &tmp_dir;
+    #[cfg(feature = "install")]
+    let known = &contracts::all();
+    #[cfg(feature = "install")]
+    let answered = &std::sync::Mutex::new(std::collections::BTreeSet::new());
     let mut failures: Vec<String> = std::thread::scope(|scope| {
         let handles: Vec<_> = fixtures
             .chunks(chunk)
@@ -146,6 +153,14 @@ fn code_fixtures_run_as_expected() {
                         // the code — with what `alias.rs` tells it — so each
                         // fixture is held to the same answers there too.
                         check_compile(name, path, *expect, tmp_dir, true, &mut mine);
+                        // And what it sent the modules and heard back is what
+                        // their contracts say.
+                        #[cfg(feature = "install")]
+                        if *expect != Expect::BuildOnly {
+                            let seen = contracts::watch(name, path, known, tmp_dir);
+                            mine.extend(seen.wrong);
+                            answered.lock().unwrap().extend(seen.answered);
+                        }
                     }
                     mine
                 })
@@ -157,6 +172,11 @@ fn code_fixtures_run_as_expected() {
             .collect()
     });
     failures.sort();
+    // Only the whole suite says what no fixture reaches.
+    #[cfg(feature = "install")]
+    if wanted.is_none() && cfg!(target_os = "linux") {
+        failures.extend(contracts::coverage(known, &answered.lock().unwrap()));
+    }
 
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
@@ -174,6 +194,7 @@ const UNIX_ONLY: &[&str] = if cfg!(windows) {
         "blob_fs.code",
         "git_config.code",
         "git_repo.code",
+        "module_answers.code",
         "process_run.code",
     ]
 } else {
@@ -260,6 +281,7 @@ fn build_native_dynamic_test_modules(tests_dir: &Path, wants: &dyn Fn(&str) -> b
         "cloud_drive",
         "localai",
         "interpreter",
+        "http_server",
         "net_server",
         "net_client",
         "dom",

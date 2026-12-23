@@ -1029,6 +1029,41 @@ Annotations do not insert runtime checks or coerce values. A dynamic particle
 still dispatches normally; operators and explicit `∈` tests act on its actual
 values.
 
+An emit to a linked module is checked the same way, against the module's own
+**contract**: the handlers it has, the fields each takes and their types, and
+the class and fields of the answer.
+
+```
+emit Pritn { value = "hello" } to term        | no handler 'Pritn' (try 'Print')
+emit Print { vlaue = "hello" } to term        | no field 'vlaue' (try 'value')
+emit Trim { value = 5 } to strings get r      | 'value' expects String
+emit Trim { value = s } to strings get { v }  | the answer has no 'v' (try 'value')
+```
+
+The contract comes with the module and is kept in `.code/lock.json`, so it is
+the one of the version installed. Every module published here has one. A
+module without one is not checked, and `code check` says so in one
+`unchecked-module` warning. The editor extension's language server does not
+look at these emits yet; `code check` does.
+
+It also reports everything `code run` and `code build` refuse before the first
+statement, whether they check or not, each at the name it is about. They stop
+at the first; `code check` lists them all:
+
+| `code` | Refused |
+|---|---|
+| `undefined-variable` | a name nothing visible here has been given |
+| `shadowed-name` | a `get`, a loop or a handler's field taking a name already in scope |
+| `unknown-target` | `emit … to name` where nothing is linked as `name` |
+| `no-base` | `emit … to base` in a file nothing links |
+| `duplicate-link` | a second `link … as name` |
+| `duplicate-handler` | a second handler for one class |
+| `type-definition` | a `type` defined twice, or that is itself with nothing around it |
+| `type-change` | a variable given a value of another type |
+
+A file that cannot be read as Code at all, or a `link` that leads nowhere, is
+one `load-error`, with the place in its message.
+
 **`code run` and `code build` make that same check first**, and refuse a
 program with an error that can be proven before it runs:
 
@@ -1222,15 +1257,17 @@ assert r.message = "division by zero"
 learn, because an `Exception` is an ordinary particle:
 
 ```
-Exception { source, message, innerException, at }
+Exception { source, message, innerException, at, handler }
 ```
 
 `source` names who could not do the work — `"core"` for the language's own
 failures, the module's own name for a module's. It is the one field worth
 branching on; `message` is prose for a person to read. `innerException`
 carries the failure underneath this one, or null. `at` is the statement in
-your own code that failed, as `"main.code:12:5"` (file, line, column) — worth
-putting beside `message` in a log. A module's own Exception has no `at`.
+your own code that failed, as `"main.code:12:5"` (file, line, column), and
+`handler` the class of the handler it is in — worth putting beside `message`
+in a log. A module's own Exception has neither. Passed on as it is, an
+`Exception` keeps the place where it first happened.
 
 **Receiving one is not itself an error.** There is no automatic propagation: if
 something you emitted to returns an `Exception` and you do not look, you carry
@@ -1404,7 +1441,12 @@ A module manifest may add versioned `capabilities` metadata:
     "configuration": {"handler": "Config", "fields": []},
     "timeouts": {"Send": 5000},
     "handler_contracts": [
-      {"name": "Send", "fields": [{"wire_name": "url", "type": "String"}], "result_class": "Response"}
+      {
+        "name": "Send",
+        "fields": [{"wire_name": "url", "type": "String"}],
+        "result_class": "Response",
+        "result_fields": [{"wire_name": "status", "type": "Number"}]
+      }
     ]
   }
 }
@@ -1415,6 +1457,16 @@ Installation copies this object and the manifest's explicit handler names into
 capability schema versions and malformed metadata fail the catalog command;
 older manifests without the optional object remain valid. Effects, timeouts,
 and native contracts are never guessed from a library's symbols or prose.
+
+`handler_contracts` is what `code check` holds emits to the module to, so it
+lists every handler and every field one reads. A `type` is written as a label
+is in the language (`Array of String`, `String ∪ Number`), and so is a
+`result_class` that is one of several. A handler that takes fields of any name
+says `"other_fields": true`, and a module that takes classes of any name (it
+carries them somewhere else) says `"other_classes": true` beside
+`handler_contracts`. A handler whose answer is not the module's own leaves
+`result_class` out. An `Exception` is every handler's to answer and is not
+written down.
 
 ### A name is a module
 

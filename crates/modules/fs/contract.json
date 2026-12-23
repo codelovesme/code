@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "base_path", "type": "String"}
+      ],
+      "result_class": "ConfigResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "base_path", "type": "String"}
+      ]
+    },
+    {
+      "name": "ReadFile",
+      "fields": [
+        {"wire_name": "path", "type": "String"}
+      ],
+      "result_class": "FileContent",
+      "result_fields": [
+        {"wire_name": "path", "type": "String"},
+        {"wire_name": "content", "type": "String"}
+      ]
+    },
+    {
+      "name": "WriteFile",
+      "fields": [
+        {"wire_name": "path", "type": "String"},
+        {"wire_name": "content", "type": "String"}
+      ],
+      "result_class": "WriteResult",
+      "result_fields": [
+        {"wire_name": "path", "type": "String"},
+        {"wire_name": "bytes", "type": "Number"}
+      ]
+    },
+    {
+      "name": "DeleteFile",
+      "fields": [
+        {"wire_name": "path", "type": "String"}
+      ],
+      "result_class": "DeleteResult",
+      "result_fields": [
+        {"wire_name": "path", "type": "String"},
+        {"wire_name": "existed", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "CreateDir",
+      "fields": [
+        {"wire_name": "path", "type": "String"}
+      ],
+      "result_class": "CreateDirResult",
+      "result_fields": [
+        {"wire_name": "path", "type": "String"}
+      ]
+    },
+    {
+      "name": "RemoveDir",
+      "fields": [
+        {"wire_name": "path", "type": "String"}
+      ],
+      "result_class": "RemoveDirResult",
+      "result_fields": [
+        {"wire_name": "path", "type": "String"},
+        {"wire_name": "existed", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "ListDir",
+      "fields": [
+        {"wire_name": "path", "type": "String"}
+      ],
+      "result_class": "DirListing",
+      "result_fields": [
+        {"wire_name": "path", "type": "String"},
+        {"wire_name": "entries", "type": "Array of Object"}
+      ]
+    },
+    {
+      "name": "Exists",
+      "fields": [
+        {"wire_name": "path", "type": "String"}
+      ],
+      "result_class": "ExistsResult",
+      "result_fields": [
+        {"wire_name": "path", "type": "String"},
+        {"wire_name": "exists", "type": "Boolean"},
+        {"wire_name": "is_file", "type": "Boolean"},
+        {"wire_name": "is_dir", "type": "Boolean"}
+      ]
+    }
+  ]
+}

@@ -18,6 +18,20 @@ pub struct HandlerDescription {
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     pub result_class: Option<String>,
+    /// The fields of the answer, by class above. Only a module's contract
+    /// carries them: a source handler's are read off its `return`s.
+    #[cfg_attr(
+        feature = "install",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub result_fields: Option<Vec<FieldDescription>>,
+    /// Whether it reads fields beyond `fields`, whatever they are called —
+    /// one that passes a particle on, say. Only a module's contract says so.
+    #[cfg_attr(
+        feature = "install",
+        serde(default, skip_serializing_if = "std::ops::Not::not")
+    )]
+    pub other_fields: bool,
 }
 
 /// One field in a handler's input particle.
@@ -180,6 +194,8 @@ fn direct_handlers(statements: &[Stmt]) -> Vec<HandlerDescription> {
                     })
                     .collect(),
                 result_class: result_class(body),
+                result_fields: None,
+                other_fields: false,
             }),
             _ => None,
         })
@@ -204,6 +220,8 @@ fn collect_handlers(statements: &[Stmt], handlers: &mut Vec<HandlerDescription>)
                     })
                     .collect(),
                 result_class: result_class(body),
+                result_fields: None,
+                other_fields: false,
             }),
             Stmt::Import { body, .. } => collect_handlers(body, handlers),
             _ => {}
@@ -303,6 +321,8 @@ mod tests {
                     type_name: Some("String".to_string()),
                 }],
                 result_class: Some("Greeting".to_string()),
+                result_fields: None,
+                other_fields: false,
             }]
         );
     }
