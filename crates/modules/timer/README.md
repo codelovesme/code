@@ -70,5 +70,5 @@ For wasm it is built as an archive linked into the program:
 cargo rustc --target wasm32-unknown-unknown --release --crate-type staticlib
 ```
 
-Its page half is in [`web/host.mjs`](../../../web/host.mjs), with every other
-browser module's.
+Its page half is [`page.mjs`](page.mjs); `code build --target wasm` writes it
+into the `host.mjs` beside the program.

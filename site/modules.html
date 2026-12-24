@@ -36,7 +36,7 @@ cd hello
   <details class="module-details">
     <summary>What is pinned?</summary>
     <p><code>.code/lock.json</code> records the installed version, release URL and SHA-256 fingerprint. The fingerprint is checked when downloading and loading the module. Keep the lockfile with your source; downloaded binaries live under <code>.code/modules/</code>.</p>
-    <p>These instructions use CLI and modules v2.41.1 together. Installing by name uses the CLI’s release, rather than silently following a newer module release. <a href="https://github.com/codelovesme/code/blob/v2.41.1/README.md#native-modules-by-name">Module resolution reference ↗</a></p>
+    <p>These instructions use CLI and modules v2.41.1 together. Installing by name uses the CLI’s release, rather than silently following a newer module release. <a href="reference/modules.html#native-modules-by-name">Module resolution reference →</a></p>
   </details>
   <p class="module-note">Prefer the browser first? The <a href="playground.html?example=hello_home#playground">three-line playground example</a> uses a supplied <code>console</code> callback, with no installation.</p>
 </section>
@@ -57,7 +57,7 @@ cd hello
     <pre class="codeblock"><code>__MODULE_SECOND__</code></pre>
     <p>Run <code>"$code_cli" run team.code --interpret</code> to print <code>hello, Lin</code>. The same <code>greeter.code</code> supplies the behavior; each caller keeps its own variables.</p>
   </details>
-  <p class="module-note">A source <code>link</code> makes handlers reachable through <code>this</code>. A native library uses an alias and receives particles at that alias. <a href="https://github.com/codelovesme/code/blob/v2.41.1/README.md#modules">Read the module boundary rules ↗</a></p>
+  <p class="module-note">A source <code>link</code> makes handlers reachable through <code>this</code>. A native library uses an alias and receives particles at that alias. <a href="reference/modules.html">Read the module boundary rules →</a></p>
 </section>
 
 <section class="module-section" id="targets">

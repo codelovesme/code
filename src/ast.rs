@@ -986,11 +986,11 @@ pub enum IsTest {
 }
 
 /// The six kinds a value can be — exactly JSON's, which is a commitment
-/// rather than a coincidence (see the README).
+/// rather than a coincidence (see docs/reference/values.md).
 ///
 /// Named as the error messages already name them, so the language has one
 /// vocabulary for a kind rather than two: what `is` tests, what a type
-/// mismatch reports, and what the README lists are the same six words.
+/// mismatch reports, and what the reference lists are the same six words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ValueKind {
     Number,

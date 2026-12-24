@@ -452,7 +452,7 @@ pub fn retain(v: &CodeValue) {
 ///
 /// Total is where this differs from the language, and deliberately. `.code`
 /// source treats a non-Object operand as an *error* (`"abc".length` fails,
-/// which the README states as a rule), and `runtime.c` still has a
+/// which the reference states as a rule), and `runtime.c` still has a
 /// `code_field` that does exactly that — for the compiler. It is not in
 /// `code_abi.h`, and this no longer calls it.
 ///

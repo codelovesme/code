@@ -190,8 +190,7 @@ for the fixture coverage (a new `buildonly_` fixture prefix in
   package registry to target, so that already *is* the C story, unchanged.
   Go, C#, and other languages remain open — nothing has been started for
   them, and each would need its own crate/package-equivalent when someone
-  actually needs one (see [no-language-documentation.md](no-language-documentation.md)
-  for a similar "written for the case that exists" scoping call).
+  actually needs one.
 
   `crates/code-native/vendor/{code_abi.h,runtime.c}` are verbatim copies of
   the `src/` files, guarded against drift by

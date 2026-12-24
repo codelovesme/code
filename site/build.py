@@ -19,6 +19,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+import reference
 from performance import render as render_performance
 from lessons import load_plan, outline, render_lesson, lesson_assets
 
@@ -336,6 +337,10 @@ def main() -> None:
                 "docs", f"{module['name']} — a module for Code",
                 f"Every handler of the {module['name']} module, the fields it takes and what it answers. {module['description']}".strip(),
             )
+    groups = reference.listed(repo_root)
+    for _, listed in groups:
+        for name, label, what in listed:
+            pages[f"reference/{name}"] = ("docs", f"{label} — the Code reference", what[0].upper() + what[1:].replace("`", ""))
     lesson_examples = []
     assets = lesson_assets(site_dir, home["code"], plan)
     for filename, (page, title, description) in pages.items():
@@ -344,6 +349,8 @@ def main() -> None:
         if filename in lesson_pages:
             content, variants = render_lesson(site_dir, plan, lesson_pages[filename], previews, assets, by_name)
             lesson_examples.extend(variants)
+        elif filename.startswith("reference/"):
+            content = reference.page(repo_root, filename.removeprefix("reference/"), groups)
         elif filename.startswith("modules/"):
             name = filename.removeprefix("modules/")
             content = (
@@ -393,6 +400,8 @@ def main() -> None:
                 f"__MODULE_{name}__": html.escape((site_dir / "module-examples" / path).read_text().strip())
                 for name, path in MODULE_SNIPPETS.items()
             })
+        if filename == "docs":
+            replacements["__REFERENCE__"] = reference.overview(groups)
         replacements['__LEARNING_PATH__'] = outline(plan, include_starter=False)
         replacements['__ROOT__'] = '../' * len(Path(filename).parent.parts)
         for placeholder, value in replacements.items():

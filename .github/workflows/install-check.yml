@@ -1,6 +1,6 @@
 # The path a new user takes, on each platform Code is released for
-# (ticket 383): the README's first steps as they are written there, then its
-# opening example run and built. Against
+# (ticket 383): the first steps as docs/reference/install.md has them, then a
+# program with two modules, run and built. Against
 # the published release, so it runs once a tag's release and modules are
 # both out: by hand (`gh workflow run install-check.yml -f platform=…`), or
 # after the module workflow of a tag finishes — Linux after a version's
@@ -55,12 +55,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            docs/reference
 
-      # What a reader copies from the README, from the README, on a machine
+      # What a reader copies from the page, from the page, on a machine
       # whose `code` is Visual Studio Code's and which has not been told
       # about ~/.local/bin.
-      - name: The README's first steps
+      - name: The first steps
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/editor" "$RUNNER_TEMP/first"
@@ -79,7 +81,7 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           cdlvsm install code --link
           code --version
-      - name: A new project, its modules, the README's first example
+      - name: A new project, its modules, a first program
         run: |
           set -euo pipefail
           mkdir demo && cd demo
@@ -134,7 +136,7 @@ jobs:
           $env:Path = "$bin;$env:Path"
           cdlvsm install code --link
           code --version
-      - name: A new project, its modules, the README's first example
+      - name: A new project, its modules, a first program
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true

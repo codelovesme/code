@@ -754,6 +754,18 @@ h1, h2, h3, p, .learning-path li > div { overflow-wrap: anywhere; }
 .module-doc h2 { font-size: 1.3rem; margin: 0 0 .6rem; }
 .module-doc pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 .6rem; padding: .7rem .9rem; border: 1px solid var(--border); border-radius: 8px; background: rgba(255, 255, 255, .03); }
 .module-doc p { margin: 0; }
+.reference-page { overflow-wrap: break-word; }
+.reference-page > * { max-width: 48rem; }
+.reference-page :is(h2, h3) { scroll-margin-top: 5rem; }
+.reference-page h2 { font-size: 1.45rem; margin: 2.6rem 0 .8rem; }
+.reference-page h3 { font-size: 1.15rem; margin: 2rem 0 .6rem; }
+.reference-page :is(p, ul, ol, pre, .module-table-wrap) { margin: 0 0 1rem; }
+.reference-page li { margin-bottom: .45rem; }
+.reference-page .module-table { min-width: 0; }
+.reference-page .module-table :is(th, td) { vertical-align: top; padding: .6rem .8rem; }
+.reference-page .section-links { justify-content: space-between; margin-top: 2.5rem; }
+.reference-page .reference-contents { display: flex; flex-wrap: wrap; gap: .35rem 1rem; list-style: none; padding: 0; }
+.reference-page .reference-note { color: var(--muted); font-size: .85rem; margin-bottom: .4rem; }
 .catalog-handlers { display: flex; flex-wrap: wrap; gap: .35rem; list-style: none; margin: 0; padding: 0; }
 .catalog-readme { font-size: .9rem; overflow-wrap: anywhere; }
 .catalog-readme pre { overflow-x: auto; }

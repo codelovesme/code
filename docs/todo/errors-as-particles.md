@@ -5,7 +5,7 @@ documented decision — `docs/todo/README.md` recorded `Exception`/catchable
 asserts as explicitly unported, on the reasoning that they meant a try/catch
 design. They did not: a failed frame simply *returns* an `Exception`, and `∈`
 already tests it. That text is struck, and the root README now has an
-[Errors](../../README.md#errors) section documenting the model as it stands.
+[Errors](../reference/errors.md) section documenting the model as it stands.
 
 The phases below are kept as the record of how it was built and what was
 decided along the way. What is still open is at the foot of the file.

@@ -9480,7 +9480,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
             // A module with no handler at all answers null to everything —
             // the same answer a consumer gets when nothing matches, which is
-            // not an error (see the README's handler rules).
+            // not an error (see docs/reference/handlers.md).
             None => {
                 self.builder
                     .build_call(self.fn_null, &[out.into()], "")

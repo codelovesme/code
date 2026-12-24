@@ -753,7 +753,7 @@ impl<'a> Parser<'a> {
     /// after it, so they take a comma — the same comma that separates two
     /// statements written on one line. That is what keeps the guard run
     /// writable, and with no `else` in the language a run of guards *is* the
-    /// multi-way conditional (see the README).
+    /// multi-way conditional (see docs/reference/control-flow.md).
     fn block(&mut self, after_arrow: bool) -> Result<Body, String> {
         let same_line = if matches!(self.peek(), Token::Comma) {
             self.advance();
@@ -857,7 +857,7 @@ impl<'a> Parser<'a> {
             Token::Dedent if self.block_depth > 0 => Ok(()),
             // `else` lands here rather than at the start of a statement,
             // because the dedent it follows has already closed the `if` body.
-            // Worth naming for the same reason the others are: the README
+            // Worth naming for the same reason the others are: the reference
             // says to write a second `if`, and nothing at the point of the
             // mistake said so.
             Token::Ident(name) if name == "else" => {
@@ -1381,10 +1381,10 @@ fn refuse_repeated_field(fields: &[(FieldKey, Expr)]) -> Result<(), String> {
 /// The message for a word that names a construct this language does not
 /// have, or `None` for an ordinary identifier.
 ///
-/// These are the absences `README.md` lists under "What the language
-/// deliberately does not have" — argued for there, and until now answered at
+/// These are the absences `docs/reference/left-out.md` lists under "What the
+/// language deliberately does not have" — argued for there, and until now answered at
 /// the point of use by a message about a missing `=`. Someone who reads the
-/// README start to finish is well served; someone who scaffolds a project and
+/// reference start to finish is well served; someone who scaffolds a project and
 /// starts typing was told they mistyped an assignment.
 ///
 /// A list of English words in a parser is a real if small ugliness. It is the

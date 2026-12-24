@@ -4,7 +4,7 @@ Guidance for AI agents (Codex, Claude Code, anything else) working in this
 repository. Read this before touching anything; it is the accumulated cost of
 several long sessions, and most of it is not derivable from the source.
 
-`README.md` documents the language. This file documents *working on* it.
+`docs/reference/` documents the language. This file documents *working on* it.
 
 ---
 
@@ -130,7 +130,7 @@ to that) ·
 `crates/modules/<name>/README.md` · `crates/modules/<name>/contract.json`
 (every handler, its fields and its answer: what `code check` holds programs
 to; the fixture run watches the module against it, `tests/support/contracts.rs`) ·
-`README.md` (2 spots) ·
+`docs/reference/modules.md` (its table; `tests/reference.rs` holds it to that) ·
 `docs/todo/community-modules.md` · `.github/workflows/ci.yml` services if it
 needs one · `tests/<name>_module.rs` integration test.
 
@@ -346,7 +346,7 @@ destinations even when one is reconfigured.
 
 A bare `loop { }` pins a core (measured, both modes) because the host drain
 returns instantly when nothing is queued. **Do NOT "fix" this in the runtime.**
-`README.md` states as a design position that *waiting is the module's job, never
+`docs/reference/writing-modules.md` states as a design position that *waiting is the module's job, never
 the runtime's*. A runtime backoff was added once and had to be reverted.
 `Listen` joining its accept thread does not work either — measured: CPU 0% but
 every request 504s, because the program parks inside `code_module_dispatch` and
@@ -759,7 +759,7 @@ bug in the analysis.
 
 ## The one rule (v3: #243, with #199, #241, #242, #244)
 
-The rule and its table are at the head of README's *Data types*; each row has
+The rule and its table are at the head of *Data types* in `docs/reference/types.md`; each row has
 a fixture (`rule_*`, `fail_rule_*`, `*type_closed*`). Where it is applied:
 
 - **What a type holds** is one question asked in three places, which have to
@@ -1034,7 +1034,7 @@ each other's way:
   clean and pushed, so a conflict means the other agent is mid-flight.
 - Prefer many small pushed commits over one long-running dirty tree. A dirty
   tree is invisible to the other agent; a pushed commit is not.
-- If you must touch a shared file (`README.md`, `runtime.c`, the lexer), do it
+- If you must touch a shared file (`docs/reference/`, `runtime.c`, the lexer), do it
   in its own commit, push immediately, and say so.
 - `crates/modules/*` are naturally separable — two agents on two different
   modules will not collide.

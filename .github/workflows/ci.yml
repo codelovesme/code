@@ -247,7 +247,7 @@ jobs:
             (cd "crates/modules/$m" && cargo build --release)
           done
 
-      - name: README example, interpreted
+      - name: A first program, interpreted
         run: |
           mkdir demo
           cp crates/modules/arrays/target/release/arrays.dll demo/arrays.so
@@ -275,7 +275,7 @@ jobs:
       - name: Build code
         run: cargo build -p code
 
-      - name: README example, built
+      - name: A first program, built
         run: |
           cd demo
           ../target/debug/code.exe build main.code

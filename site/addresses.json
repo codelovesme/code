@@ -13,7 +13,22 @@
     "catalog.html",
     "execution.html",
     "memory.html",
-    "compare.html"
+    "compare.html",
+    "reference/install.html",
+    "reference/command.html",
+    "reference/values.html",
+    "reference/names.html",
+    "reference/operators.html",
+    "reference/control-flow.html",
+    "reference/particles.html",
+    "reference/types.html",
+    "reference/handlers.html",
+    "reference/errors.html",
+    "reference/left-out.html",
+    "reference/modules.html",
+    "reference/hosting.html",
+    "reference/writing-modules.html",
+    "reference/output-modes.html"
   ],
   "moved": {}
 }

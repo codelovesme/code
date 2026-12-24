@@ -231,7 +231,7 @@ jobs:
           files: "*.tar.gz"
           # Before the generated list: whoever lands here first sees 400 files.
           body: |
-            **Install or upgrade** on Linux ([macOS and the first program](https://github.com/codelovesme/code#running-it)):
+            **Install or upgrade** on Linux ([macOS and the first program](https://github.com/codelovesme/code/blob/main/docs/reference/install.md)):
 
             ```sh
             curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh && ~/.local/bin/cdlvsm install code
