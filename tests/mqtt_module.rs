@@ -22,7 +22,7 @@
 #[path = "support/modules.rs"]
 mod modules;
 
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -102,6 +102,8 @@ fn publish_body(topic: &str, payload: &[u8]) -> Vec<u8> {
 struct Seen {
     will: Option<(String, String, bool)>,
     said_goodbye: bool,
+    /// Still there after its DISCONNECT, for the broker to close.
+    stayed: bool,
 }
 
 type Log = Arc<Mutex<Vec<Seen>>>;
@@ -144,6 +146,7 @@ fn serve(mut s: TcpStream, log: Log) {
                 seen.push(Seen {
                     will: connect_will(&body),
                     said_goodbye: false,
+                    stayed: false,
                 });
                 mine = Some(seen.len() - 1);
                 drop(seen);
@@ -174,8 +177,17 @@ fn serve(mut s: TcpStream, log: Log) {
             }
             12 => write_packet(&mut s, 0xD0, &[]),
             14 => {
+                // Nothing comes after a DISCONNECT: a read that waits in
+                // vain is a client still there, one that ends at once is a
+                // client that hung up first.
+                s.set_read_timeout(Some(Duration::from_millis(100))).ok();
+                let stayed = s.read(&mut [0u8; 1]).is_err_and(|e| {
+                    matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
+                });
                 if let Some(i) = mine {
-                    log.lock().unwrap()[i].said_goodbye = true;
+                    let mut seen = log.lock().unwrap();
+                    seen[i].said_goodbye = true;
+                    seen[i].stayed = stayed;
                 }
                 return;
             }
@@ -382,15 +394,18 @@ fn a_will_rides_on_every_connect_and_a_replaced_one_is_never_left_behind() {
             vec![
                 Seen {
                     will: will(false),
-                    said_goodbye: true
+                    said_goodbye: true,
+                    stayed: true
                 },
                 Seen {
                     will: will(true),
-                    said_goodbye: true
+                    said_goodbye: true,
+                    stayed: true
                 },
                 Seen {
                     will: None,
-                    said_goodbye: true
+                    said_goodbye: true,
+                    stayed: true
                 },
             ],
             "{mode}: each connection's will, and a DISCONNECT before the next"
