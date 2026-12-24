@@ -1,0 +1,32 @@
+| `\r`, and `\u{…}` for a character by its code point.
+line = "a\rb"
+assert line[0] = "a"
+assert line[1] = "\r"
+assert line[2] = "b"
+assert line[3] = null
+assert line ≠ "a\nb"
+
+assert "\u{41}" = "A"
+assert "\u{e9}\u{E9}" = "éé"
+assert "caf\u{0000e9}" = "café"
+
+| One character, however many bytes.
+face = "\u{1F600}"
+assert face[0] = face
+assert face[1] = null
+assert face = "😀"
+
+| Beside a name, and in one.
+who = "ada"
+assert "\u{201c}$who\u{201d}\r\n" = "“" + who + "”" + "\r" + "\n"
+o = { "\u{61}b" = 1 }
+assert o.ab = 1
+
+| Inside a list it is JSON, whatever it was written as.
+parts = ["a\rb"]
+assert "$parts" = "[\"a\\rb\"]"
+
+| `strings` counts it as one too.
+link "native_modules/strings.so" as strings
+emit Length { value = "\u{1F600}\r" } to strings get n
+assert n.value = 2

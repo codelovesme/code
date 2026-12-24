@@ -32,7 +32,7 @@
       "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.code" } },
       "endCaptures": { "0": { "name": "punctuation.definition.string.end.code" } },
       "patterns": [
-        { "name": "constant.character.escape.code", "match": "\\\\." },
+        { "name": "constant.character.escape.code", "match": "\\\\(u\\{[0-9a-fA-F]{1,6}\\}|[^u])" },
         {
           "comment": "`$name` and `$name.field` splice a value in.",
           "name": "variable.other.interpolation.code",

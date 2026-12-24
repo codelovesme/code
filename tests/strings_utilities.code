@@ -206,3 +206,29 @@ emit Join { value = ["x", 2], separator = "" } to s get r101
 assert r101 = { _class = "Exception", source = "strings", message = "Join requires an array of strings", innerException = null }
 emit Contains { value = "recovered", search = "cover" } to s get r102
 assert r102 = { _class = "ContainsResult", value = true }
+emit Compare { value = "apple", other = "banana" } to s get c1
+assert c1 = CompareResult { value = -1 }
+emit Compare { value = "banana", other = "apple" } to s get c2
+assert c2.value = 1
+emit Compare { value = "same", other = "same" } to s get c3
+assert c3.value = 0
+| Text order: `1` comes before `9`.
+emit Compare { value = "10", other = "9" } to s get c4
+assert c4.value = -1
+emit Compare { value = "", other = "a" } to s get c5
+assert c5.value = -1
+emit Compare { value = "Zoe", other = "adam" } to s get c6
+assert c6.value = -1
+emit Compare { value = "Zoe", other = "adam", ignore_case = true } to s get c7
+assert c7.value = 1
+emit Compare { value = "ÉTÉ", other = "été", ignore_case = true } to s get c8
+assert c8.value = 0
+| By scalar, where UTF-16 order would say the other.
+emit Compare { value = "\u{FF61}", other = "\u{1F600}" } to s get c9
+assert c9.value = -1
+emit Compare { value = 10, other = "9" } to s get c10
+assert c10.message = "Compare requires a string 'value'"
+emit Compare { value = "10" } to s get c11
+assert c11.message = "Compare requires a string 'other' field"
+emit Compare { value = "a", other = "b", ignore_case = 1 } to s get c12
+assert c12.message = "Compare requires a boolean 'ignore_case' field"

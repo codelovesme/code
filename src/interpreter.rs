@@ -2666,11 +2666,18 @@ fn apply_binop(op: BinOp, l: &Value, r: &Value) -> Result<Value, String> {
     // these values" for the very same program. Both now say the same thing,
     // and `tests/message_parity.rs` keeps it that way.
     result.ok_or_else(|| {
+        let ordering = matches!(op, BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge);
         format!(
-            "cannot apply '{}' to {} and {}",
+            "cannot apply '{}' to {} and {}{}",
             op.symbol(),
             a_type_name(l),
-            a_type_name(r)
+            a_type_name(r),
+            match (l, r) {
+                (Value::Str(_), Value::Str(_)) if ordering => {
+                    " — to order two texts, use Compare of the strings module"
+                }
+                _ => "",
+            }
         )
     })
 }

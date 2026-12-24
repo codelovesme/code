@@ -1,0 +1,14 @@
+| `strings`' Compare and `arrays`' Sort put texts in one order.
+link "native_modules/arrays.so" as arrays
+link "native_modules/strings.so" as strings
+
+names = ["banana", "", "Zoe", "10", "9", "é", "e", "apple", "\u{1F600}", "\u{FF61}", "zoe", "apple", "a\rb", "a"]
+emit Sort { value = names } to arrays get sorted
+same = 0
+loop i, name over sorted.value
+    if i = 0, continue
+    emit Compare { value = sorted.value[i - 1], other = name } to strings get order
+    assert order.value ≤ 0
+    if order.value = 0, same += 1
+    assert (order.value = 0) = (sorted.value[i - 1] = name)
+assert same = 1

@@ -473,6 +473,7 @@ pub fn tokenize(src: &str) -> Result<Lexed, Located> {
                         match chars.get(i) {
                             Some('n') => s.push('\n'),
                             Some('t') => s.push('\t'),
+                            Some('r') => s.push('\r'),
                             Some('"') => s.push('"'),
                             Some('\\') => s.push('\\'),
                             // The one escape that exists only because `$` is
@@ -480,10 +481,19 @@ pub fn tokenize(src: &str) -> Result<Lexed, Located> {
                             // literal dollar would be unwritable, not merely
                             // awkward (`"costs $5"` would be a lex error).
                             Some('$') => s.push('$'),
+                            Some('u') => {
+                                let (character, last) = code_point(&chars, i)
+                                    .map_err(|message| Located::at(i - 1, message))?;
+                                s.push(character);
+                                i = last;
+                            }
                             Some(other) => {
                                 return Err(Located::at(
                                     i - 1,
-                                    format!("unknown escape '\\{other}'"),
+                                    format!(
+                                        "unknown escape '\\{other}' — a string has \\n, \\t, \\r, \
+                                         \\\", \\\\, \\$ and \\u{{…}}"
+                                    ),
                                 ))
                             }
                             None => return Err(Located::at(start, "unterminated string literal")),
@@ -656,6 +666,35 @@ pub fn tokenize(src: &str) -> Result<Lexed, Located> {
     })
 }
 
+/// The character a `\u{…}` stands for, and where its `}` is; `at` is its `u`.
+fn code_point(chars: &[char], at: usize) -> Result<(char, usize), String> {
+    let shape = "write a character by its code point as '\\u{…}', one to six hex digits, like \
+                 '\\u{e9}' for é";
+    let digits: String = match chars.get(at + 1) {
+        Some('{') => {
+            let digits = chars[at + 2..].iter();
+            digits.take_while(|c| c.is_ascii_hexdigit()).collect()
+        }
+        _ => return Err(shape.to_string()),
+    };
+    let last = at + 2 + digits.len();
+    if chars.get(last) != Some(&'}') || !(1..=6).contains(&digits.len()) {
+        return Err(shape.to_string());
+    }
+    let number = u32::from_str_radix(&digits, 16).map_err(|e| e.to_string())?;
+    match char::from_u32(number) {
+        Some('\0') => Err("a string cannot hold '\\u{0}' — a text ends at its first zero".into()),
+        Some(character) => Ok((character, last)),
+        None if number > 0x10FFFF => Err(format!(
+            "'\\u{{{digits}}}' is no character — the last one is '\\u{{10FFFF}}'"
+        )),
+        None => Err(format!(
+            "'\\u{{{digits}}}' is no character but half of a pair, as JSON and JavaScript write \
+             one past FFFF — write the whole character's own code point"
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -698,6 +737,40 @@ mod tests {
 
     /// A line that closes past one open level but lands on none of them is
     /// refused rather than guessed at.
+    #[test]
+    fn a_code_point_that_is_no_character_is_refused_with_the_reason() {
+        for (text, reason) in [
+            ("\\u{D800}", "half of a pair"),
+            ("\\u{110000}", "the last one is"),
+            ("\\u{0}", "ends at its first zero"),
+            ("\\u{}", "one to six hex digits"),
+            ("\\u{1234567}", "one to six hex digits"),
+            ("\\u{41", "one to six hex digits"),
+            ("\\u0041", "one to six hex digits"),
+            ("\\x41", "unknown escape"),
+        ] {
+            let Err(err) = tokenize(&format!("a = \"é{text}\"")) else {
+                panic!("{text} must be refused");
+            };
+            assert!(err.msg.contains(reason), "{text}: {}", err.msg);
+            assert_eq!(err.at, Some(6), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_written_string_reads_back() {
+        let text = "a\r\n\t\"\\$ é \u{1}\u{7f}😀";
+        let source = crate::ast::written(text);
+        assert!(
+            source.contains("\\r") && source.contains("\\u{1}"),
+            "{source}"
+        );
+        assert_eq!(
+            tokenize(&source).unwrap().tokens[0],
+            Token::Str(text.into())
+        );
+    }
+
     #[test]
     fn an_indentation_matching_no_open_block_is_refused() {
         let Err(err) = tokenize("if a\n        assert b\n    assert c\n") else {
