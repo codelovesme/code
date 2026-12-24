@@ -57,7 +57,7 @@ fn start(dir: &Path, mode: &str, source: &Path, exe_name: &str) -> Child {
             .arg(source)
             .current_dir(dir)
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::inherit())
             .spawn()
             .expect("spawn code run")
     } else {
@@ -66,7 +66,7 @@ fn start(dir: &Path, mode: &str, source: &Path, exe_name: &str) -> Child {
         Command::new(&exe)
             .current_dir(dir)
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::inherit())
             .spawn()
             .expect("spawn the compiled program")
     }
@@ -92,12 +92,16 @@ fn run_to_end(dir: &Path, mode: &str, source: &Path, exe_name: &str) -> bool {
 }
 
 /// Wait until something is listening on `port`, so a client never races the
-/// server's `Listen`.
-fn await_listening(port: u16) {
+/// server's `Listen`. A server that ended instead is said so: its own words
+/// are on stderr, just above.
+fn await_listening(port: u16, server: &mut Child) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while Instant::now() < deadline {
         if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
             return;
+        }
+        if let Some(status) = server.try_wait().expect("poll the server") {
+            panic!("the server for port {port} ended before it listened: {status}");
         }
         thread::sleep(Duration::from_millis(50));
     }
@@ -151,7 +155,7 @@ assert l.ok
         .expect("write the server");
 
         let mut child = start(&dir, mode, &server, &format!("server-{mode}"));
-        await_listening(port);
+        await_listening(port, &mut child);
 
         // The good path: the token survives, the app segment arrives, the
         // inner particle is dispatched by its own class, and the nested answer
@@ -287,7 +291,7 @@ assert l.ok
         .expect("write the server");
 
         let mut child = start(&dir, mode, &server, &format!("server-{mode}"));
-        await_listening(port);
+        await_listening(port, &mut child);
         let pid = child.id();
 
         // Idle at nothing. Asserted as a fraction of wall time with a wide
@@ -395,7 +399,7 @@ assert l.ok
     .expect("write the server");
 
     let mut child = start(&dir, "run", &server, "server");
-    await_listening(port);
+    await_listening(port, &mut child);
 
     // Compiled once, run many times over: each sender asserts on its own
     // number coming back, so a crossed answer fails the run.
@@ -489,7 +493,7 @@ assert l.ok
     .expect("write the server");
 
     let mut child = start(&dir, "run", &server, "server-stalled");
-    await_listening(port);
+    await_listening(port, &mut child);
 
     // Connect and say nothing, holding it open for longer than the test.
     let _stalled = TcpStream::connect(("127.0.0.1", port)).expect("open a stalled connection");
@@ -609,7 +613,7 @@ assert l.ok
         .expect("write the base");
 
         let mut child = start(&dir, mode, &base, &format!("base-{mode}"));
-        await_listening(port);
+        await_listening(port, &mut child);
 
         let client = dir.join(format!("client-{mode}.code"));
         fs::write(
