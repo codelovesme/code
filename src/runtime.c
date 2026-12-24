@@ -3353,6 +3353,12 @@ static long long module_row(const CodeValue *address) {
         fail("expected a module address (from a 'link' inside a handler)");
         return -1;
     }
+    if (code_list_len(address) == 0) {
+        /* What `link "file" as name` binds (`interpreter.rs` says the same). */
+        fail("expected a module address (from a 'link' inside a handler), found an empty object "
+             "— a linked .code file's handlers are this program's own: send to `this`");
+        return -1;
+    }
     const CodeValue *row = find_field(address, CODE_MODULE_FIELD);
     if (!row || row->tag != CODE_NUMBER || row->number < 0) {
         fail("expected a module address (from a 'link' inside a handler)");

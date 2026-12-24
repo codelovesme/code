@@ -639,7 +639,7 @@ mod compile {
             // `<prefix>_code_module_dispatch` pull the archive member in.
             let mut static_modules: Vec<&str> = Vec::new();
             let mut prefixes: Vec<(&str, &str)> = Vec::new();
-            for stmt in &program.statements {
+            for stmt in program.native_links() {
                 if let Stmt::ImportNative {
                     path,
                     alias,

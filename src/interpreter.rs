@@ -102,6 +102,12 @@ fn address_row(value: &Value) -> Result<usize, String> {
     };
     match fields.iter().find(|(k, _)| k == MODULE_FIELD) {
         Some((_, Value::Number(n))) if *n >= 0.0 && n.fract() == 0.0 => Ok(*n as usize),
+        // What `link "file" as name` binds (`runtime.c` says the same).
+        None if fields.is_empty() => Err(
+            "expected a module address (from a 'link' inside a handler), found an empty object \
+             — a linked .code file's handlers are this program's own: send to `this`"
+                .to_string(),
+        ),
         _ => Err(
             "expected a module address (from a 'link' inside a handler), found an \
              ordinary object"

@@ -190,6 +190,30 @@ fn one_source_links_static_or_dynamic_by_build() {
     assert_eq!(opened, linked_in);
     assert_eq!(interpreted, linked_in);
 
+    // Linked in by a file the program links, not by the program itself.
+    fs::write(
+        project.join("rounding.code"),
+        "link \"math\" as math\n\nDown { value } =>\n    emit Floor { value = value } to math get f\n    return Whole { value = f.value }\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("inside.code"),
+        "link \"rounding\"\n\nemit Down { value = 2.5 } to this get down\nassert down.value = 2\n",
+    )
+    .unwrap();
+    ok(
+        code(
+            &project,
+            &registry,
+            &["build", "inside.code", "-o", "inside"],
+        ),
+        "a module linked by a linked file",
+    );
+    ok(
+        Command::new(project.join("inside")).output().unwrap(),
+        "a module linked by a linked file, run",
+    );
+
     // A literal path is what it says, in any build.
     fs::write(
         project.join("literal.code"),

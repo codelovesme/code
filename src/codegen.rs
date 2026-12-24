@@ -897,7 +897,7 @@ pub(crate) fn compile_to_object_traced(
     // signature). See `docs/todo/native-module-linking.md`.
     let mut static_native_fns: HashMap<String, StaticModuleFns> = HashMap::new();
     let mut static_prefix_fns: HashMap<String, StaticModuleFns> = HashMap::new();
-    for stmt in &program.statements {
+    for stmt in program.native_links() {
         if let Stmt::ImportNative {
             alias,
             format:

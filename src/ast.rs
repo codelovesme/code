@@ -41,6 +41,26 @@ pub struct Program {
     pub type_names: Vec<TypeName>,
 }
 
+impl Program {
+    /// Every `ImportNative`, in the order they run: the entry file's and
+    /// those of the files it links, as deep as they go. A module's name is
+    /// one of the whole program's (`verify.rs` refuses it twice).
+    pub fn native_links(&self) -> Vec<&Stmt> {
+        fn gather<'a>(statements: &'a [Stmt], found: &mut Vec<&'a Stmt>) {
+            for stmt in statements {
+                match stmt {
+                    Stmt::ImportNative { .. } => found.push(stmt),
+                    Stmt::Import { body, .. } => gather(body, found),
+                    _ => {}
+                }
+            }
+        }
+        let mut found = Vec::new();
+        gather(&self.statements, &mut found);
+        found
+    }
+}
+
 /// A name written where a type belongs: after `∈`, in a label or inside one.
 /// Whether it is a type is the whole program's to say (`verify.rs`), and the
 /// tree does not keep where a label is written.
