@@ -29,6 +29,18 @@
 use crate::lexer::{self, Token};
 use crate::span::Located;
 
+/// `format`, for a file as somebody typed it: `!=` and the others a keyboard
+/// has are written as the characters they stand for (`symbols.rs`).
+pub fn format_typed(src: &str) -> Result<String, Located> {
+    match crate::symbols::written(src) {
+        None => format(src),
+        Some((text, from)) => format(&text).map_err(|e| Located {
+            at: e.at.and_then(|at| from.get(at as usize).copied()),
+            ..e
+        }),
+    }
+}
+
 /// Lays `src` out canonically. Fails only where the file could not be read
 /// completely: a lex error, or a parse error.
 ///

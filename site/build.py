@@ -357,6 +357,8 @@ def main() -> None:
     for item in omitted:
         print(f"Browser {version} omits {item['name']}: {item['reason']}")
     (dist_dir / "modules-index.json").write_bytes(module_index())
+    # The characters a keyboard lacks: the editor extension's own file.
+    shutil.copyfile(repo_root / "editor/vscode/src/symbols.js", dist_dir / "symbols.js")
     for name in ["site.css", "navigation.css", "navigation.js", "playground.mjs", "lesson.mjs", "catalog.mjs"]:
         shutil.copyfile(site_dir / name, dist_dir / name)
     for asset in sorted(site_dir.glob("*.png")):

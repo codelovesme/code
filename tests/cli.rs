@@ -1043,8 +1043,8 @@ fn build_takes_its_path_anywhere_among_the_flags() {
 #[test]
 fn format_fails_on_a_file_that_does_not_parse_unless_it_is_meant_to() {
     let dir = temp_dir("format-broken");
-    fs::write(dir.join("broken.code"), "x = 1 == 2\n").expect("write source");
-    fs::write(dir.join("fail_broken.code"), "x = 1 == 2\n").expect("write source");
+    fs::write(dir.join("broken.code"), "x = 1 2\n").expect("write source");
+    fs::write(dir.join("fail_broken.code"), "x = 1 != 2\n").expect("write source");
 
     for args in [
         &["format", "broken.code"][..],
@@ -1059,6 +1059,13 @@ fn format_fails_on_a_file_that_does_not_parse_unless_it_is_meant_to() {
         out.status.success(),
         "a deliberate failure is only reported"
     );
+    // One that means to use a refused spelling keeps it; any other is written
+    // with the symbol.
+    fs::write(dir.join("typed.code"), "x = 1 != 2\n").expect("write source");
+    assert!(!code(&dir, &["format", "."]).status.success());
+    let read = |name: &str| fs::read_to_string(dir.join(name)).expect("read back");
+    assert_eq!(read("fail_broken.code"), "x = 1 != 2\n");
+    assert_eq!(read("typed.code"), "x = 1 ≠ 2\n");
 
     let _ = fs::remove_dir_all(&dir);
 }
