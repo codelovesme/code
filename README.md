@@ -1153,7 +1153,7 @@ at the first; `code check` lists them all:
 | `type-change` | a name given a value of another type than it started with |
 
 A file that cannot be read as Code at all, or a `link` that leads nowhere, is
-one `load-error`, with the place in its message.
+one `load-error`, with its place like any other.
 
 **`code run` and `code build` make that same check first**, and refuse a
 program with an error that can be proven before it runs:
@@ -1254,7 +1254,9 @@ The rest of the rules:
 - **The body's enclosing scope is the top level**, never the caller's. It
   reads and reassigns top-level bindings and linked module aliases (it must:
   `link` is top-level too, so otherwise a handler could never print), but a
-  caller's locals are invisible to it. Ordinary scope rules apply inside.
+  caller's locals are invisible to it. It sees the names declared above the
+  handler in its file and not the ones below, so state goes above the handlers
+  that use it. Ordinary scope rules apply inside.
 - **A handler's depth is bounded** — see below.
 
 ### Recursion, to a bound

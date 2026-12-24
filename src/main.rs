@@ -859,16 +859,16 @@ fn cmd_check(args: Vec<String>) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let program = match code::loader::load(
+    let program = match code::loader::load_located(
         &entry,
         &code::loader::PolicyResolver(code::loader::LinkPolicy::Any),
     ) {
         Ok(program) => program,
-        Err(message) => {
+        Err(error) => {
             let diagnostic = code::diagnostics::Diagnostic {
                 code: "load-error",
                 severity: code::diagnostics::Severity::Error,
-                message,
+                message: error.message,
                 handler: None,
                 particle: None,
                 target: None,
@@ -876,8 +876,8 @@ fn cmd_check(args: Vec<String>) -> ExitCode {
                 expected: None,
                 actual: None,
                 suggestion: None,
-                span: None,
-                origin: None,
+                span: error.place.as_ref().map(|(span, _)| *span),
+                origin: error.place.map(|(_, origin)| origin),
                 declared_at: None,
                 lacking: None,
             };
@@ -1156,8 +1156,8 @@ fn json_location(span: Option<code::ast::Span>, origin: Option<&code::span::Orig
     let (Some(span), Some(origin)) = (span, origin) else {
         return "null".to_string();
     };
-    let (line, column) = source_line_column(&origin.source, span.start);
-    let (end_line, end_column) = source_line_column(&origin.source, span.end);
+    let (line, column) = code::span::line_col(&origin.source, span.start);
+    let (end_line, end_column) = code::span::line_col(&origin.source, span.end);
     format!(
         "{{\"file\": {}, \"line\": {}, \"column\": {}, \"end_line\": {}, \"end_column\": {}}}",
         json_quote(&origin.file),
@@ -1166,22 +1166,6 @@ fn json_location(span: Option<code::ast::Span>, origin: Option<&code::span::Orig
         end_line,
         end_column,
     )
-}
-
-fn source_line_column(source: &str, offset: u32) -> (usize, usize) {
-    let chars: Vec<char> = source.chars().collect();
-    let at = (offset as usize).min(chars.len());
-    let mut line = 1;
-    let mut column = 1;
-    for &character in &chars[..at] {
-        if character == '\n' {
-            line += 1;
-            column = 1;
-        } else {
-            column += 1;
-        }
-    }
-    (line, column)
 }
 
 /// `code handlers [path]` describes the source handlers an agent can call.

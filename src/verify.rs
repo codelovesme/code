@@ -24,7 +24,7 @@
 //! (`verify_defined`), `code check` and the editor show them all
 //! (`diagnostics::check_handlers`), so what one refuses the others report.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::ast::{Body, EmitResult, EmitTarget, Expr, FieldKey, Program, Span, Stmt, TypeName};
 use crate::diagnostics::{closest_name, Diagnostic, Severity};
@@ -80,15 +80,21 @@ pub(crate) fn refusals_and_labels(program: &Program) -> (Vec<Diagnostic>, Vec<Di
         file: File::of(program.origin.as_ref()),
     };
     if let Some((message, name)) = crate::types::Types::problem(program) {
-        let (origin, span) = type_definition(program, &name).unwrap_or_default();
-        checker
-            .found
-            .push(refusal("type-definition", message, origin, span));
+        let written = type_definitions(program, &name);
+        let (origin, span) = written.last().cloned().unwrap_or_default();
+        let first = match written.as_slice() {
+            [(Some(origin), Some(span)), _, ..] => Some((*span, origin.clone())),
+            _ => None,
+        };
+        let message = format!("{message}{}", first_at(&first));
+        let mut twice = refusal("type-definition", message, origin, span);
+        twice.declared_at = first;
+        checker.found.push(twice);
     }
     checker.type_names(&program.type_names);
     checker.statements(&program.statements, &program.starts, checker.file.length, 0);
     checker.file = File::of(program.origin.as_ref());
-    checker.duplicate_handlers(&program.statements, &program.starts, &mut HashSet::new());
+    checker.duplicate_handlers(&program.statements, &program.starts, &mut HashMap::new());
     // A value keeps the type it first held (ticket 122): one given another
     // type, with no label saying it may be, is refused before it runs. Last:
     // a name bound twice looks like this too, and the name is the mistake.
@@ -123,31 +129,31 @@ fn refusal(
     }
 }
 
-/// Where `type name` is written: the last of them, which is the second one
-/// when it is there twice.
-fn type_definition(program: &Program, name: &str) -> Option<(Option<Origin>, Option<Span>)> {
-    fn last(
+/// Everywhere `type name` is written, in the order it is read: once, or twice
+/// when that is what is wrong with it.
+fn type_definitions(program: &Program, name: &str) -> Vec<(Option<Origin>, Option<Span>)> {
+    fn each(
         stmts: &[Stmt],
         starts: &[u32],
         origin: Option<&Origin>,
         name: &str,
-        found: &mut Option<(Option<Origin>, Option<Span>)>,
+        found: &mut Vec<(Option<Origin>, Option<Span>)>,
     ) {
         for (i, stmt) in stmts.iter().enumerate() {
             match stmt {
                 Stmt::TypeDef { name: defined, .. } if defined == name => {
                     let span = starts.get(i).map(|at| Span::new(*at, *at + 4));
-                    *found = Some((origin.cloned(), span));
+                    found.push((origin.cloned(), span));
                 }
                 Stmt::Import { body, origin, .. } => {
-                    last(body, &body.starts, Some(origin), name, found)
+                    each(body, &body.starts, Some(origin), name, found)
                 }
                 _ => {}
             }
         }
     }
-    let mut found = None;
-    last(
+    let mut found = Vec::new();
+    each(
         &program.statements,
         &program.starts,
         program.origin.as_ref(),
@@ -157,18 +163,27 @@ fn type_definition(program: &Program, name: &str) -> Option<(Option<Origin>, Opt
     found
 }
 
-/// Locate top-level declarations in the loaded program, not arbitrary files
-/// beside it or locals in another handler. This explains a visibility error
-/// without exposing a module's bindings to a caller (or its siblings).
-fn undefined_variable(program: &Program, name: &str) -> String {
+/// Locates top-level declarations of `name` in the loaded program, not in
+/// arbitrary files beside it or among another handler's locals. This explains
+/// why a name cannot be seen without exposing a module's bindings to a caller
+/// (or its siblings). `file` is the one the name is used in: a declaration
+/// there comes later, or the name would have been seen. With the place of it.
+fn undefined_variable(
+    program: &Program,
+    name: &str,
+    file: Option<&Origin>,
+    in_handler: bool,
+) -> (String, Option<(Span, Origin)>) {
     let message = format!("undefined variable '{name}'");
+    type Place = (Origin, Option<u32>);
     fn owners(
         stmts: &[Stmt],
-        origin: Option<&crate::span::Origin>,
+        starts: &[u32],
+        origin: Option<&Origin>,
         name: &str,
-        found: &mut BTreeSet<String>,
+        found: &mut Vec<Place>,
     ) {
-        for stmt in stmts {
+        for (i, stmt) in stmts.iter().enumerate() {
             let declares = match stmt {
                 Stmt::Assign { name: declared, .. }
                 | Stmt::ImportNative {
@@ -187,28 +202,62 @@ fn undefined_variable(program: &Program, name: &str) -> String {
             };
             if declares {
                 if let Some(origin) = origin {
-                    found.insert(origin.file.clone());
+                    found.push((origin.clone(), starts.get(i).copied()));
                 }
             }
             if let Stmt::Import { body, origin, .. } = stmt {
-                owners(body, Some(origin), name, found);
+                owners(body, &body.starts, Some(origin), name, found);
             }
         }
     }
-    let mut found = BTreeSet::new();
+    let mut found = Vec::new();
     owners(
         &program.statements,
+        &program.starts,
         program.origin.as_ref(),
         name,
         &mut found,
     );
-    if found.is_empty() {
-        return message;
+    let later = found
+        .iter()
+        .find(|(origin, _)| file.is_some_and(|file| file.file == origin.file));
+    if let Some((origin, Some(start))) = later {
+        let (line, _) = crate::span::line_col(&origin.source, *start);
+        let why = if in_handler {
+            "below this handler — a handler sees the top-level names above it, so move the \
+             declaration above the handler"
+        } else {
+            "below this — a name is declared before it is used"
+        };
+        let end = start + name.chars().count() as u32;
+        return (
+            format!("{message} — it is declared on line {line}, {why}"),
+            Some((Span::new(*start, end), origin.clone())),
+        );
     }
-    format!(
-        "{message} — a top-level binding with this name is declared in {}; this use cannot see it",
-        found.into_iter().collect::<Vec<_>>().join(", ")
+    let files: BTreeSet<String> = found.into_iter().map(|(origin, _)| origin.file).collect();
+    if files.is_empty() {
+        return (message, None);
+    }
+    let files = files.into_iter().collect::<Vec<_>>().join(", ");
+    (
+        format!(
+            "{message} — a top-level binding with this name is declared in {files}; this use \
+             cannot see it"
+        ),
+        None,
     )
+}
+
+/// ` (the first is at file:line)`, for something that is defined twice.
+fn first_at(first: &Option<(Span, Origin)>) -> String {
+    match first {
+        Some((span, origin)) => {
+            let (line, _) = crate::span::line_col(&origin.source, span.start);
+            format!(" (the first is at {}:{line})", origin.file)
+        }
+        None => String::new(),
+    }
 }
 
 /// The file being read, and its tokens once a place in it is asked for: the
@@ -603,17 +652,34 @@ impl Checker<'_> {
         }
     }
 
-    /// Every class handled a second time, in whichever file.
-    fn duplicate_handlers(&mut self, stmts: &[Stmt], starts: &[u32], seen: &mut HashSet<String>) {
+    /// Every class handled a second time, in whichever file, with where it is
+    /// handled first.
+    fn duplicate_handlers(
+        &mut self,
+        stmts: &[Stmt],
+        starts: &[u32],
+        seen: &mut HashMap<String, Option<(Span, Origin)>>,
+    ) {
         for (i, stmt) in stmts.iter().enumerate() {
             match stmt {
-                Stmt::HandlerDef { class_name, .. } if !seen.insert(class_name.clone()) => {
+                Stmt::HandlerDef { class_name, .. } => {
                     // A handler starts with the class it is for.
                     let length = class_name.chars().count() as u32;
                     let at = starts.get(i).map(|at| Span::new(*at, *at + length));
-                    let message =
-                        format!("duplicate handler for '{class_name}': only one handler per class");
+                    let Some(first) = seen.get(class_name) else {
+                        let place = at.zip(self.file.origin.clone());
+                        seen.insert(class_name.clone(), place);
+                        continue;
+                    };
+                    let message = format!(
+                        "duplicate handler for '{class_name}': only one handler per class{}",
+                        first_at(first)
+                    );
+                    let first = first.clone();
                     self.refuse("duplicate-handler", message, at, None);
+                    if let Some(refused) = self.found.last_mut() {
+                        refused.declared_at = first;
+                    }
                 }
                 Stmt::Import { body, origin, .. } => {
                     let file = std::mem::replace(&mut self.file, File::of(Some(origin)));
@@ -632,11 +698,17 @@ impl Checker<'_> {
             Expr::Ident(name) => {
                 if !self.is_defined(name) && self.told.insert(name.clone()) {
                     let at = within.and_then(|w| self.file.used(w, name));
-                    let message = undefined_variable(self.program, name);
+                    let (message, declared_at) = undefined_variable(
+                        self.program,
+                        name,
+                        self.file.origin.as_ref(),
+                        self.handler.is_some(),
+                    );
                     self.refuse("undefined-variable", message, at, within);
                     let visible = self.scopes.iter().flatten().map(String::as_str);
                     let suggestion = similar(name, visible);
                     if let Some(told) = self.found.last_mut() {
+                        told.declared_at = declared_at;
                         told.suggestion = suggestion;
                     }
                 }
