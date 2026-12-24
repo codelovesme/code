@@ -192,6 +192,7 @@ const NOT_BUILT_HERE: &[&str] = if cfg!(windows) { &["pty", "tty"] } else { &[] 
 const UNIX_ONLY: &[&str] = if cfg!(windows) {
     &[
         "blob_fs.code",
+        "fs_links.code",
         "git_config.code",
         "git_repo.code",
         "module_answers.code",
