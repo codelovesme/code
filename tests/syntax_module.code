@@ -8,7 +8,7 @@ link "native_modules/syntax.so" as syntax
 source = "| greet\nHello { who } =>\n  n = p.size + 1\n"
 
 emit Highlight { source = source } to syntax get all
-assert all ∈ Highlighted
+assert all is Highlighted
 emit Length { value = all.lines } to length_arrays get count
 assert count.value = 4
 assert all.lines[0][0] = { col = 0, len = 7, kind = "comment" }
@@ -28,4 +28,4 @@ assert broken.lines[0][0] = { col = 0, len = 2, kind = "keyword" }
 assert broken.lines[1][2].kind = "string"
 
 emit Highlight {} to syntax get missing
-assert missing ∈ Exception
+assert missing is Exception

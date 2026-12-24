@@ -5,7 +5,7 @@
 link "native_modules/crypto.so" as c
 
 emit RandomCode {} to c get r
-assert r ∈ RandomCodeResult
+assert r is RandomCodeResult
 assert r.code ≠ ""
 
 emit RandomCode {} to c get r2
@@ -20,7 +20,7 @@ assert zero.code ≠ ""
 
 | A fractional or negative length is refused, not truncated.
 emit RandomCode { length = 3.5 } to c get frac
-assert frac ∈ Exception
+assert frac is Exception
 
 emit RandomCode { length = 0 - 4 } to c get neg
-assert neg ∈ Exception
+assert neg is Exception

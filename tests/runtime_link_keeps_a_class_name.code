@@ -16,8 +16,8 @@
 link "native_modules/test_keeper.so" as m
 
 emit NoteClass { particle = TasksDelta { added = [] } } to m get noted
-assert noted ∈ Noted
+assert noted is Noted
 
 emit RecallClass to m get back
-assert back ∈ Recalled
+assert back is Recalled
 assert back.class = "TasksDelta"

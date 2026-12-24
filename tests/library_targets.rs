@@ -430,11 +430,11 @@ fn a_shared_library_whose_top_level_fails_answers_with_the_failure() {
         dir.join("main.code"),
         r#"link "bad.so" as m
 emit Hello { } to m get first
-assert first ∈ Exception
+assert first is Exception
 assert first.source = "core"
 assert first.message[0, 15) = "did not start: "
 emit Hello { } to m get again
-assert again ∈ Exception
+assert again is Exception
 assert again.message = first.message
 "#,
     )

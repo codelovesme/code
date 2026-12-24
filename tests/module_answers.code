@@ -19,25 +19,25 @@ link "native_modules/localai.so" as ai
 
 | Standard input is empty here: nothing to read is an answer, not a failure.
 emit ReadLine to term get line
-assert line ∈ ReadLineResult
+assert line is ReadLineResult
 emit ReadAll to term get rest
-assert rest ∈ ReadAllResult
+assert rest is ReadAllResult
 
 emit Args to env get words
-assert words ∈ ArgsResult
+assert words is ArgsResult
 emit Get { name = "PATH" } to env get path
 emit Require { name = "PATH" } to env get required
-assert required ∈ EnvResult
+assert required is EnvResult
 assert required.value = path.value
 | From here on it reads the file, and only the file.
 emit Config { file = "/dev/null" } to env get prepared
-assert prepared ∈ ConfigResult
+assert prepared is ConfigResult
 
 numbers = [3, 1, 2]
 emit Contains { value = numbers, item = 2 } to arrays get contains
-assert contains ∈ ContainsResult
+assert contains is ContainsResult
 emit IndexOf { value = numbers, item = 2 } to arrays get index
-assert index ∈ IndexOfResult
+assert index is IndexOfResult
 emit Slice { value = numbers, start = 1, end = 2 } to arrays get slice
 assert slice.value = [1]
 emit Sort { value = numbers, descending = true } to arrays get sorted
@@ -50,9 +50,9 @@ emit Max { value = numbers } to arrays get most
 assert most.value = 3
 
 emit Spawn { id = "answers", command = "true" } to process get spawned
-assert spawned ∈ SpawnResult
+assert spawned is SpawnResult
 emit WaitFor { id = "answers" } to process get waited
-assert waited ∈ StatusResult
+assert waited is StatusResult
 assert waited.code = 0
 
 provider = "https://provider.local"
@@ -64,7 +64,7 @@ emit Config {
     token_url = "$provider/token"
 } to oauth get _
 emit BuildAuthUrl { state = "s" } to oauth get url
-assert url ∈ AuthUrlResult
+assert url is AuthUrlResult
 emit Config {
     client_id = "id"
     client_secret = "secret"
@@ -73,49 +73,49 @@ emit Config {
     token_url = "$provider/token"
 } to oauth_mock get _
 emit BuildAuthUrl { state = "s" } to oauth_mock get mock_url
-assert mock_url ∈ AuthUrlResult
+assert mock_url is AuthUrlResult
 emit Config {
     client_id = "id"
     client_secret = "secret"
     redirect_uri = "https://app.local/back"
 } to drive get _
 emit BuildAuthUrl { state = "s" } to drive get drive_url
-assert drive_url ∈ AuthUrlResult
+assert drive_url is AuthUrlResult
 emit Config {
     client_id = "id"
     client_secret = "secret"
     redirect_uri = "https://app.local/back"
 } to drive_mock get _
 emit BuildAuthUrl { state = "s" } to drive_mock get drive_mock_url
-assert drive_mock_url ∈ AuthUrlResult
+assert drive_mock_url is AuthUrlResult
 emit ExchangeCode { code = "someone" } to drive_mock get tokens
 emit RefreshToken { refresh_token = tokens.refresh_token } to drive_mock get refreshed
-assert refreshed ∈ Tokens
+assert refreshed is Tokens
 
 emit Config { bucket = "b", access_key = "k", secret_key = "s" } to blobs get _
 emit Upload { key = "a", data = "text" } to blobs get uploaded
-assert uploaded ∈ PutResult
+assert uploaded is PutResult
 emit Download { key = "a" } to blobs get downloaded
-assert downloaded ∈ GetResult
+assert downloaded is GetResult
 assert downloaded.data = "text"
 
 emit Config { repo_path = "/repo" } to git get _
 emit Clone { url = "https://git.local/a.git", path = "/repo" } to git get cloned
-assert cloned ∈ CloneResult
+assert cloned is CloneResult
 
 emit Config { port = 0 } to server get configured
-assert configured ∈ ConfigResult
+assert configured is ConfigResult
 emit Listen to server get listening
-assert listening ∈ ListenResult
+assert listening is ListenResult
 assert listening.ok
 emit Stop to server get stopped
-assert stopped ∈ StopResult
+assert stopped is StopResult
 
 emit Config { endpoint = "http://127.0.0.1:9" } to search get searching
-assert searching ∈ ConfigResult
+assert searching is ConfigResult
 emit Config { endpoint = "https://registry.local/list.json" } to registry get known
-assert known ∈ ConfigResult
+assert known is ConfigResult
 emit Stop to registry get ended
-assert ended ∈ Stopped
+assert ended is Stopped
 emit ValidateImages { images = [] } to ai get images
-assert images ∈ ImagesValidated
+assert images is ImagesValidated

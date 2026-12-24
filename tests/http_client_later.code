@@ -13,7 +13,7 @@ HttpResponse { ok, status, _request_id as id } =>
     return Seen {}
 
 emit Get { url = "http://127.0.0.1:1/", later = true } to http get sent
-assert sent ∈ Sent
+assert sent is Sent
 assert sent.value ∈ Number
 | The answer comes later, never inside the emit — but port 1 can refuse so
 | fast that it is already on the ring by the next statement, so what is
@@ -36,5 +36,5 @@ assert arrived[0].id = sent.value
 
 | Without `later`, the same request still answers in place.
 emit Get { url = "http://127.0.0.1:1/" } to http get r
-assert r ∈ HttpResponse
+assert r is HttpResponse
 assert not r.ok

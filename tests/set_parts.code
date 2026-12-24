@@ -75,7 +75,7 @@ assert me = { a = 1, self = { a = 1 } }
 | A particle keeps its class.
 p = Point { x = 1, y = 2 }
 p.x = 5
-assert p ∈ Point
+assert p is Point
 assert p.x = 5
 
 | Inside a handler, on a field it was given and on its own variable.

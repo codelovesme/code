@@ -19,22 +19,22 @@ assert g.missing = true
 | Null has no text length; omission and explicit null have one diagnostic.
 emit Length {} to strings get missing_length
 emit Length { value = null } to strings get null_length
-assert missing_length ∈ Exception
+assert missing_length is Exception
 assert missing_length.message = null_length.message
 
 | A module handler with nothing to validate answers rather than refusing:
 | there is no value `Echo` cannot pass through, or `Print` cannot render.
 emit Echo {} to strings get e
-assert e ∈ EchoResult
+assert e is EchoResult
 assert e.value = null
 
 emit Print {} to con get p
-assert p ∈ PrintResult
+assert p is PrintResult
 assert p.value = 4
 
 | One that genuinely cannot proceed still fails — on the value, not on its
 | absence. `Double { }` is `Double { value = null }`, and null is not a
 | number. One message now, where there used to be two.
 emit Double {} to math get d
-assert d ∈ Exception
+assert d is Exception
 assert d.message = "Double requires a numeric 'value'"

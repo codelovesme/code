@@ -3,7 +3,7 @@
 link "native_modules/vacuole.so" as cache
 
 emit Get { key = "x" } to cache get early
-assert early ∈ GetResult
+assert early is GetResult
 assert early.found = false
 
 emit Set { key = "a", value = { n = 1, tags = ["x"] } } to cache get a
@@ -50,4 +50,4 @@ emit Config { budget_bytes = 0 } to cache get off
 emit Set { key = "a", value = 1 } to cache get refused
 assert refused.ok = false
 emit Get { key = "" } to cache get bad
-assert bad ∈ Exception
+assert bad is Exception

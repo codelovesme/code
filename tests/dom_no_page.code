@@ -13,7 +13,7 @@ emit Render {
     styles = { ".total" = { "font-weight" = "600" } }
     tree = { tag = "p", attrs = { class = "total" }, children = ["hi"] }
 } to dom get r
-assert r ∈ Exception
+assert r is Exception
 assert r.source = "dom"
 
 | A class it does not handle is null, not an error: the particle may have

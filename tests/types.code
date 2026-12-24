@@ -28,7 +28,7 @@ assert Point { x = 1, y = 2 } ∈ PointParticle
 assert Line { x = 1, y = 2 } ∉ PointParticle
 assert Point { x = 1, y = 2 } ∈ Particle
 assert { x = 1 } ∉ Particle
-assert Point { x = 1 } ∈ Point
+assert Point { x = 1 } is Point
 assert 5 ∉ Particle
 
 | A field left out is null, which fits; null itself is in no type but Null

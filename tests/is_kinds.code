@@ -21,11 +21,11 @@ assert not ({} ∈ Array)
 | A particle is an Object, so both questions are true of the same value.
 reply = Reply { status = 200 }
 assert reply ∈ Object
-assert reply ∈ Reply
-assert not (reply ∈ Request)
+assert reply is Reply
+assert not (reply is Request)
 
 | And an object with no `_class` is an Object and nothing else.
-assert not ({ a = 1 } ∈ Reply)
+assert not ({ a = 1 } is Reply)
 
 | The kinds a core handler answers with are the same six.
 emit Length { value = [1, 2, 3] } to length_arrays get n

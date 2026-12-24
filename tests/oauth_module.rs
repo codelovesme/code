@@ -193,7 +193,7 @@ emit Config {
 assert c.ok
 
 emit ExchangeCode { code = "auth-code-here" } to oauth get id
-assert id ∈ Identity
+assert id is Identity
 assert id.sub = "user-9"
 assert id.email = "u@example.com"
 assert id.name = "Ada L"
@@ -225,7 +225,7 @@ emit Config {
 assert c.ok
 
 emit ExchangeCode { code = "auth-code-here" } to oauth get id
-assert id ∈ Identity
+assert id is Identity
 assert id.access_token = "at-e"
 assert id.refresh_token = ""
 assert id.sub = "e-1"

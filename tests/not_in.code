@@ -1,22 +1,21 @@
 link "native_modules/arrays.so" as length_arrays
-| `∉` asks the opposite of `∈`, and is exactly `not (x ∈ Name)` — one
-| character, the way `≠` is one character to `=`'s one. Spelled out it read
-| badly: `not` binds looser than `∈`, so `not r ∈ Exception` makes the eye
-| work out that the membership is what is negated, not `r`.
+| `∉` asks the opposite of `∈`, and `is not` of `is`: exactly `not (…)`.
+| Spelled out they read badly: `not` binds looser, so `not r is Exception`
+| makes the eye work out that the question is what is negated, not `r`.
 emit Length { value = 5 } to length_arrays get bad
-assert bad ∈ Exception
-assert not bad ∉ Exception
+assert bad is Exception
+assert not bad is not Exception
 
 emit Length { value = [1, 2] } to length_arrays get good
-assert good ∉ Exception
+assert good is not Exception
 assert good.value = 2
 
-| Kinds too, since `∈` answers about both.
+| A type, with `∉`.
 assert 3 ∉ String
 assert "a" ∉ Number
 assert null ∉ Number
 assert null ∈ Null
 
 | The everyday shape: carry on only when the emit worked.
-if good ∉ Exception
+if good is not Exception
     assert good._class = "LengthResult"

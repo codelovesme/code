@@ -172,9 +172,9 @@ emit Send {{
     particle = Impulse {{ token = "t1", particle = Ping {{ value = 41 }} }}
 }} to net get answer
 
-assert answer ∈ Answered
+assert answer is Answered
 assert answer.user = "u-t1"
-assert answer.inner ∈ Pong
+assert answer.inner is Pong
 assert answer.inner.value = 42
 
 link "net_client.so" as other
@@ -211,7 +211,7 @@ emit Send {{
     particle = Impulse {{ token = "", particle = Ping {{ value = 1 }} }}
 }} to net get answer
 
-assert answer ∈ Denied
+assert answer is Denied
 assert answer.reason = "no token"
 "#
             ),
@@ -317,7 +317,7 @@ assert l.ok
 emit Config {{ url = "http://127.0.0.1:{port}" }} to net get configured
 assert configured.ok
 emit Send {{ particle = Ping {{ }} }} to net get r
-assert r ∈ Pong
+assert r is Pong
 "#
             ),
         )
@@ -336,7 +336,7 @@ assert r ∈ Pong
 emit Config {{ url = "http://127.0.0.1:{port}" }} to net get configured
 assert configured.ok
 emit Send {{ particle = Quit {{ }} }} to net get r
-assert r ∈ Bye
+assert r is Bye
 "#
             ),
         )
@@ -415,7 +415,7 @@ assert l.ok
 emit Config {{ url = "http://127.0.0.1:{port}/a" }} to net get configured
 assert configured.ok
 emit Send {{ particle = Echo {{ n = {n} }} }} to net get r
-assert r ∈ Echoed
+assert r is Echoed
 assert r.n = {n}
 "#
                 ),
@@ -624,16 +624,16 @@ emit Config {{ url = "http://127.0.0.1:{port}/held" }} to net get c
 assert c.ok
 | Several requests, each of which logs from inside being served.
 emit Send {{ particle = Impulse {{ token = "t", particle = Ping {{ }} }} }} to net get one
-assert one ∈ Served
-assert one.logged ∈ Logged
+assert one is Served
+assert one.logged is Logged
 emit Send {{ particle = Impulse {{ token = "t", particle = Ping {{ }} }} }} to net get two
-assert two ∈ Served
+assert two is Served
 emit Send {{ particle = Impulse {{ token = "t", particle = Ping {{ }} }} }} to net get three
-assert three ∈ Served
+assert three is Served
 link "net_client.so" as asker
 emit Config {{ url = "http://127.0.0.1:{port}/lines" }} to asker get c2
 emit Send {{ particle = Impulse {{ token = "t", particle = Lines {{ }} }} }} to asker get kept
-assert kept ∈ Lines
+assert kept is Lines
 assert kept.items = ["served Ping", "served Ping", "served Ping"]
 "#
             ),

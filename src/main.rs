@@ -389,6 +389,7 @@ and contracts are included only when explicit module metadata provides them.";
 
 const CHECK_HELP: &str = "\
 usage: code check [path] [--write-types [--observed <file>]]
+       code check [path] --write-is
 
 Reports statically detectable local handler-call diagnostics as JSON. Defaults
 to `.`. Runtime dispatch remains permissive; a non-zero exit means the report
@@ -398,7 +399,11 @@ contains an error.
 program shows for it (what is sent to the handler, to the last field), in the
 project's own files only, and lists the fields nothing in the program decides.
 --observed adds what the fixtures saw arrive: run them first with
-CODE_OBSERVE=<file> set (`code test`, `euglena test`).";
+CODE_OBSERVE=<file> set (`code test`, `euglena test`).
+
+--write-is rewrites a program from before v3, where `∈` also asked for a
+class: `r ∈ Exception` becomes `r is Exception`, and a class in a label the
+type it is. In the project's own files only.";
 
 const TRACE_HELP: &str = "\
 usage: code trace [path] [--compiled] [-o <file>]
@@ -793,12 +798,14 @@ fn said(out: &std::process::Output) -> String {
 /// whether the report contains an error.
 fn cmd_check(args: Vec<String>) -> ExitCode {
     let write_types = args.iter().any(|arg| arg == "--write-types");
+    let mut write_is = false;
     let mut observed_file = None;
     let mut rest = Vec::new();
     let mut words = args.into_iter();
     while let Some(arg) = words.next() {
         match arg.as_str() {
             "--write-types" => {}
+            "--write-is" => write_is = true,
             "--observed" => observed_file = words.next(),
             _ => rest.push(arg),
         }
@@ -856,16 +863,27 @@ fn cmd_check(args: Vec<String>) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if write_types {
-        let project = std::path::Path::new(&entry)
-            .parent()
-            .map(std::path::Path::to_path_buf)
-            .unwrap_or_default();
-        let project = if project.as_os_str().is_empty() {
-            std::path::PathBuf::from(".")
-        } else {
-            project
+    let project = match std::path::Path::new(&entry).parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
+        _ => std::path::PathBuf::from("."),
+    };
+    if write_is {
+        return match code::write_is::write_is(&program, &project) {
+            Ok(written) => {
+                for (file, count) in &written {
+                    println!("{file}: {count} place(s) rewritten");
+                }
+                let total: usize = written.values().sum();
+                println!("{total} place(s) rewritten in {} file(s)", written.len());
+                ExitCode::SUCCESS
+            }
+            Err(message) => {
+                eprintln!("error: {message}");
+                ExitCode::FAILURE
+            }
         };
+    }
+    if write_types {
         let observed = match &observed_file {
             Some(file) => match std::fs::read_to_string(file) {
                 Ok(text) => code::write_types::read_observed(&text),

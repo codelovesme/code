@@ -146,10 +146,10 @@ def stmt(ind, d, scope):
         return [f"{pad}if m0[{idx(scope)}] ∈ String, s0 += m0[{idx(scope)}]"]
     if k < 0.675:
         return [f"{pad}emit Risky {{ v = {num(1, scope)}, w = {r.choice(LISTS)} }} to this get risk",
-                f"{pad}if risk ∈ Exception, {r.choice(STRS)} += risk.message",
-                f"{pad}if risk ∈ Answer, {r.choice(NUMS)} = risk.value"]
+                f"{pad}if risk is Exception, {r.choice(STRS)} += risk.message",
+                f"{pad}if risk is Answer, {r.choice(NUMS)} = risk.value"]
     if k < 0.68:
-        return [f"{pad}emit Calc {{ v = {num(1, scope)}, w = {r.choice(LISTS)} }} to this get got", f"{pad}if got ∈ Answer, {r.choice(NUMS)} = got.value"]
+        return [f"{pad}emit Calc {{ v = {num(1, scope)}, w = {r.choice(LISTS)} }} to this get got", f"{pad}if got is Answer, {r.choice(NUMS)} = got.value"]
     if k < 0.7 and d < 2:
         out = [f"{pad}if {boolean(scope)}"]
         for _ in range(r.randint(1, 3)):

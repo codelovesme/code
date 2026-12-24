@@ -1,0 +1,53 @@
+| `∈` asks whether a value is in a type, `is` which class a particle has. A
+| type and a class may share a name, and neither question changes the other.
+link "support/declares_reply.code" as other
+
+type Point = { x ∈ Number, y ∈ Number }
+
+p = Point { x = "a", y = 2 }
+assert p is Point
+assert p ∉ Point
+q = { x = 1, y = 2 }
+assert q ∈ Point
+assert q is not Point
+
+| `type Reply` is the linked file's, and the whole program's.
+r = Reply { text = "hi" }
+assert r is Reply
+assert r ∉ Reply
+
+| Never an error, and false for anything but a particle of that class.
+assert 5 is not Point
+assert null is not Point
+assert [p] is not Point
+assert { _class = 5 } is not Point
+assert not (p is Reply)
+
+| The predefined types can name a class too: `is` asks for that one.
+odd = Any { x = 1 }
+assert odd is Any
+assert p is not Any
+assert p ∈ Any
+assert p ∈ Particle
+
+| On the ladder it sits where `∈` does.
+assert p is Point and q is not Point or false
+same = p is Point = true
+assert same
+
+Divide { a, b } =>
+    return Quotient { value = a / b }
+
+emit Divide { a = 1, b = 0 } to this get failed
+assert failed is Exception
+emit Divide { a = 4, b = 2 } to this get fine
+assert fine is not Exception
+
+| A type may be named as the language's own class is: the failure check holds.
+type Exception = { code ∈ Number }
+assert failed is Exception
+assert failed ∉ Exception
+
+| A particle of one class, as a type.
+g ∈ { _class ∈ "Greeting", … } = Greeting { text = "hello" }
+assert g is Greeting

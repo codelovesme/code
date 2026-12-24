@@ -9,7 +9,7 @@
 link "native_modules/clipboard.so" as clip
 
 emit Copy { text = "hi" } to clip get r
-assert r ∈ Exception
+assert r is Exception
 assert r.source = "clipboard"
 
 | A class it does not handle is null, not an error.

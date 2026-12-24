@@ -5,4 +5,4 @@ assert r = { _class = "CharactersResult", value = ["a", "é", "😀"] }
 emit Characters { value = "" } to s get none
 assert none.value = []
 emit Characters { value = 3 } to s get wrong
-assert wrong ∈ Exception
+assert wrong is Exception

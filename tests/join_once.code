@@ -73,7 +73,7 @@ assert page = "xxx3456789"
 TextAndObject =>
     return Done { value = text[0, 1) + "a" + { x = 1 } }
 emit TextAndObject to this get text_object
-assert text_object ∈ Exception
+assert text_object is Exception
 assert text_object.message = "cannot apply '+' to a string and an object"
 ObjectFirst =>
     return Done { value = { x = 1 } + text[0, 1) + "a" }

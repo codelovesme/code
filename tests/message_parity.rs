@@ -94,7 +94,7 @@ const CASES: &[(&str, &str)] = &[
     ),
     (
         "after_a_handler_that_failed",
-        "Bad { x } =>\n    return { _class = \"R\", v = 1 - x }\n\nemit Bad { x = \"a\" } to this get r\nassert r ∉ Exception\n",
+        "Bad { x } =>\n    return { _class = \"R\", v = 1 - x }\n\nemit Bad { x = \"a\" } to this get r\nassert r is not Exception\n",
     ),
     ("index_non_container", "a = 1\nb = a[0]\n"),
     ("emit_non_particle", "emit 5 to core get r\n"),

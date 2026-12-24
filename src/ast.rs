@@ -37,6 +37,26 @@ pub struct Program {
     /// Attached by `loader::load` for the entry module; a linked file's is on
     /// its `Stmt::Import`.
     pub origin: Option<crate::span::Origin>,
+    /// Every name written where a type belongs, in this file.
+    pub type_names: Vec<TypeName>,
+}
+
+/// A name written where a type belongs: after `∈`, in a label or inside one.
+/// Whether it is a type is the whole program's to say (`verify.rs`), and the
+/// tree does not keep where a label is written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeName {
+    pub name: String,
+    pub span: Span,
+    /// The sign before it, when the name is all that a test asks:
+    /// `x ∈ Name` or `x ∉ Name`.
+    pub sign: Option<Sign>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sign {
+    pub span: Span,
+    pub negated: bool,
 }
 
 /// The statements of an `if`, a `loop`, a handler or a linked file, and where
@@ -48,6 +68,8 @@ pub struct Body {
     /// Char offset where each statement begins, parallel to `statements`, or
     /// empty for a body built by hand.
     pub starts: Vec<u32>,
+    /// `Program::type_names`, for a linked file; empty for any other body.
+    pub type_names: Vec<TypeName>,
 }
 
 impl std::ops::Deref for Body {
@@ -70,6 +92,7 @@ impl From<Vec<Stmt>> for Body {
         Body {
             statements,
             starts: Vec::new(),
+            type_names: Vec::new(),
         }
     }
 }
@@ -811,49 +834,24 @@ pub enum Expr {
     },
     Binary(Box<Expr>, BinOp, Box<Expr>),
     Unary(UnOp, Box<Expr>),
-    /// `expr is ClassName` — the type test. True exactly when `expr` is an
-    /// object whose `"_class"` field holds the string `ClassName`; false
-    /// for everything else, including objects with no `_class` field and
-    /// non-object values. Never an error — the same spirit as `=` / `≠`,
-    /// which are well-defined for mismatched kinds too.
-    ///
-    /// The right side is a bare *name*, not an arbitrary expression: a
-    /// class name is a lexical fact (uppercase-first), and allowing `x is
-    /// y` where `y` is a variable would invite questions this language
-    /// doesn't want to answer. The parser desugars `Name {}` particles
-    /// elsewhere but keeps `is`'s operand as a plain identifier here.
-    ///
-    /// Two questions, one word, told apart by the name (see [`IsTest`]):
-    /// `x is String` asks which of the six kinds a value is, and
-    /// `r is Exception` asks what a particle is tagged. Neither can fail —
-    /// `is` answers false where `.field` would answer null.
-    ///
-    /// The class form is semantically `expr._class = "ClassName"`, with the
-    /// difference that reading a missing `_class` yields null (which
-    /// compares unequal, so the answer is the same) and the spelling says
-    /// what it means. A particle is an `Object`, so `p is Object` and
-    /// `p is Reply` are both true of the same value.
+    /// `value ∈ Label` and `value is Name`: two questions, two spellings
+    /// (see [`IsTest`]). Neither can fail: a value of another kind is a
+    /// plain false, as with `=`. What stands on the right is a name or a
+    /// label, never a variable.
     Is(Box<Expr>, IsTest),
 }
 
-/// What the name after `is` turned out to mean.
-///
-/// Decided by the parser rather than at run time, because the two answer
-/// different questions and only one of them can be wrong before the program
-/// starts: a kind is a fixed set of six, a class is whatever the program
-/// tags its particles with. Splitting here is also what lets `verify` refuse
-/// a particle *named* after a kind — with one string there would be nothing
-/// to compare against.
+/// What a test asks. A type is a set of values and `∈` asks whether the value
+/// is in it; a particle's class is one field of an object and `is` asks for
+/// that. A name can be both, and neither question changes the other.
 #[derive(Debug, Clone, PartialEq)]
 pub enum IsTest {
-    /// One of the six value kinds: `x is String`.
+    /// One of the six value kinds: `x ∈ String`.
     Kind(ValueKind),
-    /// A name that is not one of the six: a `type` the program declares
-    /// (`c ∈ Color`), or else a particle's `_class` (`r ∈ Exception`) —
-    /// which one is the whole program's to say, so it is decided when it
-    /// runs (ticket 123).
+    /// `r is Exception`: an object whose `_class` is that name.
     Class(String),
-    /// Any other label: `c ∈ "red" ∪ "green"`, `p ∈ { x ∈ Number, … }`.
+    /// Any other type: `c ∈ Color`, `c ∈ "red" ∪ "green"`,
+    /// `p ∈ { x ∈ Number, … }`.
     Label(Label),
 }
 

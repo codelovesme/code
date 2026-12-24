@@ -36,12 +36,12 @@ edited = original + { text = "bye" }
 assert edited.text = "bye"
 assert edited.recipient = "ada"
 assert edited._class = "Reply"
-assert edited ∈ Reply
+assert edited is Reply
 
 | `_class` is an ordinary field, so a merge can re-tag a particle too. The
 | particle sugar puts `_class` first, and the override keeps that position.
 retagged = original + Draft {}
-assert retagged ∈ Draft
+assert retagged is Draft
 assert retagged.text = "hi"
 
 | `+=` is `x = x + x`'s sugar, so it inherits all of the above.

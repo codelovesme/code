@@ -26,9 +26,9 @@ Greet { who ∈ String } =>
 
 emit Greet { who = "ada" } to this get r
 assert r.text = "hello, ada"
-assert r ∈ Greeting
+assert r is Greeting
 
 | A class name is a name too, so an annotation may say what a binding is
 | expected to be tagged.
-reply ∈ Greeting = r
-assert reply ∈ Greeting
+reply ∈ { _class ∈ "Greeting", … } = r
+assert reply is Greeting

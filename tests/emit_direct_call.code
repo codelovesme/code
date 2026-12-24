@@ -59,10 +59,10 @@ Broken { xs } =>
     assert xs = []
     return Fine { value = xs }
 emit Broken { xs = [1] } to this get bad
-assert bad ∈ Exception
+assert bad is Exception
 b = Broken { xs = [1] }
 emit b to this get bad2
-assert bad2 ∈ Exception
+assert bad2 is Exception
 assert bad.message = bad2.message
 
 | Inside a loop, a running total built from answers.
@@ -109,7 +109,7 @@ Reader { v } =>
 emit Reader { v = 5 } to this get got
 assert got.value = 5
 emit Reader { v = 0 } to this get gone
-assert gone ∈ Exception
+assert gone is Exception
 
 | Recursion through kept answers.
 Depth { level } =>
@@ -122,7 +122,7 @@ assert deep.value = 20
 | Used whole somewhere: kept as an object, so all of it reads as one.
 emit Halve { v = 4 } to this get whole
 assert whole = Half { value = 2, sign = "positive" }
-assert whole ∈ Half
+assert whole is Half
 
 | The same handler sent dynamically still builds the object.
 hp = Halve { v = 1 }

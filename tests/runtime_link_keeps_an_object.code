@@ -11,9 +11,9 @@ emit NoteWhole {
         removed = []
     }
 } to m get noted
-assert noted ∈ Noted
+assert noted is Noted
 
 emit RecallWhole to m get back
-assert back ∈ Recalled
+assert back is Recalled
 assert back.subject = "Buy milk"
 assert back.count = 2

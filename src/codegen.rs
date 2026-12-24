@@ -8117,8 +8117,8 @@ impl<'a, 'm> Gen<'a, 'm> {
         })
     }
 
-    /// `x ∈ Number` and its siblings compare the tag in line; `x ∈ Class`
-    /// still asks `code_is_particle`.
+    /// `x ∈ Number` and its siblings compare the tag in line; `x is Class`
+    /// asks `code_is_particle`.
     fn gen_is(&mut self, operand: &Expr, test: &IsTest) -> Result<IntValue<'a>, String> {
         let operand = self.gen_operand(operand)?;
         let operand = self.settle(operand)?;
@@ -8133,10 +8133,6 @@ impl<'a, 'm> Gen<'a, 'm> {
             (IsTest::Kind(kind), Val::Boxed(ptr)) => self.has_tag(ptr, kind.tag()),
             (IsTest::Kind(_), Val::Held(_)) => unreachable!("settled above"),
             (IsTest::Label(label), _) => self.is_type(operand, label),
-            (IsTest::Class(class), _) if self.types.get(class).is_some() => {
-                let label = crate::ast::Label::Named(class.clone());
-                self.is_type(operand, &label)
-            }
             (IsTest::Class(class), _) => {
                 let ptr = self.box_val(operand)?;
                 let class_ptr = self.global_str(class, "isclass")?;

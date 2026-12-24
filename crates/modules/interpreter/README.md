@@ -7,7 +7,7 @@ rule = "Changed { kind, house } =>\n    if kind = \"temperature\" and house.temp
 
 emit Load { source = rule, name = "cool the bedroom" } to plasmid get loaded
 emit Send { id = loaded.id, particle = Changed { kind = "temperature", house = house } } to plasmid get answer
-| answer ∈ Actions
+| answer is Actions
 emit Unload { id = loaded.id } to plasmid
 ```
 

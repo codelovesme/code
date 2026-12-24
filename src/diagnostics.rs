@@ -74,29 +74,12 @@ struct CheckContext<'a> {
     defs: &'a Types,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum ExpectedType {
-    Kind(ValueKind),
-    Class(String),
-}
-
-impl ExpectedType {
-    fn from_name(name: &str) -> Self {
-        ValueKind::parse(name)
-            .map(Self::Kind)
-            .unwrap_or_else(|| Self::Class(name.to_string()))
-    }
-
-    fn accepts(&self, actual: &StaticType) -> bool {
-        match (self, actual) {
-            (Self::Kind(expected), StaticType::Kind(actual)) => expected == actual,
-            // Every particle is an Object at runtime, while a named class is
-            // more specific than Object for static checking.
-            (Self::Kind(ValueKind::Object), StaticType::Class(_)) => true,
-            (Self::Kind(_), StaticType::Class(_)) => false,
-            (Self::Class(expected), StaticType::Class(actual)) => expected == actual,
-            (Self::Class(_), StaticType::Kind(_)) => false,
-        }
+/// Whether a value of type `actual` is of the kind `expected`. Every particle
+/// is an Object.
+fn is_kind(expected: ValueKind, actual: &StaticType) -> bool {
+    match actual {
+        StaticType::Kind(actual) => expected == *actual,
+        StaticType::Class(_) => expected == ValueKind::Object,
     }
 }
 
@@ -1049,14 +1032,17 @@ fn label_mismatch(
                     ..found
                 });
             }
-            if ExpectedType::from_name(name).accepts(&actual) {
+            // A name that is no type is refused where it is written
+            // (`verify.rs`); there is nothing to check a value against.
+            let kind = ValueKind::parse(name)?;
+            if is_kind(kind, &actual) {
                 None
             } else {
                 wrong(name.clone())
             }
         }
         Label::Fields(fields) | Label::Open(fields) => {
-            if !ExpectedType::Kind(ValueKind::Object).accepts(&actual) {
+            if !is_kind(ValueKind::Object, &actual) {
                 return wrong(label.spelling());
             }
             let Expr::Object(literal) = value else {
@@ -1101,7 +1087,7 @@ fn label_mismatch(
             None
         }
         Label::ArrayOf(element) => {
-            if !ExpectedType::Kind(ValueKind::Array).accepts(&actual) {
+            if !is_kind(ValueKind::Array, &actual) {
                 return wrong(label.spelling());
             }
             let Expr::Array(items) = value else {
@@ -1112,7 +1098,7 @@ fn label_mismatch(
             })
         }
         Label::ObjectOf(element) => {
-            if !ExpectedType::Kind(ValueKind::Object).accepts(&actual) {
+            if !is_kind(ValueKind::Object, &actual) {
                 return wrong(label.spelling());
             }
             let Expr::Object(literal) = value else {
@@ -1145,7 +1131,7 @@ fn label_mismatch(
                 })
         }
         Label::Value(expected) => {
-            let matches_kind = ExpectedType::Kind(expected.kind()).accepts(&actual);
+            let matches_kind = is_kind(expected.kind(), &actual);
             let same = match (expected, value) {
                 (LabelValue::Str(a), Expr::Str(b)) => a == b,
                 (LabelValue::Number(a), Expr::Number(b)) => a == b,
@@ -1166,11 +1152,13 @@ fn label_mismatch(
 }
 
 /// What a label lets the checker assume about a value — nothing for `Any`,
-/// or for a union of several types.
+/// or for a union of several types. One that names the class of a particle
+/// (`{ _class ∈ "Reply", … }`) says which.
 fn static_type_from_annotation(annotation: &Label, defs: &Types) -> Option<StaticType> {
-    if let Label::Named(name) = annotation {
-        if name != "Any" && ValueKind::parse(name).is_none() && defs.get(name).is_none() {
-            return Some(StaticType::Class(name.clone()));
+    if let Label::Fields(fields) | Label::Open(fields) = defs.resolve(annotation) {
+        let class = fields.iter().find(|(name, _)| name == "_class");
+        if let Some((_, Label::Value(LabelValue::Str(class)))) = class {
+            return Some(StaticType::Class(class.clone()));
         }
     }
     defs.kind_of(annotation).map(StaticType::Kind)

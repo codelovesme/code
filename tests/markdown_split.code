@@ -6,7 +6,7 @@ link "native_modules/markdown.so" as md
 emit SplitByHeading {
     src = "preamble, dropped\n\n## First\n\nbody one\n\n## Second Part\n\nbody two\n"
 } to md get s
-assert s ∈ Chapters
+assert s is Chapters
 assert s.chapters = [
     { _class = "Chapter", slug = "first", title = "First", body = "\nbody one\n\n" }
     { _class = "Chapter", slug = "second-part", title = "Second Part", body = "\nbody two\n" }
@@ -28,9 +28,9 @@ assert def.chapters = [{ _class = "Chapter", slug = "only", title = "only", body
 
 | An out-of-range or fractional level names the range rather than clamping.
 emit SplitByHeading { src = "x", level = 0 } to md get low
-assert low ∈ Exception
+assert low is Exception
 emit SplitByHeading { src = "x", level = 2.5 } to md get frac
-assert frac ∈ Exception
+assert frac is Exception
 
 emit SplitByHeading {} to md get miss
-assert miss ∈ Exception
+assert miss is Exception

@@ -10,15 +10,15 @@
 link "native_modules/guest.so" as guest
 
 emit Load { app = "mail", url = "mail.wasm", into = "#panel" } to guest get r
-assert r ∈ Exception
+assert r is Exception
 assert r.source = "guest"
 
 emit Unload { app = "mail" } to guest get u
-assert u ∈ Exception
+assert u is Exception
 assert u.source = "guest"
 
 emit Tell { app = "mail", particle = Ping {} } to guest get t
-assert t ∈ Exception
+assert t is Exception
 assert t.source = "guest"
 
 | A class it does not handle is null, not an error: the particle may have

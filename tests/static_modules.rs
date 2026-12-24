@@ -74,7 +74,7 @@ assert not theirs.valid
 emit Decode { token = two.token } to second get hers
 assert hers.valid
 emit Sign { } to first get bad
-assert bad ∈ Exception
+assert bad is Exception
 emit Nothing { } to first get unknown
 assert unknown = null
 
@@ -204,11 +204,11 @@ Module { app, name, particle } =>
 
 rule = "Measure { items } =>\n    emit Length { value = items } to arrays get size\n    return Measured { size = size.value }\n"
 emit Load { source = rule, name = "measurer", host = true } to plasmid get loaded
-assert loaded ∈ Loaded
+assert loaded is Loaded
 emit Send { id = loaded.id, particle = Measure { items = [1, 2, 3] } } to plasmid get measured
 assert measured.size = 3
 emit Load { source = "emit Nope {} to secrets get _\n", host = true } to plasmid get refused
-assert refused ∈ Exception
+assert refused is Exception
 size = measured.size
 emit Print { value = "measured $size" } to term
 "#,

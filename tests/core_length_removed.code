@@ -19,6 +19,6 @@ assert text[0, length) = text
 emit Linked to core get linked
 assert linked.value = false
 emit Timestamp to core get timestamp
-assert timestamp ∈ TimestampResult
+assert timestamp is TimestampResult
 emit TimezoneOffset to core get offset
-assert offset ∈ TimezoneOffsetResult
+assert offset is TimezoneOffsetResult

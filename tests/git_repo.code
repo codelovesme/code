@@ -9,20 +9,20 @@ emit Run { command = "rm", args = ["-rf", "/tmp/code-git-fixture"] } to proc
 
 | Nothing works before Config.
 emit Status {} to git get early
-assert early ∈ Exception
+assert early is Exception
 
 emit Config { repo_path = "/tmp/code-git-fixture" } to git get c
-assert c ∈ ConfigResult
+assert c is ConfigResult
 assert c.ok
 emit Config { base_path = "/tmp/code-git-fixture" } to fs
 
 emit Init {} to git get i
-assert i ∈ InitResult
+assert i is InitResult
 assert i.path = "/tmp/code-git-fixture"
 
 | A brand-new repo with nothing staged: clean, empty porcelain.
 emit Status {} to git get s0
-assert s0 ∈ StatusResult
+assert s0 is StatusResult
 assert s0.clean
 assert s0.output = ""
 
@@ -37,7 +37,7 @@ emit Add { pattern = "." } to git get a
 assert a.pattern = "."
 
 emit Commit { message = "add note", author_name = "Ada", author_email = "ada@example.com" } to git get cm
-assert cm ∈ CommitResult
+assert cm is CommitResult
 assert cm.message = "add note"
 
 emit Status {} to git get s2
@@ -45,20 +45,20 @@ assert s2.clean
 
 | SetRemote masks a credential in the URL it echoes back.
 emit SetRemote { name = "origin", url = "https://user:secret@example.invalid/r.git" } to git get sr
-assert sr ∈ SetRemoteResult
+assert sr is SetRemoteResult
 assert sr.name = "origin"
 assert sr.url = "https://****@example.invalid/r.git"
 
 | Push to a remote that can't be reached is an Exception, not a hang.
 emit Push { branch = "main" } to git get p
-assert p ∈ Exception
+assert p is Exception
 assert p.source = "git"
 
 | Missing required fields are Exceptions.
 emit Commit {} to git get nomsg
-assert nomsg ∈ Exception
+assert nomsg is Exception
 emit Clone {} to git get nourl
-assert nourl ∈ Exception
+assert nourl is Exception
 
 | A class this module does not handle is null.
 emit Rebase {} to git get u

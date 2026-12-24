@@ -53,7 +53,7 @@ assert point.x = null
 NumericNullable { value ∈ Number } =>
     return NumericAnswer { value = value + 1 }
 emit NumericNullable { value = null } to this get failure
-assert failure ∈ Exception
+assert failure is Exception
 assert failure.message = "cannot apply '+' to a null and a number"
 
 | Combined arithmetic/write instructions must keep operand order, intermediate
@@ -80,7 +80,7 @@ NumericFailedWrite =>
     return Unexpected
 
 emit NumericFailedWrite to this get divided
-assert divided ∈ Exception
+assert divided is Exception
 assert divided.message = "division by zero"
 assert saved = 7
 
@@ -92,6 +92,6 @@ NumericFailedFinalWrite =>
     return Unexpected
 
 emit NumericFailedFinalWrite to this get final_divided
-assert final_divided ∈ Exception
+assert final_divided is Exception
 assert final_divided.message = "division by zero"
 assert saved = 7

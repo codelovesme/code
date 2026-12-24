@@ -8,11 +8,11 @@ link "native_modules/window.so" as win
 
 Probe {} =>
     emit Open { cols = 12, rows = 2, headless = true } to win get opened
-    if opened ∈ Exception, return Skipped { reason = opened.message }
-    assert opened ∈ WindowOpened
+    if opened is Exception, return Skipped { reason = opened.message }
+    assert opened is WindowOpened
     assert opened.cols = 12 and opened.rows = 2
     emit Draw { id = opened.id, rows = [[{ text = "hi", bg = [200, 0, 0] }]], overlays = [{ row = 1, col = 3, spans = ["xy"] }] } to win get drawn
-    assert drawn ∈ Drawn
+    assert drawn is Drawn
     emit Text { id = opened.id } to win get shown
     assert shown.rows = ["hi          ", "   xy       "]
     emit Pixel { id = opened.id, x = 1, y = 1 } to win get red
@@ -20,16 +20,16 @@ Probe {} =>
     emit Size { id = opened.id } to win get size
     assert size.width = 12 * opened.cell_width
     emit Title { id = opened.id, text = "t" } to win get titled
-    assert titled ∈ Titled
+    assert titled is Titled
     emit Close { id = opened.id } to win get closed
-    assert closed ∈ Closed
+    assert closed is Closed
     emit Text { id = opened.id } to win get gone
-    assert gone ∈ Exception
+    assert gone is Exception
     return Checked
 
 emit Probe to this get probed
-assert probed ∈ Checked or probed ∈ Skipped
+assert probed is Checked or probed is Skipped
 emit Open { headless = true, font = "/no/such/font.ttf" } to win get no_font
-assert no_font ∈ Exception
+assert no_font is Exception
 emit Whatever {} to win get nothing
 assert nothing = null

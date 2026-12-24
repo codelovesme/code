@@ -76,7 +76,7 @@ FailAppend {} =>
     old += "$number"
     return Unexpected {}
 emit FailAppend {} to this get failure
-assert failure ∈ Exception
+assert failure is Exception
 assert old = { x = 1 }
 assert failure.source = "core"
 assert failure.message = "cannot apply '+' to an object and a string"
@@ -109,9 +109,9 @@ FailTextRight {} =>
 FailTextObject {} =>
     plain += { x = 1 }
 emit FailTextRight to this get right_failure
-assert right_failure ∈ Exception
+assert right_failure is Exception
 emit FailTextObject to this get object_failure
-assert object_failure ∈ Exception
+assert object_failure is Exception
 assert plain = "ééétruenull-0!"
 
 | Generic fallback still prepends text to an array rather than rendering it.

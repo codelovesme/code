@@ -31,6 +31,7 @@ pub mod trace;
 pub mod types;
 pub mod value;
 pub mod verify;
+pub mod write_is;
 pub mod write_types;
 
 use std::path::Path;

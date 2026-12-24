@@ -21,8 +21,8 @@ assert "$nan" = "NaN"
 
 | Text naming a number too large to hold is refused, not made an infinity.
 emit Parse { text = "1e999" } to json get huge
-assert huge ∈ Exception
+assert huge is Exception
 emit Parse { text = "[-1e309]" } to json get huge_nested
-assert huge_nested ∈ Exception
+assert huge_nested is Exception
 emit Parse { text = "1e308" } to json get held
 assert held.value > 1

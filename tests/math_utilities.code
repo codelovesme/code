@@ -2,75 +2,75 @@
 link "native_modules/math.so" as m
 
 emit Double { value = 21 } to m get answer0
-assert answer0 ∈ DoubleResult
+assert answer0 is DoubleResult
 assert answer0.value = 42
 
 emit Sum { value = [1, 2, 3] } to m get answer1
-assert answer1 ∈ SumResult
+assert answer1 is SumResult
 assert answer1.value = 6
 
 emit Floor { value = -1.2 } to m get answer2
-assert answer2 ∈ FloorResult
+assert answer2 is FloorResult
 assert answer2.value = -2
 
 emit Ceil { value = -1.2 } to m get answer3
-assert answer3 ∈ CeilResult
+assert answer3 is CeilResult
 assert answer3.value = -1
 
 emit Round { value = -2.5 } to m get answer4
-assert answer4 ∈ RoundResult
+assert answer4 is RoundResult
 assert answer4.value = -3
 
 emit Trunc { value = -1.9 } to m get answer5
-assert answer5 ∈ TruncResult
+assert answer5 is TruncResult
 assert answer5.value = -1
 
 emit Div { value = -7, by = 3 } to m get answer6
-assert answer6 ∈ DivResult
+assert answer6 is DivResult
 assert answer6.value = -3
 
 emit Mod { value = -7, by = 3 } to m get answer7
-assert answer7 ∈ ModResult
+assert answer7 is ModResult
 assert answer7.value = 2
 
 emit Abs { value = -4 } to m get answer8
-assert answer8 ∈ AbsResult
+assert answer8 is AbsResult
 assert answer8.value = 4
 
 emit Min { value = 5, other = -2 } to m get answer9
-assert answer9 ∈ MinResult
+assert answer9 is MinResult
 assert answer9.value = -2
 
 emit Max { value = -5, other = 2 } to m get answer10
-assert answer10 ∈ MaxResult
+assert answer10 is MaxResult
 assert answer10.value = 2
 
 emit Parse { text = "-.5e2" } to m get answer11
-assert answer11 ∈ ParseResult
+assert answer11 is ParseResult
 assert answer11.value = -50
 
 emit Sqrt { value = 9 } to m get answer12
-assert answer12 ∈ SqrtResult
+assert answer12 is SqrtResult
 assert answer12.value = 3
 
 emit Pow { value = 2, exponent = 10 } to m get answer13
-assert answer13 ∈ PowResult
+assert answer13 is PowResult
 assert answer13.value = 1024
 
 emit Sin { value = 0 } to m get answer14
-assert answer14 ∈ SinResult
+assert answer14 is SinResult
 assert answer14.value = 0
 
 emit Cos { value = 0 } to m get answer15
-assert answer15 ∈ CosResult
+assert answer15 is CosResult
 assert answer15.value = 1
 
 emit Ln { value = 1 } to m get answer16
-assert answer16 ∈ LnResult
+assert answer16 is LnResult
 assert answer16.value = 0
 
 emit Exp { value = 0 } to m get answer17
-assert answer17 ∈ ExpResult
+assert answer17 is ExpResult
 assert answer17.value = 1
 
 emit Sum { value = [] } to m get empty
@@ -94,7 +94,7 @@ assert exact_mod.value = 0
 
 loop text over ["", "+", ".", " 1", "1 ", "1\n", "0xff", "NaN", "Infinity", "1e", "1e+", "1_000", "１２"]
     emit Parse { text = text } to m get invalid
-    assert invalid ∈ Exception
+    assert invalid is Exception
     assert invalid.source = "math"
     assert invalid.message = "Parse requires decimal text"
 emit Parse { text = "1e21" } to m get large

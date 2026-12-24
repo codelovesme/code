@@ -15,7 +15,7 @@ assert split.value = ["a", "", "b"]
 emit Join { value = ["a", "b"], separator = "😀" } to s get joined
 assert joined.value = "a😀b"
 emit Pad { value = "", width = 1000001 } to s get too_wide
-assert too_wide ∈ Exception
+assert too_wide is Exception
 emit Slice { value = "😀é", start = 0, end = 9007199254740991 } to s get whole
 assert whole.value = "😀é"
 emit Replace { value = "aaa", search = "aa", replacement = "\$&" } to s get replaced

@@ -217,7 +217,7 @@ assert mixed = ["é", true, null, { x = 3 }, [4]]
 FailListAppend {} =>
     mixed += 1 / 0
 emit FailListAppend to this get append_failure
-assert append_failure ∈ Exception
+assert append_failure is Exception
 assert append_failure.message = "division by zero"
 assert mixed = ["é", true, null, { x = 3 }, [4]]
 
@@ -257,8 +257,8 @@ FailObjectAddition {} =>
     merge_state += "invalid"
 emit FailObjectOperand to this get failed_merge_operand
 emit FailObjectAddition to this get failed_merge_addition
-assert failed_merge_operand ∈ Exception
-assert failed_merge_addition ∈ Exception
+assert failed_merge_operand is Exception
+assert failed_merge_addition is Exception
 assert merge_state.a = 9
 assert merge_state.last = "é"
 

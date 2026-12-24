@@ -22,14 +22,14 @@ assert first.value = 30
 emit ReadNumber { values = items, index = -0 } to this get minus_zero
 assert minus_zero.value = 30
 emit ReadNumber { values = [], index = 0 } to this get empty
-assert empty ∈ Exception
+assert empty is Exception
 assert empty.message = "cannot apply '*' to a null and a number"
 emit ReadNumber { values = [2, null], index = 1 } to this get missing
-assert missing ∈ Exception
+assert missing is Exception
 assert missing.message = empty.message
 loop bad_index over [-1, 0.5, 3, 1000000000000000000000000000000]
     emit ReadNumber { values = items, index = bad_index } to this get outside
-    assert outside ∈ Exception
+    assert outside is Exception
     assert outside.message = empty.message
 
 ReadNullable { values ∈ Array of Number, index ∈ Number } =>
@@ -39,9 +39,9 @@ ReadNullable { values ∈ Array of Number, index ∈ Number } =>
         return Present
 
 emit ReadNullable { values = items, index = 30 } to this get absent
-assert absent ∈ Missing
+assert absent is Missing
 emit ReadNullable { values = items, index = 1 } to this get present
-assert present ∈ Present
+assert present is Present
 
 | A failed indexed read must not commit a partial assignment to shared state.
 saved = 17
@@ -53,7 +53,7 @@ FailedRead { values ∈ Array of Number } =>
     return Unexpected
 
 emit FailedRead { values = [null] } to this get failed
-assert failed ∈ Exception
+assert failed is Exception
 assert failed.message = "division by zero"
 assert saved = 17
 
@@ -77,7 +77,7 @@ emit LongRead { values = long_items } to this get long_first
 assert long_first.value = 45
 long_items[8] = null
 emit LongRead { values = long_items } to this get long_failed
-assert long_failed ∈ Exception
+assert long_failed is Exception
 assert long_failed.message = "cannot apply '+' to a number and a null"
 assert long_first.value = 45
 long_items[8] = 10

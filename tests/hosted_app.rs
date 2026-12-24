@@ -1098,8 +1098,8 @@ emit Hold { } to this
 emit Relay { app = "a" } to this get direct
 assert direct = null
 emit Module { app = "./a.so", name = "test_math", particle = Relay { app = "a" } } to this get relayed
-assert relayed ∈ Done
-assert relayed.noted ∈ Noted
+assert relayed is Done
+assert relayed.noted is Noted
 emit Notes { } to this get kept
 assert kept.notes = ["./a.so: working"]
 
@@ -1107,14 +1107,14 @@ assert kept.notes = ["./a.so: working"]
 | live `Module`, so the bound stops it — as an answer, not a crash — and
 | everything above unwinds with that answer inside.
 emit Module { app = "./a.so", name = "test_math", particle = Relay { app = "a", then = "b" } } to this get looped
-assert looped ∈ Bounced
+assert looped is Bounced
 walk = looped
 hops = 0
 loop
-    if walk ∉ Bounced, break
+    if walk is not Bounced, break
     walk = walk.back
     hops += 1
-assert walk ∈ Exception
+assert walk is Exception
 assert hops > 10
 
 emit Let { } to this

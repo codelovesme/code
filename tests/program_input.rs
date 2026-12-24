@@ -149,8 +149,8 @@ fn a_program_reads_its_input_line_by_line() {
 fn a_program_reads_all_its_input() {
     let program = "link \"console.{ext}\" as term\n\
                    emit ReadLine {} to term get first\nemit ReadAll {} to term get rest\n\
-                   if rest ∈ Exception\n    emit Print { value = rest.message } to term\n\
-                   if rest ∉ Exception\n    \
+                   if rest is Exception\n    emit Print { value = rest.message } to term\n\
+                   if rest is not Exception\n    \
                    emit Print { value = \"$first.value|$rest.value\" } to term\n";
     every_way("all", program, &[], b"head\nb\nc", "head|b\nc\n");
     every_way(

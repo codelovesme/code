@@ -10,7 +10,7 @@ emit Draw {
     height = 600
     commands = []
 } to canvas get answer
-assert answer ∈ Exception
+assert answer is Exception
 assert answer.source = "canvas"
 assert answer.message = "there is no browser here — `canvas` draws into a page, and this program is running on a machine; ask `Linked` which build target is active"
 
@@ -18,13 +18,13 @@ emit Whatever {} to canvas get other
 assert other = null
 
 emit Keep { name = "sand", commands = [] } to canvas get kept
-assert kept ∈ Exception
+assert kept is Exception
 assert kept.source = "canvas"
 
 emit Picture { name = "photo", url = "/photo.jpg", then = "Ready" } to canvas get held
-assert held ∈ Exception
+assert held is Exception
 emit Measure { text = "four", size = 20 } to canvas get wide
-assert wide ∈ Exception
+assert wide is Exception
 emit Export { width = 10, height = 10, commands = [], then = "Made" } to canvas get made
-assert made ∈ Exception
+assert made is Exception
 assert made.source = "canvas"

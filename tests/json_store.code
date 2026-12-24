@@ -3,10 +3,10 @@
 link "native_modules/json_store.so" as store
 
 emit Fetch { key = "x" } to store get early
-assert early ∈ Exception
+assert early is Exception
 
 emit Config { base_dir = "/tmp/code-json-store-fixture" } to store get s
-assert s ∈ ConfigResult
+assert s is ConfigResult
 assert s.ok
 
 | Fresh slate: the base persists between run and build modes.
@@ -16,7 +16,7 @@ emit Delete { key = "cleared" } to store get _c3
 
 | Absent key: exists = false, value = null.
 emit Fetch { key = "prefs" } to store get f0
-assert f0 ∈ FetchResult
+assert f0 is FetchResult
 assert f0.exists = false
 assert f0.value = null
 
@@ -25,7 +25,7 @@ emit Store {
     key = "prefs"
     value = { theme = "dark", size = 14, tags = ["a", "b"], nested = { on = true } }
 } to store get w
-assert w ∈ StoreResult
+assert w is StoreResult
 assert w.key = "prefs"
 
 emit Fetch { key = "prefs" } to store get f1
@@ -45,18 +45,18 @@ assert f3.value = null
 
 | Delete / Remove are the same handler, and idempotent.
 emit Delete { key = "prefs" } to store get d1
-assert d1 ∈ DeleteResult
+assert d1 is DeleteResult
 assert d1.existed
 emit Remove { key = "prefs" } to store get d2
 assert d2.existed = false
 
 | A key that isn't filename-safe is refused, not silently rewritten.
 emit Store { key = "a/b", value = 1 } to store get slash
-assert slash ∈ Exception
+assert slash is Exception
 emit Fetch { key = ".." } to store get dots
-assert dots ∈ Exception
+assert dots is Exception
 emit Store {} to store get nokey
-assert nokey ∈ Exception
+assert nokey is Exception
 
 | A class this module does not handle is null.
 emit Purge {} to store get u

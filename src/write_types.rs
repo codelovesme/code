@@ -177,7 +177,7 @@ struct Edit {
     label: Label,
 }
 
-fn absolute(file: &str) -> PathBuf {
+pub(crate) fn absolute(file: &str) -> PathBuf {
     let path = PathBuf::from(file);
     let path = if path.is_absolute() {
         path
@@ -187,7 +187,7 @@ fn absolute(file: &str) -> PathBuf {
     crate::paths::canonical(&path).unwrap_or(path)
 }
 
-fn owned(path: &Path, project: &Path) -> bool {
+pub(crate) fn owned(path: &Path, project: &Path) -> bool {
     let project = crate::paths::canonical(project).unwrap_or_else(|_| project.to_path_buf());
     path.starts_with(&project) && !path.components().any(|c| c.as_os_str() == ".code")
 }

@@ -949,6 +949,7 @@ impl Loader<'_> {
         Ok(Program {
             statements,
             starts: program.starts,
+            type_names: program.type_names,
             origin: Some(span::Origin {
                 file: shown.to_string(),
                 source: text.into(),
@@ -1016,6 +1017,7 @@ impl Loader<'_> {
             body: Body {
                 statements: module.statements,
                 starts: module.starts,
+                type_names: module.type_names,
             },
             file,
             origin,

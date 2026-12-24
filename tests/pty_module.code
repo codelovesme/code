@@ -7,18 +7,18 @@ link "native_modules/arrays.so" as length_arrays
 link "native_modules/pty.so" as pty
 
 emit Open { cols = 20, rows = 3, command = "/bin/sh", args = ["-c", "sleep 2"] } to pty get opened
-assert opened ∈ TerminalOpened
+assert opened is TerminalOpened
 
 emit Type { id = opened.id, name = "a", text = "a" } to pty get typed
-assert typed ∈ Typed
+assert typed is Typed
 assert typed.bytes = 1
 emit Write { id = opened.id, data = "hi" } to pty get written
 assert written.bytes = 2
 emit Resize { id = opened.id, cols = 30, rows = 4 } to pty get resized
-assert resized ∈ Resized
+assert resized is Resized
 
 emit Screen { id = opened.id } to pty get screen
-assert screen ∈ TerminalScreen
+assert screen is TerminalScreen
 emit Length { value = screen.lines } to length_arrays get { value as rows }
 assert rows = 4
 assert screen.cursor_row ≥ 0
@@ -29,10 +29,10 @@ assert screen.mouse = "none" and screen.keys = "legacy"
 emit Screen { id = opened.id, scroll = 5 } to pty get scrolled_up
 assert scrolled_up.scrolled = 0
 emit Paste { id = opened.id, text = "pasted" } to pty get pasted
-assert pasted ∈ Pasted
+assert pasted is Pasted
 assert pasted.bytes = 6
 emit Mouse { id = opened.id, kind = "press", row = 0, col = 0 } to pty get clicked
-assert clicked ∈ MouseSent
+assert clicked is MouseSent
 assert clicked.sent = false
 
 | ctrl+c last: it ends the program, and macOS refuses a write to a
@@ -40,10 +40,10 @@ assert clicked.sent = false
 emit Type { id = opened.id, name = "ctrl+c", text = "" } to pty get interrupt
 assert interrupt.bytes = 1
 emit Close { id = opened.id } to pty get closed
-assert closed ∈ Closed
+assert closed is Closed
 emit Screen { id = opened.id } to pty get gone
-assert gone ∈ Exception
+assert gone is Exception
 emit Open { command = "/no/such/program" } to pty get missing
-assert missing ∈ Exception
+assert missing is Exception
 emit Whatever {} to pty get nothing
 assert nothing = null

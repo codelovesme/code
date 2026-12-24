@@ -5,8 +5,9 @@
 //! just one value (`"red"`). `type Name = <label>` gives one a name, so a
 //! label can say `Color`, and a type can contain itself (`Element`'s
 //! children are elements). `Particle` is predefined: the objects with a
-//! `_class` field. A capitalised name no `type` declares is the particles of
-//! that class, which is what `r ∈ Exception` has always meant.
+//! `_class` field. A name no `type` declares is no type, and a program that
+//! writes one where a type belongs is refused (`verify.rs`): which class a
+//! particle has is `is`'s to ask.
 //!
 //! The names are the whole program's: a gene's `type` is its app's too.
 
@@ -123,6 +124,17 @@ impl Types {
         }
     }
 
+    /// Whether `name` is a type: one of the six, `Any`, `Particle`, or one the
+    /// program declares.
+    pub fn is_type(&self, name: &str) -> bool {
+        name == "Any" || ValueKind::parse(name).is_some() || self.defs.contains_key(name)
+    }
+
+    /// The names the program declares, and `Particle`.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.defs.keys().map(String::as_str)
+    }
+
     /// What a `type` name stands for, or `None` when no `type` declares it.
     pub fn get(&self, name: &str) -> Option<&Label> {
         self.defs.get(name)
@@ -159,7 +171,7 @@ impl Types {
                     Some(def) if seen.insert(name.clone()) => self.kind_within(def, seen),
                     // A type reached again inside itself adds nothing new.
                     Some(_) => None,
-                    None => Some(ValueKind::Object),
+                    None => None,
                 }
             }
             Label::Fields(_) | Label::Open(_) | Label::ObjectOf(_) => Some(ValueKind::Object),
@@ -195,7 +207,7 @@ impl Types {
                 }
                 _ => match self.defs.get(name) {
                     Some(def) => self.holds(def, value, part),
-                    None => is_particle_of(value, name),
+                    None => false,
                 },
             },
             Label::Value(expected) => match (expected, value) {
@@ -251,7 +263,8 @@ fn value_kind(value: &crate::value::Value) -> ValueKind {
     }
 }
 
-fn is_particle_of(value: &crate::value::Value, class: &str) -> bool {
+/// `value is class`.
+pub fn is_particle_of(value: &crate::value::Value, class: &str) -> bool {
     use crate::value::Value;
     let Value::Object(fields) = value else {
         return false;
@@ -283,9 +296,11 @@ mod tests {
         );
         assert_eq!(types.kind_of(&Label::Named("Fill".into())), None);
         assert_eq!(
-            types.kind_of(&Label::Named("Point".into())),
+            types.kind_of(&Label::Named("Particle".into())),
             Some(ValueKind::Object)
         );
+        // No type of that name, so nothing is said of it.
+        assert_eq!(types.kind_of(&Label::Named("Point".into())), None);
     }
 
     #[test]

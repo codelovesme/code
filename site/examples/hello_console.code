@@ -5,5 +5,5 @@ link "console" as out
 emit Print { value = "hello from the playground" } to out get r
 
 | Like `console` on the native side, it answers how many characters landed.
-assert r ∈ PrintResult
+assert r is PrintResult
 assert r.value = 25

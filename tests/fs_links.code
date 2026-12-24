@@ -16,17 +16,17 @@ emit CreateDir { path = "work" } to fs get _mk
 emit Run { command = "sh", args = ["-c", "mkdir -p /tmp/code-fs-links-outside && printf SECRET > /tmp/code-fs-links-outside/secret.txt && cd /tmp/code-fs-links/work && ln -sfn /tmp/code-fs-links-outside/secret.txt f_link && ln -sfn /tmp/code-fs-links-outside d_link && ln -sfn /tmp/code-fs-links-outside/gone dangling && mkdir -p inner && printf inside > inner/a.txt && ln -sfn inner here"] } to proc get made
 assert made.success
 emit ReadFile { path = "work/f_link" } to fs get via_file_link
-assert via_file_link ∈ Exception
+assert via_file_link is Exception
 emit ReadFile { path = "work/d_link/secret.txt" } to fs get via_dir_link
-assert via_dir_link ∈ Exception
+assert via_dir_link is Exception
 emit WriteFile { path = "work/d_link/escaped.txt", content = "hi" } to fs get write_out
-assert write_out ∈ Exception
+assert write_out is Exception
 emit CreateDir { path = "work/d_link/escaped_dir" } to fs get mkdir_out
-assert mkdir_out ∈ Exception
+assert mkdir_out is Exception
 emit Exists { path = "work/d_link/secret.txt" } to fs get exists_out
-assert exists_out ∈ Exception
+assert exists_out is Exception
 emit ReadFile { path = "work/dangling" } to fs get via_dangling
-assert via_dangling ∈ Exception
+assert via_dangling is Exception
 emit ListDir { path = "work" } to fs get listed
 loop entry over listed.entries
     if entry.name = "d_link"

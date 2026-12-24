@@ -4,7 +4,7 @@ link "native_modules/xml.so" as xml
 
 feed = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!-- a feed -->\n<rss version=\"2.0\">\n  <channel>\n    <title>News &amp; notes</title>\n    <item>\n      <title><![CDATA[Fish <and> chips]]></title>\n      <link>https://example.com/a?x=1&amp;y=2</link>\n      <dc:creator>Ada</dc:creator>\n      <enclosure url=\"https://example.com/a.mp3\" length=\"12\"/>\n    </item>\n  </channel>\n</rss>\n"
 emit Parse { value = feed } to xml get parsed
-assert parsed ∈ ParseResult
+assert parsed is ParseResult
 rss = parsed.value
 assert rss.tag = "rss"
 assert rss.attrs = { version = "2.0" }
@@ -24,17 +24,17 @@ assert mixed.value.children = ["a ", { tag = "b", attrs = {}, children = ["bold"
 
 | Not well-formed: an Exception that says where, never a crash.
 emit Parse { value = "<a><b></a>" } to xml get crossed
-assert crossed ∈ Exception
+assert crossed is Exception
 emit Parse { value = "<a>" } to xml get unclosed
-assert unclosed ∈ Exception
+assert unclosed is Exception
 assert unclosed.message = "<a> is never closed"
 emit Parse { value = "<a/><b/>" } to xml get two_roots
-assert two_roots ∈ Exception
+assert two_roots is Exception
 assert two_roots.message = "a second root element <b> at byte 8"
 emit Parse { value = "hello" } to xml get no_root
-assert no_root ∈ Exception
+assert no_root is Exception
 emit Parse { value = "<a>&nope;</a>" } to xml get bad_entity
-assert bad_entity ∈ Exception
+assert bad_entity is Exception
 emit Parse { value = 3 } to xml get not_text
-assert not_text ∈ Exception
+assert not_text is Exception
 assert not_text.message = "Parse requires a text 'value'"

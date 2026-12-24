@@ -1,6 +1,6 @@
 use crate::ast::{
     BinOp, Body, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, Label, LabelValue,
-    LoopOver, ObjectLiteral, Program, Span, Stmt, UnOp, ValueKind,
+    LoopOver, ObjectLiteral, Program, Sign, Span, Stmt, TypeName, UnOp, ValueKind,
 };
 use crate::lexer::{Lexed, StringPart, Token};
 use crate::span::Located;
@@ -19,6 +19,8 @@ pub fn parse(lexed: &Lexed) -> Result<Program, Located> {
 
 struct Parser<'a> {
     tokens: &'a [Token],
+    /// See `Program::type_names`.
+    type_names: Vec<TypeName>,
     /// Parallel to `tokens` — see `Lexed`. Only ever read by `locate`.
     starts: &'a [u32],
     /// Parallel to `tokens`; used to end the small set of AST spans the
@@ -75,6 +77,7 @@ impl<'a> Parser<'a> {
             block_depth: 0,
             in_handler: false,
             depth: 0,
+            type_names: Vec::new(),
         }
     }
 
@@ -221,6 +224,7 @@ impl<'a> Parser<'a> {
         Ok(Program {
             statements,
             starts,
+            type_names: std::mem::take(&mut self.type_names),
             // Filled in by `loader::load`, the only place that knows which
             // text and name these offsets belong to.
             origin: None,
@@ -772,6 +776,7 @@ impl<'a> Parser<'a> {
             return Ok(Body {
                 statements: vec![stmt?],
                 starts: vec![start],
+                type_names: Vec::new(),
             });
         }
 
@@ -808,7 +813,11 @@ impl<'a> Parser<'a> {
         }
         self.block_depth -= 1;
         self.advance(); // Dedent (or Eof, which the lexer always dedents before)
-        Ok(Body { statements, starts })
+        Ok(Body {
+            statements,
+            starts,
+            type_names: Vec::new(),
+        })
     }
 
     /// A statement ends at a separator, at end of input, or at the `Dedent`
@@ -932,50 +941,93 @@ impl<'a> Parser<'a> {
         Ok(Expr::Binary(Box::new(e), op, Box::new(rhs)))
     }
 
-    /// `expr is ClassName` — the type test (see `Expr::Is`). Sits between
-    /// comparison and additive on the ladder, so `t is TimestampResult and
-    /// t.value ≥ 0` reads left-to-right without parentheses, and `1 + x is
-    /// Foo` groups as `(1 + x) is Foo`. Non-looping, like comparison:
-    /// `a is B is C` falls out as "expected end of statement", which is
-    /// fine — chaining tests is nonsense anyway.
+    /// `value ∈ Label` and `value is Name` (see `Expr::Is`). Sits between
+    /// comparison and additive on the ladder, so `t is Reply and t.value ≥ 0`
+    /// reads left-to-right without parentheses, and `1 + x ∈ Number` groups
+    /// as `(1 + x) ∈ Number`. Non-looping, like comparison: `a ∈ B ∈ C`
+    /// falls out as "expected end of statement".
     fn is_expr(&mut self) -> Result<Expr, String> {
         let e = self.additive()?;
-        if matches!(self.peek(), Token::Is) {
-            self.err_here();
-            return Err(
-                "the membership operator is '∈' — `is` was its spelling until 2026-08-29"
-                    .to_string(),
-            );
-        }
-        let negated = match self.peek() {
-            Token::In => false,
-            Token::NotIn => true,
+        let at = self.pos;
+        let (test, negated) = match self.peek() {
+            Token::Is => {
+                self.advance();
+                let negated = matches!(self.peek(), Token::Not);
+                if negated {
+                    self.advance();
+                }
+                (IsTest::Class(self.asked_class(negated)?), negated)
+            }
+            Token::In => (self.asked_type(at, false)?, false),
+            Token::NotIn => (self.asked_type(at, true)?, true),
             _ => return Ok(e),
         };
-        self.advance();
-        let spelling = if negated { '∉' } else { '∈' };
-        // What follows is a label — the set the value is asked to be in.
-        let test = match self
-            .label()
-            .map_err(|e| e.replace("after '∈'", &format!("after '{spelling}'")))?
-        {
-            Label::Named(name) if name == "Null" => IsTest::Kind(ValueKind::Null),
-            Label::Named(name) => match ValueKind::parse(&name) {
-                Some(kind) => IsTest::Kind(kind),
-                None if name == "Any" => IsTest::Label(Label::Named(name)),
-                None => IsTest::Class(name),
-            },
-            label => IsTest::Label(label),
-        };
-        // `∉` is `not (… ∈ …)` and nothing more, built here so both backends
-        // inherit `∈`'s answer instead of carrying a second rule that could
-        // drift from it.
+        // `∉` and `is not` are `not (…)` and nothing more, built here so both
+        // backends inherit the answer instead of carrying a second rule that
+        // could drift from it.
         let test = Expr::Is(Box::new(e), test);
         Ok(if negated {
             Expr::Unary(UnOp::Not, Box::new(test))
         } else {
             test
         })
+    }
+
+    /// The label after the `∈` or `∉` at `sign`: the set the value is asked
+    /// to be in.
+    fn asked_type(&mut self, sign: usize, negated: bool) -> Result<IsTest, String> {
+        self.advance();
+        let spelling = if negated { '∉' } else { '∈' };
+        let label = self
+            .label()
+            .map_err(|e| e.replace("after '∈'", &format!("after '{spelling}'")))?;
+        let Label::Named(name) = label else {
+            return Ok(IsTest::Label(label));
+        };
+        // The name just read is the whole of what is asked.
+        if let Some(read) = self.type_names.last_mut() {
+            read.sign = Some(Sign {
+                span: Span::new(self.starts[sign], self.ends[sign]),
+                negated,
+            });
+        }
+        Ok(match ValueKind::parse(&name) {
+            Some(kind) => IsTest::Kind(kind),
+            None if name == "Null" => IsTest::Kind(ValueKind::Null),
+            None => IsTest::Label(Label::Named(name)),
+        })
+    }
+
+    /// The class after `is` or `is not`.
+    fn asked_class(&mut self, negated: bool) -> Result<String, String> {
+        let sign = if negated { '∉' } else { '∈' };
+        match self.peek().clone() {
+            Token::Ident(name) if ValueKind::parse(&name).is_some() => {
+                self.err_here();
+                Err(format!(
+                    "'{name}' is a type, and 'is' asks for a class: write `{sign} {name}`"
+                ))
+            }
+            Token::Ident(name) if starts_uppercase(&name) => {
+                self.advance();
+                Ok(name)
+            }
+            Token::Null => {
+                self.err_here();
+                let equals = if negated { '≠' } else { '=' };
+                Err(format!(
+                    "null is a value, and 'is' asks for a class: write `{equals} null`"
+                ))
+            }
+            other => {
+                self.err_here();
+                Err(format!(
+                    "expected a class after 'is', found {other} — 'is' asks which class a \
+                     particle has (`r is Exception`), '∈' whether a value is in a type \
+                     (`n ∈ Number`), '=' whether two values are the same"
+                ))
+            }
+        }
     }
 
     fn additive(&mut self) -> Result<Expr, String> {
@@ -1439,8 +1491,8 @@ fn not_a_type(name: &str) -> String {
         String::new()
     };
     format!(
-        "'{name}' is not a type{meant} — '∈' asks whether a value is of a type or a class, and \
-         their names start with a capital. Whether a list holds a value is `Contains` of the \
+        "'{name}' is not a type{meant} — '∈' asks whether a value is in a type, and a type's \
+         name starts with a capital. Whether a list holds a value is `Contains` of the \
          arrays module; whether an object has a field is `obj.name ≠ null`"
     )
 }
@@ -1508,6 +1560,12 @@ impl Parser<'_> {
                 if name != "_" && name.starts_with(|c: char| c == '_' || c.is_lowercase()) {
                     return Err(not_a_type(&name));
                 }
+                let at = self.pos - 1;
+                self.type_names.push(TypeName {
+                    name: name.clone(),
+                    span: Span::new(self.starts[at], self.ends[at]),
+                    sign: None,
+                });
                 Ok(Label::Named(name))
             }
             Token::Null => Ok(Label::Named("Null".to_string())),

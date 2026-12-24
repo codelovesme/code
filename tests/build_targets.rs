@@ -337,7 +337,7 @@ fn wasm_deep_handler_chain_answers_instead_of_trapping() {
             "    emit H{} {{ n = n + 1 }} to this get r\n",
             k + 1
         ));
-        src.push_str("    if r ∈ Exception, return r\n");
+        src.push_str("    if r is Exception, return r\n");
         let parts: Vec<String> = (1..=32).map(|i| format!("a{i}")).collect();
         src.push_str(&format!(
             "    return Done {{ value = [{}] }}\n",
@@ -345,7 +345,7 @@ fn wasm_deep_handler_chain_answers_instead_of_trapping() {
         ));
     }
     src.push_str("emit H1 { n = 1 } to this get answer\n");
-    src.push_str("assert answer ∈ Exception\n");
+    src.push_str("assert answer is Exception\n");
     src.push_str("assert answer.source = \"runtime\"\n");
     let dir = temp_dir("wasm-deep-chain");
     let source = dir.join("chain.code");

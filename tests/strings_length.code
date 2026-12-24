@@ -6,12 +6,12 @@ loop text over ["", "hello", "a😀é", "é", "日本語"]
     loop
         if text[expected] = null, break
         expected += 1
-    assert measured ∈ LengthResult
+    assert measured is LengthResult
     assert measured.value = expected
 emit Length { value = "a😀é" } to s get astral
 assert astral.value = 3
 emit Length { value = [] } to s get refused
-assert refused ∈ Exception
+assert refused is Exception
 assert refused.source = "strings"
 assert refused.message = "Length requires a string 'value'"
 emit UnknownStrings to s get unknown

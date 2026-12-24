@@ -339,7 +339,7 @@ emit Listen { } to srv get l
 assert l.ok
 
 emit Config { port = 1 } to srv get late
-assert late ∈ Exception
+assert late is Exception
 
 loop, assert true
 "#;

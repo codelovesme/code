@@ -160,7 +160,7 @@ Break { } =>
     return Nothing { value = nobody.value }
 
 emit Set { key = "token", value = "abc" } to store get s
-if s ∈ Exception
+if s is Exception
     emit Print { value = "storage: $s.message" } to out
 
 emit Route { } to router get where
@@ -809,7 +809,7 @@ replies = 0
 Reply {} =>  replies = replies + 1
 Status {} =>  return StatusResult { replies = replies }
 emit Send { particle = Ping {} } to auth get unconfigured
-assert unconfigured ∈ Exception
+assert unconfigured is Exception
 emit Config { url = "http://example.test:80/auth" } to auth get a
 assert a.ok
 emit Config { url = "http://example.test:81/ping" } to ping get p
@@ -825,7 +825,7 @@ assert unchanged.ok
 emit Send { particle = Ping {} } to auth get third
 assert third.ok
 emit Send { url = "http://example.test:83/override", particle = Ping {} } to auth get override
-assert override ∈ Exception
+assert override is Exception
 | A page may name a path instead of a host: the browser resolves it against
 | the page, which is what lets one build be published behind any domain.
 emit Config { url = "/api/todo" } to ping get relative
@@ -834,7 +834,7 @@ emit Send { particle = Ping {} } to ping get fifth
 assert fifth.ok
 | Still a destination, not a request: a query string is refused.
 emit Config { url = "/api/todo?who=me" } to ping get query
-assert query ∈ Exception
+assert query is Exception
 "#,
     )
     .expect("write clients");

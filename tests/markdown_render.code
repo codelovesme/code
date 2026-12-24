@@ -6,7 +6,7 @@ link "native_modules/markdown.so" as md
 emit RenderMarkdown {
     src = "# Hello World\n\nSome **bold** and a [docs](https://example.com/d).\n\n## Notes\n\ntext\n\n## Notes\n"
 } to md get r
-assert r ∈ RenderedMarkdown
+assert r is RenderedMarkdown
 
 assert r.title = "Hello World"
 assert r.slug = "hello-world"
@@ -25,7 +25,7 @@ assert h.html = "<h2 id=\"a-heading\">A Heading</h2>\n"
 
 | An empty document renders to empty — not an error.
 emit RenderMarkdown { src = "" } to md get empty
-assert empty ∈ RenderedMarkdown
+assert empty is RenderedMarkdown
 assert empty.html = ""
 assert empty.toc = []
 assert empty.links = []
@@ -33,7 +33,7 @@ assert empty.title = ""
 
 | A missing / non-string `src` is a program mistake → Exception.
 emit RenderMarkdown {} to md get miss
-assert miss ∈ Exception
+assert miss is Exception
 assert miss.source = "markdown"
 
 | A class this module does not handle is null.

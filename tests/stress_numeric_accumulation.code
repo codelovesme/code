@@ -65,8 +65,8 @@ FailOperand {} => number += 1 / 0
 FailAddition {} => number += true
 emit FailOperand to this get operand_failure
 emit FailAddition to this get addition_failure
-assert operand_failure ∈ Exception
-assert addition_failure ∈ Exception
+assert operand_failure is Exception
+assert addition_failure is Exception
 assert number = 11
 emit ReadNumber to this get observed
 assert observed.value = 11

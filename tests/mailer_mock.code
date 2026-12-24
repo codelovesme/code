@@ -4,11 +4,11 @@ link "native_modules/mailer_mock.so" as mailer
 
 | Nothing works before Config.
 emit Send { recipient = "a@x.test", text = "hi" } to mailer get early
-assert early ∈ Exception
+assert early is Exception
 assert early.source = "mailer_mock"
 
 emit Config { host = "mock", port = 587, from = "me@x.test" } to mailer get c
-assert c ∈ ConfigResult
+assert c is ConfigResult
 assert c.ok
 
 | Send files into the outbox and reports ok, same shape as `mailer`.
@@ -18,7 +18,7 @@ emit Send {
     subject = "Report"
     html = "<b>done</b>"
 } to mailer get s
-assert s ∈ SendResult
+assert s is SendResult
 assert s.ok
 
 emit Send { recipient = "second@x.test", text = "plain" } to mailer

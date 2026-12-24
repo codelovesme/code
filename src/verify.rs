@@ -26,7 +26,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use crate::ast::{Body, EmitResult, EmitTarget, Expr, FieldKey, Program, Span, Stmt};
+use crate::ast::{Body, EmitResult, EmitTarget, Expr, FieldKey, Program, Span, Stmt, TypeName};
 use crate::diagnostics::{closest_name, Diagnostic, Severity};
 use crate::lexer::{Lexed, StringPart, Token};
 use crate::span::Origin;
@@ -71,6 +71,7 @@ pub fn refusals(program: &Program) -> Vec<Diagnostic> {
 pub(crate) fn refusals_and_labels(program: &Program) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
     let mut checker = Checker {
         program,
+        types: crate::types::Types::of(program),
         found: Vec::new(),
         scopes: vec![HashSet::new()],
         natives: HashSet::new(),
@@ -84,6 +85,7 @@ pub(crate) fn refusals_and_labels(program: &Program) -> (Vec<Diagnostic>, Vec<Di
             .found
             .push(refusal("type-definition", message, origin, span));
     }
+    checker.type_names(&program.type_names);
     checker.statements(&program.statements, &program.starts, checker.file.length, 0);
     checker.file = File::of(program.origin.as_ref());
     checker.duplicate_handlers(&program.statements, &program.starts, &mut HashSet::new());
@@ -276,6 +278,7 @@ impl File {
 
 struct Checker<'a> {
     program: &'a Program,
+    types: crate::types::Types,
     found: Vec<Diagnostic>,
     scopes: Vec<HashSet<String>>,
     natives: HashSet<String>,
@@ -299,6 +302,41 @@ impl Checker<'_> {
         let mut found = refusal(code, message, self.file.origin.clone(), at.or(stmt));
         found.handler = self.handler.clone();
         self.found.push(found);
+    }
+
+    /// Refuses a name written where a type belongs that is no type. It is
+    /// often a class, which `is` asks for.
+    fn type_names(&mut self, names: &[TypeName]) {
+        for TypeName { name, span, sign } in names {
+            if self.types.is_type(name) {
+                continue;
+            }
+            let near = similar(name, self.types.names());
+            let or = match sign {
+                Some(sign) => {
+                    let (sign, is) = if sign.negated {
+                        ('∉', "is not")
+                    } else {
+                        ('∈', "is")
+                    };
+                    format!("'{sign}' asks about a type. To ask for the class, write `{is} {name}`")
+                }
+                None => format!(
+                    "a label is a type. A particle of that class is `{{ _class ∈ \"{name}\", … }}`"
+                ),
+            };
+            let message = match &near {
+                Some(near) if sign.is_none() => {
+                    format!("no type is named '{name}' (try '{near}')")
+                }
+                Some(near) => format!("no type is named '{name}' (try '{near}') — {or}"),
+                None => format!("no type is named '{name}' — {or}"),
+            };
+            self.refuse("unknown-type", message, Some(*span), None);
+            if let Some(told) = self.found.last_mut() {
+                told.suggestion = near;
+            }
+        }
     }
 
     fn statements(&mut self, stmts: &[Stmt], starts: &[u32], end: u32, depth: usize) {
@@ -379,6 +417,7 @@ impl Checker<'_> {
                 // One level further out in the module graph — where `to
                 // base` becomes legal, and where its parent lives.
                 let end = self.file.length;
+                self.type_names(&body.type_names);
                 self.statements(body, &body.starts, end, depth + 1);
                 self.file = file;
                 self.told = told;

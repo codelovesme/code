@@ -13,7 +13,7 @@ ChatResult { content, _request_id as id } =>
     return Seen {}
 
 emit ChatJson { user = "hello", later = true } to ai get sent
-assert sent ∈ Sent
+assert sent is Sent
 
 spins = 0
 loop
@@ -29,7 +29,7 @@ assert arrived[0].id = sent.value
 
 | Without `later`, the answer is the result itself.
 emit ChatJson { user = "hello" } to ai get r
-assert r ∈ ChatResult
+assert r is ChatResult
 
 | Speak works the same way: `Sent` now, `SpeakResult` with the bytes later.
 heard = []
@@ -39,7 +39,7 @@ SpeakResult { audio_base64, format, _request_id as id } =>
     return Seen {}
 
 emit Speak { text = "hello", later = true } to ai get said
-assert said ∈ Sent
+assert said is Sent
 
 spins = 0
 loop

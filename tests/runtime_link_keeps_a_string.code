@@ -6,8 +6,8 @@
 link "native_modules/test_keeper.so" as m
 
 emit NoteText { text = "eyJhbGciOiJFZERTQSJ9.a-value-worth-keeping" } to m get noted
-assert noted ∈ Noted
+assert noted is Noted
 
 emit RecallText to m get back
-assert back ∈ Recalled
+assert back is Recalled
 assert back.text = "eyJhbGciOiJFZERTQSJ9.a-value-worth-keeping"

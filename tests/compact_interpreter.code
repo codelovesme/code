@@ -35,7 +35,7 @@ loop limit over [1, 3, 5]
     emit CompactReturn { count = limit } to this get returned
     assert returned.value = limit * 2
 emit CompactFailure { divisor = 0 } to this get failed
-assert failed ∈ Exception
+assert failed is Exception
 assert failed.message = "division by zero"
 emit CompactFailure { divisor = 3 } to this get recovered
 assert recovered.value = 4

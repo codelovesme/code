@@ -150,7 +150,7 @@ emit Config {{
 assert c.ok
 
 emit ExchangeCode {{ code = "auth-code" }} to drive get t
-assert t ∈ Tokens
+assert t is Tokens
 assert t.account_email = "user@example.com"
 assert t.access_token = "at-1"
 assert t.refresh_token = "rt-1"
@@ -166,7 +166,7 @@ emit UploadFile {{
     access_token = t.access_token, file_name = "hello.txt"
     data = "hello world", content_type = "text/plain"
 }} to drive get up
-assert up ∈ RemoteFile
+assert up is RemoteFile
 assert up.file_id = "f1"
 assert up.file_name = "hello.txt"
 assert up.size = 11
@@ -178,7 +178,7 @@ assert l.files[0].file_id = "f1"
 assert l.files[0].file_name = "hello.txt"
 
 emit DownloadFile {{ access_token = t.access_token, file_id = "f1" }} to drive get d
-assert d ∈ FileContent
+assert d is FileContent
 assert d.file_name = "hello.txt"
 assert d.content_type = "text/plain"
 assert d.data = "hello world"

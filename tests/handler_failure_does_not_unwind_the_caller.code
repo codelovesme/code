@@ -15,13 +15,13 @@ Outer { d } =>
     return Report { reached = reached, inner = result }
 
 emit Outer { d = 0 } to this get bad
-assert bad ∈ Report
+assert bad is Report
 assert bad.reached = true
-assert bad.inner ∈ Exception
+assert bad.inner is Exception
 assert bad.inner.message = "division by zero"
 
 | And the undamaged path still answers normally.
 emit Outer { d = 4 } to this get good
-assert good ∈ Report
-assert good.inner ∈ Quotient
+assert good is Report
+assert good.inner is Quotient
 assert good.inner.v = 25

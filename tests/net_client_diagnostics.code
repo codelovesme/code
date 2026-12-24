@@ -2,22 +2,22 @@
 link "native_modules/net_client.so" as net
 
 emit Send { particle = Ping {} } to net get unconfigured
-assert unconfigured ∈ Exception
+assert unconfigured is Exception
 emit Config {} to net get missing_url
-assert missing_url ∈ Exception
+assert missing_url is Exception
 emit Config { url = "https://127.0.0.1:9/x" } to net get scheme
-assert scheme ∈ Exception
+assert scheme is Exception
 emit Config { url = "http://127.0.0.1/x" } to net get noport
-assert noport ∈ Exception
+assert noport is Exception
 emit Config { url = "http://127.0.0.1:9/a/b" } to net get deep
-assert deep ∈ Exception
+assert deep is Exception
 emit Config { url = "http://127.0.0.1:9/x" } to net get configured
 assert configured.ok
 emit Send { url = "http://127.0.0.1:9/other", particle = Ping {} } to net get override
-assert override ∈ Exception
+assert override is Exception
 emit Send { particle = 5 } to net get notparticle
-assert notparticle ∈ Exception
+assert notparticle is Exception
 emit Send {} to net get missing
-assert missing ∈ Exception
+assert missing is Exception
 emit Send { particle = Ping {}, timeout_ms = 0 } to net get zero
-assert zero ∈ Exception
+assert zero is Exception

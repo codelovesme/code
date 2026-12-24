@@ -4,33 +4,33 @@ link "native_modules/mailer.so" as mail
 
 | Send before Config is an Exception.
 emit Send { recipient = "a@b.com" } to mail get early
-assert early ∈ Exception
+assert early is Exception
 assert early.source = "mailer"
 
 | Config validates its fields up front.
 emit Config { from = "s@x.com" } to mail get nohost
-assert nohost ∈ Exception
+assert nohost is Exception
 
 emit Config { host = "x", from = "not an address" } to mail get badfrom
-assert badfrom ∈ Exception
+assert badfrom is Exception
 
 emit Config { host = "x", from = "s@x.com", tls = "quantum" } to mail get badtls
-assert badtls ∈ Exception
+assert badtls is Exception
 
 emit Config { host = "x", from = "s@x.com", port = 70000 } to mail get badport
-assert badport ∈ Exception
+assert badport is Exception
 
 emit Config { host = "x", from = "s@x.com", username = "u" } to mail get halfauth
-assert halfauth ∈ Exception
+assert halfauth is Exception
 
 | A valid Config against a port nothing is listening on.
 emit Config { host = "127.0.0.1", from = "sender@example.com", port = 1, tls = "none" } to mail get c
-assert c ∈ ConfigResult
+assert c is ConfigResult
 assert c.ok
 
 | A bad recipient address is caught before the socket.
 emit Send { recipient = "definitely not an email" } to mail get badrcpt
-assert badrcpt ∈ Exception
+assert badrcpt is Exception
 
 | So is a broken attachment, by the field it gets wrong, and a header that
 | would smuggle in a second one.
@@ -44,7 +44,7 @@ assert injected.message = "headers.X-Tag must be one line"
 | A well-formed Send with nothing listening: an Exception, not a hang or a
 | crash — the whole point of a module.
 emit Send { recipient = "to@example.com", subject = "hi", text = "body" } to mail get refused
-assert refused ∈ Exception
+assert refused is Exception
 
 | A class this module does not handle is null.
 emit Deliver {} to mail get u

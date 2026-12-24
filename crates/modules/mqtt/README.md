@@ -11,7 +11,7 @@ Spoke { topic, payload, retained } =>
     ...
 
 emit Publish { topic = "zigbee2mqtt/hall-light/set", payload = "{\"state\":\"ON\"}" } to bus get sent
-| sent ∈ Published, or an Exception when there is no connection to put it on
+| sent is Published, or an Exception when there is no connection to put it on
 ```
 
 ## The handlers

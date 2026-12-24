@@ -42,7 +42,7 @@ without a model:
 ChatResult { content, _request_id as id } =>
     …
 emit ChatJson { user = "…", later = true } to ai get sent
-assert sent ∈ Sent
+assert sent is Sent
 ```
 
 ## Build

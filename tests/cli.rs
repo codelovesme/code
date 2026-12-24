@@ -107,7 +107,7 @@ fn strict_run_leaves_dynamic_particles_to_runtime() {
     let dir = temp_dir("strict-run-dynamic");
     fs::write(
         dir.join("main.code"),
-        "Known {} =>\n    return Ack {}\n\nparticle = Known {}\nemit particle to this get result\nassert result ∈ Ack\n",
+        "Known {} =>\n    return Ack {}\n\nparticle = Known {}\nemit particle to this get result\nassert result is Ack\n",
     )
     .expect("write dynamically dispatched particle");
 

@@ -429,9 +429,7 @@ impl Expression {
                     let value = read(*value, values);
                     let answer = match test {
                         IsTest::Kind(kind) => kind_of(value) == *kind,
-                        IsTest::Class(class) => state
-                            .types
-                            .contains(&crate::ast::Label::Named(class.clone()), value),
+                        IsTest::Class(class) => crate::types::is_particle_of(value, class),
                         IsTest::Label(label) => state.types.contains(label, value),
                     };
                     (*dst, Cow::Owned(Value::Bool(answer)))

@@ -814,7 +814,7 @@ Check {} =>
 
 assert Checked = Checked {}
 ready = Ready
-assert ready ∈ Ready
+assert ready is Ready
 ```
 
 That works because an uppercase name can no longer be a **binding**. A
@@ -878,7 +878,7 @@ not carry is null, and an answer that is not an object is an error. It
 follows that a failed emit destructures into nulls rather than announcing
 itself — an `Exception` is an object with none of the fields you asked for.
 Take the answer whole when whether it worked is the point (`assert n`, or
-`n ∈ Exception` — see [Errors](#errors)).
+`n is Exception` — see [Errors](#errors)).
 
 Dispatch is by the particle's runtime `_class`, not by the name written at
 the call site — so a particle built elsewhere and passed in a variable
@@ -893,15 +893,12 @@ a *linked module* — or, inside a field list, renames one field.
 
 ### ∈
 
-`expr ∈ Name` asks one of two questions, told apart by the name. **`∉` asks
-the opposite**, and is exactly `not (expr ∈ Name)` — the parser builds that
-tree, so there is no second rule to keep in step. It is one character for the
-same reason `≠` is one to `=`'s one, and it exists because the spelled-out
-form read badly: `not` binds looser than `∈`, so `not r ∈ Exception` makes
-the eye work out that the membership is what is negated rather than `r`.
+`expr ∈ Type` asks whether a value is in a type: a set of values. **`∉` asks
+the opposite**, and is exactly `not (expr ∈ Type)`: the parser builds that
+tree, so there is no second rule to keep in step.
 
-**Which type** — the six runtime types, also available in optional declaration
-annotations checked by `code check`:
+**One of the six** every value is, also available in the labels checked by
+`code check`:
 
 ```
 assert 3 ∈ Number
@@ -912,21 +909,8 @@ assert [1] ∈ Array
 assert { a = 1 } ∈ Object
 ```
 
-**What a particle is tagged** — true when `expr` is an object whose `_class`
-field holds that name:
-
-```
-emit Timestamp to core get t
-assert t ∈ TimestampResult
-```
-
-A particle is an Object, so both are true of the same value: `t ∈ Object`
-and `t ∈ TimestampResult`. And because that would make a particle *named*
-after a type unanswerable, **the six names cannot name a particle** — a
-handler or literal called `Number` is refused before the program runs.
-
-**Whether it is in a type** — a `type` the program declares, or a label
-written right there (see *Data types* below):
+**Any other type**: `Any`, `Particle`, a `type` the program declares, or a
+label written right there (see *Data types* below):
 
 ```
 assert "red" ∈ Color
@@ -934,10 +918,44 @@ assert "green" ∈ "red" ∪ "green"
 assert [1, 2] ∈ Array of Number
 ```
 
-`∈` is never an error. A wrong class, a missing `_class`, a non-object, the
-wrong type — all simply answer false, the same spirit as `=` being
-well-defined across mismatched types. The right side is a label, not an
-expression: which question is being asked is a lexical fact.
+A name that is no type is refused before the program runs. It is often a
+class, and that is the other question:
+
+### is
+
+`expr is Name` asks which class a particle has: true when `expr` is an object
+whose `_class` is that name, false for anything else, never an error. **`is
+not` asks the opposite.**
+
+```
+emit Timestamp to core get t
+assert t is TimestampResult
+assert t is not Exception
+assert 5 is not Exception
+```
+
+A particle has no type of its own: `Point { x = 1 }` builds an ordinary object
+whose `_class` field holds `"Point"`, and `is` asks about that one field. So **a
+type and a class may share a name** and never meet:
+
+```
+type Point = { x ∈ Number, y ∈ Number }
+p = Point { x = "a", y = 2 }
+assert p is Point
+assert p ∉ Point        | its x is a String
+```
+
+The six type names are the exception: **they cannot name a particle**, and `x is
+Number` is refused with the other spelling, `x ∈ Number`.
+
+Until v3, `∈` asked both questions. `code check --write-is` rewrites a program
+from before: `r ∈ Exception` becomes `r is Exception`, and a class in a label
+becomes the type it is, `{ _class ∈ "Greeting", … }`.
+
+Neither question is ever an error. A wrong class, a missing `_class`, a
+non-object, the wrong type all simply answer false, the same spirit as `=`
+being well-defined across mismatched types. What stands on the right is a
+name or a label, never a variable.
 
 ### Optional type contracts
 
@@ -1000,8 +1018,8 @@ type Size = 1 ∪ 2 ∪ 3
   `Particle`, predefined as `{ _class ∈ String, … }`. One class of them is a
   type like any other, `_class ∈ "Point"` being the set of one name. A label
   that names `_class` needs the value to have one; any other field left out
-  is null, which fits. A capitalised name no `type` declares is the
-  particles of that class — what `r ∈ Exception` has always meant.
+  is null, which fits. The class's name alone is no type: a variable that
+  holds a `Greeting` is labelled `{ _class ∈ "Greeting", … }`.
 - **It is never a variable.** `3 ∈ xs` is refused: whether a list holds a value
   is `arrays`' `Contains`.
 
@@ -1109,7 +1127,7 @@ Greet { who } =>
     return Greeting { text = "hi $who" }
 
 emit Greet { who = "ada" } to this get r
-assert r ∈ Greeting
+assert r is Greeting
 assert r.text = "hi ada"
 ```
 
@@ -1263,7 +1281,7 @@ Divide { a, b } =>
     return Quotient { value = a / b }
 
 emit Divide { a = 10, b = 0 } to this get r
-assert r ∈ Exception
+assert r is Exception
 assert r.message = "division by zero"
 ```
 

@@ -234,7 +234,7 @@ assert s.ok
 
 | Not connected yet: refused now, not queued.
 emit Publish { topic = "code/test/one", payload = "early" } to bus get early
-assert early ∈ Exception
+assert early is Exception
 
 | The broker registers the filter; only then is a publish worth making.
 spins = 0
@@ -346,12 +346,12 @@ assert first.ok
 
 | A will is one topic.
 emit SetWill { topic = "boiler/#", payload = "x" } to bus get filter
-assert filter ∈ Exception
+assert filter is Exception
 emit SetWill { topic = "boiler/mode", payload = { mode = "heat" } } to bus get object_payload
-assert object_payload ∈ Exception
+assert object_payload is Exception
 
 emit SetWill { topic = "boiler/mode", payload = "heat", retain = true } to bus get w
-assert w ∈ WillSet
+assert w is WillSet
 assert w.ok
 emit Settled to this get second
 assert second.ok

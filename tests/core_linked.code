@@ -7,7 +7,7 @@
 | `tests/hosted_app.rs`.
 
 emit Linked {} to core get where
-assert where ∈ LinkedResult
+assert where is LinkedResult
 assert where._class = "LinkedResult"
 assert where.value ∈ Boolean
 assert not where.value
