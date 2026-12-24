@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
@@ -15,6 +15,7 @@ mod expression;
 mod numeric;
 #[path = "interpreter_tree.rs"]
 mod tree;
+use crate::debug::{Debugging, Emitted};
 #[cfg(feature = "native-modules")]
 use crate::native::NativeModule;
 use crate::value::Value;
@@ -159,6 +160,15 @@ impl Scope {
             .chain(std::iter::once(&self.names))
             .find_map(|names| names.get(name))
             .and_then(|i| self.read(*i))
+    }
+    /// The names that hold something now, in the order of their slots.
+    fn held(&self) -> Vec<(String, Value)> {
+        let names = std::iter::once(&self.names).chain(&self.blocks);
+        let mut slots: Vec<_> = names.flat_map(|names| names.iter()).collect();
+        slots.sort_by_key(|(_, slot)| **slot);
+        slots.dedup_by_key(|(_, slot)| **slot);
+        let held = |(name, slot): (&String, &usize)| Some((name.clone(), self.read(*slot)?));
+        slots.into_iter().filter_map(held).collect()
     }
     fn read(&self, slot: usize) -> Option<Value> {
         self.values[slot].clone().or_else(|| {
@@ -305,6 +315,9 @@ type Place = (Rc<crate::span::Source>, u32);
 /// panic with a message rather than a corrupted heap.
 pub struct Environment {
     state: RefCell<State>,
+    /// Who is asked before each statement, when the program is debugged.
+    /// Beside the state, so that a program nobody watches pays a look.
+    debugging: OnceCell<Debugging>,
 }
 
 /// What `enter_file` put aside, for `leave_file` to restore.
@@ -353,6 +366,7 @@ impl Default for Environment {
     fn default() -> Self {
         Environment {
             state: RefCell::new(State::default()),
+            debugging: OnceCell::new(),
         }
     }
 }
@@ -420,6 +434,33 @@ impl Environment {
     /// one take exactly the same path through dispatch.
     pub fn record_trace(&self, recorder: Rc<crate::trace::Recorder>) {
         self.st_mut().tracer = Some(recorder);
+    }
+
+    /// Has `watcher` asked before each statement. Said before the program is
+    /// run: it is compiled for it.
+    pub fn debug(&self, watcher: Box<dyn crate::debug::Watcher>) {
+        let _ = self.debugging.set(Debugging::new(watcher));
+    }
+
+    /// The names of the handler that is running that hold something; none
+    /// between handlers, where a name is the file's.
+    pub(crate) fn own_names(&self) -> Vec<(String, Value)> {
+        let st = self.st();
+        let own = st.scopes.iter().skip(1);
+        own.flat_map(Scope::held).collect()
+    }
+
+    /// And those of a file.
+    pub(crate) fn file_names(&self, file: usize) -> Vec<(String, Value)> {
+        let st = self.st();
+        match (file == st.current_file, st.scopes.first()) {
+            (true, Some(scope)) => scope.held(),
+            _ => st
+                .file_scopes
+                .get(file)
+                .map(Scope::held)
+                .unwrap_or_default(),
+        }
     }
 
     /// The value bound to `name`, innermost scope first. A clone rather
@@ -1086,7 +1127,8 @@ pub fn go_on(program: &Program, done: usize, env: &Environment) -> Result<(), (u
     // the one thing they may not do.
     crate::verify::verify_defined(program).map_err(before)?;
     env.st_mut().types = crate::types::Types::of(program);
-    let resolved = tree::resolve(program);
+    let debugging = env.debugging.get();
+    let resolved = tree::resolve(program, debugging.is_some());
     {
         let mut st = env.st_mut();
         let old = std::mem::take(&mut st.scopes[0]);
@@ -1111,6 +1153,9 @@ pub fn go_on(program: &Program, done: usize, env: &Environment) -> Result<(), (u
         env.st_mut().flows = Some(crate::flows::Flows::new());
     }
 
+    if let Some(debugging) = debugging {
+        debugging.enter(None, None, 0, env);
+    }
     for (i, stmt) in resolved.body.iter().enumerate().skip(done) {
         // Can only ever be `Flow::Normal` out here: the parser rejects a
         // `break` that isn't inside a loop, so nothing can propagate one up
@@ -1120,7 +1165,22 @@ pub fn go_on(program: &Program, done: usize, env: &Environment) -> Result<(), (u
         // position. Every error site below stays a plain `String`. One nested
         // in an `if`, a `loop` or a linked file has already left its own
         // statement in `State::failed`; anything else is this statement's.
+        if let (Some(debugging), Some(at), Some(source)) = (
+            debugging,
+            resolved.body.starts.get(i),
+            &resolved.body.source,
+        ) {
+            if !matches!(stmt, Stmt::HandlerDef { .. } | Stmt::TypeDef) {
+                let source = Rc::clone(source);
+                debugging.before(crate::debug::Place { source, at: *at }, env);
+            }
+        }
         exec(stmt, env)
+            .inspect_err(|message| {
+                if let Some(debugging) = debugging {
+                    debugging.failed(message, env);
+                }
+            })
             .and_then(|_| drain_inbound(env))
             .map_err(|msg| {
                 env.failed_at(
@@ -1430,8 +1490,15 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
             // body sit one level further out in the module graph. Restored
             // on every path — the body may fail.
             let depth = env.st().module_depth + 1;
+            let debugging = env.debugging.get();
+            if let Some(debugging) = debugging {
+                debugging.enter(None, None, *file, env);
+            }
             let entered = env.enter_file(*file, depth);
             let result = exec_body(body, env);
+            if let Some(debugging) = debugging {
+                debugging.leave();
+            }
             // Kept rather than dropped: the file's handlers are still to
             // run, and this is the world they run in.
             env.leave_file(entered);
@@ -1711,6 +1778,13 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
                 finish_flow(env, opened, ok)?;
             }
             let output = output?;
+            if let Some(debugging) = env.debugging.get() {
+                debugging.emitted(Emitted {
+                    to: trace_target(target),
+                    particle: value,
+                    answer: output.clone(),
+                });
+            }
             if let Some((recorder, sequence)) = traced {
                 recorder.finish(sequence, &output);
             }
@@ -1747,6 +1821,12 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
         Stmt::Continue => Ok(Flow::Continue),
         // A name for a set of values: `code check`'s, nothing to run.
         Stmt::TypeDef => Ok(Flow::Normal),
+        Stmt::Pause(place) => {
+            if let Some(debugging) = env.debugging.get() {
+                debugging.before(place.clone(), env);
+            }
+            Ok(Flow::Normal)
+        }
         // Already collected by `register_handlers` before execution began —
         // reaching the definition in statement order does nothing.
         Stmt::HandlerDef { .. } => Ok(Flow::Normal),
@@ -2114,6 +2194,10 @@ fn run_handler(
     // else, whoever emitted to it and from wherever. The depth counter
     // steps aside for the same reason: a `to base` inside the body must
     // mean this handler's own parent, not the caller's.
+    let debugging = env.debugging.get();
+    if let Some(debugging) = debugging {
+        debugging.enter(Some(class), Some(particle), handler.file, env);
+    }
     let entered = env.enter_file(handler.file, handler.defining_depth);
 
     // A listed field the particle doesn't carry is null — the same answer
@@ -2132,6 +2216,12 @@ fn run_handler(
 
     env.st_mut().scopes.push(seeded);
     let flow = exec_body(&handler.body, env);
+    if let Some(debugging) = debugging {
+        if let Err(message) = &flow {
+            debugging.failed(message, env);
+        }
+        debugging.leave();
+    }
     env.pop_scope();
     let result = match flow {
         // No `return` at all: the result is null. Handlers that exist for

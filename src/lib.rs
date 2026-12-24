@@ -4,6 +4,7 @@ pub mod ast;
 pub mod cache;
 #[cfg(feature = "llvm")]
 pub mod codegen;
+pub mod debug;
 pub mod diagnostics;
 pub mod doc;
 pub mod flows;
@@ -26,6 +27,7 @@ pub mod repl;
 mod run_cache;
 #[cfg(feature = "llvm")]
 mod run_inputs;
+pub mod session;
 pub mod span;
 #[cfg(feature = "llvm")]
 mod split;

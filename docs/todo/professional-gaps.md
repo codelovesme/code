@@ -31,11 +31,14 @@ here adds to the language; each item is tooling, checking or precision.
    made with it.
 4. **Closed 2026-12-24: `code repl`** runs what is typed, line by line, and
    keeps names, handlers and linked modules for the lines after it.
-5. **Static checking is opt-in** (`--strict`). Professional languages refuse
+5. **Closed 2026-12-24: a debugger.** Breakpoints, steps and values in the
+   editor, over the interpreter (`code-lsp --debug-adapter`). A compiled
+   program still has no line tables for `gdb` and `lldb`.
+6. **Static checking is opt-in** (`--strict`). Professional languages refuse
    before running by default. Making `--strict` the default is a policy
    decision with compatibility cost, not tooling work.
 
-6. **Infinity and NaN get in anyway.** The README makes division by zero an
+7. **Infinity and NaN get in anyway.** The README makes division by zero an
    error because "the value model is JSON, which has no way to spell
    infinity", but other roads reach it silently, the same in both modes:
    a literal past 1.8e308 (`x = 999…9`, 400 digits) is `inf`, so is

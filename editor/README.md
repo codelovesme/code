@@ -14,6 +14,9 @@ jumping to where it is defined, renaming, formatting. Any other editor that
 speaks the Language Server Protocol can start it too: no arguments, over
 standard input and output.
 
+`code-lsp --debug-adapter` is the debugger, in the Debug Adapter Protocol, over
+the same streams.
+
 ## The language server
 
 `code-lsp` is in Code's release archive, beside the command itself, from the
@@ -65,6 +68,19 @@ vim.lsp.enable('code')
 
 Then once, `:TSInstall code`. It needs the `tree-sitter` command and a C
 compiler, as any grammar does.
+
+To debug, with [nvim-dap](https://github.com/mfussenegger/nvim-dap):
+
+```lua
+local dap = require('dap')
+dap.adapters.code = { type = 'executable', command = 'code-lsp', args = { '--debug-adapter' } }
+dap.configurations.code = {
+  { type = 'code', request = 'launch', name = 'This file', program = '${file}' },
+}
+```
+
+What a configuration may say is in [the VS Code extension's notes](vscode/README.md#debugging);
+the program's own words follow `--debug-adapter`.
 
 ## Helix
 

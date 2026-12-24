@@ -2,7 +2,7 @@
   "name": "code-language",
   "displayName": "Code Language",
   "homepage": "https://codelovesme.github.io/code/",
-  "description": "Syntax coloring, diagnostics, completion, navigation, rename and formatting for codelovesme code, the Code programming language (.code files) — driven by the code-lsp server built from the very code release you have.",
+  "description": "Syntax coloring, diagnostics, completion, navigation, rename, formatting and debugging for codelovesme code, the Code programming language (.code files) — driven by the code-lsp server built from the very code release you have.",
   "publisher": "codelovesme",
   "version": "2.41.2",
   "license": "GPL-3.0-or-later",
@@ -16,9 +16,10 @@
   "categories": [
     "Programming Languages",
     "Formatters",
-    "Linters"
+    "Linters",
+    "Debuggers"
   ],
-  "activationEvents": [],
+  "activationEvents": ["onDebugResolve:code", "onDebugDynamicConfigurations:code"],
   "main": "./out/extension.js",
   "contributes": {
     "languages": [
@@ -36,6 +37,59 @@
         "language": "code",
         "scopeName": "source.code",
         "path": "./syntaxes/code.tmLanguage.json"
+      }
+    ],
+    "breakpoints": [{ "language": "code" }],
+    "debuggers": [
+      {
+        "type": "code",
+        "label": "Code",
+        "languages": ["code"],
+        "configurationAttributes": {
+          "launch": {
+            "required": ["program"],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The .code file to run, or a project's directory (its main.code).",
+                "default": "${workspaceFolder}/main.code"
+              },
+              "args": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "The program's own words, as after `--` of `code run`.",
+                "default": []
+              },
+              "cwd": {
+                "type": "string",
+                "description": "The directory it runs in: the program's own, unless given."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": { "type": "string" },
+                "description": "What to add to its environment.",
+                "default": {}
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Stop at the first statement.",
+                "default": false
+              }
+            }
+          }
+        },
+        "configurationSnippets": [
+          {
+            "label": "Code: a program",
+            "description": "Run main.code and stop at its breakpoints",
+            "body": {
+              "type": "code",
+              "request": "launch",
+              "name": "main.code",
+              "program": "^\"\\${workspaceFolder}/main.code\""
+            }
+          }
+        ]
       }
     ],
     "configuration": {
