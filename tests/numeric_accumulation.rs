@@ -24,7 +24,7 @@ void code_add(CodeValue *, const CodeValue *, const CodeValue *);
 void code_add_into(CodeValue *, const CodeValue *);
 void code_add_take(CodeValue *, CodeValue *);
 void code_check_leaks(void);
-void code_take_failure(CodeValue *);
+void code_take_failure(CodeValue *, const char *handler);
 void code_release(CodeValue *);
 extern int code_failed;
 
@@ -41,7 +41,7 @@ static int refused(void) {
     CodeValue why = {0};
     int failed = code_failed;
     if (failed) {
-        code_take_failure(&why);
+        code_take_failure(&why, "Add");
         code_release(&why);
     }
     return failed;
