@@ -26,10 +26,12 @@ code format src/ program.code              # canonical layout, rewritten in plac
 code format --check tests/                 # writes nothing; non-zero if any differ
 code install console                      # fetch a module into ./.code/modules
 code install dom --platform wasm32         # ...the archive a browser build links in
+code install                               # ...every module the lock names, after a clone
+code upgrade                               # ...and from this release, after a new one
 code list                                  # what's installed
 code uninstall console
 code --help                                # or `code help build`, `code build -h`
-code --version
+code --version                             # the release, and the language it is of
 ```
 
 `run` and `build` take either a **file** or a **directory**, and default to

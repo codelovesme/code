@@ -974,8 +974,18 @@ A tag triggers `release.yml`, `publish-modules.yml`, `publish-crates-native.yml`
 (every module crate + code-wasm + code-native + npm + `editor/vscode/package.json`)
 to the same version. **Bump with `scripts/bump-version.py X.Y.Z`** — about a
 hundred files, our own `Cargo.lock` entries included and third-party crates
-that share the number left alone; it refuses a major without `--major` and
-runs `one_version` after.
+that share the number left alone; it refuses a major without `--major`, says
+which part of the number has to move since the last release and refuses a
+smaller one, writes the outline of `docs/releases/X.Y.Z.md`, and runs
+`one_version` after. The release opens with that file, whose first line is
+`Language: 1.0, unchanged` or what was added; `release.yml` stops without it.
+
+**Two version numbers, and a promise** (`docs/reference/versions.md`, #148).
+`LANGUAGE_VERSION` in `src/lib.rs` moves only in a commit that changes the
+language. From 3.0.0 on, `scripts/promise.py` (CI, every change) compares the
+tree with the last release: a fixture is added and never edited, except one
+named in `tests/corrected-fixtures.txt` with its reason; a module, a handler or
+a command goes away only when the release's first number moves.
 
 **Every module is released at every tag, but only changed ones are compiled.**
 `publish-modules.yml`'s `plan` job fingerprints each module

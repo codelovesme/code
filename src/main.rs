@@ -174,6 +174,8 @@ fn main() -> ExitCode {
         #[cfg(feature = "install")]
         "install" => cmd_install(args.collect()),
         #[cfg(feature = "install")]
+        "upgrade" => cmd_upgrade(args.collect()),
+        #[cfg(feature = "install")]
         "uninstall" => cmd_uninstall(args.collect()),
         #[cfg(feature = "install")]
         "list" => cmd_list(),
@@ -198,7 +200,7 @@ fn main() -> ExitCode {
         // Global flags rather than subcommands, so they take no feature gate
         // and work even in the wasm-only interpreter build.
         "--version" | "-v" | "version" => {
-            println!("{VERSION}");
+            println!("{VERSION} (language {})", code::LANGUAGE_VERSION);
             ExitCode::SUCCESS
         }
         "--help" | "-h" | "help" => {
@@ -232,7 +234,7 @@ at once; where it cannot be built (no LLVM, no linker) it is interpreted.
 prove is refused before the program runs; --no-check runs it anyway. What follows `--` is given
 to the program, which reads it with the `env` module's `Args`.",
         "build" => BUILD_HELP,
-        "install" | "uninstall" | "list" | "module" => MODULE_HELP,
+        "install" | "upgrade" | "uninstall" | "list" | "module" => MODULE_HELP,
         // Reachable as `code help init` too: someone who knows the command
         // exists but not where it lives should still find it.
         "init" => INIT_HELP,
@@ -261,6 +263,7 @@ commands:
   build [path] [options]         compile one, into a build/ beside it
   install <name-or-url>          fetch a module into ./.code/modules
                                  (--platform wasm32 for a browser build)
+  upgrade                        bring the project's modules to this release
   uninstall <name>               delete it, and its lock entry
   list                           what is installed, and what is available
   check [path]                   report static handler diagnostics as JSON
@@ -348,6 +351,8 @@ options:
 
 const MODULE_HELP: &str = "\
 usage: code install <name-or-url> [--global] [--platform <platform>]
+       code install
+       code upgrade
        code uninstall <name>
        code list
 
@@ -356,6 +361,10 @@ tag carries the CLI and every module at one version. Anything else installs
 by the URL of its manifest. Bytes land in ./.code/modules and are pinned by
 sha256 in ./.code/lock.json — `--global` puts them in ~/.code/modules and
 records the same lock entry.
+
+Without a name, `install` fetches every module the lock names, as it names
+them: what a fresh clone of a project needs. `upgrade` brings them to the
+release this `code` is of, which is what they need after a new one.
 
 `--platform` names the target the module is for, defaulting to this machine.
 `--platform wasm32` fetches the archive a browser build links in, which is
@@ -1943,6 +1952,9 @@ fn cmd_install(mut args: Vec<String>) -> ExitCode {
         }
     }
     positionals.reverse();
+    if positionals.is_empty() && !global && platform.is_none() {
+        return install_locked(false);
+    }
     if positionals.len() != 1 {
         eprintln!("usage: code install <name-or-url> [--global] [--platform <platform>]");
         return ExitCode::FAILURE;
@@ -2005,6 +2017,46 @@ fn cmd_install(mut args: Vec<String>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// `code upgrade` — the project's modules, from this binary's own release.
+#[cfg(feature = "install")]
+fn cmd_upgrade(args: Vec<String>) -> ExitCode {
+    if !args.is_empty() {
+        eprintln!("usage: code upgrade");
+        return ExitCode::FAILURE;
+    }
+    install_locked(true)
+}
+
+#[cfg(feature = "install")]
+fn install_locked(upgrade: bool) -> ExitCode {
+    let done = std::env::current_dir()
+        .map_err(|e| format!("cannot determine the current directory: {e}"))
+        .and_then(|cwd| {
+            code::module_install::install_locked(&cwd, upgrade, env!("CARGO_PKG_VERSION"))
+        });
+    let done = match done {
+        Ok(done) => done,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if done.is_empty() {
+        println!("no modules installed here");
+    }
+    let mut code = ExitCode::SUCCESS;
+    for (name, result) in done {
+        match result {
+            Ok(installed) => println!("installed {}@{}", installed.name, installed.version),
+            Err(e) => {
+                eprintln!("error: {name}: {e}");
+                code = ExitCode::FAILURE;
+            }
+        }
+    }
+    code
 }
 
 /// `code uninstall <name>` — drop the lock entry and delete the installed

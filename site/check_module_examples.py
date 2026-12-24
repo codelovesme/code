@@ -35,7 +35,7 @@ def main():
             raise AssertionError(f"{args}: expected {output!r}, got {result.stdout!r}")
         return result.stdout
 
-    if run(["--version"], EXAMPLES).strip() != "Code v2.41.1":
+    if run(["--version"], EXAMPLES).split(" (")[0].strip() != "Code v2.41.1":
         raise SystemExit("Use the published v2.41.1 CLI for these versioned examples")
 
     with tempfile.TemporaryDirectory(prefix="code-site-modules-") as directory:

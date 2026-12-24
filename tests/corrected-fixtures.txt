@@ -1,0 +1,8 @@
+# Fixtures corrected since the release that had them otherwise. A fixture says
+# what a program means, so within one first number of the language version it is
+# added, never edited (docs/reference/versions.md, scripts/promise.py). The
+# rare correction, of a fixture that was itself wrong, is a line here:
+#
+#   3.0.1 tests/name.code: why the old one was wrong
+#
+# with the version it goes out in. A release's own notes say the same.

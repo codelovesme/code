@@ -778,7 +778,9 @@ impl NativeModule {
         let version = unsafe { version() };
         if version != CODE_ABI_VERSION {
             return Err(format!(
-                "native module '{path}' has ABI version {version} (expected {CODE_ABI_VERSION})"
+                "native module '{path}' is of another release of Code (ABI version {version}, \
+                 this one's is {CODE_ABI_VERSION}) — `code upgrade` brings a project's modules \
+                 to the release it is run with"
             ));
         }
 

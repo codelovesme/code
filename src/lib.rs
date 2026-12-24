@@ -1,5 +1,11 @@
 #[cfg(feature = "llvm")]
 mod alias;
+/// What a program means, apart from which build this is: it moves only in a
+/// commit that changes the language. The first number says a program that ran
+/// may no longer, the second that something was added. `scripts/promise.py`
+/// holds the tree to it (docs/reference/versions.md).
+pub const LANGUAGE_VERSION: &str = "1.0";
+
 pub mod ast;
 pub mod cache;
 #[cfg(feature = "llvm")]

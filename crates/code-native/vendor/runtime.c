@@ -2337,6 +2337,11 @@ typedef struct {
     int closed;
 } NativeHandle;
 
+/* The interpreter's words for it, `src/native.rs`. */
+#define CODE_OTHER_RELEASE \
+    "native module '%s' is of another release of Code (ABI version %u, this one's is %u) — " \
+    "`code upgrade` brings a project's modules to the release it is run with"
+
 /* Shared by both native-module paths (`.so` here, `.a` in codegen's direct
  * calls — see `code_static_vars_object` below): aborts with a consistent
  * message if `version` (whatever a module's `code_module_abi_version`
@@ -2345,9 +2350,9 @@ typedef struct {
  * `.a`). */
 void code_static_module_check(uint32_t version, const char *what) {
     if (version != CODE_ABI_VERSION) {
-        char msg[256];
-        snprintf(msg, sizeof msg, "native module '%s' has ABI version %u (expected %u)", what,
-                 (unsigned)version, (unsigned)CODE_ABI_VERSION);
+        char msg[512];
+        snprintf(msg, sizeof msg, CODE_OTHER_RELEASE, what, (unsigned)version,
+                 (unsigned)CODE_ABI_VERSION);
         code_runtime_error(msg);
     }
 }
@@ -2669,8 +2674,8 @@ static NativeHandle *open_native(const char *path, char *err, size_t errlen) {
     }
     uint32_t version = version_fn();
     if (version != CODE_ABI_VERSION) {
-        snprintf(err, errlen, "native module '%s' has ABI version %u (expected %u)", path,
-                 (unsigned)version, (unsigned)CODE_ABI_VERSION);
+        snprintf(err, errlen, CODE_OTHER_RELEASE, path, (unsigned)version,
+                 (unsigned)CODE_ABI_VERSION);
         dlclose(handle);
         return NULL;
     }

@@ -35,7 +35,7 @@ def main():
                 raise AssertionError(f"{args}: {p.stdout!r}")
             return p.stdout
 
-        if run(["--version"], root).strip() != "Code v2.41.1":
+        if run(["--version"], root).split(" (")[0].strip() != "Code v2.41.1":
             raise SystemExit("Use the published v2.41.1 CLI")
         run(["init", "memory-demo"], root)
         project = root / "memory-demo"

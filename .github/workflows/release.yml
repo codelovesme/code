@@ -37,6 +37,14 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       kind: ${{ steps.plan.outputs.kind }}
     steps:
+      - uses: actions/checkout@v4
+
+      # Before anything is built: the notes are written, and say what happened
+      # to the language.
+      - name: The release says what it changes
+        if: github.ref_type == 'tag'
+        run: python3 scripts/promise.py --fetch --release
+
       - id: plan
         run: |
           set -euo pipefail
@@ -218,26 +226,41 @@ jobs:
       && (needs.plan.outputs.kind != 'linux' || needs.build-release.result == 'success')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: code-release-*
           merge-multiple: true
       - run: ls -1 ./*.tar.gz
 
+      # The version's own notes, then how to get it. Before the generated
+      # list: whoever lands here first sees 400 files.
+      - name: Its notes
+        if: needs.plan.outputs.kind == 'linux'
+        run: |
+          v="${{ needs.plan.outputs.version }}"
+          {
+            cat "docs/releases/${v#v}.md"
+            cat <<'NOTES'
+
+          ## Install or upgrade
+
+          On Linux ([macOS and Windows](https://codelovesme.github.io/code/reference/install.html#macos-and-windows), [a first program](https://codelovesme.github.io/code/reference/install.html#first-program)):
+
+          ```sh
+          curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh && ~/.local/bin/cdlvsm install code
+          ```
+
+          Already have it? [Moving to a new release](https://codelovesme.github.io/code/reference/versions.html#moving-to-a-new-release). The files below are for installing by hand; most of them are modules, which `cdlvsm-code install <name>` fetches.
+          NOTES
+          } > "$RUNNER_TEMP/notes.md"
+
       - name: Create GitHub Release
         if: needs.plan.outputs.kind == 'linux'
         uses: softprops/action-gh-release@v2
         with:
           files: "*.tar.gz"
-          # Before the generated list: whoever lands here first sees 400 files.
-          body: |
-            **Install or upgrade** on Linux ([macOS and the first program](https://github.com/codelovesme/code/blob/main/docs/reference/install.md)):
-
-            ```sh
-            curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh && ~/.local/bin/cdlvsm install code
-            ```
-
-            Already have it? `cdlvsm upgrade code`. The files below are for installing by hand; most of them are modules, which `cdlvsm-code install <name>` fetches.
+          body_path: ${{ runner.temp }}/notes.md
           generate_release_notes: true
 
       - name: Add to the version's release

@@ -20,7 +20,11 @@ machine. This rewrites:
     third-party crate that happens to share the number has a `source` and is
     left alone.
 
-Then it runs `cargo test --test one_version` (skip with `--no-test`).
+Before that it compares the tree with the last release and says which part of
+the number has to move, and why; it refuses a smaller one. It writes the
+outline of the release notes, `docs/releases/X.Y.Z.md`, to be filled in
+(`scripts/promise.py` has both rules). After, it runs
+`cargo test --test one_version` (skip with `--no-test`).
 It refuses a new major version without `--major`, and refuses to go
 backwards. `templates/` is not published and is not touched.
 """
@@ -29,6 +33,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+import promise
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE_JSONS = ["editor/vscode/package.json", "crates/code-wasm/npm/package.json"]
@@ -117,9 +123,16 @@ def main() -> None:
         sys.exit(f"{new} is not after the current {old}")
     if parse(new)[0] != parse(old)[0] and "--major" not in flags:
         sys.exit(
-            f"{old} -> {new} is a new major version. Breaking changes still go out "
-            "as a minor unless the owner says otherwise; pass --major if they did."
+            f"{old} -> {new} is a new major version, which is the owner's to decide; "
+            "pass --major if they did."
         )
+
+    tag = promise.last_release(ROOT)
+    found = promise.changes(ROOT, tag) if tag else []
+    for part, why in found:
+        print(f"  {part}: {why}")
+    if short := promise.too_small(tag, new, found) if tag else []:
+        sys.exit("\n".join(short))
 
     changed = []
     for path in repo_files("Cargo.toml"):
@@ -133,6 +146,11 @@ def main() -> None:
         if not bump_package_json(path, old, new):
             sys.exit(f"{rel} is not on {old}; fix it by hand, then run again")
         changed.append(path)
+
+    notes = ROOT / "docs" / "releases" / f"{new}.md"
+    if not notes.exists():
+        notes.write_text(promise.outline(ROOT, tag, found))
+        print(f"Fill in {notes.relative_to(ROOT)}: the release opens with it.")
 
     print(f"{old} -> {new}: {len(changed)} files")
     if "--no-test" not in flags:

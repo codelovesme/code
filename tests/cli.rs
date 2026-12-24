@@ -308,7 +308,8 @@ fn version_answers_to_all_three_spellings() {
         assert!(out.status.success(), "`code {args:?}` failed");
         let text = String::from_utf8_lossy(&out.stdout);
         assert!(
-            text.starts_with("Code v"),
+            text.starts_with("Code v")
+                && text.ends_with(&format!(" (language {})\n", code::LANGUAGE_VERSION)),
             "expected a version line for {args:?}, got: {text}"
         );
     }

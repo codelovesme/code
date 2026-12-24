@@ -109,6 +109,69 @@ jobs:
           echo "$built"
           test "$built" = "ada won 3 rounds"
 
+  # Whoever has the release before, and a project made with it: the steps of
+  # docs/reference/versions.md bring both to the new one. `code upgrade` came
+  # with 3.0.0, so there is nothing to follow before that.
+  upgrade:
+    name: From the release before
+    needs: which
+    if: needs.which.outputs.platform == 'linux'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            docs/reference
+      - name: Which releases
+        id: releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mapfile -t tags < <(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+            --jq '.[] | select(.draft or .prerelease | not) | .tag_name' \
+            | grep -xE 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -rV)
+          new="${tags[0]}" old="${tags[1]:-}"
+          echo "from ${old:-nothing} to $new"
+          if [[ -z "$old" || "${new#v}" == [12].* ]]; then
+            echo "::notice::no two releases to move between with these steps"
+            old=
+          fi
+          { echo "old=$old"; echo "new=$new"; } >> "$GITHUB_OUTPUT"
+      - name: A project made with the release before
+        if: steps.releases.outputs.old != ''
+        run: |
+          set -euo pipefail
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh
+          CDLVSM_CODE_VERSION="${{ steps.releases.outputs.old }}" cdlvsm install code
+          cdlvsm-code --version | grep -F "Code ${{ steps.releases.outputs.old }}"
+          cdlvsm-code init my-project
+          cd my-project
+          cdlvsm-code install console
+          cdlvsm-code install math
+          mkdir tests
+          cat > main.code <<'CODE'
+          link "math.so" as math
+          link "console.so" as term
+          emit Floor { value = 3.7 } to math get floor
+          emit Print { value = "floor $floor.value" } to term
+          CODE
+          printf 'assert 1 + 1 = 2\n' > tests/adds.code
+          test "$(cdlvsm-code run)" = "floor 3"
+      - name: Moved to the new one
+        if: steps.releases.outputs.old != ''
+        run: |
+          set -euo pipefail
+          bash -euo pipefail -c "$(scripts/first-steps.sh upgrade)"
+          cdlvsm-code --version | grep -F "Code ${{ steps.releases.outputs.new }} (language "
+          cd my-project
+          test "$(grep -cF "\"version\": \"$(sed 's/^v//' <<< "${{ steps.releases.outputs.new }}")\"" .code/lock.json)" = 2
+          test "$(cdlvsm-code run)" = "floor 3"
+          test "$(./build/my-project)" = "floor 3"
+
   # Windows, the way a Windows user takes it: PowerShell, cdlvsm's
   # install.ps1, and the `code.cmd` shim `--link` writes. Its directory goes
   # first on PATH: the runner has Visual Studio Code, whose own `code` is

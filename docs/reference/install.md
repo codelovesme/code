@@ -41,6 +41,12 @@ reference commands below, `code` means the language.
 For Visual Studio Code there is [an extension](../../editor/vscode/README.md); for
 Neovim, Helix and Zed, [a few lines of setup](../../editor/README.md).
 
+## A new release
+
+`cdlvsm upgrade code` brings the new Code, and `cdlvsm-code upgrade`, in a
+project, its modules: see
+[Moving to a new release](versions.md#moving-to-a-new-release).
+
 ## macOS and Windows
 
 Packages for macOS (Apple silicon) and Windows (x86_64, ARM64) come with every

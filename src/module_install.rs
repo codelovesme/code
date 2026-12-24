@@ -771,6 +771,18 @@ pub fn install(
     cli_version: &str,
     platform: Option<&str>,
 ) -> Result<InstalledModule, String> {
+    install_as(cwd, reference, scope, cli_version, platform, None)
+}
+
+/// [`install`], and with `pinned`, only the bytes that lock entry names.
+fn install_as(
+    cwd: &Path,
+    reference: &str,
+    scope: InstallScope,
+    cli_version: &str,
+    platform: Option<&str>,
+    pinned: Option<&LockEntry>,
+) -> Result<InstalledModule, String> {
     let (name, version, source) = resolve_reference(reference, cli_version)?;
 
     // Nearest project wins; a bare directory becomes a project on demand.
@@ -810,6 +822,18 @@ pub fn install(
             }
         )
     })?;
+
+    if let Some(entry) = pinned {
+        // Another machine's lock names another platform's asset, whose bytes
+        // say nothing about this one's.
+        if asset.asset == entry.asset && !asset.sha256.eq_ignore_ascii_case(&entry.sha256) {
+            return Err(format!(
+                "{source} no longer has the bytes the lock names (sha256 {}) — `code upgrade` \
+                 takes the module from this release",
+                entry.sha256
+            ));
+        }
+    }
 
     let dir = install_dir(&root, &name, &version)?;
     let dest = dir.join(asset.asset.clone());
@@ -904,6 +928,40 @@ pub fn install(
         sha256: asset.sha256.clone(),
         global: scope == InstallScope::Global,
     })
+}
+
+/// A module of the lock, and how fetching it went.
+pub type ByName = (String, Result<InstalledModule, String>);
+
+/// Fetches every module the project's lock names: as the lock has them, or,
+/// with `upgrade`, from this binary's own release (a module installed by URL
+/// again from its URL). One that cannot be fetched does not stop the others.
+pub fn install_locked(cwd: &Path, upgrade: bool, cli_version: &str) -> Result<Vec<ByName>, String> {
+    let lock_path = lockfile_path(cwd)
+        .ok_or_else(|| "no project here: nothing has a .code/lock.json".to_string())?;
+    let lock = read_lockfile(&lock_path)?;
+    let mut done = Vec::new();
+    for (name, entry) in &lock.modules {
+        let first_party = FIRST_PARTY.contains(&name.as_str())
+            && !entry.source.trim_end_matches('/').ends_with(".json");
+        let reference = if first_party { name } else { &entry.source };
+        let version = if upgrade { cli_version } else { &entry.version };
+        let scope = if entry.global {
+            InstallScope::Global
+        } else {
+            InstallScope::Project
+        };
+        // A page's module stays a page's; any other is this machine's.
+        let platform = entry.asset.contains("-wasm32.").then_some("wasm32");
+        let pinned = (!upgrade).then_some(entry);
+        let result = install_as(cwd, reference, scope, version, platform, pinned);
+        let result = result.map_err(|e| match e.contains("`code upgrade`") || upgrade {
+            true => e,
+            false => format!("{e} (`code upgrade` takes the module from this release)"),
+        });
+        done.push((name.clone(), result));
+    }
+    Ok(done)
 }
 
 /// Uninstall `name` from `cwd`'s lockfile and delete its installed bytes in
