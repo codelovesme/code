@@ -484,7 +484,7 @@ assert nums[0] = 10
 assert nums[1 - 1] = 10          | the index is an expression
 ```
 
-Two different rules, deliberately:
+Three different rules, deliberately:
 
 - **Wrong operand type is an error.** `.` requires an Object; `[]` requires
   an Array, an Object or a String. `5[0]` and `"abc".length` both fail loudly
@@ -493,8 +493,12 @@ Two different rules, deliberately:
 - **An absent member is null.** `obj.nope`, `obj["nope"]`, `nums[99]`, a
   non-Number index into an array, a non-Str key into an object — all null.
   The operand type was right; the lookup just found nothing.
+- **A fraction is not an index.** `nums[1.5]` and `"abc"[1.5]` are errors, as
+  setting `nums[1.5]` is. No element could ever have been there, and `/` gives
+  a fraction whenever the numbers do not divide: `(low + high) / 2` needs
+  `math`'s `Floor` before it is an index.
 
-That second half is load-bearing: a linked module's alias is an object with
+The second is load-bearing: a linked module's alias is an object with
 nothing in it, so reading any name through it is a missing field, and answers
 null.
 
@@ -531,7 +535,8 @@ single element is `xs[i]`.
 
 Both bounds **clamp** rather than fail: a single index past the end already
 answers null, so a range past the end answers the part that is there, and
-`from` at or after `to` is empty.
+`from` at or after `to` is empty. A fraction is an error here as it is in
+`xs[i]`: `xs[0, length / 2)` needs `math`'s `Floor`.
 
 **A string indexes and ranges too**, in characters rather than bytes — the
 same rule `Length` counts by:

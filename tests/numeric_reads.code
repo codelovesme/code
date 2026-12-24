@@ -27,10 +27,13 @@ assert empty.message = "cannot apply '*' to a null and a number"
 emit ReadNumber { values = [2, null], index = 1 } to this get missing
 assert missing is Exception
 assert missing.message = empty.message
-loop bad_index over [-1, 0.5, 3, 1000000000000000019884624838656]
+loop bad_index over [-1, 3, 1000000000000000019884624838656]
     emit ReadNumber { values = items, index = bad_index } to this get outside
     assert outside is Exception
     assert outside.message = empty.message
+emit ReadNumber { values = items, index = 0.5 } to this get between
+assert between ∈ Exception
+assert between.message = "cannot read that element — an index is a whole number, and 0.5 is not one (round it with Floor, Ceil or Round of the math module)"
 
 ReadNullable { values ∈ Array of Number, index ∈ Number } =>
     loop

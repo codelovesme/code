@@ -2167,6 +2167,10 @@ fn index_operand<'a>(value: &'a Value, index: &Value) -> Result<Cow<'a, Value>, 
                 .map(|c| Value::Str(c.to_string().into()))
                 .unwrap_or(Value::Null),
         )),
+        (Value::Array(_) | Value::Str(_), Value::Number(n)) if n.fract() != 0.0 => Err(format!(
+            "cannot read that element — an index is a whole number, and {n} is not one (round it \
+             with Floor, Ceil or Round of the math module)"
+        )),
         (Value::Array(_) | Value::Object(_) | Value::Str(_), _) => Ok(Cow::Owned(Value::Null)),
         (v, _) => Err(format!(
             "cannot index {} — '[]' requires an array, an object or a string",
@@ -2305,6 +2309,12 @@ fn range_bound(v: &Value, which: &str) -> Result<f64, String> {
         // refused here and in `runtime.c`'s `code_slice` alike.
         Value::Number(n) if n.is_nan() => Err(format!(
             "a range's {which} must be a number, found NaN (not a number)"
+        )),
+        // A fraction is not a place between two elements. The number itself
+        // is not told: `[a, b]` arrives here as `b + 1`.
+        Value::Number(n) if n.is_finite() && n.fract() != 0.0 => Err(format!(
+            "a range's {which} must be a whole number, not a fraction (round it with Floor, Ceil \
+             or Round of the math module)"
         )),
         Value::Number(n) => Ok(*n),
         other => Err(format!(

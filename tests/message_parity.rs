@@ -119,6 +119,33 @@ const CASES: &[(&str, &str)] = &[
         "Bad { x } =>\n    return { _class = \"R\", v = 1 - x }\n\nemit Bad { x = \"a\" } to this get r\nassert r is not Exception\n",
     ),
     ("index_non_container", "a = 1\nb = a[0]\n"),
+    // No element is ever at a fraction, whatever reads it.
+    ("index_fraction", "xs = [1, 2]\nx = xs[1.5]\n"),
+    ("index_fraction_negative", "xs = []\nn = -1 / 3\nx = xs[n]\n"),
+    ("index_fraction_in_text", "x = \"héllo\"[1.5]\n"),
+    (
+        "index_fraction_operand",
+        "xs = [1, 2]\nn = 1 / 2\nx = xs[n] + 1\n",
+    ),
+    (
+        "index_fraction_in_a_loop",
+        "xs = [1, 2, 3]\nsum = 0\nn = 0\nloop\n    if n > 2\n        break\n    sum += \
+         xs[n]\n    n += 0.5\n",
+    ),
+    ("index_fraction_of_a_part", "o = { xs = [[1], [2]] }\nx = o.xs[0.5][0]\n"),
+    ("grow_at_fraction", "xs = [1, 2]\nxs[0.5] += 1\n"),
+    ("grow_list_at_fraction", "xs = [[1], [2]]\nxs[0.5] += [1]\n"),
+    // Nor does a range start or end at one, by whatever road it is cut.
+    ("range_from_fraction", "xs = [1, 2]\nx = xs[0.5, 2)\n"),
+    ("range_to_fraction", "xs = [1, 2]\nx = xs[0, 1.5)\n"),
+    ("range_negative_fraction", "xs = []\nx = xs[-0.5, 2)\n"),
+    ("range_fraction_to_end", "xs = [1, 2]\nx = xs[0.5, length)\n"),
+    ("range_fraction_in_text", "x = \"héllo\"[0.5, 2.5)\n"),
+    ("range_fraction_in_a_join", "s = \"héllo\"\nx = \"a\" + s[0, 2.5) + \"b\"\n"),
+    ("range_fraction_to_end_in_a_join", "s = \"héllo\"\nx = \"a\" + s[1.5, length) + \"b\"\n"),
+    ("range_fraction_cut_in_place", "xs = [1, 2, 3]\nxs = xs[0, length / 2)\n"),
+    ("range_to_fraction_closed", "xs = [1, 2]\nx = xs[0, 0.5]\n"),
+    ("range_two_wrong_bounds", "xs = [1, 2]\nx = xs[0.5, \"a\")\n"),
     ("emit_non_particle", "emit 5 to core get r\n"),
     ("emit_missing_class", "emit { value = 1 } to core get r\n"),
     ("set_part_of_number", "a = 1\na.x = 2\n"),
