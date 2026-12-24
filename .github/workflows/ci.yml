@@ -137,6 +137,15 @@ jobs:
       - name: Code formatting check
         run: cargo run --quiet -- format --check tests/
 
+      # An editor builds the parser that is checked in, so it has to be the
+      # one `grammar.js` makes.
+      - name: The tree-sitter parser is the grammar's
+        working-directory: editor/tree-sitter-code
+        run: |
+          npx --yes tree-sitter-cli@0.27.3 generate
+          git diff --exit-code -- src
+          test -z "$(git status --porcelain -- src)"
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
@@ -294,6 +303,11 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+
+      - name: The Zed extension builds
+        run: |
+          rustup target add wasm32-wasip2
+          cargo build --locked --manifest-path editor/zed/Cargo.toml --target wasm32-wasip2
 
       - name: Assert code-wasm pulls in no LLVM (must stay interpreter-only)
         run: |

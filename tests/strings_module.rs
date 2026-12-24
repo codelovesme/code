@@ -17,3 +17,8 @@ fn strings_utilities_agree_across_backends() {
         utilities::fixture("strings", name);
     }
 }
+
+#[test]
+fn escaped_characters_agree_across_backends() {
+    utilities::fixture("strings", "string_escapes.code");
+}

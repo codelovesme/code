@@ -88,7 +88,8 @@ is on your `PATH`, `cdlvsm-code` is enough; the installer says so when it is
 not. `cdlvsm install code --link` adds the bare name `code` as well. In the
 reference commands below, `code` means the language.
 
-To install the editor extension, see [its README](editor/vscode/README.md).
+For Visual Studio Code there is [an extension](editor/vscode/README.md); for
+Neovim, Helix and Zed, [a few lines of setup](editor/README.md).
 
 ### macOS and Windows
 
@@ -147,7 +148,9 @@ code build program.code -o out/thing        # --output is the same flag
 code build program.code --release          # -r; -O2, the default is unoptimized
 code test                                  # run every fixture in ./tests
 code check                                 # static handler diagnostics as JSON
-code handlers                              describe source and linked modules as JSON
+code handlers                              # describe source and linked modules as JSON
+code doc                                   # the same as a page to read, doc.html
+code repl                                  # run what you type, line by line
 code test tests/parser.code                # ...or just the ones you name
 code format src/ program.code              # canonical layout, rewritten in place
 code format --check tests/                 # writes nothing; non-zero if any differ
@@ -325,7 +328,10 @@ output modes, so neither accepts what the other rejects.
 ### Strings and interpolation
 
 `$name` inside a double-quoted string splices that variable in. Escapes are
-`\n`, `\t`, `\"`, `\\`, and `\$` for a literal dollar sign.
+`\n`, `\t`, `\r`, `\"`, `\\`, `\$` for a literal dollar sign, and `\u{…}` for any
+character by its code point, in one to six hex digits: `"\u{e9}"` is `"é"`, and
+`"\u{200b}"` is a space of no width that a reader can see is there. Only
+`\u{0}` is refused, since a text ends at its first zero.
 
 ```
 who = "ada"
@@ -379,7 +385,7 @@ assert "$whole" = "3"          | numbers: shortest form that round-trips, whole 
 
 Every comparison operator is exactly **one character**: `≠`, `≤` and `≥` are
 the real spellings, and `==`, `!=`, `<=`, `>=` are rejected with a message
-saying so. The only two-character operator in the language is `+=`.
+saying so. [Typing them](#typing-the-symbols) takes no special keyboard. The only two-character operator in the language is `+=`.
 
 `=` is both the equality operator and the separator in `x = …`.
 They cannot collide: a statement's `NAME =` prefix is consumed before
@@ -388,6 +394,27 @@ equality.
 
 Comparison matches at most one operator, so `1 < 2 < 3` is a parse error
 rather than quietly grouping as `(1 < 2) < 3`.
+
+#### Typing the symbols
+
+Type what is in the second column. The editor extension and the playground
+turn it into the symbol at once, and `code format` does in a file written
+anywhere else, so a file on disk holds the symbols themselves.
+
+| Symbol | Type | macOS | Linux, with a Compose key | Code point |
+|---|---|---|---|---|
+| `≠` | `!=` | `⌥ =` | `Compose / =` | 2260 |
+| `≤` | `<=` | `⌥ ,` | `Compose < =` | 2264 |
+| `≥` | `>=` | `⌥ .` | `Compose > =` | 2265 |
+| `…` | `...` | `⌥ ;` | `Compose . .` | 2026 |
+| `∈` | `\in` | Character Viewer | by code point | 2208 |
+| `∉` | `\notin` | Character Viewer | by code point | 2209 |
+| `∪` | `\union` | Character Viewer | by code point | 222A |
+
+The macOS keys are those of a US keyboard, and its Character Viewer is
+`⌃ ⌘ Space`. By code point, on a Linux desktop: `Ctrl Shift U`, the number,
+`Enter`. On Windows every one of them is in the panel `Win .` opens, under
+Symbols, among the mathematical ones.
 
 **Operand rules.** Ordering (`< > ≤ ≥`) is Number-only — strings included,
 comparing them is an error. Equality (`= ≠`) is the opposite: defined for any
@@ -776,6 +803,17 @@ i = 0
 loop
     i = i + 1
     if i = 5, break
+```
+
+To count from one number to another, ask `arrays` for the list and loop over
+that. There is no counter to keep, so there is none that `continue` can skip:
+
+```
+link "arrays"
+
+emit Range { until = 5 } to arrays get turns
+loop i over turns.value              | 0, 1, 2, 3, 4
+    if i = 2, continue
 ```
 
 **Accumulating** — there is no form for it, and that is the point. A loop's
@@ -1529,6 +1567,66 @@ link "native_modules/math.so" as m
 emit Sum { value = [1, 2, 3] } to m get n
 assert n.value = 6
 ```
+
+### A page of the handlers
+
+`code doc [path]` writes `doc.html` (`-o` names another file, `-o -` prints
+it): every handler of a project and of the `.code` modules it links, in source
+order, with the fields it takes, what it answers and the comment lines right
+above it. An empty comment line starts a paragraph, `` `backticks` `` are code,
+and a paragraph indented by two spaces keeps its lines. The same source gives
+the same bytes.
+
+Handed a module's `module.json` instead, it writes the module's page. The
+site's own module pages are made so, from the newest release.
+
+### Trying a line
+
+`code repl` runs what you type, line by line, in the directory you are in:
+
+```
+> x = 20
+> x + 1
+21
+> Double { n } =>
+...     return Doubled { n = n * 2 }
+...
+> emit Double { n = x } to this
+Doubled { n = 40 }
+> x = "text"
+error: 'x' holds a Number and is given a String here — a name keeps the type it starts with …
+```
+
+A name keeps its value for the lines after it, a value on its own is shown,
+and so is the answer of an `emit` that nothing `get`s. An error is reported
+and the session goes on with what it had. A line that ends in `=>`, and an
+`if` or a `loop`, waits for its body, which an empty line ends. The rules are
+those of a file: what a line adds is checked before it runs. One thing
+differs: a handler or a `type` given again takes the place of the first.
+
+`link` works as in a file, and what a module sends by itself, a timer that
+goes off, reaches its handler while nothing is typed. A `.code` file is read
+once, when it is linked. The session always interprets; both ways of running
+are held to the same behaviour. `exit` or ctrl-D leaves. Lines can come from a
+pipe as well.
+
+### Stopping a program to look at it
+
+In [the VS Code extension](editor/vscode), open a `.code` file, click left of a
+line number to put a breakpoint there, and press F5. The program runs to that
+line and stops, with the names seen there and what they hold, the particle the
+handler was given, and the `emit`s that led to it. From there it goes on one
+statement at a time: over an `emit to this`, or into the handler that answers
+it. An `emit` to a module is one step, and shows what was sent and what came
+back.
+
+A breakpoint can have a condition, any value a program can write (`n > 10`),
+and any value can be asked for while it is stopped. It also stops at the error
+that ends a program, and, if you tick it, wherever a handler fails.
+
+The program is interpreted, as `code run` does it. The debugger is
+`code-lsp --debug-adapter`, which speaks the Debug Adapter Protocol, so other
+editors can use it too.
 
 ### Capability metadata
 
@@ -2354,8 +2452,10 @@ tests/          *.code fixtures (the spec) + the harnesses that run them
 crates/
   code-wasm/    interpreter-only build for the browser playground (npm)
   code-native/  the crate for writing native modules in Rust (crates.io)
-  code-lsp/     diagnostics, semantic tokens and formatting, over the real
-                lexer/parser and the same `code format` the CLI runs
+  code-lsp/     diagnostics, completion, hover, navigation, rename, outline,
+                semantic tokens and formatting, over the real
+                lexer/parser and the same `code format` the CLI runs; and
+                the debugger, over the interpreter
   modules/      first-party modules: console, canvas, dom, guest, math, strings, arrays, time, env, json,
                 json_store, vacuole, crypto, uuid, jwt, markdown, xml, regex, csv, fs, process, git, mailer,
                 azure_mailer,
@@ -2364,6 +2464,8 @@ crates/
                 http_client, http_server, net_client, net_server — plus
                 <name>_mock twins for
                 mailer, oauth, mongodb, blob_storage, cloud_drive, git, localai
+editor/         the Visual Studio Code extension, a tree-sitter grammar, and
+                setup for Neovim, Helix and Zed
 site/           the playground; build.py embeds tests/*.code as examples
 templates/      module/ — a working starting point for publishing your own
 docs/todo/      open tasks, one file each, written to be picked up cold

@@ -160,7 +160,11 @@ needs one · `tests/<name>_module.rs` integration test.
   `push_token`, and `crates/code-lsp/src/tokens.rs`. The VS Code extension's
   `language-configuration.json` indents after a block header too, so its
   `increaseIndentPattern` is a fifth place — it has to know that `if x, …` on
-  one line opens nothing.
+  one line opens nothing. `crates/code-lsp/src/index.rs` is a sixth: it reads
+  statements and bodies off the tokens itself, because an editor asks in the
+  middle of a line, when there is no tree. New syntax that gives a name or
+  opens a body goes there too (`real_programs_are_read_whole` holds it to
+  every fixture).
 - **`length` inside an index, and `xs[from, to]`** (2026-09-10). `length` is
   not a reserved word — it is a field name in a dozen module contracts
   (`RandomCode { length = 12 }`), and taking the token would have broken all
@@ -848,7 +852,8 @@ The LLVM-linked full CLI costs about 28 MiB even for `--version`. Therefore the
 release ships an independent `code-launcher` crate as `code`, with the original
 full CLI renamed `code-driver` beside it. Both use the same cache validator;
 the frontend has no LLVM or language-crate dependency. Keep the two release
-files together. In the checkout, the binaries are `target/{debug,release}/code`
+files together. The archive also holds `code-lsp`, for editors that do not
+bring their own. In the checkout, the binaries are `target/{debug,release}/code`
 (full CLI) and `code-launcher` (fast frontend). Existing test/embedding paths
 keep working; benchmark the frontend to measure the shipped warm path.
 `crates/code-launcher/tests/cli.rs` exercises the installed two-file layout.

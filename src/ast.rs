@@ -453,21 +453,7 @@ impl LabelValue {
 
     fn spelling(&self) -> String {
         match self {
-            LabelValue::Str(text) => {
-                let mut quoted = String::from("\"");
-                for c in text.chars() {
-                    match c {
-                        '"' => quoted.push_str("\\\""),
-                        '\\' => quoted.push_str("\\\\"),
-                        '$' => quoted.push_str("\\$"),
-                        '\n' => quoted.push_str("\\n"),
-                        '\t' => quoted.push_str("\\t"),
-                        other => quoted.push(other),
-                    }
-                }
-                quoted.push('"');
-                quoted
-            }
+            LabelValue::Str(text) => written(text),
             LabelValue::Number(n) => crate::value::Value::Number(*n).to_string(),
             LabelValue::Bool(b) => b.to_string(),
         }
@@ -646,14 +632,24 @@ pub fn field_name(name: &str) -> String {
     if bare {
         return name.to_string();
     }
+    written(name)
+}
+
+/// `text` as a string literal: a character that would not be seen in the
+/// source is spelled out.
+pub(crate) fn written(text: &str) -> String {
     let mut quoted = String::from("\"");
-    for c in name.chars() {
+    for c in text.chars() {
         match c {
             '"' => quoted.push_str("\\\""),
             '\\' => quoted.push_str("\\\\"),
             '$' => quoted.push_str("\\$"),
             '\n' => quoted.push_str("\\n"),
             '\t' => quoted.push_str("\\t"),
+            '\r' => quoted.push_str("\\r"),
+            other if other.is_control() => {
+                quoted.push_str(&format!("\\u{{{:x}}}", other as u32));
+            }
             other => quoted.push(other),
         }
     }

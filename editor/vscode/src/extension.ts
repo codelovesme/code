@@ -7,9 +7,11 @@
 // .github/workflows/publish-editor-vsix.yml), so the behaviour described by
 // this extension always matches the engine it advertises.
 //
-// Transport notes: `code-lsp` speaks LSP over stdio (it takes no CLI args),
-// so `ServerOptions.{command}` below launches the packed binary, hands it the
-// protocol on stdout/stdin, and exits whenever VS Code does.
+// Transport notes: `code-lsp` speaks LSP over stdio, so
+// `ServerOptions.{command}` below launches the packed binary, hands it the
+// protocol on stdout/stdin, and exits whenever VS Code does. With
+// `--debug-adapter` the same binary speaks the Debug Adapter Protocol
+// instead, one process for each program that is debugged.
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import * as vscode from 'vscode';
@@ -18,6 +20,7 @@ import {
     LanguageClientOptions,
     ServerOptions,
 } from 'vscode-languageclient/node';
+import { symbolAt } from './symbols.js';
 
 let client: LanguageClient | undefined;
 let announcedFallbackOnce = false;
@@ -98,8 +101,106 @@ async function launch(context: vscode.ExtensionContext): Promise<void> {
     }
 }
 
+/** What "Run and Debug" runs when there is no `launch.json` to say. */
+function openFile(): vscode.DebugConfiguration | undefined {
+    const document = vscode.window.activeTextEditor?.document;
+    if (document?.languageId !== 'code' || document.uri.scheme !== 'file') {
+        return undefined;
+    }
+    const name = path.basename(document.fileName);
+    return { type: 'code', request: 'launch', name, program: document.fileName };
+}
+
+const configurations: vscode.DebugConfigurationProvider = {
+    resolveDebugConfiguration(_folder, asked) {
+        // Nothing at all is what is given where there is no `launch.json`.
+        return asked.type ? asked : openFile();
+    },
+};
+
+/** What the editor offers beside the configurations that are written down. */
+const offered: vscode.DebugConfigurationProvider = {
+    provideDebugConfigurations(folder) {
+        const open = openFile();
+        const main = folder && path.join(folder.uri.fsPath, 'main.code');
+        const project = main !== undefined && main !== open?.program && fs.existsSync(main);
+        return [
+            ...(open ? [open] : []),
+            ...(project
+                ? [{ type: 'code', request: 'launch', name: 'main.code', program: main }]
+                : []),
+        ];
+    },
+};
+
+/** Starts the debugger: the server's binary, asked for its other half. */
+function debugAdapters(context: vscode.ExtensionContext): vscode.DebugAdapterDescriptorFactory {
+    return {
+        createDebugAdapterDescriptor({ configuration }) {
+            const words = (configuration.args ?? []).map(String);
+            return new vscode.DebugAdapterExecutable(
+                resolveBinaryPath(context),
+                ['--debug-adapter', ...words],
+                { env: configuration.env },
+            );
+        },
+    };
+}
+
+/**
+ * Puts the language's own character where what is typed for it was just
+ * typed: `!=` becomes `≠` (symbols.js). Undoing gives back what was typed,
+ * and what is undone or pasted is left as it is.
+ */
+async function writeSymbols(event: vscode.TextDocumentChangeEvent): Promise<void> {
+    const { document } = event;
+    const editor = vscode.window.activeTextEditor;
+    if (
+        document.languageId !== 'code' ||
+        editor?.document !== document ||
+        event.reason !== undefined ||
+        !vscode.workspace.getConfiguration('codelanguage', document).get<boolean>('symbols', true)
+    ) {
+        return;
+    }
+    const typed = event.contentChanges.filter((change) => change.text.length === 1);
+    // Typing on moves nothing before the cursor, so the places hold; an edit
+    // refused because the document has moved on is tried once more.
+    for (let attempt = 0; typed.length > 0 && attempt < 2; attempt++) {
+        const found = typed.flatMap(({ range, text }) => {
+            const end = range.start.translate(0, text.length);
+            const line = document.lineAt(end.line).text.slice(0, end.character);
+            const symbol = symbolAt(line);
+            if (symbol === null) {
+                return [];
+            }
+            const start = end.translate(0, -symbol.typed.length);
+            return [{ range: new vscode.Range(start, end), symbol: symbol.symbol }];
+        });
+        if (found.length === 0) {
+            return;
+        }
+        const done = await editor.edit((edit) => {
+            found.forEach(({ range, symbol }) => edit.replace(range, symbol));
+        });
+        if (done) {
+            return;
+        }
+    }
+}
+
 export function activate(context: vscode.ExtensionContext): void {
     void launch(context);
+    context.subscriptions.push(vscode.workspace.onDidChangeTextDocument(writeSymbols));
+    context.subscriptions.push(
+        vscode.debug.registerDebugConfigurationProvider('code', configurations),
+        vscode.debug.registerDebugConfigurationProvider(
+            'code',
+            offered,
+            vscode.DebugConfigurationProviderTriggerKind.Dynamic,
+        ),
+        vscode.debug.registerDebugAdapterDescriptorFactory('code', debugAdapters(context)),
+    );
     context.subscriptions.push({ dispose: () => void shutdown() });
 }
 

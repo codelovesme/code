@@ -50,6 +50,11 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s site -p 'test_*.py'
 node site/check_examples.mjs /tmp/code-site-preview/code
 ```
 
+`CODE_CLI=path/to/code` adds the page of each module (`modules/<name>.html`),
+made by `code doc` from the contract the release's tag holds. The Pages
+workflow always sets it; without it those pages, and the catalog's links to
+them, are left out.
+
 Run the native guide checkers with the actual published v2.41.1 CLI; their
 commands/pins require that release. Browser checkers consume the generated site.
 

@@ -868,7 +868,11 @@ impl<'a> Parser<'a> {
                 Err(msg)
             }
             other => {
-                let msg = format!("expected end of statement, found {other}");
+                let mut msg = format!("expected end of statement, found {other}");
+                if matches!(other, Token::Ident(word) if word == "in") {
+                    let how = crate::symbols::how("\\in", '∈');
+                    msg = format!("{msg} — {how}");
+                }
                 self.err_here();
                 Err(msg)
             }
@@ -1236,11 +1240,17 @@ impl<'a> Parser<'a> {
                 // its own operator and the `=` is left stranded here. Worth
                 // naming explicitly: every program written before the
                 // operators changed hits exactly this.
-                Token::Equals => Err(
-                    "expected an expression, found '='. The comparison operators are \
-                     '=' '≠' '<' '>' '≤' '≥' — '==', '<=' and '>=' are not operators"
-                        .to_string(),
-                ),
+                Token::Equals => {
+                    let how = match self.tokens.get(self.pos.wrapping_sub(2)) {
+                        Some(Token::Lt) => crate::symbols::how("<=", '≤'),
+                        Some(Token::Gt) => crate::symbols::how(">=", '≥'),
+                        _ => "equality is one '='".to_string(),
+                    };
+                    Err(format!(
+                        "expected an expression, found '='. The comparison operators are '=' '≠' \
+                         '<' '>' '≤' '≥' — {how}"
+                    ))
+                }
                 other => Err(format!("expected an expression, found {other}")),
             },
         }

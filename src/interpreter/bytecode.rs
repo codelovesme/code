@@ -89,6 +89,8 @@ struct Compiler {
     code: Code,
     depth: usize,
     loops: Vec<Loop>,
+    /// Whether a debugger is to be asked before each statement.
+    watched: bool,
 }
 struct Loop {
     depth: usize,
@@ -145,6 +147,12 @@ impl Compiler {
             // Registers die at each statement/condition. Reuse their indexes.
             let before = self.code.registers;
             self.code.registers = 0;
+            let runs = !matches!(stmt, Stmt::HandlerDef { .. } | Stmt::TypeDef);
+            if let (true, Some(at), Some(source)) = (self.watched && runs, self.at, &body.source) {
+                let source = Rc::clone(source);
+                let action = self.action(&Stmt::Pause(crate::debug::Place { source, at }));
+                self.code.ops.push(Op::Step(action));
+            }
             self.statement(stmt);
             self.code.registers = self.code.registers.max(before);
             self.place();
@@ -283,7 +291,7 @@ impl Compiler {
     }
 }
 impl Code {
-    fn lower(body: &Block) -> Self {
+    fn lower(body: &Block, watched: bool) -> Self {
         let mut compiler = Compiler {
             at: None,
             code: Self {
@@ -292,6 +300,7 @@ impl Code {
             },
             depth: 0,
             loops: Vec::new(),
+            watched,
         };
         compiler.statements(body);
         compiler.code
@@ -531,23 +540,27 @@ fn lower_action(stmt: &mut Stmt) {
             body.statements.clear();
         }
         Stmt::HandlerDef { body, .. } => body.statements.clear(),
-        Stmt::ImportNative { .. } | Stmt::TypeDef | Stmt::Break | Stmt::Continue => {}
+        Stmt::ImportNative { .. }
+        | Stmt::TypeDef
+        | Stmt::Pause(_)
+        | Stmt::Break
+        | Stmt::Continue => {}
     }
 }
-fn compile_children(body: &mut Block) {
+fn compile_children(body: &mut Block, watched: bool) {
     for stmt in &mut body.statements {
         match stmt {
             Stmt::Loop { body, .. }
             | Stmt::If { body, .. }
             | Stmt::Import { body, .. }
-            | Stmt::HandlerDef { body, .. } => compile(body),
+            | Stmt::HandlerDef { body, .. } => compile(body, watched),
             _ => {}
         }
     }
 }
-fn compile(body: &mut Block) {
-    compile_children(body);
-    body.code = Some(Rc::new(Code::lower(body)));
+fn compile(body: &mut Block, watched: bool) {
+    compile_children(body, watched);
+    body.code = Some(Rc::new(Code::lower(body, watched)));
 }
 fn finish(body: &mut Block) {
     for stmt in &mut body.statements {
@@ -558,8 +571,8 @@ fn finish(body: &mut Block) {
         }
     }
 }
-pub(super) fn lower(body: &mut Block) {
+pub(super) fn lower(body: &mut Block, watched: bool) {
     // Top-level statements keep their original source and drain boundaries.
-    compile_children(body);
+    compile_children(body, watched);
     finish(body);
 }

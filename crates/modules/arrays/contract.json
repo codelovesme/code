@@ -78,6 +78,18 @@
       ]
     },
     {
+      "name": "Range",
+      "fields": [
+        {"wire_name": "from", "type": "Number"},
+        {"wire_name": "until", "type": "Number"},
+        {"wire_name": "step", "type": "Number"}
+      ],
+      "result_class": "RangeResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Array"}
+      ]
+    },
+    {
       "name": "Sum",
       "fields": [
         {"wire_name": "value", "type": "Array of Number"}

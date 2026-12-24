@@ -163,6 +163,13 @@ impl Manifest {
         Ok(manifest)
     }
 
+    /// The manifest at `path`.
+    pub fn read(path: &Path) -> Result<Self, String> {
+        let text = fs::read_to_string(path)
+            .map_err(|e| format!("cannot read module manifest '{}': {e}", path.display()))?;
+        Self::parse(&text)
+    }
+
     /// The metadata a linked native module can expose to the handler catalog.
     pub fn native_metadata(&self) -> NativeModuleMetadata {
         NativeModuleMetadata {
@@ -216,10 +223,7 @@ pub fn native_metadata_for(
 ) -> Result<Option<NativeModuleMetadata>, String> {
     let sidecar = native_path.with_extension("json");
     if sidecar.is_file() {
-        let text = fs::read_to_string(&sidecar)
-            .map_err(|e| format!("cannot read module manifest '{}': {e}", sidecar.display()))?;
-        let manifest = Manifest::parse(&text)?;
-        return Ok(Some(manifest.native_metadata()));
+        return Ok(Some(Manifest::read(&sidecar)?.native_metadata()));
     }
 
     let Some(base) = entry.parent() else {
@@ -265,6 +269,18 @@ pub fn native_metadata_for(
         }
     }
     Ok(None)
+}
+
+/// What the module a file links as `module_ref` says of itself, if it is
+/// there and says anything.
+pub fn linked_contract(
+    from: &Path,
+    module_ref: &str,
+) -> Option<crate::diagnostics::ModuleContract> {
+    let base = from.parent().unwrap_or(Path::new("."));
+    let file = crate::loader::FilesystemResolver::native_file(base, module_ref)?;
+    let metadata = native_metadata_for(from, &file).ok()??;
+    Some(metadata.contract())
 }
 
 /// Where the modules published from this repository live, at this repository's version.

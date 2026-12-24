@@ -15,6 +15,7 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "editor/vscode/src/symbols.js"
       - "tests/*.code"
       - ".github/workflows/pages.yml"
   workflow_dispatch: {}
@@ -76,7 +77,14 @@ jobs:
       - name: Check site routes and generated links
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s site -p 'test_*.py'
 
+      # The pages of the modules are `code doc`'s own, from this checkout: no
+      # LLVM and no module is needed to read a manifest.
+      - name: Build code doc
+        run: cargo build --release --no-default-features --features install --bin code
+
       - name: Assemble site
+        env:
+          CODE_CLI: target/release/code
         run: |
           set -euo pipefail
           rm -rf dist

@@ -4,7 +4,7 @@ Stateless native and browser implementations. No Config, callbacks or pending
 work. Each answers `<Name>Result { value }`; errors are Exception with source
 "arrays" and innerException null. Unknown classes answer null.
 
-All handlers require `value` to be an array. Missing required typed fields and wrong types
+All handlers but Range require `value` to be an array. Missing required typed fields and wrong types
 return Exception. Optional fields default only when absent; null is an explicit
 value and is not a request for a default.
 
@@ -17,6 +17,7 @@ value and is not a request for a default.
 | Slice | start? (default 0), end? (default length) | Elements in [start, end) |
 | Unique | — | First occurrence of each distinct value, in source order |
 | Sort | by? (string field name), descending? (Bool, default false) | Stable ascending/descending order |
+| Range | from? (default 0), until, step? (default 1), and no `value` | The numbers from `from` up to but not including `until`, by `step` |
 | Sum | — | Sequential sum; 0 for empty input |
 | Min / Max | — | Smallest/largest number; null for empty input |
 
@@ -41,6 +42,30 @@ validating options. An empty field name is valid. Strings sort by Unicode
 scalar order, without locale or case folding (including astral characters,
 where JavaScript's default UTF-16 ordering would differ). Descending reverses
 key comparison only, so tied records retain their original order.
+
+Range makes the list a counting loop walks:
+
+```code
+link "arrays"
+
+emit Range { until = 5 } to arrays get turns
+loop i over turns.value              | 0, 1, 2, 3, 4
+    if i = 2, continue               | nothing is counted by hand, to be skipped
+```
+
+A negative step counts down: `Range { from = 5, until = 0, step = -1 }` is
+[5, 4, 3, 2, 1]. A range that is already past its end is []. All three are
+whole numbers (absolute value <= 9007199254740991) and step is not 0. The whole
+list is built in memory, 16 bytes a number, so a call makes at most 1,000,000
+of them and answers an Exception past that; to count further, keep the counter
+yourself:
+
+```code
+i = 0
+loop
+    if i = 5000000, break
+    i += 1
+```
 
 Sum/Min/Max require finite numbers. Sum adds left to right, like math.Sum,
 with no compensated summation; a non-finite final sum is an Exception. A

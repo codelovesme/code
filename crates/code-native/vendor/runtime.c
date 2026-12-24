@@ -1578,8 +1578,14 @@ static void fail_operand(const char *requirement, const CodeValue *v) {
 
 static void fail_binary(const char *op, const CodeValue *a, const CodeValue *b) {
     char msg[192];
-    snprintf(msg, sizeof msg, "cannot apply '%s' to %s %s and %s %s", op, article_for(a),
-             type_name(a), article_for(b), type_name(b));
+    /* `<`, `>`, `≤`, `≥` are for numbers, and the one who meant texts is told
+     * what orders those. Matches interpreter.rs's `apply_binop`. */
+    int orders = *op == '<' || *op == '>' || (unsigned char)*op == 0xE2;
+    snprintf(msg, sizeof msg, "cannot apply '%s' to %s %s and %s %s%s", op, article_for(a),
+             type_name(a), article_for(b), type_name(b),
+             orders && a->tag == CODE_STR && b->tag == CODE_STR
+                 ? " — to order two texts, use Compare of the strings module"
+                 : "");
     fail(msg);
 }
 

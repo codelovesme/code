@@ -182,6 +182,18 @@ fn main() -> ExitCode {
         "replay" => cmd_replay(args.collect()),
         "test" => cmd_test(args.collect()),
         "handlers" => cmd_handlers(args.collect()),
+        "doc" => cmd_doc(args.collect()),
+        #[cfg(feature = "repl")]
+        "repl" => match args.next() {
+            Some(unknown) => {
+                eprintln!("error: code repl takes no arguments, not '{unknown}'\n\n{REPL_HELP}");
+                ExitCode::FAILURE
+            }
+            None => {
+                code::repl::run();
+                ExitCode::SUCCESS
+            }
+        },
         "format" => cmd_format(args.collect()),
         // Global flags rather than subcommands, so they take no feature gate
         // and work even in the wasm-only interpreter build.
@@ -228,6 +240,8 @@ to the program, which reads it with the `env` module's `Args`.",
         "trace" => TRACE_HELP,
         "replay" => REPLAY_HELP,
         "handlers" => HANDLERS_HELP,
+        "doc" => DOC_HELP,
+        "repl" => REPL_HELP,
         "format" => FORMAT_HELP,
         "test" => TEST_HELP,
         "cache" => CACHE_HELP,
@@ -254,6 +268,8 @@ commands:
   replay <trace> [path]          replay a trace against a program
   test [path]...                 run the fixtures in tests/, or the ones named
   handlers [path]                describe source handlers as JSON
+  doc [path] [-o <file>]         the same, as a page to read
+  repl                           run what you type, line by line
   format [--check] <path>...     the canonical layout, rewritten in place
   cache [clean]                  where the build cache is and how big; empty it
 
@@ -385,6 +401,33 @@ in a file or project. Defaults to `.`. Source handler contracts come from the
 source declarations. Native handler names, effects, configuration, timeouts,
 and contracts are included only when explicit module metadata provides them.";
 
+const REPL_HELP: &str = "\
+usage: code repl
+
+Runs what you type, line by line. A name keeps its value for the lines after
+it, a value on its own is shown, and an error leaves the session as it was.
+
+  > x = 20
+  > x + 1
+  21
+
+A line that ends in `=>`, and an `if` or a `loop`, waits for its body; an empty
+line ends that. Handlers, types and `link` work as in a file of the directory
+you are in, and a handler given again takes the place of the first. It always
+interprets. `exit` or ctrl-D leaves.";
+
+const DOC_HELP: &str = "\
+usage: code doc [path] [-o <file>] [--fragment]
+
+Writes a page that lists every handler of a file or project, and of each
+.code module it links: the fields it takes with their types, what it answers,
+and the comment above it. `path` defaults to `.`; the page to doc.html.
+
+A module's module.json does as well as a project, for the module's own page.
+
+  -o <file>      where to write it; `-` prints it
+  --fragment     only what goes inside a page, for one that has its own look";
+
 const CHECK_HELP: &str = "\
 usage: code check [path] [--write-types [--observed <file>]]
        code check [path] --write-is
@@ -472,7 +515,6 @@ const BUILD_DIR: &str = "build";
 /// What a directory is called, for naming its artifact. `.` and `..` have no
 /// name of their own, so ask the filesystem which directory they actually
 /// are.
-#[cfg(feature = "llvm")]
 fn directory_name(dir: &Path) -> String {
     code::paths::canonical(dir)
         .ok()
@@ -577,7 +619,9 @@ assert where.value = false
 | The only loop form there is. What survives it is an ordinary binding
 | declared before it — a loop has no accumulator clause of its own.
 | A block is the indented run under its header, `{ }` means an object, and
-| `name = value` both assigns and declares; there is no `let`.
+| `name = value` both assigns and declares; there is no `let`. To count from
+| one number to another, loop over the list `Range` of the `arrays` module
+| makes.
 best = 0
 loop score over scores
     if score > best
@@ -1174,41 +1218,30 @@ fn json_location(span: Option<code::ast::Span>, origin: Option<&code::span::Orig
 /// tools, not a second language syntax. Loading goes through the same module
 /// resolver as `run` and `build`, so linked `.code` sources are included in
 /// the catalog and parse/resolution failures are reported consistently.
-fn cmd_handlers(args: Vec<String>) -> ExitCode {
-    if args.len() > 1 || args.first().is_some_and(|arg| arg.starts_with('-')) {
-        eprintln!("{HANDLERS_HELP}");
-        return ExitCode::FAILURE;
-    }
-    let path = args.into_iter().next().unwrap_or_else(|| ".".to_string());
-    let entry = match entry_point(&path) {
-        Ok(entry) => entry,
-        Err(message) => {
-            eprintln!("error: {message}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let program = match code::loader::load(
+/// The program at `path`, and every module it links, as far as each says what
+/// it is: what `code handlers` and `code doc` are made of.
+fn described(
+    path: &str,
+) -> Result<
+    (
+        String,
+        code::ast::Program,
+        Vec<code::introspection::ModuleDescription>,
+    ),
+    String,
+> {
+    let entry = entry_point(path)?;
+    let program = code::loader::load(
         &entry,
         &code::loader::PolicyResolver(code::loader::LinkPolicy::Any),
-    ) {
-        Ok(program) => program,
-        Err(message) => {
-            eprintln!("error: {message}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let handlers = code::introspection::describe_handlers(&program);
-    let mut modules = code::introspection::describe_source_modules(&program);
+    )?;
+    let mut modules = Vec::new();
     for (alias, path) in code::introspection::native_links(&program) {
         #[cfg(feature = "install")]
-        let module =
-            match code::module_install::native_metadata_for(Path::new(&entry), Path::new(&path)) {
-                Ok(metadata) => native_module_description(&alias, metadata),
-                Err(message) => {
-                    eprintln!("error: {message}");
-                    return ExitCode::FAILURE;
-                }
-            };
+        let module = native_module_description(
+            &alias,
+            code::module_install::native_metadata_for(Path::new(&entry), Path::new(&path))?,
+        );
         #[cfg(not(feature = "install"))]
         let module = {
             let _ = &path;
@@ -1216,9 +1249,105 @@ fn cmd_handlers(args: Vec<String>) -> ExitCode {
         };
         modules.push(module);
     }
+    Ok((entry, program, modules))
+}
+
+fn cmd_handlers(args: Vec<String>) -> ExitCode {
+    if args.len() > 1 || args.first().is_some_and(|arg| arg.starts_with('-')) {
+        eprintln!("{HANDLERS_HELP}");
+        return ExitCode::FAILURE;
+    }
+    let path = args.into_iter().next().unwrap_or_else(|| ".".to_string());
+    let (_, program, natives) = match described(&path) {
+        Ok(described) => described,
+        Err(message) => {
+            eprintln!("error: {message}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let handlers = code::introspection::describe_handlers(&program);
+    let mut modules = code::introspection::describe_source_modules(&program);
+    modules.extend(natives);
     let emits = code::introspection::module_targets(&program);
     println!("{}", render_handler_catalog(&handlers, &modules, &emits));
     ExitCode::SUCCESS
+}
+
+/// `code doc [path] [-o file] [--fragment]`.
+fn cmd_doc(args: Vec<String>) -> ExitCode {
+    let mut path = None;
+    let mut out = "doc.html".to_string();
+    let mut fragment = false;
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--fragment" => fragment = true,
+            "-o" => match args.next() {
+                Some(file) => out = file,
+                None => {
+                    eprintln!("error: -o needs a file\n\n{DOC_HELP}");
+                    return ExitCode::FAILURE;
+                }
+            },
+            flag if flag.starts_with('-') || path.is_some() => {
+                eprintln!("error: unknown argument '{flag}'\n\n{DOC_HELP}");
+                return ExitCode::FAILURE;
+            }
+            _ => path = Some(arg),
+        }
+    }
+    let page = match doc_page(&path.unwrap_or_else(|| ".".to_string())) {
+        Ok(page) => page,
+        Err(message) => {
+            eprintln!("error: {message}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let text = match fragment {
+        true => code::doc::fragment(&page),
+        false => code::doc::document(&page),
+    };
+    if out == "-" {
+        print!("{text}");
+        return ExitCode::SUCCESS;
+    }
+    if let Err(error) = std::fs::write(&out, text) {
+        eprintln!("error: cannot write '{out}': {error}");
+        return ExitCode::FAILURE;
+    }
+    println!("wrote {out}");
+    ExitCode::SUCCESS
+}
+
+fn doc_page(path: &str) -> Result<code::doc::Page, String> {
+    #[cfg(feature = "install")]
+    if path.ends_with(".json") {
+        return code::doc::of_module(&code::module_install::Manifest::read(Path::new(path))?);
+    }
+    let (entry, program, modules) = described(path)?;
+    let title = match project_dir(path) {
+        Some(dir) => directory_name(&dir),
+        None => Path::new(path).file_stem().map_or_else(
+            || path.to_string(),
+            |stem| stem.to_string_lossy().into_owned(),
+        ),
+    };
+    let home = Path::new(&entry).parent().unwrap_or(Path::new(""));
+    let home = match home.as_os_str().is_empty() {
+        true => Path::new("."),
+        false => home,
+    };
+    let mut page = code::doc::of_program(&program, &title, home);
+    page.modules = modules
+        .into_iter()
+        .map(|module| {
+            // The contract is held to the module; a bare list was kept by hand.
+            let known = module.capabilities.handler_contracts;
+            let known = known.map(|known| known.into_iter().map(|handler| handler.name).collect());
+            (module.name, known.unwrap_or(module.handlers))
+        })
+        .collect();
+    Ok(page)
 }
 
 #[cfg(feature = "install")]
@@ -1573,14 +1702,19 @@ fn cmd_format(args: Vec<String>) -> ExitCode {
                 continue;
             }
         };
-        let formatted = match code::format::format(&src) {
+        let deliberate = file
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with("fail_"));
+        // One that fails by a spelling the language refuses keeps it.
+        let formatted = match deliberate {
+            true => code::format::format(&src),
+            false => code::format::format_typed(&src),
+        };
+        let formatted = match formatted {
             Ok(formatted) => formatted,
             // A deliberate failure is only reported — see the doc comment
             // above.
             Err(e) => {
-                let deliberate = file
-                    .file_name()
-                    .is_some_and(|name| name.to_string_lossy().starts_with("fail_"));
                 if deliberate {
                     eprintln!("skipped {} ({})", file.display(), e.msg);
                 } else {

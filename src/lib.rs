@@ -4,7 +4,9 @@ pub mod ast;
 pub mod cache;
 #[cfg(feature = "llvm")]
 pub mod codegen;
+pub mod debug;
 pub mod diagnostics;
+pub mod doc;
 mod doubts;
 pub mod entry;
 pub mod flows;
@@ -22,13 +24,17 @@ pub mod module_install;
 pub mod native;
 pub mod parser;
 pub mod paths;
+#[cfg(feature = "repl")]
+pub mod repl;
 #[cfg(feature = "llvm")]
 mod run_cache;
 #[cfg(feature = "llvm")]
 mod run_inputs;
+pub mod session;
 pub mod span;
 #[cfg(feature = "llvm")]
 mod split;
+pub mod symbols;
 pub mod timings;
 pub mod trace;
 pub mod types;

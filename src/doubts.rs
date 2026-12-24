@@ -393,7 +393,13 @@ impl<'a> Look<'a> {
                     (BinOp::Add, l, r) => joins(l, r),
                     _ => (l, r) == (Number, Number),
                 };
-                let message = format!("cannot apply '{}' to {} and {}", op.symbol(), a(l), a(r));
+                let message = format!(
+                    "cannot apply '{}' to {} and {}{}",
+                    op.symbol(),
+                    a(l),
+                    a(r),
+                    crate::interpreter::ordering_hint(*op, (l, r) == (Text, Text))
+                );
                 (!works).then_some((message, Sign::Op(*op)))
             }
             Expr::Unary(UnOp::Neg, of) => {

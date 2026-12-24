@@ -3,7 +3,7 @@ name = "code-lsp"
 version = "2.41.2"
 edition = "2021"
 homepage = "https://codelovesme.github.io/code/"
-description = "Language Server Protocol implementation for codelovesme code, the Code programming language — static diagnostics, semantic tokens and formatting over the language engine."
+description = "Language Server Protocol implementation for codelovesme code, the Code programming language — diagnostics, completion, navigation, rename and formatting over the language engine."
 license = "GPL-3.0"
 repository = "https://github.com/codelovesme/code"
 publish = false
@@ -13,13 +13,16 @@ name = "code-lsp"
 path = "src/main.rs"
 
 [dependencies]
-# Source analysis (parser, verifier and static diagnostics) — no LLVM backend,
-# no native module loading or installer. Those all live behind default-off features (see the crate
-# root's Cargo.toml), so disabling them here is just not asking for what an
-# editor-integration process has no use for.
-code = { path = "../..", default-features = false }
+# Source analysis (parser, verifier and static diagnostics) — no LLVM backend
+# and no native module loading. `install` for what a project's lockfile and a
+# module's manifest say of a linked module: that is what is completed after
+# `emit`. Nothing is installed, and only a program that is debugged opens a
+# module: `native-modules` is for that.
+code = { path = "../..", default-features = false, features = ["install", "native-modules"] }
 tower-lsp = "0.20"
 tokio = { version = "1", features = ["io-std", "macros", "rt"] }
 
-[dev-dependencies]
 serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

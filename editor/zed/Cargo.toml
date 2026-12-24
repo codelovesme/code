@@ -1,0 +1,17 @@
+[package]
+name = "zed-code"
+version = "0.1.0"
+edition = "2021"
+description = "The Code programming language in Zed."
+license = "GPL-3.0"
+repository = "https://github.com/codelovesme/code"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+zed_extension_api = "0.7"
+
+# Zed builds this on its own, for WebAssembly.
+[workspace]

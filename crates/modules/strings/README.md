@@ -14,6 +14,7 @@ Stateless: the same handlers, inputs and results on a machine and in a browser.
 | Characters | value (string) | Array of the text's characters, in order |
 | Contains / StartsWith / EndsWith | value, search (strings), ignore_case? (Bool, default false) | Bool |
 | IndexOf | value, search (strings), ignore_case? (Bool, default false) | First zero-based scalar position, or -1 |
+| Compare | value, other (strings), ignore_case? (Bool, default false) | -1 when value comes first, 1 when other does, 0 when they are the same |
 | Replace | value, search, replacement (strings) | All literal, non-overlapping matches replaced |
 | Slice | value (string), start? (default 0), end? (default length) | Text in [start, end) |
 | Pad | value (string), width, fill? (default space), side? (default "left") | Text padded to width, never truncated |
@@ -37,6 +38,13 @@ match an empty search; IndexOf returns 0. `ignore_case` folds every letter to it
 one character for one: `ABC` matches `bc`, `É` matches `é`, `İ` matches `i`. Replace is case-sensitive,
 refuses an empty search and treats replacement text literally (including `$`).
 For example, replacing `aa` with `b` in `aaa` gives `ba`.
+
+Compare puts texts in the order of their Unicode scalars, which is the order
+`arrays`' Sort gives a list of them: `apple` before `banana`, `Z` before `a`,
+and `10` before `9`, since those are texts and `1` comes before `9`. Two
+numbers that arrived as text are made numbers first (`json`'s Decode) and
+then compared with `<`, which takes numbers only. `ignore_case` folds as it
+does for Contains. There is no language's own alphabet in it.
 
 Slice accepts finite safe integers (absolute value <= 9007199254740991).
 Negative positions count from the end, bounds clamp to the string, and

@@ -26,16 +26,19 @@ here adds to the language; each item is tooling, checking or precision.
 2. **Benchmarks on the site are for the last release** (v2.38.0). The speed
    work merged since (merge 16.5 → 7.5 ms, matrix 10.7 → 7.0 ms) shows only
    after a release is measured by the website-evidence workflow.
-3. **No `code doc`.** Handlers and particles are self-describing (`code
-   handlers` prints them as JSON); turning that into a page is a small step
-   and is what Rust's and Elm's package pages are built on.
-4. **No interactive prompt.** The playground covers trying things out in a
-   browser; a terminal REPL is a convenience, not a gap anyone is blocked on.
-5. **Closed for v3.0.0: static checking is the default** (issue #159).
+3. **Closed 2026-12-24: `code doc`** turns what `code handlers` prints, and
+   the comment above each handler, into a page; the site's module pages are
+   made with it.
+4. **Closed 2026-12-24: `code repl`** runs what is typed, line by line, and
+   keeps names, handlers and linked modules for the lines after it.
+5. **Closed 2026-12-24: a debugger.** Breakpoints, steps and values in the
+   editor, over the interpreter (`code-lsp --debug-adapter`). A compiled
+   program still has no line tables for `gdb` and `lldb`.
+6. **Closed for v3.0.0: static checking is the default** (issue #159).
    `code run` and `code build` refuse a proven error; `--no-check` runs it
    anyway, and `--strict` is gone.
 
-6. ~~**Infinity and NaN get in anyway.**~~ **Done for v3.0.0 (#160).** An
+7. ~~**Infinity and NaN get in anyway.**~~ **Done for v3.0.0 (#160).** An
    overflowing literal is a parse error, and a result that is not finite
    fails as division by zero does, with the same message in both modes and
    on wasm (`tests/finite_numbers.code`). What the check costs a loop, and

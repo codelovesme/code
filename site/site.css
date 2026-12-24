@@ -231,6 +231,7 @@
   /* tokens */
   .tok-c { color: var(--muted-2); font-style: italic; }
   .tok-s { color: var(--green); }
+  .tok-e { font-weight: 600; }
   .tok-n { color: var(--teal); }
   .tok-k { color: var(--violet); font-weight: 600; }
   .tok-b { color: var(--amber); }
@@ -747,6 +748,12 @@ h1, h2, h3, p, .learning-path li > div { overflow-wrap: anywhere; }
 .catalog-command { display: flex; gap: .5rem; align-items: center; margin: .4rem 0; }
 .catalog-command pre { flex: 1 1 auto; margin: 0; overflow-x: auto; }
 .catalog-copy { flex: 0 0 auto; padding: .4rem .7rem; font: inherit; font-size: .8rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.module-doc .doc-contents { display: flex; flex-wrap: wrap; gap: .35rem 1rem; list-style: none; margin: 0 0 1.5rem; padding: 0; }
+.module-doc .doc-note { color: var(--muted); }
+.module-doc section { scroll-margin-top: 5rem; margin: 0; padding: 1.4rem 0; border-top: 1px solid var(--border); }
+.module-doc h2 { font-size: 1.3rem; margin: 0 0 .6rem; }
+.module-doc pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 .6rem; padding: .7rem .9rem; border: 1px solid var(--border); border-radius: 8px; background: rgba(255, 255, 255, .03); }
+.module-doc p { margin: 0; }
 .catalog-handlers { display: flex; flex-wrap: wrap; gap: .35rem; list-style: none; margin: 0; padding: 0; }
 .catalog-readme { font-size: .9rem; overflow-wrap: anywhere; }
 .catalog-readme pre { overflow-x: auto; }

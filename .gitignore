@@ -20,6 +20,8 @@
 __pycache__/
 /WORKING_NOTES.md
 /editor/**/*.log
+# What `tree-sitter build` leaves beside the grammar.
+/editor/tree-sitter-code/parser.so
 
 # Native test modules — built by tests/run_language_tests.rs from the
 # checked-in source (Rust crates for the .so doubles, .c for the two .a

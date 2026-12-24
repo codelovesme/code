@@ -114,6 +114,36 @@ pub struct Layouts {
     /// object, a text, a boolean. A hint for which path to try first;
     /// codegen still checks.
     pub not_numbers: std::collections::HashSet<usize>,
+    /// Every name of the file with what it holds, when that is asked for.
+    names: Option<Vec<NameKind>>,
+}
+
+/// What one name of a file holds, as the inference sees it: for an editor.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NameKind {
+    /// The handler it is in, counted from the top of the file.
+    pub handler: Option<usize>,
+    pub name: String,
+    /// With `UNKNOWN` where the file shows nothing.
+    pub label: Label,
+}
+
+/// Every name `statements` gives, in the order they are given: the top level
+/// first, then handler by handler. Of one file, linked or not.
+pub fn name_kinds(program: &Program, types: &Types) -> Vec<NameKind> {
+    let mut layouts = Layouts {
+        names: Some(Vec::new()),
+        ..Layouts::default()
+    };
+    check_file_into(
+        &program.statements,
+        program.origin.as_ref(),
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut layouts,
+        types,
+    );
+    layouts.names.unwrap_or_default()
 }
 
 pub fn field_layouts(program: &Program) -> Layouts {
@@ -201,6 +231,8 @@ fn check_file_into(
         field_sites: Vec::new(),
         part_sites: Vec::new(),
         read_sites: Vec::new(),
+        handlers: 0,
+        names: Vec::new(),
     };
     for statement in statements {
         if let Stmt::HandlerDef { class_name, .. } = statement {
@@ -271,6 +303,18 @@ fn check_file_into(
                     label,
                 });
             }
+        }
+    }
+    if infer.layouts.names.is_some() {
+        for (handler, name, var) in std::mem::take(&mut infer.names) {
+            let label = infer.label_of(var, &mut Vec::new());
+            let label = label.unwrap_or_else(|| Label::Named(UNKNOWN.to_string()));
+            let kind = NameKind {
+                handler,
+                name,
+                label,
+            };
+            infer.layouts.names.as_mut().expect("asked for").push(kind);
         }
     }
     // Each read's layout: the first shape built into its object's kind that
@@ -579,6 +623,10 @@ struct Infer<'a> {
     part_sites: Vec<((usize, usize), Var, String)>,
     /// Every `.field` and `[index]` read: its address and what it reads.
     read_sites: Vec<(usize, Var)>,
+    /// How many handlers have been walked, the one being walked included.
+    handlers: usize,
+    /// Every name given, when `Layouts::names` is asked for.
+    names: Vec<(Option<usize>, String, Var)>,
 }
 
 impl Infer<'_> {
@@ -1128,6 +1176,10 @@ impl Infer<'_> {
     }
 
     fn bind(&mut self, name: &str, var: Var) {
+        if self.layouts.names.is_some() {
+            let handler = self.handler.is_some().then(|| self.handlers - 1);
+            self.names.push((handler, name.to_string(), var));
+        }
         self.scopes
             .last_mut()
             .expect("a scope")
@@ -1145,6 +1197,7 @@ impl Infer<'_> {
 
     fn handler(&mut self, class_name: &str, fields: &[Field], body: &[Stmt]) {
         self.handler = Some(class_name.to_string());
+        self.handlers += 1;
         let class = self.input(class_name);
         self.scopes.push(HashMap::new());
         for field in fields {
@@ -1916,6 +1969,28 @@ mod tests {
             "emit Read { key = \"a\" } to core get r\nemit Read { key = \"b\" } to core get r\nx = r.value\nx = 5\nx = \"s\"\n"
         )
         .is_empty());
+    }
+
+    #[test]
+    fn every_name_is_given_with_what_it_holds() {
+        let source = "n = 1\nxs = []\nGo { p, by ∈ Number as step } =>\n    q = { a = p, b = \"t\" }\n    xs = xs + [step]\n";
+        let program = crate::parser::parse(&crate::lexer::tokenize(source).unwrap()).unwrap();
+        let names: Vec<_> = name_kinds(&program, &Types::of(&program))
+            .into_iter()
+            .map(|kind| (kind.handler, kind.name, kind.label.spelling()))
+            .collect();
+        let given =
+            |handler, name: &str, label: &str| (handler, name.to_string(), label.to_string());
+        assert_eq!(
+            names,
+            [
+                given(None, "n", "Number"),
+                given(None, "xs", "Array of Number"),
+                given(Some(0), "p", "_"),
+                given(Some(0), "step", "Number"),
+                given(Some(0), "q", "{ a ∈ _, b ∈ String }"),
+            ]
+        );
     }
 
     #[test]
