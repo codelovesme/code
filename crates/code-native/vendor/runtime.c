@@ -6038,13 +6038,26 @@ void code_text_parts(CodeValue *out, const CodeValue *const *parts, long long co
     finish_text(out, &t, 0);
 }
 
+/* A program never holds an infinity or NaN: its values are JSON's, which has
+ * no way to spell either. An operation whose result would be one fails, as
+ * division by zero does. Must match interpreter.rs's `NOT_FINITE`. */
+void code_not_finite(void) { fail("the result is not a finite number"); }
+
+static void number_result(CodeValue *out, double n) {
+    if (!__builtin_isfinite(n)) {
+        code_not_finite();
+        return;
+    }
+    code_number(out, n);
+}
+
 /* Operand-type rules below must match ast.rs's `BinOp`/`UnOp` doc comment
  * and interpreter.rs's `apply_binop`/`eval` exactly — this is the compiled
  * side of the same decisions, not an independent design. */
 
 void code_add(CodeValue *out, const CodeValue *a, const CodeValue *b) {
     if (a->tag == CODE_NUMBER && b->tag == CODE_NUMBER) {
-        code_number(out, a->number + b->number);
+        number_result(out, a->number + b->number);
         return;
     }
     if (a->tag == CODE_STR && b->tag == CODE_STR) {
@@ -6718,7 +6731,7 @@ void code_add_into(CodeValue *dst, const CodeValue *b) {
      * including when the right operand is the destination itself. Keep the
      * same floating-point operation and operand order as code_add. */
     if (dst->tag == CODE_NUMBER && b->tag == CODE_NUMBER) {
-        dst->number = dst->number + b->number;
+        number_result(dst, dst->number + b->number);
         return;
     }
     if (b != dst) {
@@ -7053,7 +7066,7 @@ void code_add_field(CodeValue *target, const CodeValue *const *keys, long long c
  * it. */
 void code_sub(CodeValue *out, const CodeValue *a, const CodeValue *b) {
     if (a->tag == CODE_NUMBER && b->tag == CODE_NUMBER) {
-        code_number(out, a->number - b->number);
+        number_result(out, a->number - b->number);
         return;
     }
     fail_binary("-", a, b);
@@ -7061,7 +7074,7 @@ void code_sub(CodeValue *out, const CodeValue *a, const CodeValue *b) {
 
 void code_mul(CodeValue *out, const CodeValue *a, const CodeValue *b) {
     if (a->tag == CODE_NUMBER && b->tag == CODE_NUMBER) {
-        code_number(out, a->number * b->number);
+        number_result(out, a->number * b->number);
         return;
     }
     fail_binary("*", a, b);
@@ -7075,7 +7088,7 @@ void code_div(CodeValue *out, const CodeValue *a, const CodeValue *b) {
             fail("division by zero");
             return;
         }
-        code_number(out, a->number / b->number);
+        number_result(out, a->number / b->number);
         return;
     }
     fail_binary("/", a, b);

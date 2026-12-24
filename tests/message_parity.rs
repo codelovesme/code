@@ -52,6 +52,28 @@ const CASES: &[(&str, &str)] = &[
     // literals: these take the compiler's in-line paths (ticket 113), which
     // must leave every failure to the runtime function that words it.
     ("div_zero_literal", "x = 1 / 0\n"),
+    // Too large, and which of two failures in one expression is told.
+    ("too_large", "a = 10\nloop\n    a = a * a\n"),
+    (
+        "too_large_then_zero",
+        "a = 10\nz = 0\nloop i over [1, 2, 3, 4, 5, 6, 7, 8]\n    a = a * a\nx = (a * a) / z\n",
+    ),
+    (
+        "too_large_then_text",
+        "a = 10\nt = \"a\"\nloop i over [1, 2, 3, 4, 5, 6, 7, 8]\n    a = a * a\nx = a * a * t\n",
+    ),
+    (
+        "text_then_too_large",
+        "a = 10\nt = \"a\"\nloop i over [1, 2, 3, 4, 5, 6, 7, 8]\n    a = a * a\nx = t * (a * a)\n",
+    ),
+    (
+        "too_large_on_the_right_of_text",
+        "a = 10\nloop i over [1, 2, 3, 4, 5, 6, 7, 8]\n    a = a * a\nx = \"n\" + (a * a)\n",
+    ),
+    (
+        "too_large_into_text",
+        "a = 10\ns = \"n\"\nloop i over [1, 2, 3, 4, 5, 6, 7, 8]\n    a = a * a\ns += a * a\n",
+    ),
     ("mul_held_text", "a = \"a\"\nb = 2\nx = b * a\n"),
     ("sub_held_bool", "a = 1\nx = a - (a = 1)\n"),
     ("compare_held", "a = \"a\"\nb = 1\nx = b ≤ a\n"),

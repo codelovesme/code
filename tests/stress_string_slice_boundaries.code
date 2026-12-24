@@ -16,12 +16,12 @@ loop sample over samples
                     expected += character
             assert sample.text[lo, hi) = expected
 
-| Infinity already uses the original non-finite clamping path.
-infinity = huge * huge
+| As far as a number goes is still clamped.
+far = huge * 1000000000000
 text = "aé中🙂é"
-assert text[0 - infinity, infinity) = text
-assert text[infinity, infinity) = ""
-assert text[0, 0 - infinity) = ""
+assert text[0 - far, far) = text
+assert text[far, far) = ""
+assert text[0, 0 - far) = ""
 
 | All four interval forms, including the combining mark as its own scalar.
 assert text[1, 4) = "é中🙂"

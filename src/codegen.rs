@@ -808,6 +808,7 @@ pub(crate) fn compile_to_object_traced(
     );
     // Used for the one failure that doesn't travel by the flag: a re-entered
     // handler, which knows its own message and answers with it directly.
+    let fn_not_finite = module.add_function("code_not_finite", void_ty.fn_type(&[], false), None);
     let fn_refuse_handler = module.add_function(
         "code_refuse_handler",
         void_ty.fn_type(
@@ -1165,6 +1166,7 @@ pub(crate) fn compile_to_object_traced(
         fn_take_failure,
         fn_refuse_handler,
         fn_make_exception,
+        fn_not_finite,
         failed_flag,
         bool_offset: 8,
         wasm: target == BuildTarget::Wasm,
@@ -1205,6 +1207,9 @@ pub(crate) fn compile_to_object_traced(
         source: None,
         place: None,
         landings: Default::default(),
+        not_finite: HashMap::new(),
+        defer: false,
+        unchecked: std::collections::HashSet::new(),
         global_count: 0,
         stream_fn,
     };
@@ -1677,6 +1682,7 @@ struct Gen<'a, 'm> {
     fn_take_failure: FunctionValue<'a>,
     fn_refuse_handler: FunctionValue<'a>,
     fn_make_exception: FunctionValue<'a>,
+    fn_not_finite: FunctionValue<'a>,
     failed_flag: PointerValue<'a>,
     /// Where a `CodeValue`'s `boolean` sits: in its payload, at 8 like
     /// `number`, `str` and `list` — the same place on every target.
@@ -1822,6 +1828,14 @@ struct Gen<'a, 'm> {
     /// Each statement's own way to the shared landing block, by function and
     /// place (`unwind_block`). A loop's two versions of it share one.
     landings: std::cell::RefCell<HashMap<Landing<'a>, BasicBlock<'a>>>,
+    /// Where a result that is not finite goes, one block per statement
+    /// (`finite`), by its way out of the function.
+    not_finite: HashMap<BasicBlock<'a>, BasicBlock<'a>>,
+    /// Set for the operand about to be generated when the operation around it
+    /// will show that it was not finite (`gen_deferred`).
+    defer: bool,
+    /// The results left to the operation around them, not yet checked.
+    unchecked: std::collections::HashSet<FloatValue<'a>>,
     /// Names the globals that back `main`'s slots apart. See `alloc_zeroed`.
     global_count: usize,
     /// The function the top-level statements are generated into — `main`
@@ -1867,6 +1881,24 @@ struct SplitAnswer<'a> {
     flag: PointerValue<'a>,
     buf: PointerValue<'a>,
     keys: Vec<String>,
+}
+
+/// Whether `op` on finite numbers is sure to be finite, from the operands
+/// that are written in the program: `n + 1`, `n * 0.5`, `n / 10`, `-n`.
+fn stays_finite(op: BinOp, operands: &[FloatValue<'_>]) -> bool {
+    let [lhs, rhs] = operands else {
+        return true; // unary `-`
+    };
+    let size = |v: &FloatValue<'_>| v.get_constant().map(|(n, _)| n.abs());
+    let either = |test: fn(f64) -> bool| size(lhs).is_some_and(test) || size(rhs).is_some_and(test);
+    match op {
+        // Under half the distance between the two largest numbers (2^971):
+        // the sum rounds back to the largest.
+        BinOp::Add | BinOp::Sub => either(|n| n < 1e291),
+        BinOp::Mul => either(|n| n <= 1.0),
+        BinOp::Div => size(rhs).is_some_and(|n| n >= 1.0 && n.is_finite()),
+        _ => false,
+    }
 }
 
 /// The class and keys every `return` in `body` writes, when they are all
@@ -6054,6 +6086,8 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// `expr`, as a plain number or boolean where its operator can only
     /// answer one (see `Val`), boxed otherwise.
     fn gen_val(&mut self, expr: &Expr) -> Result<Val<'a>, String> {
+        // For this expression alone, not for anything inside it.
+        let deferred = std::mem::take(&mut self.defer);
         match expr {
             Expr::Number(n) => Ok(Val::Num(self.f64_ty.const_float(*n))),
             Expr::LengthOf(inner) if self.hot() => self.gen_container_length(inner).map(Val::Num),
@@ -6069,16 +6103,22 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
             Expr::Binary(lhs, BinOp::Add, rhs) => match join_chain(expr) {
                 Some(leaves) => self.gen_join(&leaves).map(Val::Boxed),
-                None => self.gen_add(lhs, rhs),
+                None => self.gen_add(lhs, rhs, deferred),
             },
             Expr::Binary(lhs, op, rhs) => {
-                let lhs = self.gen_operand(lhs)?;
-                let rhs = self.gen_operand(rhs)?;
-                self.gen_arith(*op, &[lhs, rhs])
+                // Before `/`, only when the zero check cannot speak first.
+                let quiet = match op {
+                    BinOp::Div => matches!(&**rhs, Expr::Number(n) if *n != 0.0),
+                    _ => self.never_fails(rhs),
+                };
+                let lhs = self.gen_deferred(lhs, quiet)?;
+                // A divisor that is not finite would not show: 1 / inf is 0.
+                let rhs = self.gen_deferred(rhs, *op != BinOp::Div)?;
+                self.gen_arith(*op, &[lhs, rhs], deferred)
             }
             Expr::Unary(UnOp::Neg, operand) => {
-                let operand = self.gen_operand(operand)?;
-                self.gen_arith(BinOp::Sub, &[operand])
+                let operand = self.gen_deferred(operand, deferred)?;
+                self.gen_arith(BinOp::Sub, &[operand], deferred)
             }
             Expr::Unary(UnOp::Not, operand) => self.gen_not(operand).map(Val::Bool),
             Expr::Is(operand, test) => self.gen_is(operand, test).map(Val::Bool),
@@ -6141,6 +6181,160 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
             _ => self.gen_val(expr),
         }
+    }
+
+    /// An operand of arithmetic. With `may`, a result that is not finite is
+    /// left for the operation around it to find: an infinity or NaN stays one
+    /// through `+`, `-`, `*`, unary `-` and as what is divided, so one check
+    /// at the end of `a * b + c` says what three would. Only where nothing
+    /// else can fail in between, since the first failure is the one reported.
+    fn gen_deferred(&mut self, expr: &Expr, may: bool) -> Result<Val<'a>, String> {
+        self.defer = may
+            && matches!(
+                expr,
+                Expr::Binary(_, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div, _)
+                    | Expr::Unary(UnOp::Neg, _)
+            );
+        let value = self.gen_operand(expr);
+        self.defer = false;
+        value
+    }
+
+    /// Whether generating `expr` makes no check of its own: arithmetic (but
+    /// `/`) on literals and variables that are plain numbers.
+    fn never_fails(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::Number(_) => true,
+            Expr::Ident(name) => self
+                .lookup(name)
+                .and_then(|slot| self.scalar_slots.get(&slot))
+                .is_some_and(|kind| *kind == crate::kinds::Kind::Number),
+            Expr::Binary(lhs, BinOp::Add | BinOp::Sub | BinOp::Mul, rhs) => {
+                self.never_fails(lhs) && self.never_fails(rhs)
+            }
+            Expr::Unary(UnOp::Neg, operand) => self.never_fails(operand),
+            _ => false,
+        }
+    }
+
+    /// The result of `op` on `operands`, checked here or, when `deferred`,
+    /// left to the operation around it; neither when it cannot be anything
+    /// but finite (`stays_finite`).
+    fn result_of(
+        &mut self,
+        op: BinOp,
+        operands: &[FloatValue<'a>],
+        value: FloatValue<'a>,
+        deferred: bool,
+    ) -> Result<Val<'a>, String> {
+        let from_unchecked = operands.iter().any(|v| self.unchecked.contains(v));
+        if from_unchecked || !stays_finite(op, operands) {
+            if deferred {
+                self.unchecked.insert(value);
+            } else {
+                self.finite(value, None)?;
+            }
+        }
+        Ok(Val::Num(value))
+    }
+
+    /// Whether `operand` is a number, or is read as one in a loop's fast
+    /// version, where anything else leaves for the generic version, which
+    /// does the whole statement again: nothing is told in between.
+    fn read_or_bail(&self, operand: &Val<'a>) -> bool {
+        match operand {
+            Val::Num(_) => true,
+            Val::Boxed(ptr) => {
+                self.bail.is_some() && self.hot() && self.likely_numbers.contains(&slot_key(*ptr))
+            }
+            _ => false,
+        }
+    }
+
+    /// Checks now what was left to this operation, which turns out not to be
+    /// done on two plain numbers and so would not show it.
+    fn check_deferred(&mut self, operands: &[Val<'a>]) -> Result<(), String> {
+        for operand in operands {
+            if let Val::Num(value) = operand {
+                if self.unchecked.remove(value) {
+                    self.finite(*value, None)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Goes on only when `value` is a finite number, which `known` says too
+    /// when it is true; otherwise the statement fails (`code_not_finite`),
+    /// through one block for all its checks.
+    fn finite(&mut self, value: FloatValue<'a>, known: Option<IntValue<'a>>) -> Result<(), String> {
+        let abs = inkwell::intrinsics::Intrinsic::find("llvm.fabs")
+            .and_then(|i| i.get_declaration(self.module, &[self.f64_ty.into()]))
+            .ok_or("llvm.fabs is missing")?;
+        let size = self
+            .builder
+            .build_call(abs, &[value.into()], "size")
+            .map_err(|e| e.to_string())?
+            .try_as_basic_value()
+            .left()
+            .expect("llvm.fabs answers")
+            .into_float_value();
+        let fine = self
+            .builder
+            .build_float_compare(
+                FloatPredicate::OLT,
+                size,
+                self.f64_ty.const_float(f64::INFINITY),
+                "finite",
+            )
+            .map_err(|e| e.to_string())?;
+        let fine = match known {
+            Some(known) => self
+                .builder
+                .build_or(known, fine, "knownfinite")
+                .map_err(|e| e.to_string())?,
+            None => fine,
+        };
+        if fine.get_zero_extended_constant() == Some(1) {
+            return Ok(());
+        }
+        let function = self.current_function();
+        // In a loop's fast version, the generic version redoes the statement
+        // and says why it fails. A way out of the function here instead would
+        // keep the optimiser from holding the loop's values in registers
+        // (a matrix product took three times as long).
+        if let Some(bail) = self.bail() {
+            let fast = self.context.append_basic_block(function, "isfinite");
+            self.builder
+                .build_conditional_branch(fine, fast, bail)
+                .map_err(|e| e.to_string())?;
+            self.builder.position_at_end(fast);
+            return Ok(());
+        }
+        let unwind = self.unwind_block()?;
+        let failed = match self.not_finite.get(&unwind) {
+            Some(block) => *block,
+            None => {
+                let block = self.context.append_basic_block(function, "notfinite");
+                let here = self.builder.get_insert_block().expect("in a block");
+                self.builder.position_at_end(block);
+                self.builder
+                    .build_call(self.fn_not_finite, &[], "")
+                    .map_err(|e| e.to_string())?;
+                self.builder
+                    .build_unconditional_branch(unwind)
+                    .map_err(|e| e.to_string())?;
+                self.builder.position_at_end(here);
+                self.not_finite.insert(unwind, block);
+                block
+            }
+        };
+        let fast = self.context.append_basic_block(function, "isfinite");
+        self.builder
+            .build_conditional_branch(fine, fast, failed)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(fast);
+        Ok(())
     }
 
     /// Whether the code being generated runs many times: inside a loop. The
@@ -6663,6 +6857,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             .builder
             .build_float_add(a, b, "sum")
             .map_err(|e| e.to_string())?;
+        self.finite(sum, None)?;
         let at = self.value_field(slot, 8)?;
         self.builder
             .build_store(at, sum)
@@ -7016,18 +7211,24 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// prove the checks on loop counters true and drop them; on the double
     /// it could not, and each read converted and compared.
     fn gen_index_key(&mut self, expr: &Expr) -> Result<Val<'a>, String> {
-        let key = self.gen_val(expr)?;
         if !self.hot()
             || !matches!(
                 expr,
                 Expr::Binary(_, BinOp::Add | BinOp::Sub | BinOp::Mul, _)
             )
         {
-            return Ok(key);
+            return self.gen_val(expr);
         }
+        // A number that is exactly an integer within ±2^53 is finite: said
+        // of the integer, the double's own arithmetic can still be dropped.
+        let key = self.gen_deferred(expr, self.never_fails(expr))?;
         if let Val::Num(n) = key {
-            if let Some(exact) = self.exact_int(expr)? {
+            let exact = self.exact_int(expr)?;
+            if let Some(exact) = exact {
                 self.exact_indexes.insert(n, exact);
+            }
+            if self.unchecked.remove(&n) {
+                self.finite(n, exact.map(|(_, ok)| ok))?;
             }
         }
         Ok(key)
@@ -7731,13 +7932,21 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// bigger and its build a third slower for nothing measurable (ticket
     /// 113). A boxed operand is still known to come back a number, which is
     /// what `Val::Num` from a `load_number` says.
-    fn gen_arith(&mut self, op: BinOp, operands: &[Val<'a>]) -> Result<Val<'a>, String> {
+    fn gen_arith(
+        &mut self,
+        op: BinOp,
+        operands: &[Val<'a>],
+        deferred: bool,
+    ) -> Result<Val<'a>, String> {
         let operands = operands
             .iter()
             .map(|v| self.settle(*v))
             .collect::<Result<Vec<_>, _>>()?;
         let operands = operands.as_slice();
         let known = operands.iter().all(|v| matches!(v, Val::Num(_)));
+        if !known && !operands.iter().all(|v| self.read_or_bail(v)) {
+            self.check_deferred(operands)?;
+        }
         let numbers;
         let operands = if !known && operands.len() == 2 {
             numbers = self.numbers_of(op, operands)?;
@@ -7783,15 +7992,15 @@ impl<'a, 'm> Gen<'a, 'm> {
             .map(|v| self.number_of(*v))
             .collect::<Result<Vec<_>, _>>()?;
         let b = self.builder;
-        match (op, values.as_slice()) {
+        let result = match (op, values.as_slice()) {
             (BinOp::Sub, [a]) => b.build_float_neg(*a, "neg"),
             (BinOp::Sub, [a, c]) => b.build_float_sub(*a, *c, "sub"),
             (BinOp::Mul, [a, c]) => b.build_float_mul(*a, *c, "mul"),
             (BinOp::Div, [a, c]) => b.build_float_div(*a, *c, "div"),
             _ => unreachable!("gen_arith is only given -, *, / and unary -"),
         }
-        .map(Val::Num)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+        self.result_of(op, &values, result, deferred)
     }
 
     /// Two operands of an operator that takes only numbers (`-`, `*`, `/`,
@@ -7961,17 +8170,20 @@ impl<'a, 'm> Gen<'a, 'm> {
         Ok(out)
     }
 
-    fn gen_add(&mut self, lhs: &Expr, rhs: &Expr) -> Result<Val<'a>, String> {
-        let lhs = self.gen_operand(lhs)?;
+    fn gen_add(&mut self, lhs: &Expr, rhs: &Expr, deferred: bool) -> Result<Val<'a>, String> {
+        let lhs = self.gen_deferred(lhs, self.never_fails(rhs))?;
         let lhs = self.settle(lhs)?;
-        let rhs = self.gen_operand(rhs)?;
+        let rhs = self.gen_deferred(rhs, true)?;
         let rhs = self.settle(rhs)?;
         if let (Val::Num(a), Val::Num(b)) = (lhs, rhs) {
-            return self
+            let sum = self
                 .builder
                 .build_float_add(a, b, "add")
-                .map(Val::Num)
-                .map_err(|e| e.to_string());
+                .map_err(|e| e.to_string())?;
+            return self.result_of(BinOp::Add, &[a, b], sum, deferred);
+        }
+        if !(self.read_or_bail(&lhs) && self.read_or_bail(&rhs)) {
+            self.check_deferred(&[lhs, rhs])?;
         }
         let likely = |gen: &Self, v: &Val<'a>| match v {
             Val::Num(_) => true,
@@ -7979,7 +8191,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             _ => false,
         };
         if likely(self, &lhs) && likely(self, &rhs) && self.hot() {
-            return self.likely_add(lhs, rhs);
+            return self.likely_add(lhs, rhs, deferred);
         }
         let a = self.box_val(lhs)?;
         let b = self.box_val(rhs)?;
@@ -7995,16 +8207,21 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// added in line when both tags say Number, written into the result's
     /// slot; `code_add` otherwise — a string on either side still joins, a
     /// wrong kind still fails the way it always did.
-    fn likely_add(&mut self, lhs: Val<'a>, rhs: Val<'a>) -> Result<Val<'a>, String> {
+    fn likely_add(
+        &mut self,
+        lhs: Val<'a>,
+        rhs: Val<'a>,
+        deferred: bool,
+    ) -> Result<Val<'a>, String> {
         // In a loop's fast version: both numbers, or the generic version.
         if self.bail.is_some() {
             let a = self.likely_number_of(lhs)?;
             let b = self.likely_number_of(rhs)?;
-            return self
+            let sum = self
                 .builder
                 .build_float_add(a, b, "sum")
-                .map(Val::Num)
-                .map_err(|e| e.to_string());
+                .map_err(|e| e.to_string())?;
+            return self.result_of(BinOp::Add, &[a, b], sum, deferred);
         }
         let out = self.alloc_temp("binop")?;
         self.mostly_empty.insert(slot_key(out));
@@ -8032,6 +8249,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             .builder
             .build_float_add(a, b, "sum")
             .map_err(|e| e.to_string())?;
+        self.finite(sum, None)?;
         // `out` is a fresh temporary — zeroed, heap 0 — so a number is its
         // tag and its bytes.
         self.builder
@@ -9415,6 +9633,7 @@ fn mark_rare_paths<'a>(context: &'a Context, module: &Module<'a>) {
         // The calls behind an in-line list operation: a list that is
         // shared, full, empty or not a list at all.
         name.starts_with("bail")
+            || name.starts_with("notfinite")
             || name.starts_with("elementheld")
             || name.starts_with("appendslow")
             || name.starts_with("takeslow")

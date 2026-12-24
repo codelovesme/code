@@ -1,23 +1,12 @@
 | A list or an object interpolates as JSON a reader takes back: every control
-| character escaped, and a number JSON cannot spell written `null` (an
-| outside audit found raw control bytes, `inf` and `NaN` in it).
+| character escaped (an outside audit found raw control bytes in it). There is
+| no number JSON cannot spell: see finite_numbers.code.
 link "native_modules/json.so" as json
 
 raw = { s = "abcdef" }
 assert "$raw" = "{\"s\":\"a\\u0001b\\rc\\fd\\be\\u001ff\"}"
 emit Parse { text = "$raw" } to json get back
 assert back.value = raw
-
-big = 10000000000
-loop i over [1, 2, 3, 4, 5, 6]
-    big = big * big
-odd = { inf = big, less = 0 - big, nan = big - big, list = [big, 1] }
-assert "$odd" = "{\"inf\":null,\"less\":null,\"nan\":null,\"list\":[null,1]}"
-
-| On its own a number is still itself.
-assert "$big" = "inf"
-nan = big - big
-assert "$nan" = "NaN"
 
 | Text naming a number too large to hold is refused, not made an infinity.
 emit Parse { text = "1e999" } to json get huge

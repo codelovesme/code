@@ -2593,7 +2593,9 @@ fn merge_object_into(
 fn apply_binop(op: BinOp, l: &Value, r: &Value) -> Result<Value, String> {
     use Value::*;
     let result = match (op, l, r) {
-        (BinOp::Add, Number(a), Number(b)) => Some(Number(a + b)),
+        (BinOp::Add, Number(a), Number(b)) => {
+            Some(Number(numeric::arithmetic(NumberOp::Add, *a, *b)?))
+        }
         (BinOp::Add, Str(a), Str(b)) => Some(Str(format!("{a}{b}").into())),
         (BinOp::Add, Array(a), Array(b)) => {
             let mut items = (**a).clone();
@@ -2647,13 +2649,14 @@ fn apply_binop(op: BinOp, l: &Value, r: &Value) -> Result<Value, String> {
             }
             Some(Object(Rc::new(fields.into())))
         }
-        (BinOp::Sub, Number(a), Number(b)) => Some(Number(a - b)),
-        (BinOp::Mul, Number(a), Number(b)) => Some(Number(a * b)),
+        (BinOp::Sub, Number(a), Number(b)) => {
+            Some(Number(numeric::arithmetic(NumberOp::Sub, *a, *b)?))
+        }
+        (BinOp::Mul, Number(a), Number(b)) => {
+            Some(Number(numeric::arithmetic(NumberOp::Mul, *a, *b)?))
+        }
         (BinOp::Div, Number(a), Number(b)) => {
-            if *b == 0.0 {
-                return Err("division by zero".to_string());
-            }
-            Some(Number(a / b))
+            Some(Number(numeric::arithmetic(NumberOp::Div, *a, *b)?))
         }
         (BinOp::Lt, Number(a), Number(b)) => Some(Bool(a < b)),
         (BinOp::Gt, Number(a), Number(b)) => Some(Bool(a > b)),
