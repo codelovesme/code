@@ -12,7 +12,9 @@
 #
 # Started by hand it is a dry run: every module is built for the platform
 # asked for, and nothing is published. The build jobs show which modules
-# build there.
+# build there. With a `version` it adds what it built to that release, for a
+# tag whose own run went wrong in the packaging: the sources must be the
+# tag's, only scripts and workflows may differ.
 name: Publish modules (macOS, Windows)
 
 on:
@@ -25,6 +27,10 @@ on:
         type: choice
         options: [windows, macos]
         default: windows
+      version:
+        description: "Add to this release (vX.Y.Z); empty for a dry run"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -43,13 +49,14 @@ jobs:
       modules: ${{ steps.plan.outputs.modules }}
     env:
       GH_TOKEN: ${{ github.token }}
+      ADD_TO: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v4
       - id: plan
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            tag="dry-run-${{ inputs.platforms }}"
+            tag="${ADD_TO:-dry-run}-${{ inputs.platforms }}"
           else
             tag="$GITHUB_REF_NAME"
           fi
@@ -57,7 +64,7 @@ jobs:
             *-macos) version="${tag%-macos}"; platforms='["macos-arm64"]' ;;
             *-windows) version="${tag%-windows}"; platforms='["windows-x86_64","windows-arm64"]' ;;
           esac
-          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+          if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || -n "$ADD_TO" ]]; then
             repo_version="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
             if [[ "${version#v}" != "$repo_version" ]]; then
               echo "::error::tag says ${version#v} but Cargo.toml says $repo_version"
@@ -65,6 +72,11 @@ jobs:
             fi
             gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null \
               || { echo "::error::no release $version: tag $version first, then $tag"; exit 1; }
+          fi
+          if [[ -n "$ADD_TO" ]]; then
+            git fetch -q --depth 1 origin "refs/tags/$version:refs/tags/$version"
+            git diff --quiet "$version" HEAD -- src crates Cargo.toml Cargo.lock .cargo \
+              || { echo "::error::the sources here are not $version's"; exit 1; }
           fi
           modules="$(ls -d crates/modules/*/ | xargs -n1 basename | jq -Rnc '[inputs]')"
           {
@@ -109,6 +121,7 @@ jobs:
         with:
           name: module-${{ matrix.module }}-${{ matrix.platform }}
           path: dist/*-${{ matrix.platform }}.so
+          if-no-files-found: error
 
   # Each module's json gets the platforms that built; then everything goes
   # into the release one file at a time, as publish-modules.yml does (the
@@ -116,7 +129,7 @@ jobs:
   publish:
     name: Add to the release
     needs: [plan, build]
-    if: ${{ !cancelled() && github.event_name == 'push' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (github.event_name == 'push' || inputs.version != '') }}
     # macOS and Windows both add to the same `<module>.json` files, each
     # reading them first: one after the other, or one's lines are lost.
     concurrency:

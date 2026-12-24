@@ -141,7 +141,9 @@ def main() -> None:
     if new.endswith(".0"):
         # A minor release is for every platform (issue #147).
         print(
-            f"Then, once its modules are out: tags v{new}-macos and v{new}-windows on the same\n"
+            "Before the tag, on the release branch: `gh workflow run ci.yml --ref <branch>`,\n"
+            "the only run of the whole test suite on macOS and Windows.\n"
+            f"Once its modules are out: tags v{new}-macos and v{new}-windows on the same\n"
             "commit, and the install check of each platform green before it is announced.\n"
             "The README and site/docs.html name the version with those packages."
         )
