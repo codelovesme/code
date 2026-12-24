@@ -718,6 +718,8 @@ jobs:
     if: ${{ !cancelled() && !failure() }}
     permissions:
       contents: write
+      id-token: write # both to sign
+      attestations: write
       # `gh workflow run pages.yml` once the release's modules-index.json is
       # attached, so the site's catalog shows the new release.
       actions: write
@@ -825,6 +827,15 @@ jobs:
         with:
           name: modules-${{ needs.resolve.outputs.version }}
           path: dist/*
+      # Which run and commit they came out of, signed by GitHub (release.yml
+      # does the same for `code`).
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.so
+            dist/*.a
+            dist/*.libs
+            dist/*.json
       # One file at a time. With three platforms a release has ~500 files,
       # and uploading them all at once ran into GitHub's secondary rate
       # limit halfway (2.37.0). A file that fails is tried again after a

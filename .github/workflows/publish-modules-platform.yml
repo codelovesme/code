@@ -132,6 +132,8 @@ jobs:
     permissions:
       contents: write
       actions: write # `gh workflow run pages.yml`: the site's catalog
+      id-token: write # both to sign
+      attestations: write
     needs: [plan, build]
     if: ${{ !cancelled() && needs.plan.result == 'success' && (github.event_name == 'push' || inputs.version != '') }}
     # macOS and Windows both add to the same `<module>.json` files, each
@@ -173,6 +175,13 @@ jobs:
           python3 src/scripts/module-index.py dist src > modules-index.json
           python3 -m json.tool modules-index.json >/dev/null
           mv modules-index.json dist/
+      # Which run and commit they came out of, signed by GitHub (release.yml
+      # does the same for `code`).
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.so
+            dist/*.json
       - name: Attach to the release
         run: |
           set -euo pipefail

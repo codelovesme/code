@@ -251,6 +251,33 @@ jobs:
   # A version's tag makes the release with Linux's archives, once both
   # built. A macOS or Windows tag adds what built of its own to that
   # release, which must already exist.
+  # GitHub signs a statement that these files came out of this run, of this
+  # commit. docs/reference/install.md says how anyone checks one. A dry run
+  # signs too, as what it is, so that a release is not the first to try.
+  sign:
+    name: Sign where they come from
+    needs: build-release
+    if: ${{ !cancelled() }}
+    permissions:
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: code-release-*
+          merge-multiple: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: "*.tar.gz"
+      - name: As a reader checks one
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in ./*.tar.gz; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY"
+          done
+
   publish:
     name: Publish to the release
     permissions:

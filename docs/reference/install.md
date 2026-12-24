@@ -77,6 +77,22 @@ platform, `code-<version>-<platform>.tar.gz`. Keep the extracted `code` launcher
 and `code-driver` together. This reference describes the source on `main`,
 which can be ahead of the newest release.
 
+## Checking a download
+
+From v3.0.0 on, GitHub signs a statement for every package and module of a
+release: which workflow of this repository built it, and from which commit.
+With [GitHub's command](https://cli.github.com), 2.49 or later:
+
+```sh
+gh attestation verify code-<version>-<platform>.tar.gz --repo codelovesme/code
+```
+
+A file that was changed, or that someone else built, does not pass.
+
+`code install` checks each module against the sum in the release's own list,
+and your `.code/lock.json` keeps that sum: a module that changed later is not
+installed.
+
 ## Build from source
 
 You need Rust and LLVM 17:
