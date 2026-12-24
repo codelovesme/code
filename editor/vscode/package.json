@@ -4,7 +4,7 @@
   "homepage": "https://codelovesme.github.io/code/",
   "description": "Syntax coloring, diagnostics and formatting for codelovesme code, the Code programming language (.code files) — driven by the code-lsp server built from the very code release you have.",
   "publisher": "codelovesme",
-  "version": "2.40.1",
+  "version": "2.41.1",
   "license": "GPL-3.0-or-later",
   "repository": {
     "type": "git",

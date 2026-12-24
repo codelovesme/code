@@ -15,9 +15,10 @@ build writes `sitemap.xml` from the pages it makes.
 
 ## Current release and validation
 
-The site shows public **Code v2.40.0** everywhere: CLI and module downloads,
-code-native embedding, the playground's engine (code-wasm@2.40.0, pinned in
-`.github/workflows/pages.yml`) and Comparison.
+The site shows public **Code v2.41.1** everywhere: CLI and module downloads,
+code-native embedding, the playground's engine (code-wasm@2.41.1, pinned in
+`.github/workflows/pages.yml`). Comparison is measured on v2.40.0: nothing in
+2.41 was about speed.
 
 Comparison's seven charts and 55 entries come from one fresh VM and 785
 retained samples, run 51076670031. `comparison-data.json` names both reports
@@ -41,7 +42,7 @@ To move the site to a newer release:
 Current local setup (from the repo root):
 
 ```sh
-npm install --prefix /tmp/code-site-engine --no-save code-wasm@2.40.0
+npm install --prefix /tmp/code-site-engine --no-save code-wasm@2.41.1
 mkdir -p /tmp/code-site-preview/code/pkg
 cp /tmp/code-site-engine/node_modules/code-wasm/dist/* /tmp/code-site-preview/code/pkg/
 PYTHONDONTWRITEBYTECODE=1 python3 site/build.py . /tmp/code-site-preview/code
@@ -49,7 +50,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s site -p 'test_*.py'
 node site/check_examples.mjs /tmp/code-site-preview/code
 ```
 
-Run the native guide checkers with the actual published v2.40.0 CLI; their
+Run the native guide checkers with the actual published v2.41.1 CLI; their
 commands/pins require that release. Browser checkers consume the generated site.
 
 ## Pages and shared shell

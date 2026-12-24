@@ -588,6 +588,8 @@ static unsigned int pools_held_peak;
 static int pool_key_made;
 #ifdef _WIN32
 static DWORD pool_key;
+/* Set before the key is freed: see `pool_forget_key`. */
+static int pool_key_gone;
 #else
 static pthread_key_t pool_key;
 #endif
@@ -623,6 +625,11 @@ static void NTAPI thread_leaving(void *arg) {
 static void thread_leaving(void *arg) {
 #endif
     (void)arg;
+#ifdef _WIN32
+    if (__atomic_load_n(&pool_key_gone, __ATOMIC_ACQUIRE)) {
+        return;
+    }
+#endif
     thread_hooked = 0;
     release_stack_drop();
     CodePool *pool = pool_self;
@@ -646,11 +653,21 @@ static void thread_leaving(void *arg) {
     pthread_mutex_unlock(&pool_orphans_lock);
 }
 
-#ifndef _WIN32
 /* A module's copy of this runtime can be unloaded (`dlclose`) while
  * threads that used it live on; a thread-exit hook left pointing into it
  * would run unmapped code. Forgetting the key first means those pools are
  * simply never adopted — the module is gone, so nothing would. */
+#ifdef _WIN32
+/* Registered with `atexit` when the key is made: in a DLL that runs as the
+ * DLL is unloaded. `FlsFree` itself calls the hook, here, once for every
+ * thread that asked for it, so the hook is told to do nothing first: at
+ * process exit a thread may have been ended while it held the lock. Without
+ * this, a program that had unloaded a module crashed as it ended. */
+static void pool_forget_key(void) {
+    __atomic_store_n(&pool_key_gone, 1, __ATOMIC_RELEASE);
+    FlsFree(pool_key);
+}
+#else
 __attribute__((destructor)) static void pool_forget_key(void) {
     if (__atomic_load_n(&pool_key_made, __ATOMIC_ACQUIRE)) {
         pthread_key_delete(pool_key);
@@ -670,6 +687,10 @@ static __attribute__((noinline)) void thread_hook_here(void) {
 #ifdef _WIN32
             pool_key = FlsAlloc(thread_leaving);
             int made = pool_key != FLS_OUT_OF_INDEXES;
+            if (made && atexit(pool_forget_key) != 0) {
+                FlsFree(pool_key);
+                made = 0;
+            }
 #else
             int made = pthread_key_create(&pool_key, thread_leaving) == 0;
 #endif

@@ -72,7 +72,9 @@ emit SetWill { topic = "diyless_thermostat_C04E302073C0/cmnd/things/thermostat/p
 
 `Disconnect` ends the connection and **joins the thread**, so a host that
 unloads the application right after finds nothing of this module still
-running. While the thread is alive the module is serving
+running. It waits for the broker to close the connection, a second at most,
+so the goodbye is read before the connection is gone. While the thread is
+alive the module is serving
 (`code_module_serving`), which keeps a standalone program up.
 
 ## Where it works

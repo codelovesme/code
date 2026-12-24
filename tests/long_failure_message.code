@@ -15,5 +15,6 @@ emit Load { p = name } to this get r
 assert r ∈ Exception
 emit Contains { value = r.message, search = name } to strs get whole_path
 assert whole_path.value
-emit Contains { value = r.message, search = "File name too long" } to strs get reason
-assert reason.value
+| What follows the path is the system's own words, different on each.
+emit Split { value = r.message, separator = "$name': " } to strs get parts
+assert parts.value[1] ≠ ""

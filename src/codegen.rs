@@ -4616,7 +4616,10 @@ impl<'a, 'm> Gen<'a, 'm> {
         } else {
             Some(self.alloc_temp_buffer(params.len() as u64, "emitargs")?)
         };
-        for (key, value) in fields.iter().skip(1) {
+        // The class, first, is a field like the others to a handler that
+        // lists it, and nothing to do for one that does not.
+        let first = usize::from(!params.iter().any(|param| param == "_class"));
+        for (key, value) in fields.iter().skip(first) {
             let FieldKey::Literal(name) = key else {
                 unreachable!("direct_class looked");
             };
