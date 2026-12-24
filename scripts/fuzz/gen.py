@@ -198,6 +198,8 @@ lines += [
     "    w[0] = u",
     "    assert u < 100",
     "    return Answer { value = u + w[length - 1] }",
+    "Tagged { _class, v } =>",
+    '    return Answer { value = "$_class $v" }',
 ]
 for _ in range(r.randint(5, 14)):
     lines += stmt(0, 0, ())
@@ -205,4 +207,11 @@ for v in ALL:
     lines.append(f"q_{v} = [{v}]")  # one line even for a text with a newline
     lines.append(f'p_{v} = "$q_' + v + '"')
     lines.append(f"emit Print {{ value = p_{v} }} to term")
+# The class through a field list: the emit written out, and a particle built first.
+lines += [
+    "emit Tagged { v = n0 } to this get t0",
+    "tagged = Tagged { v = n1 }",
+    "emit tagged to this get t1",
+    'emit Print { value = "$t0.value $t1.value" } to term',
+]
 print("\n".join(lines))
