@@ -149,6 +149,7 @@ code test                                  # run every fixture in ./tests
 code check                                 # static handler diagnostics as JSON
 code handlers                              # describe source and linked modules as JSON
 code doc                                   # the same as a page to read, doc.html
+code repl                                  # run what you type, line by line
 code test tests/parser.code                # ...or just the ones you name
 code format src/ program.code              # canonical layout, rewritten in place
 code format --check tests/                 # writes nothing; non-zero if any differ
@@ -1457,6 +1458,36 @@ the same bytes.
 
 Handed a module's `module.json` instead, it writes the module's page. The
 site's own module pages are made so, from the newest release.
+
+### Trying a line
+
+`code repl` runs what you type, line by line, in the directory you are in:
+
+```
+> x = 20
+> x + 1
+21
+> Double { n } =>
+...     return Doubled { n = n * 2 }
+...
+> emit Double { n = x } to this
+Doubled { n = 40 }
+> x = "text"
+error: 'x' holds a Number, so it cannot take text
+```
+
+A name keeps its value for the lines after it, a value on its own is shown,
+and so is the answer of an `emit` that nothing `get`s. An error is reported
+and the session goes on with what it had. A line that ends in `=>`, and an
+`if` or a `loop`, waits for its body, which an empty line ends. The rules are
+those of a file: what a line adds is checked before it runs. One thing
+differs: a handler or a `type` given again takes the place of the first.
+
+`link` works as in a file, and what a module sends by itself, a timer that
+goes off, reaches its handler while nothing is typed. A `.code` file is read
+once, when it is linked. The session always interprets; both ways of running
+are held to the same behaviour. `exit` or ctrl-D leaves. Lines can come from a
+pipe as well.
 
 ### Capability metadata
 

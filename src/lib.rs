@@ -20,6 +20,8 @@ pub mod module_install;
 pub mod native;
 pub mod parser;
 pub mod paths;
+#[cfg(feature = "repl")]
+pub mod repl;
 #[cfg(feature = "llvm")]
 mod run_cache;
 #[cfg(feature = "llvm")]
