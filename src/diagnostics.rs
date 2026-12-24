@@ -202,6 +202,69 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
     diagnostics
 }
 
+/// What there is to say about a loaded program: its own handlers, and every
+/// emit to a module against the contract installed with it. What `code
+/// check` reports, and `code run` and `code build` ask first.
+pub fn check_program(program: &Program) -> Vec<Diagnostic> {
+    #[cfg(feature = "install")]
+    {
+        let entry = program.origin.as_ref().map_or("", |o| o.file.as_str());
+        let mut contracts = Contracts::new();
+        for (_, path) in crate::introspection::native_links(program) {
+            // A manifest that cannot be read is a contract nobody has: the
+            // module is reported as not checked.
+            let metadata = crate::module_install::native_metadata_for(
+                std::path::Path::new(entry),
+                std::path::Path::new(&path),
+            );
+            if let Ok(Some(metadata)) = metadata {
+                contracts.insert(path, metadata.contract());
+            }
+        }
+        check_with(program, &contracts)
+    }
+    #[cfg(not(feature = "install"))]
+    check_handlers(program)
+}
+
+/// Refuses a program with an error that can be proven before it runs: what
+/// `code run` and `code build` ask before doing either. The same errors, in
+/// the same places, as `code check` reports, worded like any other error
+/// since a person is reading. Its stable code ends the message.
+///
+/// Several errors come as one text, each after the first with an `error: ` of
+/// its own; whoever prints it puts the first one there, as for every error.
+pub fn refuse_errors(program: &Program) -> Result<(), String> {
+    let mut found = check_program(program);
+    found.retain(|diagnostic| diagnostic.severity == Severity::Error);
+    // As they stand in the source, the program's own file first.
+    let own = program.origin.as_ref().map(|origin| &origin.file);
+    found.sort_by_key(|diagnostic| {
+        let file = diagnostic.origin.as_ref().map(|o| &o.file).or(own).cloned();
+        (file.as_ref() != own, file, diagnostic.span.map(|s| s.start))
+    });
+    let errors: Vec<String> = found
+        .iter()
+        .map(|diagnostic| {
+            let message = format!("{} [{}]", diagnostic.message, diagnostic.code);
+            match diagnostic.origin.as_ref().or(program.origin.as_ref()) {
+                Some(origin) => crate::span::render(
+                    &origin.source,
+                    &origin.file,
+                    diagnostic.span.map(|span| span.start),
+                    &message,
+                ),
+                None => message,
+            }
+        })
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n\nerror: "))
+    }
+}
+
 pub fn has_errors(diagnostics: &[Diagnostic]) -> bool {
     diagnostics
         .iter()

@@ -27,10 +27,11 @@ use wasm_bindgen::JsCast;
 /// Runs `src` and returns `""` on success or `"error: ..."` — a program's
 /// output is whatever it emits itself (through a linked module), not a dump
 /// of its final bindings. A single string return keeps the JS side trivial
-/// for now. No module support — see `run_with_modules` for that.
+/// for now. No module support — see `run_with_modules` for that. Like
+/// `code run`, both refuse first what can be proven wrong.
 #[wasm_bindgen]
 pub fn run(src: &str) -> String {
-    match code::run_source(src) {
+    match code::run_checked_source(src) {
         Ok(_) => String::new(),
         Err(e) => format!("error: {e}"),
     }
@@ -117,6 +118,7 @@ fn run_with_modules_inner(src: &str, modules: Object) -> Result<Environment, Str
         aliases,
     };
     let program = loader::load("<source>", &resolver)?;
+    code::diagnostics::refuse_errors(&program)?;
     interpreter::run_with(&program, env)
 }
 

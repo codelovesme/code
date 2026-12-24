@@ -34,7 +34,8 @@ fn main() -> ExitCode {
         #[cfg(feature = "llvm")]
         "--build-optimised-run" => {
             if let Some(path) = args.next() {
-                code::build_optimised_run(Path::new(&path));
+                let checked = args.next().as_deref() != Some("--no-check");
+                code::build_optimised_run(Path::new(&path), checked);
             }
             ExitCode::SUCCESS
         }
@@ -42,13 +43,17 @@ fn main() -> ExitCode {
             // No path means the directory you are standing in, which is a
             // project — the same default `build` takes.
             let mut path = None;
-            let mut strict = false;
+            let mut checked = true;
             let mut interpret = std::env::var("CODE_RUN").is_ok_and(|v| v == "interpret");
             // What follows `--` is the program's own, unread here.
             for arg in args.by_ref() {
                 match arg.as_str() {
                     "--" => break,
-                    "--strict" => strict = true,
+                    "--no-check" => checked = false,
+                    "--strict" => {
+                        eprintln!("{STRICT_IS_GONE}");
+                        return ExitCode::FAILURE;
+                    }
                     "--interpret" => interpret = true,
                     unknown if unknown.starts_with('-') => {
                         eprintln!("error: unknown argument '{unknown}'");
@@ -65,16 +70,10 @@ fn main() -> ExitCode {
             let path = path.unwrap_or_else(|| ".".to_string());
             match entry_point(&path) {
                 Ok(entry) => {
-                    if strict {
-                        if let Err(report) = strict_check_entry(&entry) {
-                            eprintln!("{report}");
-                            return ExitCode::FAILURE;
-                        }
-                    }
                     if interpret {
-                        run_interpreted(&entry, &words)
+                        run_interpreted(&entry, checked, &words)
                     } else {
-                        run_built(&entry, &words)
+                        run_built(&entry, checked, &words)
                     }
                 }
                 Err(message) => {
@@ -93,7 +92,7 @@ fn main() -> ExitCode {
             let mut out: Option<PathBuf> = None;
             let mut target = BuildTarget::Exe;
             let mut release = false;
-            let mut strict = false;
+            let mut checked = true;
             let mut timings = false;
             while let Some(arg) = args.next() {
                 match arg.as_str() {
@@ -101,7 +100,11 @@ fn main() -> ExitCode {
                     // expects beside `--target` and `--release`.
                     "-o" | "--output" => out = args.next().map(PathBuf::from),
                     "-r" | "--release" => release = true,
-                    "--strict" => strict = true,
+                    "--no-check" => checked = false,
+                    "--strict" => {
+                        eprintln!("{STRICT_IS_GONE}");
+                        return ExitCode::FAILURE;
+                    }
                     "--timings" => timings = true,
                     // How a module named by identity (`link "math"`) is
                     // linked: into the program, or opened beside it (ticket
@@ -151,12 +154,6 @@ fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
-            if strict {
-                if let Err(report) = strict_check_entry(&entry) {
-                    eprintln!("{report}");
-                    return ExitCode::FAILURE;
-                }
-            }
             let out = out.unwrap_or_else(|| default_output_path(&path, target));
             if let Some(parent) = out.parent() {
                 if !parent.as_os_str().is_empty() {
@@ -166,7 +163,7 @@ fn main() -> ExitCode {
                     }
                 }
             }
-            let status = build_file(&entry, target, &out, release);
+            let status = build_file(&entry, target, &out, release, checked);
             if let Some(report) = code::timings::report(started.elapsed()) {
                 eprint!("{report}");
             }
@@ -215,12 +212,12 @@ fn main() -> ExitCode {
 /// gains a flag and a command that gains a line of help are the same edit.
 fn help_for(command: &str) -> &'static str {
     match command {
-        "run" => "usage: code run [path] [--strict] [--interpret] [-- argument...]\n\nRuns a file, or a project's main.code. Defaults to `.`. `link` \
+        "run" => "usage: code run [path] [--no-check] [--interpret] [-- argument...]\n\nRuns a file, or a project's main.code. Defaults to `.`. `link` \
 resolves relative to the file doing the linking. The program is built first and
 the build kept in the shared cache (`code cache`), so running it again starts
 at once; where it cannot be built (no LLVM, no linker) it is interpreted.
---interpret (or CODE_RUN=interpret) always interprets. --strict refuses errors
-that `code check` can prove before the program runs. What follows `--` is given
+--interpret (or CODE_RUN=interpret) always interprets. An error `code check` can
+prove is refused before the program runs; --no-check runs it anyway. What follows `--` is given
 to the program, which reads it with the `env` module's `Args`.",
         "build" => BUILD_HELP,
         "install" | "uninstall" | "list" | "module" => MODULE_HELP,
@@ -246,7 +243,7 @@ usage:
 
 commands:
   init [name]                    scaffold a project here, or in <name>
-  run [path] [--strict]          run a file, or a project's main.code (built once, then cached)
+  run [path]                     run a file, or a project's main.code (built once, then cached)
   build [path] [options]         compile one, into a build/ beside it
   install <name-or-url>          fetch a module into ./.code/modules
                                  (--platform wasm32 for a browser build)
@@ -327,7 +324,8 @@ options:
                                         into the program (an executable's
                                         default) or opened beside it (a
                                         shared library's); also CODE_LINK
-      --strict                          refuse errors `code check` can prove
+      --no-check                        build it even with an error `code check`
+                                        can prove; without this it is refused
       --timings                         say where the build's time went
                                         (also CODE_TIMINGS=1)
   -o, --output <path>                   where to write it";
@@ -922,7 +920,7 @@ fn cmd_check(args: Vec<String>) -> ExitCode {
             }
         };
     }
-    let diagnostics = check_program(&entry, &program);
+    let diagnostics = code::diagnostics::check_program(&program);
     let failed = code::diagnostics::has_errors(&diagnostics);
     println!(
         "{}",
@@ -935,47 +933,9 @@ fn cmd_check(args: Vec<String>) -> ExitCode {
     }
 }
 
-/// What `code check` says about a program: its own handlers, and every emit
-/// to a module against the contract installed with it.
-fn check_program(entry: &str, program: &code::ast::Program) -> Vec<code::diagnostics::Diagnostic> {
-    #[cfg(feature = "install")]
-    {
-        let mut contracts = code::diagnostics::Contracts::new();
-        for (_, path) in code::introspection::native_links(program) {
-            // A manifest that cannot be read is a contract nobody has: the
-            // module is reported as not checked.
-            let metadata =
-                code::module_install::native_metadata_for(Path::new(entry), Path::new(&path));
-            if let Ok(Some(metadata)) = metadata {
-                contracts.insert(path, metadata.contract());
-            }
-        }
-        code::diagnostics::check_with(program, &contracts)
-    }
-    #[cfg(not(feature = "install"))]
-    {
-        let _ = entry;
-        code::diagnostics::check_handlers(program)
-    }
-}
-
-/// Runs the same analysis as `code check`, but returns only when an error is
-/// present so `run --strict` and `build --strict` can stay silent on success.
-/// The report remains the same versioned JSON contract; it goes to stderr at
-/// those execution boundaries so a program's stdout is never polluted.
-fn strict_check_entry(entry: &str) -> Result<(), String> {
-    let program = code::loader::load(
-        entry,
-        &code::loader::PolicyResolver(code::loader::LinkPolicy::Any),
-    )
-    .map_err(|message| format!("error: {message}"))?;
-    let diagnostics = check_program(entry, &program);
-    if code::diagnostics::has_errors(&diagnostics) {
-        Err(render_check_report(&diagnostics, program.origin.as_ref()))
-    } else {
-        Ok(())
-    }
-}
+/// `--strict` asked for the check that is now made without asking (3.0).
+const STRICT_IS_GONE: &str = "error: there is no --strict any more: `code run` and `code build` \
+     check every program first, so the flag can be dropped (--no-check turns the check off)";
 
 /// `code trace [path] [-o <file>]` executes a program once and writes the
 /// deterministic particle-boundary trace. The optional output file is kept
@@ -1730,9 +1690,9 @@ fn artifact_name(stem: &str, target: BuildTarget) -> String {
 /// cannot be built here (no LLVM in this build, no linker, a program the
 /// compiler refuses) is interpreted instead, so its errors read exactly as
 /// they always have.
-fn run_built(path: &str, words: &[String]) -> ExitCode {
+fn run_built(path: &str, checked: bool, words: &[String]) -> ExitCode {
     #[cfg(feature = "llvm")]
-    if let Some(exe) = code::run_executable(Path::new(path)) {
+    if let Some(exe) = code::run_executable(Path::new(path), checked) {
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
@@ -1750,23 +1710,28 @@ fn run_built(path: &str, words: &[String]) -> ExitCode {
             Err(e) => eprintln!("note: could not start the built program ({e}); interpreting it"),
         }
     }
-    run_interpreted(path, words)
+    run_interpreted(path, checked, words)
 }
 
 /// Interprets here, in this process — whose arguments are `code`'s, the
 /// program's own `words` last. `env`'s `Args` reads the process's, so it is
 /// told where they start (see `args` in `crates/modules/env`).
-fn run_interpreted(path: &str, words: &[String]) -> ExitCode {
+fn run_interpreted(path: &str, checked: bool, words: &[String]) -> ExitCode {
     let from = std::env::args_os().count() - words.len();
     std::env::set_var("CODE_ARGS_FROM", format!("{}:{from}", std::process::id()));
-    run_file(path)
+    run_file(path, checked)
 }
 
-fn run_file(path: &str) -> ExitCode {
+fn run_file(path: &str, checked: bool) -> ExitCode {
     // The path, not the text: `link` resolves relative to the file doing the
     // linking, so reading the source here and passing a string would lose the
     // only thing module resolution has to work from.
-    match code::run_file(Path::new(path)) {
+    let ran = if checked {
+        code::run_checked_file(Path::new(path))
+    } else {
+        code::run_file(Path::new(path))
+    };
+    match ran {
         // Silent on success: a program's observable output is whatever it
         // itself emits (through a linked module such as `console`), not a
         // dump of its final bindings. Errors go to stderr.
@@ -1779,8 +1744,19 @@ fn run_file(path: &str) -> ExitCode {
 }
 
 #[cfg(feature = "llvm")]
-fn build_file(path: &str, target: BuildTarget, out: &Path, release: bool) -> ExitCode {
-    match code::compile_file(Path::new(path), target, out, release) {
+fn build_file(
+    path: &str,
+    target: BuildTarget,
+    out: &Path,
+    release: bool,
+    checked: bool,
+) -> ExitCode {
+    let compile = if checked {
+        code::compile_checked_file
+    } else {
+        code::compile_file
+    };
+    match compile(Path::new(path), target, out, release) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: {e}");

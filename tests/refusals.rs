@@ -151,7 +151,9 @@ A { z } => return Answer { v = z.valu }
     );
     let run = text(&code(&dir, &["run", "main.code"]).stderr);
     assert!(
-        run.starts_with("error: undefined variable 'missing'\n --> main.code:1:5\n"),
+        run.starts_with(
+            "error: undefined variable 'missing' [undefined-variable]\n --> main.code:1:5\n"
+        ),
         "{run}"
     );
     std::fs::remove_dir_all(dir).unwrap();

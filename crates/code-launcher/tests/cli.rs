@@ -57,7 +57,7 @@ fn run(dir: &Path, args: &[&str]) -> Output {
 }
 
 #[test]
-fn the_bundle_delegates_other_commands_and_strict_checks() {
+fn the_bundle_delegates_other_commands_and_checks_a_run() {
     let dir = bundle("commands");
     let version = run(&dir, &["--version"]);
     assert!(version.status.success());
@@ -70,10 +70,14 @@ fn the_bundle_delegates_other_commands_and_strict_checks() {
         "Grade { score } => return Ack\nemit Grdae { score = 88 } to this\n",
     )
     .unwrap();
-    assert!(run(&dir, &["run"]).status.success());
-    let strict = run(&dir, &["run", "--strict"]);
-    assert!(!strict.status.success());
-    assert!(String::from_utf8_lossy(&strict.stderr).contains("unknown-handler"));
+    // The unchecked build is cached before the checked runs, which must not
+    // start it.
+    assert!(run(&dir, &["run", "--no-check"]).status.success());
+    for _ in 0..2 {
+        let refused = run(&dir, &["run"]);
+        assert!(!refused.status.success());
+        assert!(String::from_utf8_lossy(&refused.stderr).contains("unknown-handler"));
+    }
     fs::remove_dir_all(dir).unwrap();
 }
 

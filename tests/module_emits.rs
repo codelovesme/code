@@ -120,6 +120,29 @@ Said { text } =>
     );
 }
 
+/// `code run` asks the same first, so the module — here not even a library —
+/// is never reached; `code build` asks through the same function.
+#[test]
+fn a_run_refuses_it_too() {
+    let dir = Dir::new("run");
+    dir.module("console");
+    dir.write(
+        "main.code",
+        "link \"console\" as term\nemit Pritn to term\n",
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_code"))
+        .current_dir(&dir.0)
+        .args(["run", "main.code"])
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(
+        said.contains("module 'console' has no handler named 'Pritn' (try 'Print')"),
+        "{said}"
+    );
+}
+
 /// What is right, and what cannot be known from the source, is left alone.
 #[test]
 fn nothing_is_said_of_what_fits_or_is_not_known() {

@@ -74,10 +74,12 @@ fn stderr_of(output: &std::process::Output) -> String {
 /// Runs `dir/main.code` both ways with the leak check on, and requires both
 /// to succeed. The program asserts for itself, so success is the whole
 /// result — and running it in both modes is what keeps the two backends'
-/// answers from drifting apart.
+/// answers from drifting apart. Unchecked, as `compile_file` below is: one of
+/// them asks for a handler that is not there, to see null.
 fn run_both_ways(dir: &Path, what: &str) {
     let interpreted = Command::new(env!("CARGO_BIN_EXE_code"))
         .arg("run")
+        .arg("--no-check")
         .arg("main.code")
         .current_dir(dir)
         .env("CODE_CHECK_LEAKS", "1")

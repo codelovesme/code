@@ -32,8 +32,9 @@ fn entry(args: &[String]) -> Option<PathBuf> {
     {
         return None;
     }
-    // Every option, including strict analysis, goes through the real CLI.
-    // Only the ordinary no-option warm run can bypass parsing/checking.
+    // Every option, `--no-check` included, goes through the real CLI. Only
+    // the ordinary no-option warm run can bypass parsing: what it starts was
+    // checked when it was built.
     if args.len() > 2 || args.iter().skip(1).any(|v| v.starts_with('-')) {
         return None;
     }
@@ -71,9 +72,9 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     if let Some(entry) = entry(&args) {
-        let hit = run_cache::lookup(&entry, true, &driver).or_else(|| {
-            let hit = run_cache::lookup(&entry, false, &driver)?;
-            run_cache::spawn_optimised_build(&driver, &entry, &hit.optimised_name);
+        let hit = run_cache::lookup(&entry, true, true, &driver).or_else(|| {
+            let hit = run_cache::lookup(&entry, false, true, &driver)?;
+            run_cache::spawn_optimised_build(&driver, &entry, true, &hit.optimised_name);
             Some(hit)
         });
         if let Some(hit) = hit {

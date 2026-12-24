@@ -157,6 +157,7 @@ fn interpreted(name: &str, path: &Path) -> String {
     let output = Command::new(env!("CARGO_BIN_EXE_code"))
         .arg("run")
         .arg("--interpret")
+        .arg("--no-check")
         .arg(path)
         .output()
         .expect("run `code run` subprocess");

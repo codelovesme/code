@@ -136,11 +136,11 @@ code init                                  # scaffold here; `code init demo` in 
 code run program.code                      # run a file (built and cached first)
 code run                                   # ...or a project: ./main.code
 code run --interpret                       # interpret instead (CODE_RUN=interpret)
-code run --strict                          # refuse errors `code check` can prove first
+code run --no-check                        # run it even with an error `code check` can prove
 code run program.code -- notes.txt --all   # words for the program: `env`'s Args reads them
 code build program.code                    # -> ./build/program
 code build                                 # -> ./build/<this directory>
-code build --strict                        # check before writing an artifact
+code build --no-check                      # ...and the same for a build
 code build program.code --target wasm      # -t; exe | shared | static | wasm
                                            # ...also writes host.mjs beside it
 code build program.code -o out/thing        # --output is the same flag
@@ -285,11 +285,10 @@ Annotations are [static contracts](#optional-type-contracts), not conversions
 or runtime checks. `code check` diagnoses a statically known mismatch such as
 `port ∈ Number = "8080"`, and a label holds for as long as its variable does:
 `port = "eighty"` ten lines on is one too, and so is a value of another type that
-reaches `port` through another variable. `code run --strict` and `code build --strict`
-refuse it before execution or artifact creation. Without `--strict`, that
-assignment runs and `port` holds a String. This differs from changing a
-binding's inferred type later, which ordinary run/build also refuse (see
-[Data types](#data-types)).
+reaches `port` through another variable. `code run` and `code build` refuse it
+before anything runs or is written. With `--no-check` that assignment runs and
+`port` holds a String. This differs from changing a binding's inferred type
+later, which is refused with that flag too (see [Data types](#data-types)).
 Use `∈` as an *expression* when you want to test the actual value:
 
 ```
@@ -1110,11 +1109,25 @@ at the first; `code check` lists them all:
 A file that cannot be read as Code at all, or a `link` that leads nowhere, is
 one `load-error`, with the place in its message.
 
-`code run --strict` and `code build --strict` run that same analysis before
-execution or artifact creation. A proven error is reported with the same JSON
-diagnostic and a non-zero status. Without `--strict`, both commands retain the
-permissive dispatch rule: an unhandled particle answers null and a missing field
-is supplied as null. Dynamic particles remain valid in either mode.
+**`code run` and `code build` make that same check first**, and refuse a
+program with an error that can be proven before it runs:
+
+```text
+error: field 'port' expects Number, but the statically known value is String [type-mismatch]
+ --> main.code:1:1
+  |
+1 | port ∈ Number = "8080"
+  | ^
+```
+
+A label the program then contradicts, or a particle sent to a handler that is
+not there, is a mistake nobody means, and this is the moment it costs least.
+Only what is proven is refused: a dynamic particle is valid as ever, one that
+reaches no handler answers null, and a field left out arrives as null.
+
+`--no-check` skips the check, for a program that cannot be put right today. A
+program `code run` has already built is not checked again, so a second run
+starts as fast as it did.
 
 ## Handlers
 

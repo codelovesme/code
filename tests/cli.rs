@@ -56,68 +56,97 @@ fn run_finds_a_projects_entry_point() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// The label a newcomer writes first and then contradicts. Refused before
+/// anything runs, in both ways of running; `--no-check` runs it as before,
+/// and what that leaves in the cache never answers a run that checks.
 #[test]
-fn ordinary_run_keeps_unknown_particles_permissive() {
-    let dir = temp_dir("permissive-run");
+fn a_contradicted_label_is_refused_before_it_runs() {
+    let dir = temp_dir("checked-run");
+    fs::write(dir.join("main.code"), "port ∈ Number = \"8080\"\n").expect("write program");
+
+    for round in 0..2 {
+        let unchecked = code(&dir, &["run", "--no-check"]);
+        assert!(
+            unchecked.status.success(),
+            "--no-check must run it: {}",
+            String::from_utf8_lossy(&unchecked.stderr)
+        );
+        for args in [&["run"][..], &["run", "--interpret"]] {
+            let refused = code(&dir, args);
+            assert!(!refused.status.success(), "{args:?} ran it (round {round})");
+            assert_eq!(
+                String::from_utf8_lossy(&refused.stderr).trim_end(),
+                "error: field 'port' expects Number, but the statically known value is String \
+                 [type-mismatch]\n --> main.code:1:1\n  |\n1 | port ∈ Number = \"8080\"\n  | ^",
+                "{args:?}"
+            );
+        }
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn every_proven_error_is_reported_at_once() {
+    let dir = temp_dir("checked-run-several");
     fs::write(
         dir.join("main.code"),
-        "Grade { score } =>\n    return Ack {}\n\nemit Grdae { score = 88 } to this get result\nassert result = null\n",
+        "Grade { score } =>\n    return Ack {}\n\nemit Grdae { score = 88 } to this\nemit Grade { scoer = 88 } to this\n",
     )
-    .expect("write program with a deliberate static typo");
+    .expect("write program with two typos");
 
-    let ordinary = code(&dir, &["run"]);
+    let refused = code(&dir, &["run"]);
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert!(!refused.status.success());
+    assert_eq!(stderr.matches("error: ").count(), 2, "{stderr}");
     assert!(
-        ordinary.status.success(),
-        "ordinary runtime dispatch must remain permissive: {}",
-        String::from_utf8_lossy(&ordinary.stderr)
+        stderr.contains("[unknown-handler]\n --> main.code:4:1"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("[unknown-field]\n --> main.code:5:1"),
+        "{stderr}"
     );
 
     let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn strict_run_refuses_static_particle_typos() {
-    let dir = temp_dir("strict-run");
+fn the_check_leaves_dynamic_particles_to_runtime() {
+    let dir = temp_dir("checked-run-dynamic");
     fs::write(
         dir.join("main.code"),
-        "Grade { score } =>\n    return Ack {}\n\nemit Grdae { score = 88 } to this\n",
-    )
-    .expect("write program with a static typo");
-
-    let strict = code(&dir, &["run", "--strict"]);
-    assert!(
-        !strict.status.success(),
-        "strict run should refuse the typo"
-    );
-    let stderr = String::from_utf8_lossy(&strict.stderr);
-    assert!(
-        stderr.contains("\"code\": \"unknown-handler\""),
-        "strict refusal should reuse structured diagnostics: {stderr}"
-    );
-    assert!(
-        stderr.contains("Grdae"),
-        "the typo should be named: {stderr}"
-    );
-
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn strict_run_leaves_dynamic_particles_to_runtime() {
-    let dir = temp_dir("strict-run-dynamic");
-    fs::write(
-        dir.join("main.code"),
-        "Known {} =>\n    return Ack {}\n\nparticle = Known {}\nemit particle to this get result\nassert result is Ack\n",
+        "Known { left } =>\n    return Ack { left = left }\n\nparticle = Known {}\nemit particle to this get result\nassert result is Ack\nassert result.left = null\n",
     )
     .expect("write dynamically dispatched particle");
 
-    let dynamic = code(&dir, &["run", "--strict"]);
+    let dynamic = code(&dir, &["run"]);
     assert!(
         dynamic.status.success(),
-        "strict mode must leave dynamic particles to runtime dispatch: {}",
+        "a dynamic particle is the runtime's: {}",
         String::from_utf8_lossy(&dynamic.stderr)
     );
 
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn strict_says_what_became_of_it() {
+    let dir = temp_dir("strict-is-gone");
+    fs::write(dir.join("main.code"), "x = 1\n").expect("write program");
+    let mut commands = vec!["run"];
+    if cfg!(feature = "llvm") {
+        commands.push("build");
+    }
+    for command in commands {
+        let refused = code(&dir, &[command, "--strict"]);
+        let stderr = String::from_utf8_lossy(&refused.stderr);
+        assert!(!refused.status.success());
+        assert!(
+            stderr.contains("no --strict any more") && stderr.contains("can be dropped"),
+            "{stderr}"
+        );
+    }
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -175,40 +204,36 @@ fn building_a_directory_writes_into_build() {
 
 #[cfg(feature = "llvm")]
 #[test]
-fn strict_build_refuses_static_field_typos_before_writing_an_artifact() {
-    let dir = temp_dir("strict-build");
+fn a_build_refuses_a_field_typo_before_writing_an_artifact() {
+    let dir = temp_dir("checked-build");
     fs::write(
         dir.join("main.code"),
         "Grade { score } =>\n    return Ack {}\n\nemit Grade { scoer = 88 } to this\n",
     )
     .expect("write program with a static field typo");
 
-    let ordinary = code(&dir, &["build", ".", "-o", "ordinary"]);
+    let unchecked = code(&dir, &["build", ".", "--no-check", "-o", "unchecked"]);
     assert!(
-        ordinary.status.success(),
-        "ordinary build must remain permissive: {}",
-        String::from_utf8_lossy(&ordinary.stderr)
+        unchecked.status.success(),
+        "--no-check must build it: {}",
+        String::from_utf8_lossy(&unchecked.stderr)
     );
-    assert!(dir.join("ordinary").is_file());
+    assert!(dir.join("unchecked").is_file());
 
-    let strict = code(&dir, &["build", ".", "--strict", "-o", "strict"]);
-    assert!(
-        !strict.status.success(),
-        "strict build should refuse the typo"
-    );
-    let stderr = String::from_utf8_lossy(&strict.stderr);
-    assert!(
-        stderr.contains("\"code\": \"unknown-field\""),
-        "strict refusal should reuse structured diagnostics: {stderr}"
-    );
-    assert!(
-        stderr.contains("scoer"),
-        "the typo should be named: {stderr}"
-    );
-    assert!(
-        !dir.join("strict").exists(),
-        "strict checking must happen before artifact creation"
-    );
+    for target in ["exe", "wasm"] {
+        let refused = code(&dir, &["build", ".", "-t", target, "-o", "refused"]);
+        let stderr = String::from_utf8_lossy(&refused.stderr);
+        assert!(!refused.status.success(), "{target} built it");
+        assert!(
+            stderr.contains("does not declare field 'scoer'")
+                && stderr.contains("[unknown-field]\n --> main.code:4:1"),
+            "{target}: {stderr}"
+        );
+        assert!(
+            !dir.join("refused").exists(),
+            "{target}: the check comes before the artifact"
+        );
+    }
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -252,14 +277,14 @@ fn help_is_an_answer_rather_than_an_error() {
             text.contains("usage: code build [path]"),
             "expected build's help for {args:?}, got: {text}"
         );
-        assert!(text.contains("--strict"), "build help omits strict mode");
+        assert!(text.contains("--no-check"), "build help omits --no-check");
     }
 
     let run_help = code(&dir, &["run", "--help"]);
     assert!(run_help.status.success());
     assert!(
-        String::from_utf8_lossy(&run_help.stdout).contains("--strict"),
-        "run help omits strict mode"
+        String::from_utf8_lossy(&run_help.stdout).contains("--no-check"),
+        "run help omits --no-check"
     );
 
     // No command at all is still a usage error, and an unknown one says where
