@@ -773,8 +773,27 @@ impl<'a> Parser<'a> {
             self.block_depth += 1;
             let stmt = self.statement();
             self.block_depth -= 1;
+            let stmt = stmt?;
+            // A second one would read as part of the block and run outside
+            // it. A comma with nothing after it is `reject_redundant_comma`'s.
+            let next = self.tokens.get(self.pos + 1);
+            if matches!(self.peek(), Token::Comma)
+                && !matches!(
+                    next,
+                    None | Some(Token::Newline | Token::Dedent | Token::Eof)
+                )
+            {
+                self.advance();
+                self.err_here();
+                return Err(
+                    "a block on its header's line takes one statement, and this is a second — \
+                     to have both in the block, indent them on lines below the header; to have \
+                     this one after it, start a new line"
+                        .to_string(),
+                );
+            }
             return Ok(Body {
-                statements: vec![stmt?],
+                statements: vec![stmt],
                 starts: vec![start],
                 type_names: Vec::new(),
             });
@@ -832,10 +851,8 @@ impl<'a> Parser<'a> {
         match self.peek() {
             Token::Newline | Token::Eof => Ok(()),
             // Two statements on one line, joined by the same comma that
-            // joins two of an object's fields. A block written this way
-            // still takes exactly one statement: `if x, a = 1, b = 2` runs
-            // `b = 2` whether or not `x` was true, which is what a reader of
-            // the newline form would see too.
+            // joins two of an object's fields. After a block written this
+            // way there is no second one: `block_body` refuses it.
             Token::Comma => self.reject_redundant_comma(),
             Token::Dedent if self.block_depth > 0 => Ok(()),
             // `else` lands here rather than at the start of a statement,
