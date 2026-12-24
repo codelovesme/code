@@ -1,0 +1,43 @@
+| `fs` and symbolic links, made with Unix's own commands, so this fixture is
+| not run on Windows (`UNIX_ONLY` in run_language_tests.rs).
+link "native_modules/fs.so" as fs
+link "native_modules/process.so" as proc
+
+emit Config { base_path = "/tmp/code-fs-links" } to fs get s
+assert s.ok
+
+| Fresh slate each run: the base persists between run/build modes.
+emit RemoveDir { path = "work" } to fs get _clean
+emit CreateDir { path = "work" } to fs get _mk
+
+| Links: one that leads out of the base is refused — reading, writing and
+| making a directory through it — and deleting it removes the link only.
+| One that stays inside is followed.
+emit Run { command = "sh", args = ["-c", "mkdir -p /tmp/code-fs-links-outside && printf SECRET > /tmp/code-fs-links-outside/secret.txt && cd /tmp/code-fs-links/work && ln -sfn /tmp/code-fs-links-outside/secret.txt f_link && ln -sfn /tmp/code-fs-links-outside d_link && ln -sfn /tmp/code-fs-links-outside/gone dangling && mkdir -p inner && printf inside > inner/a.txt && ln -sfn inner here"] } to proc get made
+assert made.success
+emit ReadFile { path = "work/f_link" } to fs get via_file_link
+assert via_file_link ∈ Exception
+emit ReadFile { path = "work/d_link/secret.txt" } to fs get via_dir_link
+assert via_dir_link ∈ Exception
+emit WriteFile { path = "work/d_link/escaped.txt", content = "hi" } to fs get write_out
+assert write_out ∈ Exception
+emit CreateDir { path = "work/d_link/escaped_dir" } to fs get mkdir_out
+assert mkdir_out ∈ Exception
+emit Exists { path = "work/d_link/secret.txt" } to fs get exists_out
+assert exists_out ∈ Exception
+emit ReadFile { path = "work/dangling" } to fs get via_dangling
+assert via_dangling ∈ Exception
+emit ListDir { path = "work" } to fs get listed
+loop entry over listed.entries
+    if entry.name = "d_link"
+        assert entry.is_dir = false
+    if entry.name = "here"
+        assert entry.is_dir
+emit ReadFile { path = "work/here/a.txt" } to fs get inside
+assert inside.content = "inside"
+emit RemoveDir { path = "work/d_link" } to fs get unlinked
+assert unlinked.existed
+emit Run { command = "sh", args = ["-c", "test -f /tmp/code-fs-links-outside/secret.txt && test ! -e /tmp/code-fs-links/work/d_link && test ! -e /tmp/code-fs-links-outside/escaped.txt && rm -rf /tmp/code-fs-links-outside"] } to proc get untouched
+assert untouched.success
+
+emit RemoveDir { path = "work" } to fs get _teardown
