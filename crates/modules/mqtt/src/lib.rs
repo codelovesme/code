@@ -72,7 +72,7 @@ use rumqttc::{Client, Event, LastWill, MqttOptions, Packet, QoS};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What `Config` said, kept until the first `Subscribe` or `Publish`.
 struct Settings {
@@ -451,6 +451,7 @@ fn start_bus(slot: &mut Option<Bus>, subscriptions: Vec<Subscription>) -> Result
         // Said once per change: a broker that is down is one line, not one
         // a second until it is back.
         let mut lost: Option<String> = None;
+        let mut said_goodbye = false;
         for event in connection.iter() {
             // Ending: nothing more reaches the program, but the loop goes on
             // until the DISCONNECT is written. Ending at whatever came first
@@ -458,11 +459,11 @@ fn start_bus(slot: &mut Option<Bus>, subscriptions: Vec<Subscription>) -> Result
             // with the DISCONNECT still queued, and the broker would then
             // publish the will.
             if on_thread.stopping.load(Ordering::SeqCst) {
-                let gone = matches!(
-                    event,
-                    Ok(Event::Outgoing(rumqttc::Outgoing::Disconnect)) | Err(_)
-                );
-                if gone || !on_thread.goodbye_queued.load(Ordering::SeqCst) {
+                said_goodbye = matches!(event, Ok(Event::Outgoing(rumqttc::Outgoing::Disconnect)));
+                if said_goodbye
+                    || event.is_err()
+                    || !on_thread.goodbye_queued.load(Ordering::SeqCst)
+                {
                     break;
                 }
                 continue;
@@ -564,6 +565,18 @@ fn start_bus(slot: &mut Option<Bus>, subscriptions: Vec<Subscription>) -> Result
             }
         }
         on_thread.connected.store(false, Ordering::SeqCst);
+        // The broker closes the connection once it has read the DISCONNECT.
+        // Closing it here first, with something of the broker's still
+        // unread, resets it, and a reset may throw away what the broker has
+        // not read yet (Windows does): the will would go out after all.
+        if said_goodbye {
+            let until = Instant::now() + GOODBYE_WAIT;
+            while let Some(left) = until.checked_duration_since(Instant::now()) {
+                if !matches!(connection.recv_timeout(left), Ok(Ok(_))) {
+                    break;
+                }
+            }
+        }
     });
     *slot = Some(Bus {
         client,
@@ -729,6 +742,9 @@ fn handle_status(out: &mut CodeValue) {
     buf.release_all();
     release(&mut subscribed);
 }
+
+/// How long a broker may take to close the connection after the DISCONNECT.
+const GOODBYE_WAIT: Duration = Duration::from_secs(1);
 
 /// End a connection cleanly — a `DISCONNECT` first, so the broker drops
 /// its will — and join its thread. Answers the subscriptions it had.
