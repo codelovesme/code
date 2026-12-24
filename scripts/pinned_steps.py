@@ -18,6 +18,9 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WHERE = (".github/**/*.yml", ".github/**/*.yaml",
          "templates/**/.github/**/*.yml", "templates/**/.github/**/*.yaml")  # fmt: skip
+# The module template names our own action by its release: a release cannot
+# name the commit it is itself. GitHub lets nobody move a `v*` tag of ours.
+OURS = re.compile(r"codelovesme/code/setup@v\d+\.\d+\.\d+")
 
 
 def outside_steps(node):
@@ -35,7 +38,7 @@ def outside_steps(node):
 
 def problems(text):
     for step in outside_steps(yaml.safe_load(text)):
-        if step.startswith("./"):
+        if step.startswith("./") or OURS.fullmatch(step):
             continue
         if step.startswith("docker://"):
             if not re.search(r"@sha256:[0-9a-f]{64}$", step):

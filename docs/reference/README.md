@@ -11,6 +11,7 @@ be ahead of the newest release.
 - [Installing Code](install.md): one line, a first program, and the other platforms.
 - [Coming from another language](from-another-language.md): a function, an `else`, a `while` or a `try`, and what to write instead.
 - [Versions](versions.md): the two numbers, what will not change under you, and moving to a new release.
+- [Testing and building in a pipeline](pipelines.md): an action for GitHub, and a container image for the rest.
 - [The code command](command.md): run, build, test, format, the prompt and the debugger.
 
 **The language**

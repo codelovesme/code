@@ -28,6 +28,8 @@ class Pinned(unittest.TestCase):
         self.assertIn("which version", step(f"uses: actions/checkout@{COMMIT}")[0])
 
     def test_our_own_steps_and_images(self):
+        self.assertEqual(step("uses: codelovesme/code/setup@v3.0.0"), [])
+        self.assertTrue(step("uses: codelovesme/code/setup@main"))
         self.assertEqual(step("uses: ./.github/actions/llvm17-windows"), [])
         self.assertIn("digest", step("uses: docker://alpine:3")[0])
 

@@ -18,7 +18,9 @@ machine. This rewrites:
   - in every `Cargo.lock`, the entries for our own crates only — a package
     with no `source` line (a path dependency) on the old version. A
     third-party crate that happens to share the number has a `source` and is
-    left alone.
+    left alone;
+  - the setup action and the container image, where a page or the module
+    template names them by release.
 
 Before that it compares the tree with the last release and says which part of
 the number has to move, and why; it refuses a smaller one. It writes the
@@ -26,7 +28,7 @@ outline of the release notes, `docs/releases/X.Y.Z.md`, to be filled in
 (`scripts/promise.py` has both rules). After, it runs
 `cargo test --test one_version` (skip with `--no-test`).
 It refuses a new major version without `--major`, and refuses to go
-backwards. `templates/` is not published and is not touched.
+backwards. `templates/` is not published: only the release it sets up moves.
 """
 
 import re
@@ -37,6 +39,7 @@ from pathlib import Path
 import promise
 
 ROOT = Path(__file__).resolve().parent.parent
+NAMING = ["docs/reference/pipelines.md", "templates/module/.github/workflows/publish.yml"]
 PACKAGE_JSONS = ["editor/vscode/package.json", "crates/code-wasm/npm/package.json"]
 
 
@@ -110,6 +113,20 @@ def bump_package_json(path: Path, old: str, new: str) -> bool:
     return True
 
 
+def bump_named(path: Path, old: str, new: str) -> bool:
+    """`codelovesme/code/setup@v…` and `ghcr.io/codelovesme/code:…`."""
+    text = path.read_text()
+    replaced = re.sub(
+        rf"(codelovesme/code/setup@v|`setup@v|is Code v|ghcr\.io/codelovesme/code:){re.escape(old)}\b",
+        rf"\g<1>{new}",
+        text,
+    )
+    if replaced == text:
+        return False
+    path.write_text(replaced)
+    return True
+
+
 def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     flags = {a for a in sys.argv[1:] if a.startswith("--")}
@@ -146,6 +163,11 @@ def main() -> None:
         if not bump_package_json(path, old, new):
             sys.exit(f"{rel} is not on {old}; fix it by hand, then run again")
         changed.append(path)
+
+    for rel in NAMING:
+        if not bump_named(ROOT / rel, old, new):
+            sys.exit(f"{rel} does not name {old}; fix it by hand, then run again")
+        changed.append(ROOT / rel)
 
     notes = ROOT / "docs" / "releases" / f"{new}.md"
     if not notes.exists():
