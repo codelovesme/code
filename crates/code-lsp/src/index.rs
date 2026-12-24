@@ -297,27 +297,6 @@ impl Index {
             .rev()
             .find(|token| self.end(*token) > self.start(*token))
     }
-
-    /// The comment lines right above the line `at` is on.
-    fn comment_above(&self, at: usize) -> String {
-        let mut line = self.lines.partition_point(|start| *start <= at) - 1;
-        let mut found = Vec::new();
-        while line > 0 {
-            line -= 1;
-            let text = self.text(Place {
-                start: self.lines[line],
-                end: self.lines[line + 1] - 1,
-            });
-            match text.trim().strip_prefix('|') {
-                Some(comment) => {
-                    found.push(comment.strip_prefix(' ').unwrap_or(comment).to_string())
-                }
-                None => break,
-            }
-        }
-        found.reverse();
-        found.join("\n")
-    }
 }
 
 /// Reads one file, statement by statement.
@@ -446,7 +425,7 @@ impl<'i> Reader<'i> {
 
     fn handler(&mut self, to: usize) {
         let Some(class) = self.named() else { return };
-        let comment = self.index.comment_above(class.place.start);
+        let comment = code::doc::comment_above(&self.index.chars, class.place.start);
         self.at += 1;
         let (fields, header) = self.fields();
         let last = (self.at..to)

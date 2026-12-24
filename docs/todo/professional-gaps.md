@@ -26,9 +26,9 @@ here adds to the language; each item is tooling, checking or precision.
 2. **Benchmarks on the site are for the last release** (v2.38.0). The speed
    work merged since (merge 16.5 → 7.5 ms, matrix 10.7 → 7.0 ms) shows only
    after a release is measured by the website-evidence workflow.
-3. **No `code doc`.** Handlers and particles are self-describing (`code
-   handlers` prints them as JSON); turning that into a page is a small step
-   and is what Rust's and Elm's package pages are built on.
+3. **Closed 2026-12-24: `code doc`** turns what `code handlers` prints, and
+   the comment above each handler, into a page; the site's module pages are
+   made with it.
 4. **No interactive prompt.** The playground covers trying things out in a
    browser; a terminal REPL is a convenience, not a gap anyone is blocked on.
 5. **Static checking is opt-in** (`--strict`). Professional languages refuse

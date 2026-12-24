@@ -57,6 +57,7 @@ class SiteBuild(unittest.TestCase):
         cls.dist = Path(cls.temp.name)
         cls.environment = dict(os.environ)
         cls.environment.pop('PLAYGROUND_CODE_WASM_VERSION', None)
+        cls.environment.pop('CODE_CLI', None)
         # The catalog's index, from a fixture rather than the newest release:
         # these tests must not depend on the network.
         cls.environment['MODULE_INDEX'] = str(ROOT / 'site/test-modules-index.json')
@@ -330,10 +331,41 @@ class SiteBuild(unittest.TestCase):
         self.assertIn('<script type="module" src="catalog.mjs"></script>', catalog)
         self.assertIn('id="catalog-list"', catalog)
         self.assertTrue((self.dist / 'catalog.mjs').exists())
-        self.assertEqual((self.dist / 'modules-index.json').read_bytes(),
-                         (ROOT / 'site/test-modules-index.json').read_bytes())
+        self.assertEqual(json.loads((self.dist / 'modules-index.json').read_text()),
+                         json.loads((ROOT / 'site/test-modules-index.json').read_text()))
         self.assertIn('href="catalog.html"', (self.dist / 'modules.html').read_text())
         self.assertIn('href="catalog.html"', (self.dist / 'docs.html').read_text())
+
+    def test_a_module_has_the_page_its_release_describes(self):
+        """The contract is read from the release's tag, not from this checkout."""
+        spec = importlib.util.spec_from_file_location('site_build', ROOT / 'site/build.py')
+        with mock.patch.object(sys, 'path', [str(ROOT / 'site'), *sys.path]):
+            build = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(build)
+        with tempfile.TemporaryDirectory(prefix='code-site-modules-') as temp:
+            repo = Path(temp)
+            contract = repo / 'crates/modules/box/contract.json'
+            contract.parent.mkdir(parents=True)
+            git = ['git', '-C', temp, '-c', 'user.name=t', '-c', 'user.email=t@example.com']
+            subprocess.run([*git, 'init', '-q'], check=True)
+            for handler, tag in (('Put', 'v9.9.9'), ('Ahead', None)):
+                contract.write_text(json.dumps({'schema_version': 1, 'handler_contracts': [{'name': handler, 'fields': []}]}))
+                subprocess.run([*git, 'add', 'crates'], check=True)
+                subprocess.run([*git, 'commit', '-qm', handler], check=True)
+                if tag:
+                    subprocess.run([*git, 'tag', tag], check=True)
+            # Stands in for `code doc`: prints the manifest it was handed.
+            cli = repo / 'cli'
+            cli.write_text('#!/bin/sh\ncat "$2"\n')
+            cli.chmod(0o755)
+            index = {'version': '9.9.9', 'modules': [{'name': 'box', 'version': '9.9.9', 'setup': None}]}
+            with mock.patch.dict(os.environ, {'CODE_CLI': str(cli)}):
+                pages = build.module_pages(repo, index)
+            self.assertIn('"Put"', pages['box'])
+            self.assertNotIn('"Ahead"', pages['box'])
+            with mock.patch.dict(os.environ):
+                os.environ.pop('CODE_CLI', None)
+                self.assertEqual(build.module_pages(repo, index), {})
 
     def test_rebuilding_is_deterministic(self):
         before = {str(p.relative_to(self.dist)): p.read_bytes() for p in self.dist.rglob('*') if p.is_file()}

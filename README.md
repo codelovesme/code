@@ -147,7 +147,8 @@ code build program.code -o out/thing        # --output is the same flag
 code build program.code --release          # -r; -O2, the default is unoptimized
 code test                                  # run every fixture in ./tests
 code check                                 # static handler diagnostics as JSON
-code handlers                              describe source and linked modules as JSON
+code handlers                              # describe source and linked modules as JSON
+code doc                                   # the same as a page to read, doc.html
 code test tests/parser.code                # ...or just the ones you name
 code format src/ program.code              # canonical layout, rewritten in place
 code format --check tests/                 # writes nothing; non-zero if any differ
@@ -1444,6 +1445,18 @@ link "native_modules/math.so" as m
 emit Sum { value = [1, 2, 3] } to m get n
 assert n.value = 6
 ```
+
+### A page of the handlers
+
+`code doc [path]` writes `doc.html` (`-o` names another file, `-o -` prints
+it): every handler of a project and of the `.code` modules it links, in source
+order, with the fields it takes, what it answers and the comment lines right
+above it. An empty comment line starts a paragraph, `` `backticks` `` are code,
+and a paragraph indented by two spaces keeps its lines. The same source gives
+the same bytes.
+
+Handed a module's `module.json` instead, it writes the module's page. The
+site's own module pages are made so, from the newest release.
 
 ### Capability metadata
 

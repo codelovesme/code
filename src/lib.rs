@@ -5,6 +5,7 @@ pub mod cache;
 #[cfg(feature = "llvm")]
 pub mod codegen;
 pub mod diagnostics;
+pub mod doc;
 pub mod flows;
 pub mod format;
 pub mod infer;
