@@ -75,6 +75,13 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_*.py'
           python3 scripts/promise.py --fetch
 
+      # A module somebody else publishes, by name: only what this change adds is
+      # fetched, so a release that went away stops nobody else's change.
+      - name: The community modules
+        run: |
+          git fetch --quiet --depth=1 origin main
+          python3 scripts/community.py check --against FETCH_HEAD
+
       # pages.yml runs them too, but only once the change is on `main`.
       - name: The site's routes, links and promised addresses
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s site -p 'test_*.py'

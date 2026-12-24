@@ -17,6 +17,7 @@ on:
       - "site/**"
       - "editor/vscode/src/symbols.js"
       - "tests/*.code"
+      - "community/modules.json"
       - ".github/workflows/pages.yml"
   workflow_dispatch: {}
 
