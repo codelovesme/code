@@ -267,6 +267,18 @@ pub fn native_metadata_for(
     Ok(None)
 }
 
+/// What the module a file links as `module_ref` says of itself, if it is
+/// there and says anything.
+pub fn linked_contract(
+    from: &Path,
+    module_ref: &str,
+) -> Option<crate::diagnostics::ModuleContract> {
+    let base = from.parent().unwrap_or(Path::new("."));
+    let file = crate::loader::FilesystemResolver::native_file(base, module_ref)?;
+    let metadata = native_metadata_for(from, &file).ok()??;
+    Some(metadata.contract())
+}
+
 /// Where the modules published from this repository live, at this repository's version.
 ///
 /// A compiled-in list rather than an index fetched over the network, since

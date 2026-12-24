@@ -1,11 +1,10 @@
 # Code Language — VS Code extension
 
-Syntax highlighting, inline diagnostics, semantic tokens, and document
-formatting for the [Code](../../README.md) programming language's `.code`
+Syntax highlighting, inline diagnostics, completion, hover, go to definition,
+find references, rename, outline and formatting for the [Code](../../README.md) programming language's `.code`
 files.
 
-Everything heavy — parsing, diagnostics, semantic tokens, formatting — lives
-in [`code-lsp`](../../crates/code-lsp), the official language server
+Everything heavy — all of the above but the highlighting — lives in [`code-lsp`](../../crates/code-lsp), the official language server
 built from **this repository**. This extension is deliberately thin: it finds
 and launches that binary and stays out of its way. The
 [release workflow](../../.github/workflows/publish-editor-vsix.yml) builds
@@ -51,9 +50,27 @@ refreshes the other open files too. Saving an entry re-reads closed dependencies
 Native modules remain opaque message targets: the server neither loads them
 nor checks their availability or native message contracts. Use the CLI for
 module resolution/build validation. Dynamic messages retain normal dispatch
-semantics. Formatting and semantic tokens remain available; completion, hover,
-go-to-definition, references and rename are not implemented. The server never
-executes your program while you edit it.
+semantics. The server never executes your program while you edit it.
+
+## What the server answers
+
+| In the editor | What it does |
+|---|---|
+| Completion | The names seen where you are, handlers, particles and `type`s. After `emit`, what somebody takes, a linked module's handlers included; after `to`, who takes it, first. Inside `Name { … }`, the fields it has and you have not written; inside `get { … }`, the fields of the answer; after `name.`, the fields of what it holds |
+| Hover | A name with its type, a handler with its fields and the comment above it, a module's handler with what it answers |
+| Go to definition | A name, a handler, a field, a `type`, a linked file |
+| Find references | The same, in every file of the program |
+| Rename | A name (in the texts it is spliced into too), a handler, a `type`, a field |
+| Outline | The handlers and `type`s of a file |
+
+It goes on answering while a line is unfinished. What a linked native module
+takes and answers is read from its manifest: the project's lockfile for an
+installed one, or `<name>.json` beside it.
+
+A rename changes every place or none. Where it cannot know them all it says
+why and changes nothing: a particle of a module, a class whose name is also
+written as a text, a particle kept in a value whose readers it cannot follow,
+a file that was installed.
 
 ## Symbols
 

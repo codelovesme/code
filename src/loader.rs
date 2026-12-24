@@ -473,17 +473,8 @@ impl FilesystemResolver {
             }
         }
 
-        for root in Self::candidate_roots(base) {
-            let direct = root.join(module_ref);
-            if direct.is_file() {
-                return Self::read(&direct);
-            }
-            // The `.code` extension is optional, so `link "modules/shared_values"`
-            // and `link "modules/shared_values.code"` name the same file.
-            let suffixed: PathBuf = root.join(format!("{module_ref}.code"));
-            if suffixed.is_file() {
-                return Self::read(&suffixed);
-            }
+        if let Some(source) = Self::source_file(base, module_ref) {
+            return Self::read(&source);
         }
         // No source of that name: a bare name is a native module's
         // identity, and the build decides which of its files is meant.
@@ -494,6 +485,37 @@ impl FilesystemResolver {
             "cannot resolve module '{module_ref}' from '{from_identity}' (looked in: {})",
             Self::searched_list(base)
         ))
+    }
+
+    /// The `.code` file a link made in `base` reaches, if it reaches one.
+    pub fn source_file(base: &Path, module_ref: &str) -> Option<PathBuf> {
+        // The `.code` extension is optional, so `link "modules/shared_values"`
+        // and `link "modules/shared_values.code"` name the same file.
+        Self::candidate_roots(base)
+            .into_iter()
+            .flat_map(|root| {
+                [
+                    root.join(module_ref),
+                    root.join(format!("{module_ref}.code")),
+                ]
+            })
+            .find(|file| file.is_file())
+    }
+
+    /// The native module a link made in `base` reaches, if it is there. The
+    /// file is only found, not read: this is for whoever wants what is known
+    /// *of* a module, and not to load it.
+    pub fn native_file(base: &Path, module_ref: &str) -> Option<PathBuf> {
+        if is_identity(module_ref) {
+            let names = LinkPolicy::Any.candidates(module_ref);
+            return names
+                .iter()
+                .find_map(|name| Self::locate_native(base, name));
+        }
+        let extension = Path::new(module_ref).extension()?.to_str()?;
+        matches!(extension, "so" | "a")
+            .then(|| Self::locate_native(base, module_ref))
+            .flatten()
     }
 
     /// `link "math"` with no `math.code` anywhere: the first of the files
