@@ -960,8 +960,12 @@
       };
       // What lies under the pointer, the carried thing itself aside: it is
       // always on top, and what is inside it may well take the pointer.
+      // Asked of the page's own document: the one a hosted application has
+      // stops at its container and knows no points, and only what is in
+      // this container counts anyway.
       const placeAt = (e) => {
-        const under = typeof doc.elementsFromPoint === "function" ? doc.elementsFromPoint(e.clientX, e.clientY) : [];
+        const page = el.ownerDocument || doc;
+        const under = typeof page.elementsFromPoint === "function" ? page.elementsFromPoint(e.clientX, e.clientY) : [];
         const first = under.find((n) => !held.item.contains(n));
         return first && el.contains(first) ? wearing(first, "data-place", el) : null;
       };
