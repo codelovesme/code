@@ -1033,6 +1033,16 @@ impl<'a> IntoIterator for &'a ObjectLiteral {
     }
 }
 
+/// Fields nobody wrote a label on.
+impl From<Vec<(FieldKey, Expr)>> for ObjectLiteral {
+    fn from(fields: Vec<(FieldKey, Expr)>) -> Self {
+        ObjectLiteral {
+            fields,
+            labels: Vec::new(),
+        }
+    }
+}
+
 /// The object it builds, not what is said of it.
 impl PartialEq for ObjectLiteral {
     fn eq(&self, other: &Self) -> bool {
