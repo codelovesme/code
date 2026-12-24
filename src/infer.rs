@@ -507,6 +507,20 @@ fn bound_to<'a>(body: &'a [Stmt], name: &str, found: &mut Vec<Source<'a>>) {
     });
 }
 
+/// The label of what has any of these: the one, or their union.
+fn one_of(labels: Vec<Label>) -> Label {
+    let mut different: Vec<Label> = Vec::new();
+    for label in labels {
+        if !different.contains(&label) {
+            different.push(label);
+        }
+    }
+    match different.len() {
+        1 => different.remove(0),
+        _ => Label::Union(different),
+    }
+}
+
 /// The names in a label that is only written texts: `"Circle" ∪ "Square"`.
 fn classes_in(label: &Label) -> Option<BTreeSet<String>> {
     match label {
@@ -1086,17 +1100,10 @@ impl Infer<'_> {
             }
             Label::Value(value) => self.scalar(value.kind()),
             // One type throughout (`"red" ∪ "green"`, two object labels):
-            // the members as one; several types: `Any`, until a value's
-            // type is something the compiler keeps per value.
+            // what its members have between them; several types: `Any`, until
+            // a value's type is something the compiler keeps per value.
             Label::Union(members) => match self.defs.kind_of(label) {
-                Some(_) => {
-                    let var = self.said(&members[0], on);
-                    for member in &members[1..] {
-                        let other = self.said(member, on);
-                        self.unify(var, other, "a member of a union");
-                    }
-                    var
-                }
+                Some(kind) => self.union_of(kind, label, members, on),
                 None => {
                     let kinds: Option<Vec<ValueKind>> =
                         members.iter().map(|m| self.defs.kind_of(m)).collect();
@@ -1120,6 +1127,78 @@ impl Infer<'_> {
                 }
             },
         }
+    }
+
+    /// A union whose members are all of one type. Its members stay the types
+    /// they are: `Circle ∪ Square` has the fields of both, and a field both
+    /// have is what either says it is.
+    fn union_of(&mut self, kind: ValueKind, label: &Label, members: &[Label], on: &Said) -> Var {
+        let name = label.to_string();
+        if let Some(&var) = self.type_vars.get(&name) {
+            return var;
+        }
+        let var = self.fresh(Shape::Unknown);
+        self.type_vars.insert(name, var);
+        let mut parts = Vec::new();
+        let shape = match kind {
+            _ if !self.parts_of(members, &mut parts, &mut BTreeSet::new()) => Shape::Any,
+            ValueKind::Array => {
+                let elements = parts.iter().filter_map(|part| match part {
+                    Label::ArrayOf(element) => Some((**element).clone()),
+                    _ => None,
+                });
+                let element = one_of(elements.collect());
+                Shape::Array(self.said(&element, on))
+            }
+            ValueKind::Object => {
+                let mut fields: BTreeMap<String, Vec<Label>> = BTreeMap::new();
+                for part in &parts {
+                    let (Label::Fields(named) | Label::Open(named)) = part else {
+                        // A map beside a record: nothing is known of a field.
+                        self.shapes[var] = Shape::Any;
+                        return var;
+                    };
+                    self.open[var] |= matches!(part, Label::Open(_));
+                    for (name, field) in named {
+                        fields.entry(name.clone()).or_default().push(field.clone());
+                    }
+                }
+                let fields = fields
+                    .into_iter()
+                    .map(|(name, labels)| (name, one_of(labels)))
+                    .collect();
+                let merged = self.said(&Label::Fields(fields), on);
+                self.shape(merged)
+            }
+            scalar => Shape::Scalar(scalar),
+        };
+        self.shapes[var] = shape;
+        var
+    }
+
+    /// The labels a union comes to once its members' names are followed, or
+    /// false when one of them says nothing of its parts (`Object`, `Array`).
+    fn parts_of(
+        &self,
+        members: &[Label],
+        parts: &mut Vec<Label>,
+        seen: &mut BTreeSet<String>,
+    ) -> bool {
+        members.iter().all(|member| match member {
+            Label::Union(members) => self.parts_of(members, parts, seen),
+            Label::Named(name) => match self.defs.get(name) {
+                Some(_) if !seen.insert(name.clone()) => true,
+                Some(def) => self.parts_of(std::slice::from_ref(def), parts, seen),
+                None => !matches!(
+                    ValueKind::parse(name),
+                    Some(ValueKind::Object | ValueKind::Array)
+                ),
+            },
+            _ => {
+                parts.push(member.clone());
+                true
+            }
+        })
     }
 
     /// The label that says what `var` holds, to the last field. A part
