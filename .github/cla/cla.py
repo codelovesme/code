@@ -19,6 +19,7 @@ CONTEXT = "Contributor agreement"
 BRANCH = "cla-signatures"
 FILE = "signatures.json"
 VERSION = 1
+DEPENDABOT = 49699333
 
 
 def gh(method, path, body=None):
@@ -90,6 +91,11 @@ def run(event, name, api=gh, today=None):
     if author["id"] == owner:
         status("success", "The owner needs no agreement")
         return "owner"
+    # GitHub's own updater (.github/dependabot.yml) changes version numbers and
+    # has nothing to sign. The id is the account's, so no name can pass for it.
+    if author["id"] == DEPENDABOT:
+        status("success", "Dependabot's updates need no agreement")
+        return "dependabot"
 
     signatures, sha = read_signatures(api, repo)
     if is_signed(signatures, author):
