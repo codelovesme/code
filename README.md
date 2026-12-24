@@ -533,7 +533,8 @@ single element is `xs[i]`.
 
 Both bounds **clamp** rather than fail: a single index past the end already
 answers null, so a range past the end answers the part that is there, and
-`from` at or after `to` is empty.
+`from` at or after `to` is empty. A fraction is an error here as it is in
+`xs[i]`: `xs[0, length / 2)` needs `math`'s `Floor`.
 
 **A string indexes and ranges too**, in characters rather than bytes — the
 same rule `Length` counts by:

@@ -2310,6 +2310,12 @@ fn range_bound(v: &Value, which: &str) -> Result<f64, String> {
         Value::Number(n) if n.is_nan() => Err(format!(
             "a range's {which} must be a number, found NaN (not a number)"
         )),
+        // A fraction is not a place between two elements. The number itself
+        // is not told: `[a, b]` arrives here as `b + 1`.
+        Value::Number(n) if n.is_finite() && n.fract() != 0.0 => Err(format!(
+            "a range's {which} must be a whole number, not a fraction (round it with Floor, Ceil \
+             or Round of the math module)"
+        )),
         Value::Number(n) => Ok(*n),
         other => Err(format!(
             "a range's {which} must be a number, found {}",

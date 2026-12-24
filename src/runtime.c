@@ -1748,32 +1748,51 @@ static void text_range(const CodeValue *value, double from, double to, size_t *b
     *end = seek_char(text, n, *begin, &seen, hi);
 }
 
+/* Whether no part of `n` is lost as an index. Past 2^53 every double is
+ * whole; NaN and the infinities are not. */
+static int is_whole(double n) {
+    return n - n == 0 && (n <= -9007199254740992.0 || n >= 9007199254740992.0
+                          || (double)(long long)n == n);
+}
+
+/* A bound a range can be cut at: a whole number, or an infinity, which clamps
+ * as any number past the end does. */
+static int is_bound(const CodeValue *v) {
+    return v->tag == CODE_NUMBER
+           && (is_whole(v->number) || __builtin_isinf(v->number));
+}
+
+/* `is_bound`, failing with what is wrong when it is not. NaN orders with
+ * nothing, so no clamp gives it one answer; a fraction is not a place between
+ * two elements. Must match interpreter.rs's `range_bound`. */
+static int range_bound(const CodeValue *v, const char *which) {
+    if (is_bound(v)) {
+        return 1;
+    }
+    char msg[160];
+    if (v->tag != CODE_NUMBER) {
+        snprintf(msg, sizeof msg, "a range's %s must be a number, found %s %s", which,
+                 article_for(v), type_name(v));
+    } else if (v->number != v->number) {
+        snprintf(msg, sizeof msg, "a range's %s must be a number, found NaN (not a number)",
+                 which);
+    } else {
+        snprintf(msg, sizeof msg,
+                 "a range's %s must be a whole number, not a fraction (round it with Floor, "
+                 "Ceil or Round of the math module)",
+                 which);
+    }
+    fail(msg);
+    return 0;
+}
+
 /* `value[from, to]` — half-open, both bounds clamped. A single index past the
  * end already answers null, so a range past the end answers the part that is
  * there; `from` at or after `to` is the empty array. Must match
  * interpreter.rs's `Expr::Slice` arm. */
 void code_slice(CodeValue *out, const CodeValue *value, const CodeValue *from,
                 const CodeValue *to) {
-    if (from->tag != CODE_NUMBER) {
-        char msg[128];
-        snprintf(msg, sizeof msg, "a range's start must be a number, found %s %s",
-                 article_for(from), type_name(from));
-        fail(msg);
-        return;
-    }
-    if (to->tag != CODE_NUMBER) {
-        char msg[128];
-        snprintf(msg, sizeof msg, "a range's end must be a number, found %s %s",
-                 article_for(to), type_name(to));
-        fail(msg);
-        return;
-    }
-    /* NaN orders with nothing, so no clamp gives it one answer: refused,
-     * as interpreter.rs's `range_bound` refuses it. */
-    if (__builtin_isnan(from->number) || __builtin_isnan(to->number)) {
-        fail(__builtin_isnan(from->number)
-                 ? "a range's start must be a number, found NaN (not a number)"
-                 : "a range's end must be a number, found NaN (not a number)");
+    if (!range_bound(from, "start") || !range_bound(to, "end")) {
         return;
     }
     if (value->tag == CODE_STR) {
@@ -5882,10 +5901,7 @@ void code_to_text(CodeValue *out, const CodeValue *v) {
 
 static void missed_index(CodeValue *out, double n) {
     code_null(out);
-    /* Past 2^53 every double is whole; NaN and the infinities are not. */
-    int whole = n - n == 0 && (n <= -9007199254740992.0 || n >= 9007199254740992.0
-                               || (double)(long long)n == n);
-    if (whole) {
+    if (is_whole(n)) {
         return;
     }
     TextBuf t = {NULL, 0, 0};
@@ -6263,9 +6279,8 @@ void code_add(CodeValue *out, const CodeValue *a, const CodeValue *b) {
 void code_slice_piece(CodeValue *out, long long *bytes, const CodeValue *value,
                       const CodeValue *from, const CodeValue *to) {
     *bytes = -1;
-    if (value->tag == CODE_STR && from->tag == CODE_NUMBER
-        && __builtin_isfinite(from->number)
-        && (!to || (to->tag == CODE_NUMBER && __builtin_isfinite(to->number)))) {
+    if (value->tag == CODE_STR && from->tag == CODE_NUMBER && is_whole(from->number)
+        && (!to || (to->tag == CODE_NUMBER && is_whole(to->number)))) {
         double end_at = to ? to->number : (double)text_length(value);
         size_t begin, end;
         text_range(value, from->number, end_at, &begin, &end);
@@ -6821,8 +6836,7 @@ void code_append_text(CodeValue *dst, const CodeValue *const *parts, long long c
  * same answer as `code_slice`, which everything else (a shared list, a
  * string, a wrong kind) still goes to. */
 void code_slice_into(CodeValue *dst, const CodeValue *from, const CodeValue *to) {
-    if (dst->tag == CODE_ARRAY && held_alone(dst) && from->tag == CODE_NUMBER
-        && to->tag == CODE_NUMBER) {
+    if (dst->tag == CODE_ARRAY && held_alone(dst) && is_bound(from) && is_bound(to)) {
         double len = (double)LEN(dst);
         double lo = from->number < 0 ? 0 : (from->number > len ? len : from->number);
         double hi = to->number < 0 ? 0 : (to->number > len ? len : to->number);
