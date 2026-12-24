@@ -720,10 +720,13 @@ fn check_module_emit(
                         [only] => Some(only.to_string()),
                         _ => None,
                     });
-                let message = format!(
-                    "'{class_name}' of module '{module}' has no field '{name}'{}",
-                    or_try(&suggestion)
-                );
+                // Nothing like it: what there is, instead.
+                let hint = match &suggestion {
+                    None if !declared.is_empty() => format!(" (it takes {})", declared.join(", ")),
+                    _ => or_try(&suggestion),
+                };
+                let message =
+                    format!("'{class_name}' of module '{module}' has no field '{name}'{hint}");
                 let expected = listed(&declared);
                 let field = Some(name);
                 found.push(report(

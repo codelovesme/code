@@ -562,6 +562,16 @@ int code_json_read(const char *text, long long len, CodeValue *out);
 #define CODE_JSON_PRETTY 1
 #define CODE_JSON_NO_CLASS 2
 long long code_json_parse(const char *text, long long len, CodeValue *out);
+
+/* `code_json_parse` keeps the nearest Number to a whole number no Number
+ * holds. This one does not: such a number is a text of its digits when
+ * `as_text`, and otherwise refuses the whole text, answering -2 less the
+ * offset where the number starts.
+ *
+ * `code_number_kept` is the question it asks: whether `held` is the number
+ * `digits` (no sign) spell. */
+long long code_json_parse_whole(const char *text, long long len, CodeValue *out, int as_text);
+int code_number_kept(const char *digits, long long len, double held);
 void code_json_text(CodeValue *out, const CodeValue *v, int flags);
 
 void code_number(CodeValue *out, double n);

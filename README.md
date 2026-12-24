@@ -360,7 +360,7 @@ arr = [1, "a"]
 whole = 3
 assert "$s" = "hi"
 assert "$arr" = "[1,\"a\"]"
-assert "$whole" = "3"          | numbers: shortest form that round-trips
+assert "$whole" = "3"          | numbers: shortest form that round-trips, whole ones in full
 ```
 
 ### Operators
@@ -400,6 +400,14 @@ is not a finite number`. Every Number is finite, since JSON has no way to
 spell an infinity or a NaN. A number *written* too large — in the source, or
 in text `json` reads — is an error as well. A result too *small* for a Number
 is 0.
+
+So is a whole number written in more digits than a Number keeps, which is
+about 16: `x = 9007199254740993` is refused, because the program would hold
+9007199254740992. An identifier that long is a String. In text it is `json`'s
+`Parse` that refuses it, or answers a String if asked. A longer one that a
+Number holds exactly is fine, and is written in all its digits:
+`"$n"` of 2^60 is `1152921504606846976`. A number with a point is approximate
+and is never refused for it.
 
 "An error" here means what it means everywhere in this language: the frame
 ends and answers with an `Exception`, rather than the program stopping. See

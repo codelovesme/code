@@ -22,7 +22,9 @@
       typeof v === "string"
         ? v // already text; quoting would make `Print "hi"` show `"hi"`
         : typeof v === "number" || typeof v === "boolean"
-          ? String(v)
+          ? Number.isInteger(v) // all its digits, as interpolation writes it
+            ? BigInt(v).toString()
+            : String(v)
           : v === null
             ? "null"
             : Array.isArray(v)

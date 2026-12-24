@@ -4,7 +4,8 @@
     {
       "name": "Parse",
       "fields": [
-        {"wire_name": "text", "type": "String"}
+        {"wire_name": "text", "type": "String"},
+        {"wire_name": "wide_as_text", "type": "Boolean"}
       ],
       "result_class": "ParseResult",
       "result_fields": [

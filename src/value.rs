@@ -429,6 +429,11 @@ impl fmt::Display for Value {
                     write_json_string(f, key)?;
                     f.write_str(":")?;
                 }
+                // Past 2^53 a shorter text would read back as the same number,
+                // but it spells another one, which no Number holds.
+                Step::Value(Value::Number(n)) if n.abs() >= 9007199254740992.0 => {
+                    write!(f, "{n:.0}")?
+                }
                 Step::Value(Value::Number(n)) => write!(f, "{n}")?,
                 Step::Value(Value::Str(s)) => write_json_string(f, s)?,
                 Step::Value(Value::Bool(b)) => write!(f, "{b}")?,

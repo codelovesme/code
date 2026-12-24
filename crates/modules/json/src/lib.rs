@@ -25,7 +25,8 @@
 //! The value model is JSON's, so there is one number type (`f64`). A whole
 //! one is written without a fractional part (`1`, not `1.0`) — the same rule
 //! interpolation follows — and `Parse` maps both `1` and `1.0` to the same
-//! value. There is no bignum and no NaN/Infinity: JSON has no way to spell
+//! value. A whole number a Number would turn into another one is refused, or
+//! read as a String (`wide_as_text`). There is no bignum and no NaN/Infinity: JSON has no way to spell
 //! them, and neither does this language.
 //!
 //! ## One reader, one writer
@@ -96,13 +97,28 @@ mod handlers {
         })
     }
 
-    /// `Parse { text }` → `ParseResult { value }`.
+    /// `Parse { text, wide_as_text? }` → `ParseResult { value }`.
     fn parse(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
         let text = find_field(particle, "text")
             .and_then(read_str)
             .ok_or("Parse requires a string 'text'")?;
         let mut value = CodeValue::zeroed();
-        json_parse(&mut value, text).map_err(|at| format!("invalid JSON at byte {at}"))?;
+        let wide_as_text = read_field_bool(particle, "wide_as_text").unwrap_or(false);
+        json_parse_whole(&mut value, text, wide_as_text).map_err(|refusal| match refusal {
+            JsonRefusal::Malformed(at) => format!("invalid JSON at byte {at}"),
+            JsonRefusal::Wide(at) => {
+                // `get`, not `[]`: a slice that can panic brings its own
+                // message's machinery into every page.
+                let rest = text.get(at..).unwrap_or_default();
+                let digits = |b: &u8| *b == b'-' || b.is_ascii_digit();
+                let end = rest.bytes().take_while(digits).count();
+                let number = rest.get(..end).unwrap_or_default();
+                format!(
+                    "a Number cannot hold {number} (byte {at}); `wide_as_text = true` reads it \
+                     as a String"
+                )
+            }
+        })?;
         make_result(out, c"ParseResult", |slot| copy(slot, &value));
         release(&mut value);
         Ok(())

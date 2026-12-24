@@ -426,7 +426,7 @@ mod machine {
                 // Integral numbers without a trailing `.0`, matching how the
                 // language itself renders them.
                 Some(n) if n.fract() == 0.0 && n.abs() < 1e15 => format!("{}", n as i64),
-                Some(n) => format!("{n}"),
+                Some(n) => number_text(n),
                 None => match read_bool(v) {
                     Some(b) => b.to_string(),
                     None => String::new(),
