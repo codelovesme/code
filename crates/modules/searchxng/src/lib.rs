@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Native SearXNG search for bounded, interest-driven discovery.
 
 use code_native::*;

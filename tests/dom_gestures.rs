@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `dom`'s page half reads gestures — a swipe, a double tap, a child carried
 //! among its siblings — and sends the particle the tree named for them, once.
 //!

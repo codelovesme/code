@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Rows of styled spans laid into a grid of cells — pure, tested without a
 //! window. The same spans, style names and rules as the `tty` module's
 //! screen (copied from it, so a screen drawn for a terminal looks the same

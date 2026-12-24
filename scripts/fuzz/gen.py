@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """gen.py SEED -> a random, mostly well-typed Code program (differential fuzzing).
 
 Variables keep a kind: n* numbers, l* lists of numbers, o* objects with

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `dom`'s page half carries a chosen file into the program, says which key
 //! a key event was, and focuses the node a render marked: a file box's
 //! `value` is a path the browser made up, so on `change` the bytes are read

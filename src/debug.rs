@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! What a debugger is told by a running program (`code-lsp --debug-adapter`).
 //!
 //! The interpreter asks a `Watcher` before every statement, and it is the

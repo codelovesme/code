@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `guest` native module — running another application inside this one.
 //!
 //! Handlers:

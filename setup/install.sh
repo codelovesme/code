@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 # What action.yml runs: one release's package, unpacked into the runner's tool
 # folder, and that folder on the path.
 set -euo pipefail

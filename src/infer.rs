@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Kinds fixed by their first assignment (ticket 122, stage A.2).
 //!
 //! A variable keeps the kind it first held, and so does every field of an

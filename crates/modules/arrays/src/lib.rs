@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Stateless array utilities; README.md defines fields, equality and ordering.
 #![cfg_attr(target_arch = "wasm32", no_std)]
 

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Data types as sets of values (ticket 123).
 //!
 //! A label (`ast::Label`) names a set of values: one of the six types, `Any`,

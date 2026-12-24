@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Loads a native `.so` module and dispatches `emit ... to <alias>` calls
 //! into it — the interpreter's side of `docs/todo/native-module-linking.md`.
 //! See `code_abi.h` for the contract a module implements, and `runtime.c`'s

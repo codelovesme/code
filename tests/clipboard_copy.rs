@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `clipboard`'s page half puts text on the reader's clipboard: asked, the
 //! text goes; without a clipboard the answer says so; a browser that
 //! refuses afterwards fires its refusal as a particle of its own. Run under

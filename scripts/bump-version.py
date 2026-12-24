@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """Moves everything this repository publishes to a new version, in one go.
 
     scripts/bump-version.py 2.9.0

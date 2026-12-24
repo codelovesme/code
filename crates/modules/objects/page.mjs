@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 (_ctx) => {
   const exception = message => ({ _class: "Exception", source: "objects", message, innerException: null });
   // The same answers as the native half: an object is a value whose keys

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Source locations for error messages.
 //!
 //! Deliberately confined to one boundary: `Located` is produced by `lexer`

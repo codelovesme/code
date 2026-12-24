@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A browser module's question reaches its page half the same whether the
 //! runtime writes it as binary or as JSON (`runtime.c`, "The question in
 //! binary"; `web/runtime.mjs`, `readWire`).

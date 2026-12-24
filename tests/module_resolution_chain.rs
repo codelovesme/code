@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! End-to-end coverage for the module resolution fallback chain and the
 //! load-time sha256 re-check (`docs/todo/community-modules.md`, phases C–D):
 //!

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `code doc`: a project's handlers, or a module's, as a page.
 //!
 //! It says what `code handlers` says, for a person: every handler in source

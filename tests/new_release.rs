@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A project whose modules were pinned with an older release of Code: the
 //! error says which command helps, and the command does (#185).
 //!

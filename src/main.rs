@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // `Path` is needed by `run` too now that it resolves modules; only `build`'s
 // output path is LLVM-gated.
 use std::path::{Path, PathBuf};

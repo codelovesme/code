@@ -576,17 +576,16 @@ core `Timestamp`; human-readable formats belong in a module).
 
 - A `code-module-template` repo: CI workflow (matrix + releases), fixture
   harness skeleton, README skeleton, and a prominent license notice.
-- License reality, stated upfront: every native module embeds `runtime.c`
-  (that is how the ABI's value-lifetime contract works), so modules are
-  GPL-3.0 derivatives. Fine for most contributors; the template says so in
-  bold.
+- License: a module is its author's, under any terms, although it embeds
+  `runtime.c`. It owes one line of credit (the Code Language License,
+  section 2); the template says so.
 - Publish flow: fork the template → implement → tag → CI publishes to your
   releases → share the URL. Nothing central to maintain until the index.
 
 ## Website (phase E) — still open
 
 A third card was added to the Packages section on 2026-08-28, pointing at the
-template and stating the GPL-3.0 consequence, so the publish path is
+template, so the publish path is
 discoverable from the site. What is still missing is the listing below, which
 now wants a data source of its own: the first-party set is a list compiled
 into the CLI (`module_install::FIRST_PARTY`) rather than a JSON document the

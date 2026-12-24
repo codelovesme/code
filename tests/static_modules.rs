@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Real first-party modules linked into one program (ticket 141).
 //!
 //! Each archive is built the way a release builds it,

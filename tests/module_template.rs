@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `templates/module/` has to actually work.
 //!
 //! It is the first thing someone writing a module copies, so a broken one is

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `strings` native module — text operations for the Code programming
 //! language, written in Rust on [`code-native`].
 //!

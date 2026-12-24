@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The probe for tests/media_shrink.rs: `media`'s Shrink under node, with a
 // stand-in decoder (the "picture" is its size written as text, "4032x3024")
 // and a canvas that records what was drawn.

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A terminal's screen as rows of spans — runs of cells that look the same.
 //! Pure: a `vt100::Screen` in, plain data out.
 //!

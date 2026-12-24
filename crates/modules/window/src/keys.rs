@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A key the window system reports, named the way the `tty` module names
 //! keys — so a program reads a window exactly as it reads a terminal. Pure.
 //!

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `xml` native module (ticket 103): XML text in, a tree out.
 //!
 //! An element is `{ tag, attrs, children }` — the shape the language's

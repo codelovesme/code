@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! What a program is given from outside: the words it was started with
 //! (`env`'s `Args`) and its standard input (`console`'s `ReadLine` and
 //! `ReadAll`). Every way a program runs must hand over the same — interpreted

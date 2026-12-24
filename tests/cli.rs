@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The CLI's shape: what `run`/`build` do with a file against a directory,
 //! and what asking for help answers.
 //!

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `json_store` native module — a file-backed key-value store, for the
 //! Code programming language, written in Rust on [`code-native`].
 //!

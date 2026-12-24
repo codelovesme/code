@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The page's half of `console`: where a line goes when there is no stdout.
 //
 // **The rendering is here as well as in the module**, which is the one place

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! What `code check` finds by following values through a file, beside what
 //! labels and contracts say: an operation that cannot succeed (#216), which is
 //! an error, and three doubts, which never refuse a program. Those are a field

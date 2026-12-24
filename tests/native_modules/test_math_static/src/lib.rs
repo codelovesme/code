@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The fixture harness's `.a` static-module double.
 //!
 //! The other half of the ABI: a `.a` links straight into the host binary

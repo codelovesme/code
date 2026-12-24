@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `code check --write-is`: rewrites a program written before `is` asked for a
 //! class (#240), when `∈` answered both questions.
 //!

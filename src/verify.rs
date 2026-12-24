@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The one check both backends run before a program starts.
 //!
 //! `verify_defined` lived in `codegen.rs` until 2026-08-28, which made it a

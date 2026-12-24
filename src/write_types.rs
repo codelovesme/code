@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `code check --write-types`: writes the label the inference found into
 //! every handler field that has none (ticket 122, A.3).
 //!

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The site's lessons do what they say (`site/lessons.json`).
 //!
 //! A lesson's `project` is followed as its page tells the reader to: the files

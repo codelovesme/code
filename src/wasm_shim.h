@@ -1,3 +1,4 @@
+/* Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License. */
 #ifndef CODE_WASM_SHIM_H
 #define CODE_WASM_SHIM_H
 

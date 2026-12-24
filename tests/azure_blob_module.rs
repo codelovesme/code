@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `azure_blob` module, against a real Azure Blob endpoint.
 //!
 //! The same round trip `tests/blob_storage_module.rs` drives, deliberately:

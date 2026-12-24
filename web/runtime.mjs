@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The page's half — the language's own, and a slot for each browser module's.
 //
 // A module for the browser is two pieces of code. One is compiled into the

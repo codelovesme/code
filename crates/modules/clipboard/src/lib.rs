@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `clipboard` native module — the reader's clipboard.
 //!
 //! Handlers:

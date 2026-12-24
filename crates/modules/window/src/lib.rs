@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `window` native module — a desktop window as a screen of letters.
 //! Machine only (X11 or Wayland).
 //!

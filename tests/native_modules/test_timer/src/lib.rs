@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A module with a thread of its own — the half of inbound emissions that
 //! `test_events` cannot reach (see
 //! `docs/todo/inbound-emissions-from-native-modules.md`).

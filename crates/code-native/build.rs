@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Compiles the vendored `runtime.c` and links it into whatever final
 //! artifact depends on this crate — a Rust module's `cdylib` gets a real
 //! `code_release` (and every other `code_abi.h` function) this way, the

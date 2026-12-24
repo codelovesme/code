@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """Build the static Code site with a shared shell and the real fixture gallery.
 
 The playground uses a pinned published engine, not a source-built runtime.

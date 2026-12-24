@@ -9,7 +9,7 @@ name = "guest"
 version = "2.41.2"
 edition = "2021"
 description = "The `guest` native module for the Code programming language — run another application inside this one, in a browser. Written in Rust on code-native."
-license = "GPL-3.0"
+license-file = "../../../LICENSE"
 repository = "https://github.com/codelovesme/code"
 
 [lib]

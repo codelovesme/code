@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `env` native module — the environment, as particles.
 //!
 //! Everything a program needs from outside itself and cannot write down: the

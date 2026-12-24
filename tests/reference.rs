@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! What `docs/reference/` and the README show is true: every example runs, in both
 //! modes, and does what it is marked as.
 //!

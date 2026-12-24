@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A host that defines `Trace` sees inside the programs it holds: a call
 //! into one is spliced into the host's own trace, under the step that made
 //! it, and what a held program does on its own — a module of its own pushing

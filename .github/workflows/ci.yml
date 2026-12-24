@@ -75,6 +75,9 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_*.py'
           python3 scripts/promise.py --fetch
 
+      - name: Every source file says whose it is
+        run: python3 scripts/notices.py --check
+
       # pages.yml runs them too, but only once the change is on `main`.
       - name: The site's routes, links and promised addresses
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s site -p 'test_*.py'

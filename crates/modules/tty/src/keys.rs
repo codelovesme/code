@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Bytes from the terminal, as keys — a pure function, tested without one.
 //!
 //! A key is a `name` in VS Code's spelling (`ctrl+s`, `shift+tab`,

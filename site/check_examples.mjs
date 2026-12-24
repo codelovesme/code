@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // Every example the page shows has to run in the engine the page loads.
 //
 // Those are two different things: the examples come from `tests/*.code` in

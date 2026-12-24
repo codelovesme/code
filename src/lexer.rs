@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 use crate::span::Located;
 
 /// One piece of an interpolated string, in source order: either literal text

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `guest` — one application running inside another, in a page.
 //!
 //! The machine's side of hosting is `tests/hosted_app.rs`: a host `link`s a

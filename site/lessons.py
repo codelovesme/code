@@ -1,3 +1,4 @@
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """One ordered lesson plan; only ready content becomes a route or a link."""
 import html
 import json

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // Values lesson: every linked program, edited result and exercise runs for real.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

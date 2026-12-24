@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // Copy is optional: source stays selectable when clipboard access is unavailable.
 for (const button of document.querySelectorAll('[data-copy]')) {
   button.hidden = false;

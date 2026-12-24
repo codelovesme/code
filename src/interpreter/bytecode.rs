@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Flat control flow and typed register operations. Generic actions use the
 //! existing module/trace/ownership helpers; all their expressions are register
 //! code too. State borrows end at actions and inbound-delivery boundaries.

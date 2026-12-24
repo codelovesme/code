@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The page's half of `clipboard`: what the reader copies.
 //
 // A particle in, a particle out. The write is a promise the browser may

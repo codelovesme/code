@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The two backends must report the same failure identically — message and
 //! source location both.
 //!

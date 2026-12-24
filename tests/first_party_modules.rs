@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! One list of first-party modules, in three places that must agree.
 //!
 //! `code install <name>` used to ask a `modules-index.json` served from the

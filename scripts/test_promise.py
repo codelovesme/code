@@ -1,3 +1,4 @@
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """scripts/promise.py, against a repository of a few files."""
 
 import json

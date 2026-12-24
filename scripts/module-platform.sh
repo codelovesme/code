@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 # Prints this machine's module platform, as `code install` keys a module's
 # assets (src/module_install.rs `current_platform`): linux-x86_64,
 # linux-arm64, macos-arm64, macos-x86_64, windows-x86_64, windows-arm64.

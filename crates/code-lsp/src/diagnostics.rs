@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Map shared non-executing checker results into UTF-16 LSP diagnostics.
 
 use code::ast::Span;

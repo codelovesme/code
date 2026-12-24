@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Real native binaries must produce the interpreter's existing trace contract.
 use std::{fs, process::Command};
 

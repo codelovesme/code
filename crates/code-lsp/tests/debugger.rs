@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `code-lsp --debug-adapter`, asked as an editor asks it.
 
 #[path = "../../../tests/support/modules.rs"]

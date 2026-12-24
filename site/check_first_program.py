@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """Run the lesson's exact assembled scripts in an empty Linux x86_64 project.
 
 Usage: python3 site/check_first_program.py /absolute/path/to/built-site

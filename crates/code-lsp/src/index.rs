@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! What one file says, read from its tokens: its handlers, links and types,
 //! where every name is given and used, and every particle written out.
 //!

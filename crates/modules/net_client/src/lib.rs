@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `net_client` native module — send a particle, get a particle back.
 //!
 //! Configure one destination per linked instance, then send particles to it.

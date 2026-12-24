@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 use crate::ast::{
     BinOp, Body, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, Label, LabelValue,
     LoopOver, ObjectLiteral, Program, Sign, Span, Stmt, TypeName, UnOp, ValueKind,

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `interpreter` native module — source text, loaded as a linked
 //! program of its own.
 //!

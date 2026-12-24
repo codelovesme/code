@@ -1,3 +1,4 @@
+/* Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License. */
 /* code_abi.h — the native module ABI.
  *
  * A native module is a `.so` compiled from any language that can produce a

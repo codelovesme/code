@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Discovers and runs every `tests/*.code` fixture through BOTH output
 //! modes — `code run` (interpret, as a subprocess) and `code build`
 //! (LLVM compile + link + execute) — since the language is meant to run

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """Check the Memory guide with the actual Linux v2.41.1 CLI/modules/header.
 
 Usage: python3 site/check_memory.py /absolute/path/to/code

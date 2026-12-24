@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `media`'s `Shrink`: a picture the program holds is made small — the
 //! longer side cut to 400 by default or to `max_side`, a small one kept at
 //! its size, the `ref` handed back, and a picture the browser cannot read

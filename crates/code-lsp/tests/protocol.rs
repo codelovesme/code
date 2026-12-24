@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Exercise the real stdio server, not a mock analysis callback.
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;

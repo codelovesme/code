@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The Code language for tree-sitter: what Neovim, Helix and Zed read a file
 // with. It follows `src/lexer.rs` and `src/parser.rs`, rule by rule; the test
 // in `tests/corpus.rs` holds it to them over every program in `tests/`.

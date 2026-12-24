@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A warm run checks the inputs of its last build without loading the program.
 //! Records are hints: missing, stale, unreadable, or raced inputs take the full
 //! loader/compiler path. Executables retain their full build keys.

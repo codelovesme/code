@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The page's half of `storage`: what the browser remembers between visits.
 //
 // A particle in, a particle out. Nothing here throws: the runtime catches

@@ -166,10 +166,11 @@ replace the handler. `tests/module_template.rs` builds it and runs its
 fixture through both output modes on every CI run, so it cannot quietly stop
 working against the ABI it is written for.
 
-**A module is GPL-3.0, and that is not a free choice**: every native module
-embeds this project's `runtime.c` — that is how the ABI's value-lifetime
-contract works — so it is a derivative work. Fine for most people, but worth
-knowing before writing one rather than after.
+**A module you write is yours**, open or closed, under any license. A native one
+carries this project's `runtime.c` inside it, so it owes one line of credit: see
+the [template's README](../../templates/module/README.md). You may also take a
+module of this repository, change it, and publish it as a module for Code under
+a name of your own.
 
 Publishing needs nothing central: tag the repo, CI attaches the artifact and
 its `module.json` to a GitHub Release, and a consumer runs `code install

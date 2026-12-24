@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 # Builds one native module as a static archive (ticket 141):
 #
 #   scripts/build-module-static.sh <module> [out-dir]   (default dist/)

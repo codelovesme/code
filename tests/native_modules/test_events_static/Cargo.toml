@@ -6,7 +6,7 @@ name = "test_events_static"
 version = "0.1.0"
 edition = "2021"
 description = "The fixture harness's inbound `.a` double: a static module that speaks first, proving a module linked straight into the host can queue particles too."
-license = "GPL-3.0"
+license-file = "../../../LICENSE"
 
 [lib]
 crate-type = ["staticlib"]

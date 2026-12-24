@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """Build source window/pty/tty modules for a development terminal bundle.
 
 --abi 1 uses the v2.14.5 code-native/runtime snapshot; --abi 2 uses current

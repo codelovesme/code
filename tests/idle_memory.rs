@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A long-running program gives freed memory back when it has nothing to do
 //! (`runtime.c`, `code_program_start` and `code_give_memory_back`).
 //!

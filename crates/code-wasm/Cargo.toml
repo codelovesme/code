@@ -3,7 +3,7 @@ name = "code-wasm"
 version = "2.41.2"
 edition = "2021"
 description = "wasm32 bridge for the code language interpreter — powers the browser playground."
-license = "GPL-3.0"
+license-file = "../../LICENSE"
 
 [lib]
 crate-type = ["cdylib"]

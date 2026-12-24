@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `azure_mailer` module, against a stand-in for Azure.
 //!
 //! A `.code` fixture can only reach the error paths

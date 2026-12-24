@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """Verify the downloadable cart programs using public v2.41.1 in a fresh project."""
 import hashlib
 import json

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Each first-party module's contract against its source: the names in one
 //! are the names in the other. What the modules really take and answer is
 //! watched while the fixtures run (`support/contracts.rs`); this is for the

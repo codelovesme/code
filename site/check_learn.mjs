@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The Learn path works at /code/, including direct nested routes and no-JS copy.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

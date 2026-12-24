@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::fmt;

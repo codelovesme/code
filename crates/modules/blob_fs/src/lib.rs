@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `blob_fs` native module — `blob_storage`'s handlers, kept as plain
 //! files on a disk, for the Code programming language, written in Rust on
 //! [`code-native`].

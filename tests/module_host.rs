@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Exercises `Environment::provide_module` + `interpreter::run_with`
 //! directly against a hand-built `Program` — the `NativeFormat::JsBridge`
 //! path `crates/code-wasm` uses, standing a plain Rust closure in for what

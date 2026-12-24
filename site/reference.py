@@ -1,3 +1,4 @@
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """The reference's pages, from its files in docs/reference/.
 
 README.md there is the list: its order, its groups and each page's one line.

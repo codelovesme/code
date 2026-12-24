@@ -1,3 +1,4 @@
+/* Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License. */
 /* A `.a` static module built for wasm — the smallest one that proves an
  * application and its modules can be linked into a *single* `.wasm`.
  *

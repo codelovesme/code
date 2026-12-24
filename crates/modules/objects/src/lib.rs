@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Stateless helpers for an object used as a map (ticket 102); README.md
 //! defines the fields. Reading a key by name (`m[k]`), setting one
 //! (`m + { "$k" = v }`) and walking them (`loop k, v over m`) are the

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `git_mock` native module — a drop-in for `git` that runs no `git`
 //! and reaches no remote, for the Code programming language, written in Rust
 //! on [`code-native`].

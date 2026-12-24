@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A label is checked wherever it is written, for as long as the variable it
 //! is on lives (`src/diagnostics.rs` for what is written out, `src/infer.rs`
 //! for what flows).

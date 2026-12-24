@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Execution tracing and replayable particle tests.
 //!
 //! The language has one reusable behavior abstraction — a handler answering a

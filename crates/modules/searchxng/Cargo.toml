@@ -5,7 +5,7 @@ name = "searchxng"
 version = "2.41.2"
 edition = "2021"
 description = "SearXNG search module for the Code programming language"
-license = "GPL-3.0"
+license-file = "../../../LICENSE"
 repository = "https://github.com/codelovesme/code"
 
 [lib]

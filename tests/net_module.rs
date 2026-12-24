@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `net_server` / `net_client` pair, driven by each other.
 //!
 //! A `.code` fixture cannot test this: it takes two programs, one still

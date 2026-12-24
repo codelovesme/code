@@ -12,7 +12,7 @@
   "sideEffects": [
     "dist/code_wasm.js"
   ],
-  "license": "GPL-3.0-or-later",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/codelovesme/code.git",

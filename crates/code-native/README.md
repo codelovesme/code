@@ -299,8 +299,8 @@ express short of `unsafe`. Everything you do *inside* the handler
 repo + account, from the *old* language — a completely different API (the
 macro/descriptor-table design this README's "Why only two required
 exports" section explains is gone) and a different license (that one's
-MIT; this one is GPL-3.0, since it links `runtime.c` from the main repo
-directly rather than reimplementing it). That's why this package starts at
+MIT; this one has the main repo's, whose `runtime.c` it links directly
+rather than reimplementing it). That's why this package starts at
 **`1.0.0`** rather than continuing the `0.2.x` line: a real break — API and
 license both — deserves a major version, not one a `^0.2` pin would
 silently accept. (Same call `crates/code-wasm` made for its own npm
@@ -364,6 +364,12 @@ are mirrored in vendor/borrowed_abi.rs and checked against the main crate.
 
 ## License
 
-GPL-3.0 — see [LICENSE](./LICENSE). This crate links `runtime.c` from the
-main `code` repo directly (vendored, not reimplemented), so it carries the
-same license.
+[Code Language License](./LICENSE). **A module you build with this crate is
+yours, under any license you choose.** What it carries of Code, `runtime.c`
+among it, travels with it; the one condition is this credit, where you list
+other people's software:
+
+```text
+Includes Code, https://github.com/codelovesme/code.
+Copyright 2026 codelovesme. Code Language License.
+```

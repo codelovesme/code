@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """Verify the website's native examples with the published Linux CLI.
 
 Usage: python3 site/check_module_examples.py /absolute/path/to/code

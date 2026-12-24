@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The grammar reads what Code reads, over every program in `tests/`.
 
 use std::collections::BTreeMap;

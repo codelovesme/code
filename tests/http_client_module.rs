@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `http_client` module against a real HTTP server.
 //!
 //! The `http_client_*.code` fixtures cover what can be asserted with nothing

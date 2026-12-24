@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The modules' contracts (`crates/modules/<name>/contract.json`) — what
 //! `code check` holds a program's emits to — held to the modules.
 //!

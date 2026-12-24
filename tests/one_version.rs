@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Everything this repository publishes carries one version number.
 //!
 //! The CLI, the four-and-counting native modules, `code-native` on crates.io

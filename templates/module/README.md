@@ -4,16 +4,18 @@ A starting point for publishing your own module. Everything here works as it
 stands: build it, run its fixture, and you have a module a program can `link`.
 Then rename `greet` and replace the handler.
 
-> ## Licence: GPL-3.0, and not a free choice
->
-> **Every native module embeds Code's `runtime.c`.** That is how the ABI's
-> value-lifetime contract works — the reference counting, the deep-copy
-> boundary, the `CodeValue` layout — and `code-native` links it into your
-> `cdylib` for you. A module is therefore a derivative work of a GPL-3.0
-> project, and must be GPL-3.0 itself.
->
-> That is fine for most people, but it is not a detail to discover after
-> writing something. If it does not suit your situation, decide now.
+## Its license is yours to choose
+
+This template is there to be copied, changed and published under your own name,
+open or closed, free or sold. Say which license in `Cargo.toml`.
+
+A built module carries a little of Code inside it (its `runtime.c`, through
+`code-native`), so put one line where you list other people's software, or here:
+
+```text
+Includes Code, https://github.com/codelovesme/code.
+Copyright 2026 codelovesme. Code Language License.
+```
 
 ## Build and test it
 

@@ -5,7 +5,7 @@ name = "time"
 version = "2.41.2"
 edition = "2021"
 description = "Stateless clock queries for Code: Unix seconds and local UTC offset."
-license = "GPL-3.0"
+license-file = "../../../LICENSE"
 repository = "https://github.com/codelovesme/code"
 
 [lib]

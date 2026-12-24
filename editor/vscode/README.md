@@ -137,5 +137,4 @@ which is fine accidentally for one session but not worth leaving: point
 
 ## License
 
-GPL-3.0-or-later, the same license as the rest of this project — see
-[`LICENSE`](LICENSE).
+[Code Language License](LICENSE), like the rest of the project.

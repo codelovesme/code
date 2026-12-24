@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The page half keeps keyboard focus inside an open modal and returns it to
 //! the control that opened the modal after the next render removes it.
 

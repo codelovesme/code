@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `cloud_drive_mock` native module — a drop-in for `cloud_drive` that
 //! reaches no Google, for the Code programming language, written in Rust on
 //! [`code-native`].

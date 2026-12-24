@@ -9,7 +9,7 @@ name = "localai"
 version = "2.41.2"
 edition = "2021"
 description = "The `localai` native module for the Code programming language — chat completions and audio transcription over an OpenAI-compatible endpoint."
-license = "GPL-3.0"
+license-file = "../../../LICENSE"
 repository = "https://github.com/codelovesme"
 
 [lib]

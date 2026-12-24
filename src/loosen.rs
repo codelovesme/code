@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The second half of `code check --write-types`: adds `∪ Null` to a label
 //! that some value leaves out (#199, #244).
 //!

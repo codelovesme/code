@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 use crate::ast::{Expr, Program, Stmt};
 
 /// The statically discoverable shape of one source handler.

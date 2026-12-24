@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `membrane` native module — an application's boundary when a host is
 //! holding it.
 //!

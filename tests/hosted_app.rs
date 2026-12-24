@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A program holding *other programs* in memory: linking them while it runs,
 //! talking to each one separately, and stopping them so their memory comes
 //! back.

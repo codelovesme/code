@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `localai_mock` native module — a drop-in for `localai` that reaches
 //! no model server, for the Code programming language, written in Rust on
 //! [`code-native`].

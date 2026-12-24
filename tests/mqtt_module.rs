@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `mqtt` module against a broker — a small one written here, since a
 //! test that needs Mosquitto running is a test nobody runs. It speaks just
 //! enough MQTT 3.1.1 for one client: CONNECT, SUBSCRIBE (answered, and

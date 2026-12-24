@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The shared build cache (tickets 111 and 118): `CODE_CACHE_DIR`, else
 //! `$XDG_CACHE_HOME/code`, else `~/.cache/code` — one place for every
 //! project, as Go's GOCACHE and Zig's global cache are.

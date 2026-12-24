@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `link "math" as math` — a module named, not a file (ticket 142).
 //!
 //! A local registry stands in for a release: a directory laid out as

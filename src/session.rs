@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A program that grows an entry at a time, as `code repl` has it typed, and
 //! as a debugger works out a value it is asked for.
 //!

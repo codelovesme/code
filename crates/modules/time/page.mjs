@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 (_ctx) => {
   // Hinnant's days_from_civil / civil_from_days, as the native half: whole
   // numbers, month 1–12, day 1–31 rolling past the month's end.

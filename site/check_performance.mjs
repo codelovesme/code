@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // Chart-led Comparison: checked values/scales, same-page detail and responsive access.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';

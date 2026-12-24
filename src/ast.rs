@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 /// A half-open source range in character offsets.
 ///
 /// The lexer indexes source as `Vec<char>`, so these offsets are independent of

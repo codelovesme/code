@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! What a program is refused for before it runs (`src/verify.rs`): each
 //! refusal names its place, and `code check` reports whatever `code run`
 //! would refuse.

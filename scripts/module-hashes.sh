@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 # One line per module in crates/modules/: its name, a fingerprint of its
 # source, and whether it has a browser half (1 when its Cargo.toml has a wasm32
 # target section; its page.mjs, if any, is only the page's side of it).

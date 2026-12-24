@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `code run` builds the program first and keeps the build (ticket 124).
 //!
 //! The rest of the tests run with `CODE_RUN=interpret` (`.cargo/config.toml`),

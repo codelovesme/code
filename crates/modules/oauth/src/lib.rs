@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `oauth` native module — the OAuth 2.0 authorization-code flow for a
 //! single provider, for the Code programming language, written in Rust on
 //! [`code-native`].

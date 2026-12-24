@@ -9,7 +9,7 @@ name = "oauth_mock"
 version = "2.41.2"
 edition = "2021"
 description = "The `oauth_mock` native module for the Code programming language — a drop-in for `oauth` that recovers an identity from the code itself, no provider."
-license = "GPL-3.0"
+license-file = "../../../LICENSE"
 repository = "https://github.com/codelovesme"
 
 [lib]

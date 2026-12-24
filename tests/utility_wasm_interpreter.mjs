@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // Run against freshly bound code-wasm: node ... <absolute pkg directory>.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';

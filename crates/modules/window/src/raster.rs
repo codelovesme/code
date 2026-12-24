@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The grid as pixels: a monospace font, a cell the size of one of its
 //! characters, each cell's background filled and its character drawn over
 //! it in its colour. On the CPU, into a `0RGB` buffer — what `softbuffer`

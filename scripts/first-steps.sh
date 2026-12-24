@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 # Print the `sh` blocks between two marks of the reference, so that
 # install-check.yml runs what a reader copies:
 #

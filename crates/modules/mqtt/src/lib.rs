@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `mqtt` native module — a broker's messages as particles, and
 //! particles onto the broker.
 //!

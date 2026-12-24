@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Typed numeric addresses and operations shared by expression and block code.
 use super::*;
 

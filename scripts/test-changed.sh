@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 # Runs the tests a change can affect, and no more.
 #
 #   scripts/test-changed.sh            # against origin/main
