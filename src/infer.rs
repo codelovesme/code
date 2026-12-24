@@ -494,6 +494,7 @@ impl Infer<'_> {
             suggestion: None,
             span: self.span,
             origin: self.origin.cloned(),
+            declared_at: None,
         });
     }
 

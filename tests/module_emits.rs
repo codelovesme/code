@@ -107,6 +107,13 @@ Said { text } =>
         ]
     );
     assert_eq!(found[0]["target"], "term");
+    // The field that is wrong, not all of the emit.
+    let place = |d: &serde_json::Value| {
+        let at = &d["location"];
+        (at["column"].as_u64(), at["end_column"].as_u64())
+    };
+    assert_eq!(place(&found[0]), (Some(14), Some(29)));
+    assert_eq!(place(&found[4]), (Some(13), Some(29)));
     assert_eq!(
         found[0]["message"],
         "'Print' of module 'console' has no field 'vlaue' (try 'value')"

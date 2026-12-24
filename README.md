@@ -1034,7 +1034,9 @@ ys += ["three"]
 
 `code check` validates annotations when the value is statically knowable. It
 also checks statically known local emits for unknown fields and field type
-mismatches. A field an emit leaves out arrives as null, which fits every label.
+mismatches, each at the field in the emit; a mismatch also says where the label
+is (`declared_at`), which may be in another file.
+A field an emit leaves out arrives as null, which fits every label.
 Annotations do not insert runtime checks or coerce values. A dynamic particle
 still dispatches normally; operators and explicit `∈` tests act on its actual
 values.

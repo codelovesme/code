@@ -525,7 +525,7 @@ fn check_reports_utf8_safe_source_locations_as_json() {
     );
     assert!(
         stdout.contains(
-            "\"location\": {\"file\": \"main.code\", \"line\": 1, \"column\": 21, \"end_line\": 1, \"end_column\": 35}"
+            "\"location\": {\"file\": \"main.code\", \"line\": 4, \"column\": 24, \"end_line\": 4, \"end_column\": 38},\n      \"declared_at\": {\"file\": \"main.code\", \"line\": 1, \"column\": 21, \"end_line\": 1, \"end_column\": 35}"
         ),
         "location should use character columns and the entry origin: {stdout}"
     );
@@ -536,10 +536,9 @@ fn check_reports_utf8_safe_source_locations_as_json() {
 #[test]
 fn check_reports_linked_source_locations_as_json() {
     let dir = temp_dir("check-linked-location");
-    let emit = "emit Known { extra = 1 } to this";
     fs::write(
         dir.join("module.code"),
-        format!("Known {{}} =>\n    return Ack {{}}\n\n{emit}\n"),
+        "Known {} =>\n    return Ack {}\n\nemit Known { extra = 1 } to this\n",
     )
     .expect("write linked module");
     fs::write(dir.join("main.code"), "link \"module.code\"\n").expect("write entry source");
@@ -554,12 +553,10 @@ fn check_reports_linked_source_locations_as_json() {
         stdout.contains("\"code\": \"unknown-field\""),
         "got: {stdout}"
     );
-    let expected_location = format!(
-        "\"location\": {{\"file\": \"module.code\", \"line\": 4, \"column\": 1, \"end_line\": 4, \"end_column\": {}}}",
-        emit.chars().count() + 1
-    );
     assert!(
-        stdout.contains(&expected_location),
+        stdout.contains(
+            "\"location\": {\"file\": \"module.code\", \"line\": 4, \"column\": 14, \"end_line\": 4, \"end_column\": 23}"
+        ),
         "linked diagnostics should use the linked source origin: {stdout}"
     );
     assert!(!stdout.contains("\"file\": \"main.code\""), "got: {stdout}");
@@ -702,13 +699,19 @@ fn check_still_reports_what_linked_files_do_not_define() {
         "got: {stdout}"
     );
     assert!(stdout.contains("\"actual\": \"String\""), "got: {stdout}");
-    // Said at the label it breaks, in the file that declares it — not at
-    // that line number in the caller's file.
+    // Said where the emit gives the value, and beside it the label that
+    // breaks, in the file that declares it.
     assert!(
         stdout.contains(
-            "\"location\": {\"file\": \"module.code\", \"line\": 1, \"column\": 9, \"end_line\": 1, \"end_column\": 23}"
+            "\"location\": {\"file\": \"main.code\", \"line\": 6, \"column\": 14, \"end_line\": 6, \"end_column\": 27},\n      \"declared_at\": {\"file\": \"module.code\", \"line\": 1, \"column\": 9, \"end_line\": 1, \"end_column\": 23}"
         ),
-        "the mismatch should point at Typed's label: {stdout}"
+        "the mismatch should point at the emit and at Typed's label: {stdout}"
+    );
+    assert!(
+        stdout.contains(
+            "\"location\": {\"file\": \"main.code\", \"line\": 6, \"column\": 29, \"end_line\": 6, \"end_column\": 38},\n      \"declared_at\": null"
+        ),
+        "the unknown field should point at itself: {stdout}"
     );
 
     let _ = fs::remove_dir_all(&dir);

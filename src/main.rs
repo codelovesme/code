@@ -825,6 +825,7 @@ fn cmd_check(args: Vec<String>) -> ExitCode {
                 suggestion: None,
                 span: None,
                 origin: None,
+                declared_at: None,
             };
             println!("{}", render_check_report(&[diagnostic], None));
             return ExitCode::FAILURE;
@@ -849,6 +850,7 @@ fn cmd_check(args: Vec<String>) -> ExitCode {
                 suggestion: None,
                 span: None,
                 origin: None,
+                declared_at: None,
             };
             println!("{}", render_check_report(&[diagnostic], None));
             return ExitCode::FAILURE;
@@ -1107,6 +1109,12 @@ fn render_check_report(
         output.push_str(&json_location(
             diagnostic.span,
             diagnostic.origin.as_ref().or(origin),
+        ));
+        output.push_str(",\n      \"declared_at\": ");
+        let declared = diagnostic.declared_at.as_ref();
+        output.push_str(&json_location(
+            declared.map(|(span, _)| *span),
+            declared.map(|(_, origin)| origin),
         ));
         output.push_str(",\n      \"handler\": ");
         output.push_str(&json_optional_string(&diagnostic.handler));
