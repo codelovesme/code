@@ -273,11 +273,14 @@ def main() -> None:
 
     dist_dir.mkdir(parents=True, exist_ok=True)
     by_name = {example["name"]: example for example in examples}
-    previews = [
+    demos = [
         {**by_name[demo["name"]], **demo}
         for demo in json.loads((site_dir / "demos.json").read_text())
     ]
+    # One marked "home" is the home page's own; the playground features the rest.
+    previews = [demo for demo in demos if not demo.get("home")]
     home = previews[0]
+    failure = next(demo for demo in demos if demo["name"] == "failure_home")
     memory = next(preview for preview in previews if preview["name"] == "value_snapshot")
     layout = (site_dir / "layout.html").read_text()
     navigation = (site_dir / "navigation.html").read_text()
@@ -285,7 +288,7 @@ def main() -> None:
     pages = {
         "index": (
             "home", "Code — built for reuse, compiled for performance",
-            "Compose programs with reusable modules. Use the interpreter, compile to native code, or target WebAssembly.",
+            "A small language made to be read. Compose programs from modules that answer messages. Use the interpreter, compile to native code, or target WebAssembly.",
         ),
         "learn": (
             "learn", "Learn Code — start with a working program",
@@ -390,6 +393,9 @@ def main() -> None:
             "__EXAMPLE_COUNT__": str(len(examples)),
             "__HOME_CODE__": html.escape(home["code"].strip()),
             "__HOME_OUTPUT__": html.escape(home["output"]),
+            "__FAILURE_CODE__": reference.coloured(failure["code"].strip()),
+            "__FAILURE_OUTPUT__": html.escape(failure["output"]),
+            "__MODULE_COUNT__": str(len(index["modules"])),
             "__MEMORY_CODE__": html.escape(memory["code"].strip()),
             "__MEMORY_OUTPUT__": html.escape(memory["output"]),
         }

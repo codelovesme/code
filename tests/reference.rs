@@ -219,3 +219,31 @@ fn the_readme_opens_with_what_is_true() {
     let _ = std::fs::remove_dir_all(dir);
     assert_eq!(String::from_utf8_lossy(&ran.stdout), block("```text\n"));
 }
+
+/// The site's own examples, the home page's among them, print what the site
+/// says they print, interpreted and built.
+#[test]
+fn the_site_s_examples_print_what_it_says() {
+    let site = modules::repo().join("site");
+    let demos = std::fs::read_to_string(site.join("demos.json")).unwrap();
+    let demos: serde_json::Value = serde_json::from_str(&demos).unwrap();
+    let console = modules::build_so("console");
+    let root = std::env::temp_dir().join(format!("code-demos-{}", std::process::id()));
+    for demo in demos.as_array().unwrap() {
+        let name = demo["name"].as_str().unwrap();
+        let dir = root.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        // In the playground `console` is the page's; here it is the library.
+        let source = std::fs::read_to_string(site.join(format!("examples/{name}.code"))).unwrap();
+        let source = source.replace("link \"console\"", "link \"console.so\"");
+        std::fs::write(dir.join("main.code"), source).unwrap();
+        std::fs::copy(&console, dir.join("console.so")).unwrap();
+        for how in [&["run", "--interpret"][..], &["run"]] {
+            let ran = code(&dir, &[how, &["main.code"]].concat());
+            let printed = String::from_utf8_lossy(&ran.stdout).into_owned();
+            let said = demo["output"].as_str().unwrap();
+            assert_eq!(printed.trim_end(), said, "{name} {how:?}: {ran:?}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
