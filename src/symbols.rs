@@ -102,7 +102,15 @@ mod tests {
         assert_eq!(typed("if a !="), Some(("!=", '≠')));
         assert_eq!(typed("a \\notin"), Some(("\\notin", '∉')));
         assert_eq!(typed("say \"a \\\" b\" <="), Some(("<=", '≤')));
-        for nothing in ["", "a =", "a != ", "\"a !=", "\"a \\\" !=", "| a !=", "x = 1 | a !="] {
+        for nothing in [
+            "",
+            "a =",
+            "a != ",
+            "\"a !=",
+            "\"a \\\" !=",
+            "| a !=",
+            "x = 1 | a !=",
+        ] {
             assert_eq!(typed(nothing), None, "{nothing}");
         }
     }
