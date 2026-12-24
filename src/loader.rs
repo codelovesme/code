@@ -12,7 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::ast::{Body, NativeFormat, Program, Stmt};
+use crate::ast::{Body, NativeFormat, Program, Span, Stmt};
 use crate::{lexer, parser, span};
 
 /// What a module reference resolved to.
@@ -878,12 +878,33 @@ fn display_path(identity: &str) -> &str {
 /// Load `entry` through `resolver`, returning a program with no `Link` left
 /// in it.
 pub fn load(entry: &str, resolver: &dyn ModuleResolver) -> Result<Program, String> {
+    load_located(entry, resolver).map_err(|error| error.message)
+}
+
+/// Why a program could not be read, and where.
+#[derive(Debug, Clone)]
+pub struct LoadError {
+    /// What to print: the place is in it, drawn under its line.
+    pub message: String,
+    /// The same place as data, for a tool to read.
+    pub place: Option<(Span, span::Origin)>,
+}
+
+impl From<String> for LoadError {
+    fn from(message: String) -> Self {
+        LoadError {
+            message,
+            place: None,
+        }
+    }
+}
+
+/// `load`, saying where it failed as data too.
+pub fn load_located(entry: &str, resolver: &dyn ModuleResolver) -> Result<Program, LoadError> {
     // The program being run is always `.code` source — a native module can
     // only ever be a `link` target, never the entry point.
     let ResolvedModule::Source { identity, text } = resolver.resolve_entry(entry)? else {
-        return Err(format!(
-            "'{entry}' is a native module — it cannot be run directly"
-        ));
+        return Err(format!("'{entry}' is a native module — it cannot be run directly").into());
     };
     let mut loader = Loader {
         resolver,
@@ -911,17 +932,29 @@ enum LinkRefused {
     /// For something about the `link` itself, which is where to point.
     Here(String),
     /// For something in the file it names, which says its own place.
-    Inside(String),
+    Inside(LoadError),
 }
 
 impl Loader<'_> {
-    fn load_source(&mut self, identity: &str, text: &str) -> Result<Program, String> {
+    fn load_source(&mut self, identity: &str, text: &str) -> Result<Program, LoadError> {
         // The only place that holds a module's source text *and* the name to
         // call it by, so it is where a located error becomes a rendered one.
         // Both backends see plain strings from here on — see `span`'s doc
         // comment.
         let shown = display_path(identity);
-        let locate = |e: span::Located| span::render(text, shown, e.at, &e.msg);
+        let refuse = |at: Option<u32>, message: &str| LoadError {
+            message: span::render(text, shown, at, message),
+            place: at.map(|at| {
+                let origin = span::Origin {
+                    file: shown.to_string(),
+                    source: text.into(),
+                };
+                // The character there, unless the line or the file ends first.
+                let ends = matches!(text.chars().nth(at as usize), None | Some('\n'));
+                (Span::new(at, at + u32::from(!ends)), origin)
+            }),
+        };
+        let locate = |e: span::Located| refuse(e.at, &e.msg);
         let lexed = lexer::tokenize(text).map_err(locate)?;
         let program = parser::parse(&lexed).map_err(locate)?;
 
@@ -935,9 +968,9 @@ impl Loader<'_> {
                         .resolve_link(identity, &path, alias)
                         .map_err(|refused| match refused {
                             LinkRefused::Here(message) => {
-                                span::render(text, shown, program.starts.get(i).copied(), &message)
+                                refuse(program.starts.get(i).copied(), &message)
                             }
-                            LinkRefused::Inside(message) => message,
+                            LinkRefused::Inside(error) => error,
                         })?;
                     statements.push(link);
                 }
@@ -1001,9 +1034,9 @@ impl Loader<'_> {
         self.visiting.pop();
         let module = loaded.map_err(LinkRefused::Inside)?;
         let origin = module.origin.ok_or_else(|| {
-            LinkRefused::Inside(format!(
-                "internal error: linked source module '{identity}' has no origin"
-            ))
+            let message =
+                format!("internal error: linked source module '{identity}' has no origin");
+            LinkRefused::Inside(message.into())
         })?;
 
         // Taken *after* the body is loaded, so a file's own links are
