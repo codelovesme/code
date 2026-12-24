@@ -5,11 +5,11 @@
       "name": "Config",
       "fields": [
         {"wire_name": "bucket", "type": "String"},
-        {"wire_name": "connection_string", "type": "String"},
-        {"wire_name": "account", "type": "String"},
-        {"wire_name": "key", "type": "String"},
-        {"wire_name": "endpoint", "type": "String"},
-        {"wire_name": "create", "type": "Boolean"}
+        {"wire_name": "connection_string", "type": "String ∪ Null"},
+        {"wire_name": "account", "type": "String ∪ Null"},
+        {"wire_name": "key", "type": "String ∪ Null"},
+        {"wire_name": "endpoint", "type": "String ∪ Null"},
+        {"wire_name": "create", "type": "Boolean ∪ Null"}
       ],
       "result_class": "ConfigResult",
       "result_fields": [
@@ -20,9 +20,9 @@
       "name": "Put",
       "fields": [
         {"wire_name": "key", "type": "String"},
-        {"wire_name": "data", "type": "String"},
-        {"wire_name": "content_type", "type": "String"},
-        {"wire_name": "base64", "type": "Boolean"}
+        {"wire_name": "data", "type": "String ∪ Null"},
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "base64", "type": "Boolean ∪ Null"}
       ],
       "result_class": "PutResult",
       "result_fields": [
@@ -33,9 +33,9 @@
       "name": "Upload",
       "fields": [
         {"wire_name": "key", "type": "String"},
-        {"wire_name": "data", "type": "String"},
-        {"wire_name": "content_type", "type": "String"},
-        {"wire_name": "base64", "type": "Boolean"}
+        {"wire_name": "data", "type": "String ∪ Null"},
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "base64", "type": "Boolean ∪ Null"}
       ],
       "result_class": "PutResult",
       "result_fields": [
@@ -46,7 +46,7 @@
       "name": "Get",
       "fields": [
         {"wire_name": "key", "type": "String"},
-        {"wire_name": "base64", "type": "Boolean"}
+        {"wire_name": "base64", "type": "Boolean ∪ Null"}
       ],
       "result_class": "GetResult",
       "result_fields": [
@@ -60,7 +60,7 @@
       "name": "Download",
       "fields": [
         {"wire_name": "key", "type": "String"},
-        {"wire_name": "base64", "type": "Boolean"}
+        {"wire_name": "base64", "type": "Boolean ∪ Null"}
       ],
       "result_class": "GetResult",
       "result_fields": [
@@ -83,7 +83,7 @@
     {
       "name": "List",
       "fields": [
-        {"wire_name": "prefix", "type": "String"}
+        {"wire_name": "prefix", "type": "String ∪ Null"}
       ],
       "result_class": "ListResult",
       "result_fields": [

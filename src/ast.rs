@@ -410,7 +410,7 @@ pub struct Field {
 
 /// What a `∈` label says a value is (ticket 122): what a handler's field
 /// list promises about what arrives, to the last leaf, and what a variable's
-/// label promises about what it holds. null fits every label.
+/// label promises about what it holds.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Label {
     /// One of the six types, `Any`, `Particle`, a `type`'s name, or a
@@ -515,24 +515,74 @@ impl Label {
 }
 
 impl Label {
+    /// `self`, or null: `String ∪ Null`. `Any` has null in it.
+    pub fn or_null(self) -> Label {
+        let null = Label::Named("Null".to_string());
+        match self {
+            Label::Named(name) if name == "Any" || name == "Null" => Label::Named(name),
+            Label::Union(members) if members.contains(&null) => Label::Union(members),
+            Label::Union(mut members) => {
+                members.push(null);
+                Label::Union(members)
+            }
+            one => Label::Union(vec![one, null]),
+        }
+    }
+
+    /// `self` without null, and whether it had it. `None` when null is all
+    /// there is.
+    pub fn without_null(self) -> (Option<Label>, bool) {
+        let null = Label::Named("Null".to_string());
+        match self {
+            one if one == null => (None, true),
+            Label::Union(mut members) if members.contains(&null) => {
+                members.retain(|member| *member != null);
+                match members.len() {
+                    0 => (None, true),
+                    1 => (members.pop(), true),
+                    _ => (Some(Label::Union(members)), true),
+                }
+            }
+            one => (Some(one), false),
+        }
+    }
+
     /// One label that both `self` and `other` fit, as narrow as that can be:
-    /// the same kind stays itself, two objects take every field either has,
-    /// two lists merge their elements; anything else is `Any`.
+    /// the same kind stays itself, two objects take every field either has
+    /// (`∪ Null` when the other lacks it), two lists merge their elements,
+    /// null adds `∪ Null`; anything else is `Any`.
     pub fn merge(self, other: Label) -> Label {
         let any = || Label::Named("Any".to_string());
-        match (self, other) {
+        let (a, null_a) = self.without_null();
+        let (b, null_b) = other.without_null();
+        if null_a || null_b {
+            return match (a, b) {
+                (Some(a), Some(b)) => a.merge(b).or_null(),
+                (Some(one), None) | (None, Some(one)) => one.or_null(),
+                (None, None) => Label::Named("Null".to_string()),
+            };
+        }
+        let (Some(a), Some(b)) = (a, b) else {
+            return any();
+        };
+        match (a, b) {
             (a, b) if a == b => a,
             (Label::Named(a), _) | (_, Label::Named(a)) if a == "Any" => any(),
             (Label::ArrayOf(a), Label::ArrayOf(b)) => Label::ArrayOf(Box::new(a.merge(*b))),
             (Label::ObjectOf(a), Label::ObjectOf(b)) => Label::ObjectOf(Box::new(a.merge(*b))),
             (Label::Fields(mut a), Label::Fields(b)) => {
+                for (name, label) in &mut a {
+                    if !b.iter().any(|(other, _)| other == name) {
+                        *label = label.clone().or_null();
+                    }
+                }
                 for (name, label) in b {
                     match a.iter().position(|(existing, _)| *existing == name) {
                         Some(at) => {
                             let merged = a[at].1.clone().merge(label);
                             a[at].1 = merged;
                         }
-                        None => a.push((name, label)),
+                        None => a.push((name, label.or_null())),
                     }
                 }
                 Label::Fields(a)

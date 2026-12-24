@@ -299,6 +299,8 @@ struct EnteredFile {
 #[derive(Debug)]
 struct HandlerBody {
     fields: Vec<Field>,
+    /// The labels looked at on the way in, by their field's position.
+    asked: Rc<Vec<(usize, crate::ast::Label)>>,
     body: Block,
     defining_depth: usize,
     /// The file this handler was written in — `Environment::file_scopes`'
@@ -974,6 +976,7 @@ fn register_handlers(
             Stmt::HandlerDef {
                 class_name,
                 fields,
+                asked,
                 body,
             } => {
                 if env.st().handlers.contains_key(class_name) {
@@ -983,6 +986,7 @@ fn register_handlers(
                 }
                 let handler = Rc::new(HandlerBody {
                     fields: fields.clone(),
+                    asked: Rc::clone(asked),
                     body: body.clone(),
                     defining_depth: depth,
                     file,
@@ -1609,7 +1613,7 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
             particle,
             target,
             result,
-            ..
+            certain,
         } => {
             let value = eval(particle, env)?;
             // Asked once, here, before the target is even looked at: whether
@@ -1653,7 +1657,7 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
                     .as_mut()
                     .and_then(|flows| flows.begin(&target_name, &value, top.then_some("this")))
             };
-            let output = emit_to(target, &value, env);
+            let output = emit_to(target, &value, env, *certain);
             // A call into a program this one holds: what it did inside is
             // part of this interaction, under this step.
             // Collected even when this call was not recorded (the `Trace`
@@ -1857,11 +1861,21 @@ fn host_exception(message: String) -> Value {
 
 /// Where an `emit` goes, and what it answers. Split out of `exec` so the
 /// statement can close its trace step whether this answers or fails.
-fn emit_to(target: &EmitTarget, value: &Value, env: &Environment) -> Result<Value, String> {
+///
+/// `certain` is an emit whose particle is known to be what the handler asks.
+fn emit_to(
+    target: &EmitTarget,
+    value: &Value,
+    env: &Environment,
+    certain: bool,
+) -> Result<Value, String> {
     let value = value.clone();
     Ok(match target {
         EmitTarget::Core => dispatch_core(&value)?,
-        EmitTarget::This => dispatch_handler(&value, env)?,
+        EmitTarget::This => {
+            let handler = resolve_handler(&env.st().handlers, &value);
+            run_handler(&value, env, handler, certain)?
+        }
         EmitTarget::Base => {
             // `verify_defined` refused a `to base` outside a linked
             // module, so `module_depth >= 1` here. The parent's
@@ -1880,7 +1894,7 @@ fn emit_to(target: &EmitTarget, value: &Value, env: &Environment) -> Result<Valu
                     .get(st.module_depth - 1)
                     .and_then(|table| resolve_handler(table, &value))
             };
-            run_handler(&value, env, handler)?
+            run_handler(&value, env, handler, false)?
         }
         EmitTarget::Module(alias, binding) => {
             // A statically linked alias first — every program that
@@ -1989,7 +2003,7 @@ fn set_delivering(env: &Environment, delivering: bool) {
 
 fn dispatch_handler(particle: &Value, env: &Environment) -> Result<Value, String> {
     let handler = resolve_handler(&env.st().handlers, particle);
-    run_handler(particle, env, handler)
+    run_handler(particle, env, handler, false)
 }
 
 /// The shared front half of every dispatch path: read the particle's
@@ -2022,20 +2036,59 @@ fn resolve_handler(
     table.get(class.as_ref()).cloned()
 }
 
+/// The first labelled field of `handler` that `particle` lacks or gives
+/// something else, said as `runtime.c`'s `code_handler_takes` says it.
+fn not_taken(
+    particle: &Value,
+    handler: &HandlerBody,
+    class: &str,
+    env: &Environment,
+) -> Option<String> {
+    let Value::Object(given) = particle else {
+        return None;
+    };
+    handler.asked.iter().find_map(|(at, label)| {
+        let field = &handler.fields[*at].field;
+        let value = match given.iter().find(|(key, _)| key == field) {
+            Some((_, value)) => value,
+            None => &Value::Null,
+        };
+        if env.st().types.contains(label, value) {
+            return None;
+        }
+        let asks = crate::entry::asks(class, field, label);
+        Some(match value {
+            Value::Null => format!("{asks}, and the particle has none"),
+            _ => format!(
+                "{asks}, and the {} it is given is not one",
+                type_name(value)
+            ),
+        })
+    })
+}
+
 /// Runs a resolved handler — the back half of `dispatch_handler` and the
 /// `to base` arm alike.
 fn run_handler(
     particle: &Value,
     env: &Environment,
     handler: Option<Rc<HandlerBody>>,
+    certain: bool,
 ) -> Result<Value, String> {
     let Some(handler) = handler else {
         return Ok(Value::Null);
     };
-    observe(particle);
+    observe(particle, &handler.fields);
     // Resolution succeeded, so the particle carried a real class — reading
     // it back is how the depth guard below knows what to key on.
     let class = class_of(particle);
+    // A handler's field list is the type of what it takes: a particle that is
+    // not in it does not reach the body (#244).
+    if !certain {
+        if let Some(message) = not_taken(particle, &handler, class, env) {
+            return Ok(exception(message, None, Some(class)));
+        }
+    }
     // Depth is bounded, not forbidden (ticket 102: a handler may call
     // itself — a tree is walked by recursion). Whatever names the handler,
     // a literal particle, one held in a variable, a linked module asking
@@ -2407,7 +2460,7 @@ fn set_at(target: &mut Value, keys: &[Value], new: Value) -> Result<(), String> 
 /// What `code check --write-types --observed <file>` reads to label the
 /// handlers nothing in the program itself sends to (ticket 122, A.3). Off,
 /// it costs one environment lookup per handled particle.
-fn observe(particle: &Value) {
+fn observe(particle: &Value, listed: &[Field]) {
     let Some(path) = std::env::var_os("CODE_OBSERVE") else {
         return;
     };
@@ -2420,8 +2473,12 @@ fn observe(particle: &Value) {
         if field == "_class" {
             continue;
         }
-        if let Some(label) = crate::value::label_of_value(value) {
-            lines.push_str(&format!("{class}\t{field}\t{}\n", label.spelling()));
+        let label = crate::value::label_of_value(value);
+        lines.push_str(&format!("{class}\t{field}\t{}\n", label.spelling()));
+    }
+    for entry in listed {
+        if !fields.iter().any(|(field, _)| *field == entry.field) {
+            lines.push_str(&format!("{class}\t{}\tNull\n", entry.field));
         }
     }
     use std::io::Write;

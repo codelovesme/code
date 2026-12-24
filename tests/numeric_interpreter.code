@@ -42,15 +42,15 @@ loop item over [3, 5]
     if item = 5
         assert answer.value = 30
 
-| Inferred Number fields and variables may still be null or dynamic: they
+| Number fields and variables whose label admits null, or that have none,
 | retain the checked path and its original failure messages.
-nullable ∈ Number = 1
+nullable ∈ Number ∪ Null = 1
 nullable = null
 assert nullable = null
 point = { x = 1 }
 point.x = null
 assert point.x = null
-NumericNullable { value ∈ Number } =>
+NumericNullable { value ∈ Number ∪ Null } =>
     return NumericAnswer { value = value + 1 }
 emit NumericNullable { value = null } to this get failure
 assert failure is Exception

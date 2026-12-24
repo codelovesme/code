@@ -70,7 +70,7 @@
     {
       "name": "ListDir",
       "fields": [
-        {"wire_name": "path", "type": "String"}
+        {"wire_name": "path", "type": "String ∪ Null"}
       ],
       "result_class": "DirListing",
       "result_fields": [

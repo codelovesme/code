@@ -80,7 +80,7 @@ fn a_union_and_a_set_of_values_are_held_to() {
     one(
         &format!("{POINT}p = {{ name = \"ada\" }}\n"),
         3,
-        "'p.name' is not in its label",
+        "'p.x' is missing",
     );
 }
 
@@ -91,7 +91,11 @@ fn a_part_is_checked_against_its_own_label() {
         3,
         "'p.y' expects Number",
     );
-    one(&format!("{POINT}p.z = 3\n"), 3, "'p.z' is not in its label");
+    one(
+        &format!("{POINT}p.z = 3\n"),
+        3,
+        "'p' is Point, which has no field 'z'",
+    );
     one(
         &format!("{POINT}p = \"not a point\"\n"),
         3,
@@ -131,7 +135,8 @@ fn a_label_on_an_answer_says_what_the_handler_answers() {
     let find = |label: &str| {
         format!("Find {{ key }} =>\n    if key = 1, return Found {{ value{label} = 1 }}\n    if key = 2, return Found {{ value = \"text\" }}\n    return Missing\n")
     };
-    assert_eq!(said(&find("")).len(), 1);
+    // What a handler can answer is all of it from the start.
+    assert_eq!(said(&find("")), []);
     assert_eq!(said(&find(" ∈ Number ∪ String")), []);
     assert_eq!(said(&find(" ∈ Any")), []);
 }
@@ -158,4 +163,58 @@ fn a_program_that_breaks_its_label_still_runs() {
     assert_eq!(said(source).len(), 1);
     let program = code::parser::parse(&code::lexer::tokenize(source).unwrap()).unwrap();
     assert_eq!(code::verify::verify_defined(&program), Ok(()));
+}
+
+/// A type that names its fields has no other, wherever the label that says so
+/// is reached from (#241).
+#[test]
+fn a_closed_type_is_kept_to_when_it_is_read() {
+    let no = |rest: &str, line, words: &str| one(&format!("{POINT}{rest}"), line, words);
+    no(
+        "a = p.zz\n",
+        3,
+        "'p' is Point, which has no field 'zz' — add 'zz' to the type, or end the type with `…`",
+    );
+    no("a = \"at $p.z\"\n", 3, "no field 'z'");
+    no("a = p[\"z\"]\n", 3, "no field 'z'");
+    no("if p.z = null\n    a = 1\n", 3, "no field 'z'");
+    no("assert p.z = null\n", 3, "no field 'z'");
+    no("Look =>\n    a = p.z\n    return Ok\n", 4, "no field 'z'");
+    no(
+        "l ∈ { start ∈ Point } = { start = p }\na = l.start.z\n",
+        4,
+        "'l.start' is Point",
+    );
+    no(
+        "Walk { ps ∈ Array of Point } =>\n    loop q over ps\n        a = q.z\n    return Ok\n",
+        5,
+        "'q' is Point",
+    );
+    no(
+        "Look { at ∈ Point ∪ Null } =>\n    a = at.z\n    return Ok\n",
+        4,
+        "'at' is Point",
+    );
+    // A near name is offered, and one with every letter changed is not near.
+    one(
+        "u ∈ { colour ∈ String } = { colour = \"red\" }\na = u.color\n",
+        2,
+        "(try 'colour')",
+    );
+}
+
+#[test]
+fn an_open_type_and_no_type_may_be_asked_for_anything() {
+    for fine in [
+        "o ∈ { x ∈ Number, … } = { x = 1 }\na = o.z\no.z = 3\n",
+        "plain = { x = 1 }\na = plain.z\nplain.z = 3\n",
+        "o ∈ Object of Number = { x = 1 }\na = o.z\no.z = 3\n",
+        "o ∈ Particle = Dot { x = 1 }\na = o.z\n",
+        "o ∈ { x ∈ Number } ∪ { z ∈ Number } = { x = 1 }\na = o.z\n",
+        "o ∈ { x ∈ Number } = Dot { x = 1 }\na = o._class\n",
+        // A copy with no label is read as any value without one.
+        "type P = { x ∈ Number }\np ∈ P = { x = 1 }\nq = p\na = q.z\n",
+    ] {
+        assert_eq!(said(fine), [], "{fine}");
+    }
 }

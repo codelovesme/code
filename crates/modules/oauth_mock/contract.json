@@ -9,7 +9,7 @@
         {"wire_name": "redirect_uri", "type": "String"},
         {"wire_name": "auth_url", "type": "String"},
         {"wire_name": "token_url", "type": "String"},
-        {"wire_name": "scope", "type": "String"}
+        {"wire_name": "scope", "type": "String ∪ Null"}
       ],
       "result_class": "ConfigResult",
       "result_fields": [
@@ -20,7 +20,7 @@
       "name": "AuthUrl",
       "fields": [
         {"wire_name": "state", "type": "String"},
-        {"wire_name": "extra", "type": "Object"}
+        {"wire_name": "extra", "type": "Object ∪ Null"}
       ],
       "result_class": "AuthUrlResult",
       "result_fields": [
@@ -31,7 +31,7 @@
       "name": "BuildAuthUrl",
       "fields": [
         {"wire_name": "state", "type": "String"},
-        {"wire_name": "extra", "type": "Object"}
+        {"wire_name": "extra", "type": "Object ∪ Null"}
       ],
       "result_class": "AuthUrlResult",
       "result_fields": [

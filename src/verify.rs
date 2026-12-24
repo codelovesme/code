@@ -119,6 +119,7 @@ fn refusal(
         span,
         origin,
         declared_at: None,
+        lacking: None,
     }
 }
 

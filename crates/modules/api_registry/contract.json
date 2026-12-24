@@ -5,8 +5,8 @@
       "name": "Config",
       "fields": [
         {"wire_name": "endpoint", "type": "String"},
-        {"wire_name": "max_results", "type": "Number"},
-        {"wire_name": "cache_seconds", "type": "Number"}
+        {"wire_name": "max_results", "type": "Number ∪ Null"},
+        {"wire_name": "cache_seconds", "type": "Number ∪ Null"}
       ],
       "result_class": "ConfigResult",
       "result_fields": [
@@ -16,7 +16,7 @@
     {
       "name": "Warm",
       "fields": [
-        {"wire_name": "wait", "type": "Boolean"}
+        {"wire_name": "wait", "type": "Boolean ∪ Null"}
       ],
       "result_class": "WarmResult",
       "result_fields": [
@@ -28,7 +28,7 @@
       "name": "Search",
       "fields": [
         {"wire_name": "query", "type": "String"},
-        {"wire_name": "limit", "type": "Number"}
+        {"wire_name": "limit", "type": "Number ∪ Null"}
       ],
       "result_class": "SearchResult",
       "result_fields": [

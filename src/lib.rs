@@ -5,6 +5,7 @@ pub mod cache;
 #[cfg(feature = "llvm")]
 pub mod codegen;
 pub mod diagnostics;
+pub mod entry;
 pub mod flows;
 pub mod format;
 pub mod infer;
@@ -13,6 +14,7 @@ pub mod introspection;
 mod kinds;
 pub mod lexer;
 pub mod loader;
+pub mod loosen;
 #[cfg(feature = "install")]
 pub mod module_install;
 #[cfg(feature = "native-modules")]

@@ -5,7 +5,7 @@
       "name": "Hash",
       "fields": [
         {"wire_name": "password", "type": "String"},
-        {"wire_name": "cost", "type": "Number"}
+        {"wire_name": "cost", "type": "Number ∪ Null"}
       ],
       "result_class": "HashResult",
       "result_fields": [
@@ -26,7 +26,7 @@
     {
       "name": "RandomCode",
       "fields": [
-        {"wire_name": "length", "type": "Number"}
+        {"wire_name": "length", "type": "Number ∪ Null"}
       ],
       "result_class": "RandomCodeResult",
       "result_fields": [

@@ -12,7 +12,7 @@ loop
 items[0] = 9
 assert kept = [2, 4, 8]
 
-ReadNumber { values ∈ Array of Number, index ∈ Number } =>
+ReadNumber { values ∈ Array of (Number ∪ Null), index ∈ Number } =>
     loop
         result = values[index] * 3 + offset
         return ReadAnswer { value = result }
@@ -48,7 +48,7 @@ assert present is Present
 
 | A failed indexed read must not commit a partial assignment to shared state.
 saved = 17
-FailedRead { values ∈ Array of Number } =>
+FailedRead { values ∈ Array of (Number ∪ Null) } =>
     zero = 0
     loop
         saved = values[0] + 1 / zero
@@ -70,7 +70,7 @@ assert later.value = 35
 
 | Long guarded expressions exercise both register banks. A late miss must
 | keep the earlier result and destination alive, then allow the next call.
-LongRead { values ∈ Array of Number } =>
+LongRead { values ∈ Array of (Number ∪ Null) } =>
     loop
         total = values[0] + values[1] + values[2] + values[3] + values[4] + values[5] + values[6] + values[7] + values[8]
         return LongAnswer { value = total }

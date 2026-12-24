@@ -15,7 +15,7 @@
       "name": "Send",
       "fields": [
         {"wire_name": "particle", "type": "Object"},
-        {"wire_name": "timeout_ms", "type": "Number"}
+        {"wire_name": "timeout_ms", "type": "Number ∪ Null"}
       ]
     }
   ]

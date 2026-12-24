@@ -995,12 +995,62 @@ Draw {
     return Drawn { count = 1 }
 ```
 
-**null fits every label** — a field not set yet is null, whatever it will
-hold. `Any` fits everything: a value that is any type on purpose, like a
-sensor reading. `of` means this only after `Array` or `Object` in a label; it
-is an ordinary name everywhere else.
+**A field a label names has to be there**, and null is not there: one that may
+be left out says so, `note ∈ String ∪ Null`. `Any` fits everything, null
+included: a value that is any type on purpose, like a sensor reading. `of`
+means this only after `Array` or `Object` in a label; it is an ordinary name
+everywhere else.
 
 ### Data types
+
+One rule says what a name may be given, and every case is that rule applied:
+
+1. **Every value has a type.** `12` is a Number, `"a"` a String, `[1, 2]` an
+   Array, `{ x = 1 }` an Object. `Circle { r = 1 }` is a
+   `{ _class ∈ "Circle", … }`: the short form states that type, and it is the
+   only way a value gets a type beyond the six.
+2. **A name takes its type from the label written on it, or else from the first
+   value it is given.** A name is a variable, a field of a handler, a field of
+   an object, an element of a list.
+3. **Everything given to it afterwards must be in that type.** If not, the
+   program is refused before it runs.
+4. **A name that will hold more says so where it starts**, with a label: a
+   union, `Any`, `Particle`, `Array of Particle`.
+5. **A label is never switched off.** It is checked at every assignment, not
+   only on its own line.
+
+There are no exceptions. `_class` is a field like any other, and null decides
+nothing: a name that starts as null takes its type from the first real value.
+
+| Written | Result | By |
+|---|---|---|
+| `x = 12` then `x = "text"` | refused | 2, 3 |
+| `x ∈ Number ∪ String = 12` then `x = "text"` | accepted | 4 |
+| `x ∈ Number ∪ String = 12` then `x = true` | refused | 5 |
+| `c ∈ Color = "red"` then `c = "purple"` (`Color` is `"red" ∪ "green"`) | refused | 5 |
+| `p ∈ Point = { x = 1, y = 2 }` then `p = { name = "ada" }` | refused | 5 |
+| `o = { x = 1, y = 2 }` then `o = { name = "ada" }` | accepted: the type is Object | 1, 2 |
+| `o = { x = 1 }` then `o.x = "one"` | refused: the field `x` started as a Number | 2, 3 |
+| `s = Circle { r = 1 }` then `s = Square { side = 2 }` | refused | 1, 2, 3 |
+| `s ∈ Particle = Circle { r = 1 }` then `s = Square { side = 2 }` | accepted | 4 |
+| `a = Circle { r = 1 }` then `a._class = "Other"` | refused: the field's type is `"Circle"` | 1, 3 |
+| `h = { _class = "Circle" }` then `h._class = "Other"` | accepted: written by hand, the field is a String | 1 |
+| `xs = [1, 2]` then `xs += "three"` | refused | 2, 3 |
+| `Point { x ∈ Number, y ∈ Number } =>` given `Point { x = 1 }` | refused: `y` is labelled and missing | 2, 3 |
+| the same handler given `Point { x = 1, y = 2, z = 3 }` | accepted: a handler's type is open | 2 |
+| `Point { x, y ∈ Number ∪ Null } =>` given `Point {}` | accepted: no label says nothing, and `Null` is admitted | 2, 4 |
+
+What is not a name and can give several types has all of them from the start:
+a list written with several types in it — `["Hi ", { tag = "b" }]`, the shape
+of a page's children — or a handler that answers `Allowed` on one path and
+`Refused` on another. An empty list (`[]`) takes the type of what first joins
+it.
+
+`code check` works these types out over the whole program, following values
+wherever they flow (`b = a`, a list, a particle sent to a handler and what the
+handler answers). `code run` and `code build` refuse what it refuses. What it
+knows is also what lets compiled code keep a field at a fixed place
+(ticket 122).
 
 A type is a set of values, and a label names one. Beyond the six types and
 `Any`:
@@ -1024,49 +1074,26 @@ type Size = 1 ∪ 2 ∪ 3
 - **A type may contain itself** inside a list or an object — an element's
   children are elements. One that is only itself (`type A = A ∪ String`) is
   refused before the program runs: no value could be checked against it.
-- **An object label is closed**: a field it does not name is an error, which
-  is what catches a misspelt field. **`…` opens one** — `{ a ∈ Number, … }`
-  is any object whose `a`, if it has one, is a Number.
+- **An object label names every field there is**, and every one of them has to
+  be there, unless its own label admits null (`note ∈ String ∪ Null`). Giving,
+  reading or writing a field it does not name is refused, which is what catches
+  a misspelt one: with `p ∈ Point`, both `p.z` and `p.z = 3`. **`…` opens
+  one** — `{ a ∈ Number, … }` is any object with an `a` that is a Number, and
+  what else it has may be read and written, as with a value that has no label:
+  a field that is not there reads as null.
 - **A particle is an object with a `_class`**, so the particles are a type:
   `Particle`, predefined as `{ _class ∈ String, … }`. One class of them is a
-  type like any other, `_class ∈ "Point"` being the set of one name. A label
-  that names `_class` needs the value to have one; any other field left out
-  is null, which fits. The class's name alone is no type: a variable that
-  holds a `Greeting` is labelled `{ _class ∈ "Greeting", … }`.
+  type like any other, `_class ∈ "Point"` being the set of one name. The
+  class's name alone is no type: a variable that holds a `Greeting` is
+  labelled `{ _class ∈ "Greeting", … }`. Any particle may be asked its
+  `_class`, whether its label names it or not.
 - **It is never a variable.** `3 ∈ xs` is refused: whether a list holds a value
   is `arrays`' `Contains`.
 
 Building a particle is not checked against a type: `Point { x = 1 }` is the
 object it spells, and the label of the handler it is sent to checks it where
-it is used. At run time `∈ Type` asks the same question as `code check`,
-with one difference: null itself is in no type but `Null` and `Any`, as
-`x ∈ String` has always answered.
-
-**A value keeps the type it first held** — a variable, every field of an
-object, every element of a list; null aside, since a value not set yet is
-null whatever it will hold. `code check` works these types out over the whole
-file, following values wherever they flow (`b = a`, a list, a particle sent to
-a handler and what the handler answers), and reports where one is later
-given another type — an error `code check` reports and both `code run` and
-`code build` refuse. What it knows is what lets compiled code keep a field at
-a fixed place (ticket 122).
-
-The type comes from the first value. A list written with several types in it
-— `["Hi ", { tag = "b" }]`, the shape of a page's children — holds all of
-them from the start, and so does a list written and joined in one go
-(`[name] + controls`). An empty list (`[]`) takes the type of what first
-joins it, as `null` takes the type of what is first assigned. A value that
-will hold another type later says so where it starts:
-
-```
-| refused: xs holds Numbers
-xs = [1, 2]
-xs += ["three"]
-
-| fine: ys says so where it starts
-ys ∈ Array of (Number ∪ String) = [1, 2]
-ys += ["three"]
-```
+it is used. At run time `∈ Type` asks the same question as `code check`, with
+the same answer.
 
 **A label takes the place of the first value.** What it says holds at every
 assignment, `+=` and part write (`p.x = …`), and on an object's field, a
@@ -1080,13 +1107,18 @@ Find { key } =>
 ```
 
 `code check` validates annotations when the value is statically knowable. It
-also checks statically known local emits for unknown fields and field type
-mismatches, each at the field in the emit; a mismatch also says where the label
-is (`declared_at`), which may be in another file.
-A field an emit leaves out arrives as null, which fits every label.
-Annotations do not insert runtime checks or coerce values. A dynamic particle
-still dispatches normally; operators and explicit `∈` tests act on its actual
-values.
+also checks statically known local emits against the handler's field list: a
+field of another type, at the field in the emit, and a labelled one that is
+left out. Both say where the label is (`declared_at`), which may be in another
+file. A label never coerces a value, and on a variable it adds nothing at run
+time. A particle that is not known before the run is asked where it enters the
+[handler](#handlers).
+
+`code check --write-types` writes labels into a program: one on every handler
+field that has none, from what the program sends it, and `∪ Null` on every
+label some value leaves out. With `CODE_OBSERVE=<file>` set, a run writes down
+what arrives, and `--observed <file>` adds that. Labels from before v3, when
+null fitted every one of them, are brought up to date this way.
 
 An emit to a linked module is checked the same way, against the module's own
 **contract**: the handlers it has, the fields each takes and their types, and
@@ -1094,7 +1126,7 @@ the class and fields of the answer.
 
 ```
 emit Pritn { value = "hello" } to term        | no handler 'Pritn' (try 'Print')
-emit Print { vlaue = "hello" } to term        | no field 'vlaue' (try 'value')
+emit Contains { value = s } to strings get r  | 'search' is missing
 emit Trim { value = 5 } to strings get r      | 'value' expects String
 emit Trim { value = s } to strings get { v }  | the answer has no 'v' (try 'value')
 ```
@@ -1118,7 +1150,7 @@ at the first; `code check` lists them all:
 | `duplicate-link` | a second `link … as name` |
 | `duplicate-handler` | a second handler for one class |
 | `type-definition` | a `type` defined twice, or that is itself with nothing around it |
-| `type-change` | a variable given a value of another type |
+| `type-change` | a name given a value of another type than it started with |
 
 A file that cannot be read as Code at all, or a `link` that leads nowhere, is
 one `load-error`, with the place in its message.
@@ -1136,8 +1168,8 @@ error: field 'port' expects Number, but the statically known value is String [ty
 
 A label the program then contradicts, or a particle sent to a handler that is
 not there, is a mistake nobody means, and this is the moment it costs least.
-Only what is proven is refused: a dynamic particle is valid as ever, one that
-reaches no handler answers null, and a field left out arrives as null.
+Only what is proven is refused: a dynamic particle is valid as ever, and one
+that reaches no handler answers null.
 
 `--no-check` skips the check, for a program that cannot be put right today. A
 program `code run` has already built is not checked again, so a second run
@@ -1161,12 +1193,34 @@ assert r.text = "hi ada"
 **The field list is not optional decoration.** Without it a body's `who` would
 be the one name in the language that appears from nowhere. Listing the fields
 mirrors the literal that constructs the particle and gives every name a
-declaration site. An optional `∈ Type` annotation makes the field part of a
-static handler contract. Anything not listed is simply unreachable from the
-body.
+declaration site.
 
-A listed field the particle doesn't carry is null — the same answer `.field`
-gives for an absent member.
+**The field list is the type of what the handler takes**, and that type is
+open. `Point { x ∈ Number, y ∈ Number } =>` takes a
+`{ _class ∈ "Point", x ∈ Number, y ∈ Number, … }`:
+
+- A field with a label has to be there and in its type. One that may be left
+  out says so, `y ∈ Number ∪ Null`; null counts as left out.
+- A field without a label says nothing: it may hold anything, and is null when
+  the particle has none.
+- A particle may carry more than the list names. Nothing is said about it, and
+  the body does not see it: the same particle may be sent to several handlers
+  that each read a part of it.
+
+Where the emit is written out in the source, this is checked before the run. A
+particle that comes from data, a module or a host is asked where it comes in:
+if it is not in the handler's type the body does not run, and the emit answers
+an `Exception` that names the handler and the field.
+
+```code
+Point { x ∈ Number, y ∈ Number } =>
+    return Sum { value = x + y }
+
+sent ∈ Any = Point { x = 1 }
+emit sent to this get r
+assert r is Exception
+assert r.message = "handler 'Point' takes 'y' ∈ Number, and the particle has none"
+```
 
 **`as` renames a field for the body.** The field's own name is the sender's:
 it has to match what the particle carries. The name the body reads it under
@@ -1356,22 +1410,12 @@ from the outermost call" amounts to.
 assert 1 = 2        | error: assertion failed, and the program stops
 ```
 
-### Emitting is not filling in a form
+### A field that is not there
 
-No handler is refused over the fields a particle does not carry. A field that
-is not there reads as null — exactly as `.field` does everywhere else — and the
-handler runs and answers on that basis.
-
-```code
-link "strings.so" as strings
-emit Length { } to strings get a
-emit Length { value = null } to strings get b
-assert a.message = b.message      | the same particle, so the same answer
-```
-
-There is no separate "you did not supply it" complaint, because there is
-nothing that could have supplied it: `Length { }` **is**
-`Length { value = null }`, and null has no length.
+A particle without a field and one whose field is null are the same particle to
+whoever takes it. A handler's label asks for one that is there (see
+[Handlers](#handlers)); where nothing asks, it reads as null — exactly as
+`.field` does everywhere else — and the handler runs and answers on that basis.
 
 ### What still ends the program before it starts
 
@@ -2162,7 +2206,7 @@ rule binding them: **every feature must behave identically in both.**
 cache (`code cache`) and starts the build. A warm run validates a record of
 the entry, linked sources/modules, locks, compiler identity/version, target
 and optimisation tier without loading or parsing the program. Changed or
-missing inputs take the full loader/build path; `--strict` still checks first.
+missing inputs take the full loader/build path.
 On Unix the driver execs the program, preserving its PID, environment,
 standard streams, exit status and signals; it does not wait beside it.
 Other platforms retain spawn-and-wait. A small program is built optimised

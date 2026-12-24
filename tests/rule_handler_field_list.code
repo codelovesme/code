@@ -1,0 +1,15 @@
+| A handler's field list is an open type (#244): it takes a particle that
+| carries more than it names, a field without a label may be left out, and so
+| may one whose label admits null.
+Point { x ∈ Number, y ∈ Number } =>
+    return Sum { value = x + y }
+
+Loose { x, y ∈ Number ∪ Null } =>
+    return Seen { x = x, y = y }
+
+emit Point { x = 1, y = 2, z = 3 } to this get a
+assert a.value = 3
+emit Loose to this get b
+assert b = Seen { x = null, y = null }
+emit Loose { y = 4 } to this get c
+assert c = Seen { x = null, y = 4 }

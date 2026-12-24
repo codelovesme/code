@@ -856,6 +856,7 @@ impl Infer<'_> {
             span: self.span,
             origin: self.origin.cloned(),
             declared_at: said.and_then(|said| said.at).zip(self.origin.cloned()),
+            lacking: None,
         });
     }
 
@@ -1103,12 +1104,12 @@ impl Infer<'_> {
             } => Some(Label::ObjectOf(Box::new(
                 self.label_of(values, visiting).unwrap_or_else(any),
             ))),
+            Shape::Object { fields, map: None } if fields.contains_key("_class") => {
+                Some(Label::Named("Particle".to_string()))
+            }
             Shape::Object { fields, map: None } => {
                 let mut labelled = Vec::new();
                 for (name, field) in fields {
-                    if name == "_class" {
-                        continue;
-                    }
                     let label = self.label_of(field, visiting).unwrap_or_else(any);
                     labelled.push((name, label));
                 }

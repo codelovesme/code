@@ -77,7 +77,7 @@ fn a_contradicted_label_is_refused_before_it_runs() {
             assert_eq!(
                 String::from_utf8_lossy(&refused.stderr).trim_end(),
                 "error: field 'port' expects Number, but the statically known value is String \
-                 [type-mismatch]\n --> main.code:1:1\n  |\n1 | port ∈ Number = \"8080\"\n  | ^",
+                 — if it may be that too, label it `Number ∪ String` [type-mismatch]\n --> main.code:1:1\n  |\n1 | port ∈ Number = \"8080\"\n  | ^",
                 "{args:?}"
             );
         }
@@ -91,7 +91,7 @@ fn every_proven_error_is_reported_at_once() {
     let dir = temp_dir("checked-run-several");
     fs::write(
         dir.join("main.code"),
-        "Grade { score } =>\n    return Ack {}\n\nemit Grdae { score = 88 } to this\nemit Grade { scoer = 88 } to this\n",
+        "Grade { score ∈ Number } =>\n    return Ack {}\n\nemit Grdae { score = 88 } to this\nemit Grade { scoer = 88 } to this\n",
     )
     .expect("write program with two typos");
 
@@ -104,7 +104,7 @@ fn every_proven_error_is_reported_at_once() {
         "{stderr}"
     );
     assert!(
-        stderr.contains("[unknown-field]\n --> main.code:5:1"),
+        stderr.contains("[missing-field]\n --> main.code:5:1"),
         "{stderr}"
     );
 
@@ -208,7 +208,7 @@ fn a_build_refuses_a_field_typo_before_writing_an_artifact() {
     let dir = temp_dir("checked-build");
     fs::write(
         dir.join("main.code"),
-        "Grade { score } =>\n    return Ack {}\n\nemit Grade { scoer = 88 } to this\n",
+        "Grade { score ∈ Number } =>\n    return Ack {}\n\nemit Grade { scoer = 88 } to this\n",
     )
     .expect("write program with a static field typo");
 
@@ -225,8 +225,8 @@ fn a_build_refuses_a_field_typo_before_writing_an_artifact() {
         let stderr = String::from_utf8_lossy(&refused.stderr);
         assert!(!refused.status.success(), "{target} built it");
         assert!(
-            stderr.contains("does not declare field 'scoer'")
-                && stderr.contains("[unknown-field]\n --> main.code:4:1"),
+            stderr.contains("the emit gives 'scoer': is that the one meant?")
+                && stderr.contains("[missing-field]\n --> main.code:4:1"),
             "{target}: {stderr}"
         );
         assert!(
@@ -563,7 +563,7 @@ fn check_reports_linked_source_locations_as_json() {
     let dir = temp_dir("check-linked-location");
     fs::write(
         dir.join("module.code"),
-        "Known {} =>\n    return Ack {}\n\nemit Known { extra = 1 } to this\n",
+        "Known { extra ∈ String } =>\n    return Ack {}\n\nemit Known { extra = 1 } to this\n",
     )
     .expect("write linked module");
     fs::write(dir.join("main.code"), "link \"module.code\"\n").expect("write entry source");
@@ -572,10 +572,10 @@ fn check_reports_linked_source_locations_as_json() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
         !out.status.success(),
-        "an unknown linked field should fail check"
+        "a wrong field in a linked file should fail check"
     );
     assert!(
-        stdout.contains("\"code\": \"unknown-field\""),
+        stdout.contains("\"code\": \"type-mismatch\""),
         "got: {stdout}"
     );
     assert!(
@@ -614,7 +614,7 @@ fn check_reports_typed_handler_contract_violations_as_json() {
     let dir = temp_dir("check-types");
     fs::write(
         dir.join("main.code"),
-        "Grade { score ∈ Number } =>\n    return Ack {}\n\nemit Grade { score = \"bad\", scoer = 1 } to this\n",
+        "Grade { score ∈ Number } =>\n    return Ack {}\n\nemit Grade { score = \"bad\" } to this\nemit Grade { scoer = 1 } to this\n",
     )
     .expect("write typed check source");
 
@@ -631,11 +631,11 @@ fn check_reports_typed_handler_contract_violations_as_json() {
     assert!(stdout.contains("\"expected\": \"Number\""), "got: {stdout}");
     assert!(stdout.contains("\"actual\": \"String\""), "got: {stdout}");
     assert!(
-        stdout.contains("\"code\": \"unknown-field\""),
+        stdout.contains("\"code\": \"missing-field\""),
         "got: {stdout}"
     );
     assert!(
-        stdout.contains("\"suggestion\": \"score\""),
+        stdout.contains("\"suggestion\": \"scoer\""),
         "got: {stdout}"
     );
 
@@ -701,7 +701,7 @@ fn check_still_reports_what_linked_files_do_not_define() {
     .expect("write linked module");
     fs::write(
         dir.join("main.code"),
-        "link \"module.code\"\n\nlabel ∈ String = \"a\"\n\nemit Tpyed { score = 1 } to this\nemit Typed { score = \"bad\", scoer = 1 } to this\n",
+        "link \"module.code\"\n\nlabel ∈ String = \"a\"\n\nemit Tpyed { score = 1 } to this\nemit Typed { score = \"bad\" } to this\nemit Typed { scoer = 1 } to this\n",
     )
     .expect("write entry source");
 
@@ -713,7 +713,7 @@ fn check_still_reports_what_linked_files_do_not_define() {
         "got: {stdout}"
     );
     assert!(
-        stdout.contains("\"code\": \"unknown-field\""),
+        stdout.contains("\"code\": \"missing-field\""),
         "got: {stdout}"
     );
     // Exactly one mismatch: the entry's `\"bad\"`. The module's `label` is
@@ -733,10 +733,8 @@ fn check_still_reports_what_linked_files_do_not_define() {
         "the mismatch should point at the emit and at Typed's label: {stdout}"
     );
     assert!(
-        stdout.contains(
-            "\"location\": {\"file\": \"main.code\", \"line\": 6, \"column\": 29, \"end_line\": 6, \"end_column\": 38},\n      \"declared_at\": null"
-        ),
-        "the unknown field should point at itself: {stdout}"
+        stdout.contains("\"location\": {\"file\": \"main.code\", \"line\": 7, \"column\": 1,"),
+        "the missing field should point at the emit: {stdout}"
     );
 
     let _ = fs::remove_dir_all(&dir);

@@ -57,8 +57,8 @@
       "name": "Slice",
       "fields": [
         {"wire_name": "value", "type": "Array"},
-        {"wire_name": "start", "type": "Number"},
-        {"wire_name": "end", "type": "Number"}
+        {"wire_name": "start", "type": "Number ∪ Null"},
+        {"wire_name": "end", "type": "Number ∪ Null"}
       ],
       "result_class": "SliceResult",
       "result_fields": [
@@ -69,8 +69,8 @@
       "name": "Sort",
       "fields": [
         {"wire_name": "value", "type": "Array"},
-        {"wire_name": "by", "type": "String"},
-        {"wire_name": "descending", "type": "Boolean"}
+        {"wire_name": "by", "type": "String ∪ Null"},
+        {"wire_name": "descending", "type": "Boolean ∪ Null"}
       ],
       "result_class": "SortResult",
       "result_fields": [

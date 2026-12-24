@@ -4,10 +4,10 @@
     {
       "name": "Config",
       "fields": [
-        {"wire_name": "secret", "type": "String"},
-        {"wire_name": "private_key", "type": "String"},
-        {"wire_name": "public_key", "type": "String"},
-        {"wire_name": "expires_in", "type": "Number"}
+        {"wire_name": "secret", "type": "String ∪ Null"},
+        {"wire_name": "private_key", "type": "String ∪ Null"},
+        {"wire_name": "public_key", "type": "String ∪ Null"},
+        {"wire_name": "expires_in", "type": "Number ∪ Null"}
       ],
       "result_class": "ConfigResult",
       "result_fields": [
@@ -18,8 +18,8 @@
       "name": "Sign",
       "fields": [
         {"wire_name": "sub", "type": "String"},
-        {"wire_name": "role", "type": "String"},
-        {"wire_name": "expires_in", "type": "Number"}
+        {"wire_name": "role", "type": "String ∪ Null"},
+        {"wire_name": "expires_in", "type": "Number ∪ Null"}
       ],
       "result_class": "SignResult",
       "result_fields": [

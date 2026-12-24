@@ -15,7 +15,7 @@
     {
       "name": "Cancel",
       "fields": [
-        {"wire_name": "id", "type": "Number"}
+        {"wire_name": "id", "type": "Number ∪ Null"}
       ],
       "result_class": "CancelResult",
       "result_fields": [

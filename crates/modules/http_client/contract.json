@@ -5,11 +5,11 @@
       "name": "Get",
       "fields": [
         {"wire_name": "url", "type": "String ∪ Number ∪ Boolean"},
-        {"wire_name": "headers", "type": "Object"},
-        {"wire_name": "timeout_seconds", "type": "Number"},
-        {"wire_name": "max_body_bytes", "type": "Number"},
-        {"wire_name": "network_policy", "type": "String"},
-        {"wire_name": "later", "type": "Boolean"}
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "network_policy", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
       ],
       "result_class": "HttpResponse ∪ Sent ∪ HttpResult",
       "result_fields": [
@@ -23,11 +23,11 @@
       "name": "Delete",
       "fields": [
         {"wire_name": "url", "type": "String ∪ Number ∪ Boolean"},
-        {"wire_name": "headers", "type": "Object"},
-        {"wire_name": "timeout_seconds", "type": "Number"},
-        {"wire_name": "max_body_bytes", "type": "Number"},
-        {"wire_name": "network_policy", "type": "String"},
-        {"wire_name": "later", "type": "Boolean"}
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "network_policy", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
       ],
       "result_class": "HttpResponse ∪ Sent ∪ HttpResult",
       "result_fields": [
@@ -41,11 +41,11 @@
       "name": "Head",
       "fields": [
         {"wire_name": "url", "type": "String ∪ Number ∪ Boolean"},
-        {"wire_name": "headers", "type": "Object"},
-        {"wire_name": "timeout_seconds", "type": "Number"},
-        {"wire_name": "max_body_bytes", "type": "Number"},
-        {"wire_name": "network_policy", "type": "String"},
-        {"wire_name": "later", "type": "Boolean"}
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "network_policy", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
       ],
       "result_class": "HttpResponse ∪ Sent ∪ HttpResult",
       "result_fields": [
@@ -59,11 +59,11 @@
       "name": "Options",
       "fields": [
         {"wire_name": "url", "type": "String ∪ Number ∪ Boolean"},
-        {"wire_name": "headers", "type": "Object"},
-        {"wire_name": "timeout_seconds", "type": "Number"},
-        {"wire_name": "max_body_bytes", "type": "Number"},
-        {"wire_name": "network_policy", "type": "String"},
-        {"wire_name": "later", "type": "Boolean"}
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "network_policy", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
       ],
       "result_class": "HttpResponse ∪ Sent ∪ HttpResult",
       "result_fields": [
@@ -78,12 +78,12 @@
       "fields": [
         {"wire_name": "url", "type": "String ∪ Number ∪ Boolean"},
         {"wire_name": "body", "type": "Any"},
-        {"wire_name": "content_type", "type": "String"},
-        {"wire_name": "headers", "type": "Object"},
-        {"wire_name": "timeout_seconds", "type": "Number"},
-        {"wire_name": "max_body_bytes", "type": "Number"},
-        {"wire_name": "network_policy", "type": "String"},
-        {"wire_name": "later", "type": "Boolean"}
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "network_policy", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
       ],
       "result_class": "HttpResponse ∪ Sent ∪ HttpResult",
       "result_fields": [
@@ -98,12 +98,12 @@
       "fields": [
         {"wire_name": "url", "type": "String ∪ Number ∪ Boolean"},
         {"wire_name": "body", "type": "Any"},
-        {"wire_name": "content_type", "type": "String"},
-        {"wire_name": "headers", "type": "Object"},
-        {"wire_name": "timeout_seconds", "type": "Number"},
-        {"wire_name": "max_body_bytes", "type": "Number"},
-        {"wire_name": "network_policy", "type": "String"},
-        {"wire_name": "later", "type": "Boolean"}
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "network_policy", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
       ],
       "result_class": "HttpResponse ∪ Sent ∪ HttpResult",
       "result_fields": [
@@ -118,12 +118,12 @@
       "fields": [
         {"wire_name": "url", "type": "String ∪ Number ∪ Boolean"},
         {"wire_name": "body", "type": "Any"},
-        {"wire_name": "content_type", "type": "String"},
-        {"wire_name": "headers", "type": "Object"},
-        {"wire_name": "timeout_seconds", "type": "Number"},
-        {"wire_name": "max_body_bytes", "type": "Number"},
-        {"wire_name": "network_policy", "type": "String"},
-        {"wire_name": "later", "type": "Boolean"}
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "network_policy", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
       ],
       "result_class": "HttpResponse ∪ Sent ∪ HttpResult",
       "result_fields": [

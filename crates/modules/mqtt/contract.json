@@ -5,10 +5,10 @@
       "name": "Config",
       "fields": [
         {"wire_name": "url", "type": "String"},
-        {"wire_name": "client_id", "type": "String"},
-        {"wire_name": "username", "type": "String"},
-        {"wire_name": "password", "type": "String"},
-        {"wire_name": "will", "type": "Object"}
+        {"wire_name": "client_id", "type": "String ∪ Null"},
+        {"wire_name": "username", "type": "String ∪ Null"},
+        {"wire_name": "password", "type": "String ∪ Null"},
+        {"wire_name": "will", "type": "Object ∪ Null"}
       ],
       "result_class": "ConfigResult",
       "result_fields": [
@@ -41,7 +41,7 @@
       "fields": [
         {"wire_name": "topic", "type": "String"},
         {"wire_name": "payload", "type": "Any"},
-        {"wire_name": "retain", "type": "Boolean"}
+        {"wire_name": "retain", "type": "Boolean ∪ Null"}
       ],
       "result_class": "Published",
       "result_fields": [
@@ -70,7 +70,7 @@
       "fields": [
         {"wire_name": "topic", "type": "String"},
         {"wire_name": "payload", "type": "Any"},
-        {"wire_name": "retain", "type": "Boolean"}
+        {"wire_name": "retain", "type": "Boolean ∪ Null"}
       ],
       "result_class": "WillSet",
       "result_fields": [

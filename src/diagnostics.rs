@@ -51,6 +51,9 @@ pub struct Diagnostic {
     /// Where the label that `span` breaks is written, when that is another
     /// place: a handler's field, in the file that declares it.
     pub declared_at: Option<(Span, Origin)>,
+    /// The label that would take the value if it said `∪ Null`, when null or
+    /// a field left out is all that is wrong: what `--write-types` adds.
+    pub lacking: Option<Lacking>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,7 +154,7 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
         &mut known.handlers,
     );
     check_file(
-        &program.statements,
+        (&program.statements, &program.starts),
         &mut known,
         program.origin.as_ref(),
         &mut diagnostics,
@@ -197,6 +200,7 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
             span: None,
             origin: None,
             declared_at: None,
+            lacking: None,
         });
     }
     diagnostics
@@ -314,7 +318,7 @@ fn collect_handlers<'a>(
 }
 
 fn check_file<'a>(
-    statements: &'a [Stmt],
+    (statements, starts): (&'a [Stmt], &[u32]),
     known: &mut Known<'a>,
     origin: Option<&Origin>,
     diagnostics: &mut Vec<Diagnostic>,
@@ -322,6 +326,19 @@ fn check_file<'a>(
 ) {
     // A file's own world for bindings: nothing from the file that linked it.
     let mut names = Names::default();
+    for statement in statements {
+        if let Stmt::Assign {
+            name,
+            annotation: Some(label),
+            ..
+        } = statement
+        {
+            let label = names.file.entry(name.clone()).or_insert(label.clone());
+            if let Some(known) = static_type_from_annotation(label, defs) {
+                names.file_types.insert(name.clone(), known);
+            }
+        }
+    }
     let natives = statements
         .iter()
         .filter_map(|statement| match statement {
@@ -331,7 +348,7 @@ fn check_file<'a>(
         .collect();
     let linking = std::mem::replace(&mut known.natives, natives);
     check_statements(
-        statements,
+        (statements, starts),
         known,
         None,
         &mut names,
@@ -348,10 +365,13 @@ fn check_file<'a>(
 struct Names {
     types: HashMap<String, StaticType>,
     labels: HashMap<String, Label>,
+    /// What the file's own labelled names are, which its handlers see.
+    file: HashMap<String, Label>,
+    file_types: HashMap<String, StaticType>,
 }
 
 fn check_statements<'a>(
-    statements: &'a [Stmt],
+    (statements, starts): (&'a [Stmt], &[u32]),
     known: &mut Known<'a>,
     current_handler: Option<&str>,
     names: &mut Names,
@@ -359,7 +379,7 @@ fn check_statements<'a>(
     diagnostics: &mut Vec<Diagnostic>,
     defs: &Types,
 ) {
-    for statement in statements {
+    for (i, statement) in statements.iter().enumerate() {
         {
             let (value, span) = match statement {
                 Stmt::Assign { value, span, .. } | Stmt::Return { value, span } => {
@@ -378,6 +398,10 @@ fn check_statements<'a>(
                     defs,
                 };
                 check_written_labels(value, &names.types, current_handler, &mut context, span);
+                // A condition has no span of its own: the text from where its
+                // statement starts.
+                let place = span.or(starts.get(i).map(|start| Span::new(*start, u32::MAX)));
+                check_reads(value, names, current_handler, &mut context, place);
             }
         }
         match statement {
@@ -386,7 +410,11 @@ fn check_statements<'a>(
                 fields,
                 body,
             } => {
-                let mut inside = Names::default();
+                let mut inside = Names {
+                    types: names.file_types.clone(),
+                    labels: names.file.clone(),
+                    ..Names::default()
+                };
                 for field in fields {
                     if let Some(label) = &field.annotation {
                         inside.labels.insert(field.name.clone(), label.clone());
@@ -400,7 +428,7 @@ fn check_statements<'a>(
                     }
                 }
                 check_statements(
-                    body,
+                    (body, &body.starts),
                     known,
                     Some(class_name),
                     &mut inside,
@@ -413,11 +441,27 @@ fn check_statements<'a>(
                 body,
                 origin: imported_origin,
                 ..
-            } => check_file(body, known, Some(imported_origin), diagnostics, defs),
+            } => check_file(
+                (body, &body.starts),
+                known,
+                Some(imported_origin),
+                diagnostics,
+                defs,
+            ),
             Stmt::If { body, .. } | Stmt::Loop { body, .. } => {
                 let mut nested = names.clone();
+                if let Stmt::Loop {
+                    over: Some(over), ..
+                } = statement
+                {
+                    // The loop's name is the list's element, whose type the
+                    // list's label says.
+                    if let Some(element) = element_label(&over.iterable, names, defs) {
+                        nested.labels.insert(over.value.clone(), element);
+                    }
+                }
                 check_statements(
-                    body,
+                    (body, &body.starts),
                     known,
                     current_handler,
                     &mut nested,
@@ -455,7 +499,10 @@ fn check_statements<'a>(
                         Some(known) => names.types.insert(name.clone(), known),
                         None => names.types.remove(name),
                     };
-                } else if let Some(value_type) = static_type(value, &names.types) {
+                } else if let Some(value_type) = static_type(value, &names.types)
+                    // null decides nothing.
+                    .filter(|kind| *kind != StaticType::Kind(ValueKind::Null))
+                {
                     names.types.insert(name.clone(), value_type);
                 } else {
                     names.types.remove(name);
@@ -522,53 +569,257 @@ fn check_given(
     };
     let defs = context.defs;
     let mut spelled = name.to_string();
-    let mut at = defs.resolve(label);
+    let mut at = vec![label];
     for key in path {
-        let next = match (at, key) {
-            (Label::Fields(fields) | Label::Open(fields), Expr::Str(part)) => {
-                spelled.push('.');
-                spelled.push_str(part);
-                let found = fields.iter().find(|(field, _)| field == part);
-                if found.is_none() && part != "_class" && matches!(at, Label::Fields(_)) {
-                    let expected = at.spelling();
-                    let message = unnamed_field(&format!("field '{spelled}'"), &expected);
-                    let actual = static_type(value, types).map(|kind| kind.name());
-                    context.diagnostics.push(Diagnostic {
-                        code: "type-mismatch",
-                        severity: Severity::Error,
-                        message,
-                        handler: current_handler.map(str::to_owned),
-                        particle: None,
-                        target: None,
-                        field: Some(spelled),
-                        expected: Some(expected),
-                        actual,
-                        suggestion: None,
-                        span,
-                        origin: context.origin.cloned(),
-                        declared_at: None,
-                    });
-                    return;
-                }
-                found.map(|(_, label)| label)
-            }
-            (Label::ObjectOf(values), _) => {
-                spelled.push_str("[…]");
-                Some(&**values)
-            }
-            (Label::ArrayOf(element), key) if !matches!(key, Expr::Str(_)) => {
-                spelled.push_str("[…]");
-                Some(&**element)
-            }
+        let name = match key {
+            Expr::Str(part) => Some(part.as_str()),
             _ => None,
         };
-        let Some(next) = next else {
+        let inside = part_labels(&at, name, defs);
+        if let (Part::Unnamed(closed), Some(part)) = (&inside, name) {
+            let found = unnamed_part(&spelled, part, closed, current_handler, context, span);
+            context.diagnostics.push(found);
+        }
+        let Part::Labels(inside) = inside else {
             return;
         };
-        at = defs.resolve(next);
+        match name {
+            Some(part) => {
+                spelled.push('.');
+                spelled.push_str(part);
+            }
+            None => spelled.push_str("[…]"),
+        }
+        at = inside;
     }
+    let label = match at.as_slice() {
+        [one] => (*one).clone(),
+        several => Label::Union(several.iter().map(|label| (*label).clone()).collect()),
+    };
     let named = Some(spelled.as_str());
-    check_value_against_annotation(at, value, types, current_handler, context, named, span);
+    check_value_against_annotation(&label, value, types, current_handler, context, named, span);
+}
+
+/// What the labels of a value say of one part of it.
+enum Part<'a> {
+    /// Nothing, or not enough: a value of any kind may be there.
+    Unknown,
+    /// Every type it can be is closed and names no such field.
+    Unnamed(Vec<&'a Label>),
+    /// The part is one of these.
+    Labels(Vec<&'a Label>),
+}
+
+/// The part of a value labelled `labels` (one of them) that `name` reads, or
+/// with no `name` a computed key. A member of a union that has no parts, as
+/// null has none, is not what is being read.
+fn part_labels<'a>(labels: &[&'a Label], name: Option<&str>, defs: &'a Types) -> Part<'a> {
+    let mut inside = Vec::new();
+    let mut closed = Vec::new();
+    let mut left: Vec<&'a Label> = labels.iter().rev().copied().collect();
+    while let Some(label) = left.pop() {
+        match (defs.resolve(label), name) {
+            (Label::Union(members), _) => left.extend(members.iter().rev()),
+            (Label::Fields(fields) | Label::Open(fields), Some(name)) => {
+                match fields.iter().find(|(field, _)| field == name) {
+                    Some((_, part)) => inside.push(part),
+                    // Any particle may be asked its class.
+                    None if name == "_class" => return Part::Unknown,
+                    None if matches!(defs.resolve(label), Label::Open(_)) => return Part::Unknown,
+                    None => closed.push(label),
+                }
+            }
+            (Label::ObjectOf(value), _) => inside.push(value),
+            (Label::ArrayOf(element), None) => inside.push(element),
+            (Label::ArrayOf(_) | Label::Value(_), _) => {}
+            (Label::Named(kind), _) if matches!(&**kind, "Null" | "Number" | "Boolean") => {}
+            _ => return Part::Unknown,
+        }
+    }
+    match (inside.is_empty(), closed.is_empty()) {
+        (false, _) => Part::Labels(inside),
+        (true, false) => Part::Unnamed(closed),
+        (true, true) => Part::Unknown,
+    }
+}
+
+/// What the labels in scope say `expr` is, when it is a labelled name or a
+/// part of one.
+fn labels_of<'a>(expr: &Expr, names: &'a Names, defs: &'a Types) -> Part<'a> {
+    let (of, name) = match expr {
+        Expr::Ident(name) => {
+            return names
+                .labels
+                .get(name)
+                .map_or(Part::Unknown, |label| Part::Labels(vec![label]));
+        }
+        // Part of a list is a list of the same.
+        Expr::Slice { value, .. } => return labels_of(value, names, defs),
+        Expr::Field(of, name) => (of, Some(name.as_str())),
+        Expr::Index(of, key) => match &**key {
+            Expr::Str(name) => (of, Some(name.as_str())),
+            _ => (of, None),
+        },
+        _ => return Part::Unknown,
+    };
+    match labels_of(of, names, defs) {
+        Part::Labels(labels) => part_labels(&labels, name, defs),
+        _ => Part::Unknown,
+    }
+}
+
+/// The type of what a loop over `iterable` names, when its label says.
+fn element_label(iterable: &Expr, names: &Names, defs: &Types) -> Option<Label> {
+    let Part::Labels(labels) = labels_of(iterable, names, defs) else {
+        return None;
+    };
+    match part_labels(&labels, None, defs) {
+        Part::Labels(elements) => match elements.as_slice() {
+            [one] => Some((*one).clone()),
+            several => Some(Label::Union(several.iter().map(|l| (*l).clone()).collect())),
+        },
+        _ => None,
+    }
+}
+
+/// Every field `expr` reads from a value whose type is closed and does not
+/// name it (#241). An open type, and a value with no label, may be asked for
+/// anything: what is not there is null.
+fn check_reads(
+    expr: &Expr,
+    names: &Names,
+    current_handler: Option<&str>,
+    context: &mut CheckContext<'_>,
+    place: Option<Span>,
+) {
+    let read = match expr {
+        Expr::Field(of, name) => Some((of, name)),
+        Expr::Index(of, key) => match &**key {
+            Expr::Str(name) => Some((of, name)),
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some((of, name)) = read {
+        if let Part::Unnamed(closed) = labels_of(expr, names, context.defs) {
+            let at = place.and_then(|place| read_span(context.origin, place, name));
+            let spelled = spelled(of);
+            let found = unnamed_part(&spelled, name, &closed, current_handler, context, at);
+            context.diagnostics.push(found);
+        }
+    }
+    let mut inside = |expr: &Expr| check_reads(expr, names, current_handler, context, place);
+    match expr {
+        Expr::Object(literal) => {
+            for (key, value) in literal {
+                if let FieldKey::Computed(name) = key {
+                    inside(name);
+                }
+                inside(value);
+            }
+        }
+        Expr::Array(items) | Expr::Interpolated(items) => items.iter().for_each(inside),
+        Expr::Field(of, _) | Expr::LengthOf(of) | Expr::Unary(_, of) | Expr::Is(of, _) => {
+            inside(of)
+        }
+        Expr::Index(left, right) | Expr::Binary(left, _, right) => {
+            inside(left);
+            inside(right);
+        }
+        Expr::Slice { value, from, to } => {
+            inside(value);
+            inside(from);
+            inside(to);
+        }
+        Expr::SetAt { base, path, value } => {
+            inside(base);
+            path.iter().for_each(&mut inside);
+            inside(value);
+        }
+        Expr::Number(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null | Expr::Ident(_) => {}
+    }
+}
+
+/// A labelled name, or a part of one, as it is written.
+fn spelled(expr: &Expr) -> String {
+    match expr {
+        Expr::Ident(name) => name.clone(),
+        Expr::Field(of, name) => format!("{}.{name}", spelled(of)),
+        Expr::Index(of, key) => match &**key {
+            Expr::Str(name) => format!("{}.{name}", spelled(of)),
+            Expr::Number(n) => format!("{}[{n}]", spelled(of)),
+            Expr::Ident(name) => format!("{}[{name}]", spelled(of)),
+            _ => format!("{}[…]", spelled(of)),
+        },
+        _ => "…".to_string(),
+    }
+}
+
+/// Where `.name` is read, in the statement at `place`: the tree keeps no
+/// place for a part of an expression.
+fn read_span(origin: Option<&Origin>, place: Span, name: &str) -> Option<Span> {
+    let source: Vec<char> = origin?.source.chars().collect();
+    let end = (place.end as usize).min(source.len());
+    let text = source.get(place.start as usize..end)?;
+    let name: Vec<char> = name.chars().collect();
+    let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric() || *c == '_');
+    let at = (1..text.len()).find(|&i| {
+        matches!(text[i - 1], '.' | '"')
+            && text[i..].starts_with(&name)
+            && !word(text.get(i + name.len()))
+    });
+    let start = place.start + at.unwrap_or(0) as u32;
+    let length = at.map_or(0, |_| name.len() as u32);
+    Some(Span::new(start, start + length))
+}
+
+/// `spelled.name`, read or written where no type of `spelled` names it.
+fn unnamed_part(
+    spelled: &str,
+    name: &str,
+    closed: &[&Label],
+    current_handler: Option<&str>,
+    context: &CheckContext<'_>,
+    span: Option<Span>,
+) -> Diagnostic {
+    let types: Vec<String> = closed.iter().map(|label| label.spelling()).collect();
+    let expected = types.join(" ∪ ");
+    // A long type is not read in a sentence.
+    let shown = match expected.chars().count() {
+        0..=60 => format!("{expected}, which has no field '{name}'"),
+        _ => format!("a type that names its fields, and '{name}' is not one of them"),
+    };
+    let named = closed.iter().flat_map(|label| {
+        let fields = match context.defs.resolve(label) {
+            Label::Fields(fields) => fields.as_slice(),
+            _ => &[],
+        };
+        fields.iter().map(|(field, _)| field.as_str())
+    });
+    let suggestion = closest_name(name, named);
+    let near = match &suggestion {
+        Some(near) => format!(" (try '{near}')"),
+        None => String::new(),
+    };
+    Diagnostic {
+        code: "unknown-field",
+        severity: Severity::Error,
+        message: format!(
+            "'{spelled}' is {shown}{near} — add '{name}' to the type, or end the type with `…` if \
+             it may have more than it names"
+        ),
+        handler: current_handler.map(str::to_owned),
+        particle: None,
+        target: None,
+        field: Some(format!("{spelled}.{name}")),
+        expected: Some(expected),
+        actual: Some(name.to_string()),
+        suggestion,
+        span,
+        origin: context.origin.cloned(),
+        declared_at: None,
+        lacking: None,
+    }
 }
 
 /// The labels written on the fields of the object literals in `expr`, each
@@ -672,6 +923,7 @@ fn check_module_emit(
         span: at,
         origin: context.origin.cloned(),
         declared_at: None,
+        lacking: None,
     };
     let or_try = |suggestion: &Option<String>| match suggestion {
         Some(name) => format!(" (try '{name}')"),
@@ -692,52 +944,20 @@ fn check_module_emit(
     };
 
     let listed = |names: &[&str]| Some(names.join(", "));
-    let declared: Vec<&str> = handler
-        .fields
-        .iter()
-        .map(|field| field.wire_name.as_str())
-        .collect();
     let mut found = Vec::new();
     let mut labelled = Vec::new();
     for (name, value) in static_object_fields(particle).unwrap_or_default() {
         if name == "_class" {
             continue;
         }
-        match handler.fields.iter().find(|field| field.wire_name == name) {
-            Some(field) => {
-                // A label this compiler cannot read says nothing: the
-                // contract may be a newer one's.
-                let label = field.type_name.as_deref();
-                if let Some(Ok(label)) = label.map(crate::parser::parse_label) {
-                    labelled.push((label, value, name));
-                }
-            }
-            None if handler.other_fields => {}
-            None => {
-                let suggestion = closest_name(name, declared.iter().copied())
-                    // One field and one name for it: that is the one meant.
-                    .or_else(|| match declared.as_slice() {
-                        [only] => Some(only.to_string()),
-                        _ => None,
-                    });
-                // Nothing like it: what there is, instead.
-                let hint = match &suggestion {
-                    None if !declared.is_empty() => format!(" (it takes {})", declared.join(", ")),
-                    _ => or_try(&suggestion),
-                };
-                let message =
-                    format!("'{class_name}' of module '{module}' has no field '{name}'{hint}");
-                let expected = listed(&declared);
-                let field = Some(name);
-                found.push(report(
-                    "unknown-field",
-                    message,
-                    field,
-                    expected,
-                    suggestion,
-                    field_span(context.origin, span, name),
-                ));
-            }
+        // A field the contract does not name is not looked at by the module,
+        // and may be there for whoever else is sent the same. A label this
+        // compiler cannot read says nothing: the contract may be a newer
+        // one's.
+        let asked = handler.fields.iter().find(|field| field.wire_name == name);
+        let label = asked.and_then(|field| field.type_name.as_deref());
+        if let Some(Ok(label)) = label.map(crate::parser::parse_label) {
+            labelled.push((label, value, name));
         }
     }
     if let (Some(EmitResult::Fields(asked)), Some(class), Some(answered)) =
@@ -774,15 +994,27 @@ fn check_module_emit(
         }
     }
     context.diagnostics.extend(found);
+    if let Some(given) = whole_literal(particle) {
+        let asked = handler.fields.iter().filter_map(|field| {
+            let label = crate::parser::parse_label(field.type_name.as_deref()?).ok()?;
+            Some((field.wire_name.as_str(), label, None))
+        });
+        let taker = format!("'{class_name}' of module '{module}'");
+        let place = (current_handler, span);
+        check_missing(&taker, (class_name, alias), asked, &given, place, context);
+    }
     for (label, value, name) in labelled {
         let before = context.diagnostics.len();
         let named = Some(name);
         let at = field_span(context.origin, span, name);
         check_value_against_annotation(&label, value, types, current_handler, context, named, at);
         for mismatch in &mut context.diagnostics[before..] {
-            mismatch.message = format!("'{class_name}' of module '{module}': {}", mismatch.message);
+            // The module's label is not the program's to widen.
+            let said = mismatch.message.split(" — ").next().unwrap_or_default();
+            mismatch.message = format!("'{class_name}' of module '{module}': {said}");
             mismatch.particle = Some(class_name.to_owned());
             mismatch.target = Some(alias.to_string());
+            mismatch.lacking = None;
         }
     }
 }
@@ -812,6 +1044,7 @@ fn check_emit(
             span,
             origin: context.origin.cloned(),
             declared_at: None,
+            lacking: None,
         });
         return;
     }
@@ -839,6 +1072,7 @@ fn check_emit(
             span,
             origin: context.origin.cloned(),
             declared_at: None,
+            lacking: None,
         });
         return;
     };
@@ -856,34 +1090,8 @@ fn check_emit(
             continue;
         }
         let Some(field) = declared.get(field_name) else {
-            let suggestion = closest_name(field_name, declared.keys().copied());
-            let expected = fields
-                .iter()
-                .map(|field| field.field.as_str())
-                .collect::<Vec<_>>()
-                .join(", ");
-            context.diagnostics.push(Diagnostic {
-                code: "unknown-field",
-                severity: Severity::Error,
-                message: match &suggestion {
-                    Some(name) => format!(
-                        "handler '{class_name}' does not declare field '{field_name}' (try '{name}')"
-                    ),
-                    None => format!(
-                        "handler '{class_name}' does not declare field '{field_name}'"
-                    ),
-                },
-                handler: current_handler.map(str::to_owned),
-                particle: Some(class_name.to_owned()),
-                target: Some("this".to_string()),
-                field: Some(field_name.to_owned()),
-                expected: Some(expected),
-                actual: Some(field_name.to_owned()),
-                suggestion,
-                span: field_span(context.origin, span, field_name),
-                origin: context.origin.cloned(),
-                declared_at: None,
-            });
+            // The handler's type is open: a particle may carry more than it
+            // names, for another that is sent the same.
             continue;
         };
         if let Some(annotation) = &field.annotation {
@@ -900,14 +1108,98 @@ fn check_emit(
             );
             for mismatch in &mut context.diagnostics[before..] {
                 mismatch.declared_at = field.span.zip(declared_in.cloned());
+                if let Some(lacking) = &mut mismatch.lacking {
+                    if lacking.place == Place::Here {
+                        let field = field_name.to_string();
+                        lacking.place = Place::Field(class_name.to_string(), field);
+                    }
+                }
             }
         }
     }
 
-    // A field the emit leaves out arrives as null, and null fits every label
-    // (ticket 122) — so a labelled field is not a required one. With every
-    // field labelled to the leaf, requiring them would turn every optional
-    // field in the apps into an error.
+    if let Some(given) = whole_literal(particle) {
+        let asked = fields.iter().map(|field| {
+            let label = field.annotation.clone();
+            let label = label.unwrap_or_else(|| Label::Named("Any".to_string()));
+            (
+                field.field.as_str(),
+                label,
+                field.span.zip(declared_in.cloned()),
+            )
+        });
+        let taker = format!("handler '{class_name}'");
+        let place = (current_handler, span);
+        check_missing(&taker, (class_name, "this"), asked, &given, place, context);
+    }
+}
+
+/// The fields of an object written out whole: none of its keys is computed,
+/// so what is not there is missing.
+fn whole_literal(particle: &Expr) -> Option<Vec<(&str, &Expr)>> {
+    let Expr::Object(fields) = particle else {
+        return None;
+    };
+    fields
+        .iter()
+        .map(|(key, value)| Some((key.as_literal()?, value)))
+        .collect()
+}
+
+/// What `taker` asks for with a label and an emit does not give. A field that
+/// is there and null is as good as missing, and is said by the check of what
+/// each field is given.
+fn check_missing<'a>(
+    taker: &str,
+    (class_name, target): (&str, &str),
+    asked: impl Iterator<Item = (&'a str, Label, Option<(Span, Origin)>)>,
+    given: &[(&str, &Expr)],
+    (current_handler, span): (Option<&str>, Option<Span>),
+    context: &mut CheckContext<'_>,
+) {
+    let asked: Vec<_> = asked.collect();
+    for (name, label, declared_at) in &asked {
+        let written = given.iter().any(|(field, _)| field == name);
+        if written || context.defs.admits_null(label) {
+            continue;
+        }
+        // A field it does carry and nobody asks for, spelt nearly the same.
+        let others = given.iter().map(|(field, _)| *field).filter(|field| {
+            *field != "_class" && !asked.iter().any(|(asked, _, _)| asked == field)
+        });
+        let suggestion = closest_name(name, others);
+        let misspelt = suggestion.is_some();
+        let expected = label.spelling();
+        let hint = match &suggestion {
+            Some(near) => format!(" — the emit gives '{near}': is that the one meant?"),
+            // A module's label is not the program's to widen.
+            None if declared_at.is_none() => String::new(),
+            None => {
+                format!(" — give it, or label it `{expected} ∪ Null` there if it may be left out")
+            }
+        };
+        context.diagnostics.push(Diagnostic {
+            code: "missing-field",
+            severity: Severity::Error,
+            message: format!(
+                "{taker} takes '{name}' ∈ {expected}, and this emit does not give it{hint}"
+            ),
+            handler: current_handler.map(str::to_owned),
+            particle: Some(class_name.to_owned()),
+            target: Some(target.to_string()),
+            field: Some(name.to_string()),
+            expected: Some(expected),
+            actual: None,
+            suggestion,
+            span,
+            origin: context.origin.cloned(),
+            declared_at: declared_at.clone(),
+            lacking: (declared_at.is_some() && !misspelt).then(|| Lacking {
+                place: Place::Field(class_name.to_owned(), name.to_string()),
+                steps: Vec::new(),
+            }),
+        });
+    }
 }
 
 /// Where an emit's particle gives `name`, from the name to the end of its
@@ -979,6 +1271,7 @@ fn check_return(
         span,
         origin: context.origin.cloned(),
         declared_at: None,
+        lacking: None,
     });
 }
 
@@ -1003,10 +1296,17 @@ fn check_value_against_annotation(
     };
     let expected = mismatch.expected;
     let actual_name = mismatch.actual;
-    let message = if mismatch.unnamed {
-        unnamed_field(&at, &expected)
-    } else {
-        format!("{at} expects {expected}, but the statically known value is {actual_name}")
+    let message = match mismatch.how {
+        How::Unnamed => unnamed_field(&at, &expected),
+        How::Missing => format!(
+            "{at} is missing, and its label says {expected} — give it, or write `{} ∪ Null` \
+             where the label is for one that may be left out",
+            expected
+        ),
+        How::Wrong => {
+            let way = way_out(&expected, &actual_name);
+            format!("{at} expects {expected}, but the statically known value is {actual_name}{way}")
+        }
     };
     context.diagnostics.push(Diagnostic {
         code: "type-mismatch",
@@ -1022,11 +1322,55 @@ fn check_value_against_annotation(
         span,
         origin: context.origin.cloned(),
         declared_at: None,
+        lacking: mismatch.null.map(|(within, steps)| Lacking {
+            place: within.map_or(Place::Here, Place::Type),
+            steps,
+        }),
     });
 }
 
+/// The label to write where a value of both types is meant.
+fn way_out(expected: &str, actual: &str) -> String {
+    let known = matches!(crate::parser::parse_label(actual), Ok(Label::Value(_)))
+        || ValueKind::parse(actual).is_some();
+    // Any other name is the class of a particle.
+    let actual = if known { actual } else { "Particle" };
+    match expected.chars().count() {
+        0..=60 => format!(" — if it may be that too, label it `{expected} ∪ {actual}`"),
+        _ => format!(" — if it may be that too, add `∪ {actual}` to its label"),
+    }
+}
+
 fn unnamed_field(at: &str, expected: &str) -> String {
-    format!("{at} is not in its label {expected} — a label names every field, to the last one")
+    format!(
+        "{at} is not in its label {expected} — a label names every field: add it there, or end \
+         the label with `…` if there may be more"
+    )
+}
+
+/// A label that does not admit null and was given it: where the label it is
+/// part of is written, and the way in from there.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Lacking {
+    pub place: Place,
+    pub steps: Vec<Step>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Place {
+    /// `type Name = …`.
+    Type(String),
+    /// A handler's field.
+    Field(String, String),
+    /// Beside the value that was checked: an assignment's label.
+    Here,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Step {
+    Field(String),
+    /// What follows `Array of` or `Object of`.
+    Element,
 }
 
 /// Where a statically known value does not fit a label, and how.
@@ -1034,15 +1378,27 @@ struct Mismatch {
     path: String,
     expected: String,
     actual: String,
-    /// A field the label does not name at all, rather than one of the wrong
-    /// kind; `expected` is then the label it is missing from.
-    unnamed: bool,
+    how: How,
+    /// Set when null is what is wrong: the type it is in, and the way there.
+    null: Option<(Option<String>, Vec<Step>)>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum How {
+    /// A value that is not in the label.
+    Wrong,
+    /// A field the label does not name; `expected` is the label it is
+    /// missing from.
+    Unnamed,
+    /// A field the label names and the value lacks; `expected` is what it
+    /// should hold.
+    Missing,
 }
 
 /// Checks `value` against `label` as far as it is known here: a literal is
 /// walked into — every field of an object literal, every element of a list
-/// literal — anything else only by its type. null fits every label (ticket
-/// 122), and `Any` fits everything. A `type`'s name stands for its label
+/// literal — anything else only by its type. null is in `Null` and `Any`
+/// only, and a field left out is one that holds null. A `type`'s name stands for its label
 /// (`defs`); `depth` stops a type that is only itself (`type A = B`,
 /// `type B = A`) from being followed for ever.
 fn label_mismatch(
@@ -1056,19 +1412,23 @@ fn label_mismatch(
         return None;
     }
     let actual = static_type(value, types)?;
-    if matches!(actual, StaticType::Kind(ValueKind::Null)) {
-        return None;
-    }
     let wrong = |expected: String| {
         Some(Mismatch {
             path: String::new(),
             expected,
             actual: actual.name(),
-            unnamed: false,
+            how: How::Wrong,
+            null: matches!(actual, StaticType::Kind(ValueKind::Null)).then(|| (None, Vec::new())),
         })
     };
-    let inside = |path: String, found: Mismatch| Mismatch {
+    let inside = |path: String, step: Step, found: Mismatch| Mismatch {
         path: format!("{path}{}", found.path),
+        null: found.null.map(|(within, mut steps)| {
+            if within.is_none() {
+                steps.insert(0, step);
+            }
+            (within, steps)
+        }),
         ..found
     };
     let fits = |label: &Label, value: &Expr| label_mismatch(label, value, types, defs, depth + 1);
@@ -1090,11 +1450,14 @@ fn label_mismatch(
                 return fits(def, value).map(|found| Mismatch {
                     // Said in the type's own name when the whole value is
                     // the wrong one; the inner label when a part is.
-                    expected: if found.path.is_empty() && !found.unnamed {
+                    expected: if found.path.is_empty() && found.how == How::Wrong {
                         name.clone()
                     } else {
                         found.expected
                     },
+                    null: found
+                        .null
+                        .map(|(within, steps)| (within.or_else(|| Some(name.clone())), steps)),
                     ..found
                 });
             }
@@ -1114,17 +1477,25 @@ fn label_mismatch(
             let Expr::Object(literal) = value else {
                 return None;
             };
-            // A label naming `_class` is about particles; an object literal
-            // without one is not one.
-            let has_class = literal
+            // A field that is null is one left out, unless its label admits
+            // null. Nothing is missing for certain where a name is computed.
+            let written = |name: &str| {
+                let found = literal
+                    .iter()
+                    .find(|(key, _)| key.as_literal() == Some(name));
+                found.is_some_and(|(_, value)| !matches!(value, Expr::Null))
+            };
+            let computed = literal.iter().any(|(key, _)| key.as_literal().is_none());
+            let missing = fields
                 .iter()
-                .any(|(key, _)| matches!(key, FieldKey::Literal(name) if name == "_class"));
-            if !has_class && fields.iter().any(|(field, _)| field == "_class") {
+                .find(|(field, label)| !computed && !written(field) && !defs.admits_null(label));
+            if let Some((field, field_label)) = missing {
                 return Some(Mismatch {
-                    path: String::new(),
-                    expected: label.spelling(),
-                    actual: "an object with no `_class`".to_string(),
-                    unnamed: false,
+                    path: format!(".{field}"),
+                    expected: field_label.spelling(),
+                    actual: "missing".to_string(),
+                    how: How::Missing,
+                    null: Some((None, vec![Step::Field(field.clone())])),
                 });
             }
             for (key, field_value) in literal {
@@ -1134,7 +1505,8 @@ fn label_mismatch(
                 match fields.iter().find(|(field, _)| field == name) {
                     Some((_, field_label)) => {
                         if let Some(found) = fits(field_label, field_value) {
-                            return Some(inside(format!(".{name}"), found));
+                            let step = Step::Field(name.to_string());
+                            return Some(inside(format!(".{name}"), step, found));
                         }
                     }
                     // A particle's class is not one of the fields a closed
@@ -1145,7 +1517,8 @@ fn label_mismatch(
                             path: format!(".{name}"),
                             expected: label.spelling(),
                             actual: "a field".to_string(),
-                            unnamed: true,
+                            how: How::Unnamed,
+                            null: None,
                         })
                     }
                 }
@@ -1160,7 +1533,7 @@ fn label_mismatch(
                 return None;
             };
             items.iter().enumerate().find_map(|(i, item)| {
-                fits(element, item).map(|found| inside(format!("[{i}]"), found))
+                fits(element, item).map(|found| inside(format!("[{i}]"), Step::Element, found))
             })
         }
         Label::ObjectOf(element) => {
@@ -1175,7 +1548,7 @@ fn label_mismatch(
                     FieldKey::Literal(name) => format!(".{name}"),
                     FieldKey::Computed(_) => "[…]".to_string(),
                 };
-                fits(element, item).map(|found| inside(name, found))
+                fits(element, item).map(|found| inside(name, Step::Element, found))
             })
         }
         Label::Union(members) => {
@@ -1430,7 +1803,9 @@ where
         .filter_map(|candidate| {
             let distance = edit_distance(needle, candidate);
             let limit = (needle.chars().count() / 3).max(2);
-            (distance <= limit).then_some((distance, candidate))
+            // With every letter changed it is another word, not a near one.
+            let some_kept = distance < needle.chars().count().max(candidate.chars().count());
+            (distance <= limit && some_kept).then_some((distance, candidate))
         })
         .min_by(|(left_distance, left_name), (right_distance, right_name)| {
             left_distance
@@ -1513,8 +1888,15 @@ mod tests {
     }
 
     #[test]
-    fn null_fits_every_label_and_any_fits_everything() {
+    fn null_fits_only_a_label_that_says_so() {
         let source = "count ∈ Number = null\nfish ∈ { x ∈ Number, y ∈ Number } = { x = null, y = 2 }\nreading ∈ Any = \"on\"\nreading = 5\nboxes ∈ Array of { w ∈ Number } = [null, { w = 1 }]\n";
+        let diagnostics = check_handlers(&parse(source));
+        let messages: Vec<&str> = diagnostics.iter().map(|d| d.message.as_str()).collect();
+        assert_eq!(diagnostics.len(), 3, "{messages:?}");
+        assert!(messages[0].contains("'count'"), "{}", messages[0]);
+        assert!(messages[1].contains("'fish.x'"), "{}", messages[1]);
+        assert!(messages[2].contains("'boxes[0]'"), "{}", messages[2]);
+        let source = "count ∈ Number ∪ Null = null\nfish ∈ { x ∈ Number ∪ Null, y ∈ Number } = { y = 2 }\nreading ∈ Any = null\nboxes ∈ Array of ({ w ∈ Number } ∪ Null) = [null, { w = 1 }]\n";
         let diagnostics = check_handlers(&parse(source));
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }
@@ -1592,38 +1974,48 @@ mod tests {
     #[test]
     fn checks_handler_fields_and_suggests_typos() {
         let source =
-            "Grade { score ∈ Number } =>\n    return Ack {}\n\nemit Grade { score = \"bad\", scoer = 1 } to this\n";
-        let program = parse(source);
-        let diagnostics = check_handlers(&program);
-        assert_eq!(diagnostics.len(), 2);
+            "Grade { score ∈ Number } =>\n    return Ack {}\n\nemit Grade { score = \"bad\", by = 1 } to this\nemit Grade { scoer = 1 } to this\n";
+        let diagnostics = check_handlers(&parse(source));
+        assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
         assert_eq!(diagnostics[0].code, "type-mismatch");
         // With no text to look for the field in, all of the emit.
-        let emit = "emit Grade { score = \"bad\", scoer = 1 } to this";
-        let end = source.trim_end().chars().count();
+        let place = |emit: &str| {
+            let start = source[..source.find(emit).unwrap()].chars().count();
+            Some(Span::new(
+                start as u32,
+                (start + emit.chars().count()) as u32,
+            ))
+        };
         assert_eq!(
             diagnostics[0].span,
-            Some(Span::new((end - emit.chars().count()) as u32, end as u32))
+            place("emit Grade { score = \"bad\", by = 1 } to this")
         );
-        assert_eq!(diagnostics[1].code, "unknown-field");
-        assert_eq!(diagnostics[1].suggestion.as_deref(), Some("score"));
-        let emit_start = source
-            .find("emit")
-            .map(|byte_offset| source[..byte_offset].chars().count())
-            .unwrap() as u32;
-        let emit_end = source.trim_end().chars().count() as u32;
+        // A field too many is nobody's mistake; one missing may be the other
+        // one's name.
+        assert_eq!(diagnostics[1].code, "missing-field");
+        assert_eq!(diagnostics[1].suggestion.as_deref(), Some("scoer"));
         assert_eq!(
             diagnostics[1].span,
-            Some(crate::ast::Span {
-                start: emit_start,
-                end: emit_end,
-            })
+            place("emit Grade { scoer = 1 } to this")
         );
     }
 
+    /// A field list says what arrives (#244): a labelled field is there
+    /// unless its label admits null.
     #[test]
-    fn a_field_left_out_is_null_and_null_fits_its_label() {
+    fn a_labelled_field_left_out_is_reported() {
         let source = "Grade { score ∈ Number } =>\n    return Ack {}\n\nemit Grade {} to this\n";
-        assert!(check_handlers(&parse(source)).is_empty());
+        let diagnostics = check_handlers(&parse(source));
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert_eq!(diagnostics[0].code, "missing-field");
+        for source in [
+            "Grade { score } =>\n    return Ack {}\n\nemit Grade {} to this\n",
+            "Grade { score ∈ Number ∪ Null } =>\n    return Ack {}\n\nemit Grade {} to this\n",
+            "Grade { score ∈ Number } =>\n    return Ack {}\n\nemit Grade { score = 1, by = 2 } to this\n",
+        ] {
+            let diagnostics = check_handlers(&parse(source));
+            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        }
     }
 
     #[test]
@@ -1688,7 +2080,6 @@ if n = 5
                 ("who = 5".to_string(), who.clone()),
                 ("who = n".to_string(), who.clone()),
                 ("times = { who = \"}\" }".to_string(), times),
-                ("whom = \"é\"".to_string(), None),
                 ("who = [\n            1\n        ]".to_string(), who),
             ]
         );

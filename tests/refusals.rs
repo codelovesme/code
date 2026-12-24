@@ -138,10 +138,9 @@ A { z } => return Answer { v = z.valu }
         ("shadowed-name", 16, 6),
         ("duplicate-handler", 18, 1),
         // Only what line 15 looks like once `value` is taken for the first.
-        ("type-change", 7, 5),
+        ("type-change", 15, 1),
     ];
-    let mut found = checked(&dir);
-    found.retain(|(code, ..)| code != "unknown-field");
+    let found = checked(&dir);
     assert_eq!(
         found
             .iter()

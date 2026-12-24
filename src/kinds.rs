@@ -17,13 +17,16 @@
 //! Two bindings of one name in one function are classed together, which can
 //! only ever leave one boxed that need not be. A name is left out entirely
 //! when something other than an assignment binds it (a loop variable, a
-//! handler field, a `get`, a link), and where it could be the same binding
+//! handler field that no label makes a number, a `get`, a link), and where it could be the same binding
 //! as one in another function: a top-level name any handler mentions, and a
 //! handler's name that is also a top-level one.
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{BinOp, EmitResult, EmitTarget, Expr, FieldKey, LoopOver, Program, Stmt, UnOp};
+use crate::ast::{
+    BinOp, EmitResult, EmitTarget, Expr, FieldKey, Label, LoopOver, Program, Stmt, UnOp, ValueKind,
+};
+use crate::types::Types;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -59,7 +62,11 @@ pub(crate) fn of_program(program: &Program) -> Kinds {
 /// fails with the words it always did. This trusts `infer.rs` the way
 /// `verify.rs` does: a program whose list holds a number and a text is
 /// refused before it is built.
+///
+/// A handler's field labelled `Number` counts like an assignment of one: what
+/// comes in is held to its label before the body runs (#244), on every path.
 pub(crate) fn of_program_reading(program: &Program, checked: &HashSet<usize>) -> Kinds {
+    let types = Types::of(program);
     let mut top = Function::default();
     let mut handlers = Vec::new();
     top.collect(&program.statements, &mut handlers);
@@ -67,7 +74,20 @@ pub(crate) fn of_program_reading(program: &Program, checked: &HashSet<usize>) ->
     // Names a handler mentions, read or written: any of them may be the
     // top level's own binding.
     let mut mentioned = HashSet::new();
-    for (_, function) in &handlers {
+    for (_, function) in &mut handlers {
+        for (name, label) in std::mem::take(&mut function.labelled) {
+            let kind = match types.kind_of(label) {
+                Some(ValueKind::Number) => Kind::Number,
+                Some(ValueKind::Boolean) => Kind::Boolean,
+                _ => {
+                    function.bind(name);
+                    continue;
+                }
+            };
+            function.mentioned.insert(name.to_string());
+            function.whole.insert(name.to_string());
+            function.fields.insert(name.to_string(), kind);
+        }
         mentioned.extend(function.mentioned.iter().cloned());
     }
     let top_names: HashSet<String> = top
@@ -101,6 +121,10 @@ pub(crate) fn of_program_reading(program: &Program, checked: &HashSet<usize>) ->
 struct Function<'p> {
     /// Every assignment, in order: the name and the value.
     assigned: Vec<(String, &'p Expr)>,
+    /// A handler's fields whose label admits only numbers, or only booleans.
+    fields: HashMap<String, Kind>,
+    /// A handler's labelled fields, until `fields` or `bound` has them.
+    labelled: Vec<(&'p str, &'p Label)>,
     /// Names bound some other way, or used where a module is expected.
     bound: HashSet<String>,
     /// Every name read or written — what another function could share.
@@ -192,7 +216,10 @@ impl<'p> Function<'p> {
                 } => {
                     let mut handler = Function::default();
                     for field in fields {
-                        handler.bind(&field.name);
+                        match &field.annotation {
+                            Some(label) => handler.labelled.push((&field.name, label)),
+                            None => handler.bind(&field.name),
+                        }
                     }
                     handler.collect(body, handlers);
                     handlers.push((class_name.clone(), handler));
@@ -286,6 +313,9 @@ impl<'p> Function<'p> {
                 .assigned
                 .iter()
                 .map(|(name, _)| name.as_str())
+                .chain(self.fields.keys().map(String::as_str))
+                // A field is what its label says to begin with.
+                .filter(|name| self.fields.get(*name).is_none_or(|is| *is == kind))
                 .filter(|name| !excluded.contains(*name) && !self.bound.contains(*name))
                 .collect();
             loop {
@@ -387,6 +417,22 @@ mod tests {
             Some(&Kind::Number),
             "`-` only ever answers a number"
         );
+    }
+
+    #[test]
+    fn a_field_is_a_number_when_its_label_says_so() {
+        let k = kinds(
+            "Move { x ∈ Number, on ∈ Boolean, y, z ∈ Number ∪ Null, n ∈ Number, m ∈ Number } =>\n    \
+             x = x + 1\n    n = y\n    far = x + m\n    return Moved { x = x }\n",
+        );
+        let named = &k.handlers["Move"];
+        for name in ["x", "m", "far"] {
+            assert_eq!(named.get(name), Some(&Kind::Number), "{name}");
+        }
+        assert_eq!(named.get("on"), Some(&Kind::Boolean));
+        for name in ["y", "z", "n"] {
+            assert_eq!(named.get(name), None, "{name}");
+        }
     }
 
     #[test]

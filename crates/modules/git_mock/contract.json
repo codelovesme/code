@@ -5,7 +5,7 @@
       "name": "Config",
       "fields": [
         {"wire_name": "repo_path", "type": "String"},
-        {"wire_name": "branch", "type": "String"}
+        {"wire_name": "branch", "type": "String ∪ Null"}
       ],
       "result_class": "ConfigResult",
       "result_fields": [
@@ -36,7 +36,7 @@
     {
       "name": "Init",
       "fields": [
-        {"wire_name": "path", "type": "String"}
+        {"wire_name": "path", "type": "String ∪ Null"}
       ],
       "result_class": "InitResult",
       "result_fields": [
@@ -47,7 +47,7 @@
       "name": "Clone",
       "fields": [
         {"wire_name": "url", "type": "String"},
-        {"wire_name": "path", "type": "String"}
+        {"wire_name": "path", "type": "String ∪ Null"}
       ],
       "result_class": "CloneResult",
       "result_fields": [
@@ -57,7 +57,7 @@
     {
       "name": "Add",
       "fields": [
-        {"wire_name": "pattern", "type": "String"}
+        {"wire_name": "pattern", "type": "String ∪ Null"}
       ],
       "result_class": "AddResult",
       "result_fields": [
@@ -68,9 +68,9 @@
       "name": "Commit",
       "fields": [
         {"wire_name": "message", "type": "String"},
-        {"wire_name": "author_name", "type": "String"},
-        {"wire_name": "author_email", "type": "String"},
-        {"wire_name": "allow_empty", "type": "Boolean"}
+        {"wire_name": "author_name", "type": "String ∪ Null"},
+        {"wire_name": "author_email", "type": "String ∪ Null"},
+        {"wire_name": "allow_empty", "type": "Boolean ∪ Null"}
       ],
       "result_class": "CommitResult",
       "result_fields": [
@@ -81,8 +81,8 @@
     {
       "name": "Push",
       "fields": [
-        {"wire_name": "remote", "type": "String"},
-        {"wire_name": "branch", "type": "String"}
+        {"wire_name": "remote", "type": "String ∪ Null"},
+        {"wire_name": "branch", "type": "String ∪ Null"}
       ],
       "result_class": "PushResult",
       "result_fields": [
@@ -94,7 +94,7 @@
     {
       "name": "SetRemote",
       "fields": [
-        {"wire_name": "name", "type": "String"},
+        {"wire_name": "name", "type": "String ∪ Null"},
         {"wire_name": "url", "type": "String"}
       ],
       "result_class": "SetRemoteResult",

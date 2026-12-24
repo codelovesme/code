@@ -17,8 +17,8 @@ use inkwell::OptimizationLevel;
 use inkwell::{FloatPredicate, IntPredicate};
 
 use crate::ast::{
-    BinOp, Body, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, LoopOver, NativeFormat,
-    ObjectLiteral, Program, Stmt, UnOp,
+    BinOp, Body, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, Label, LoopOver,
+    NativeFormat, ObjectLiteral, Program, Stmt, UnOp,
 };
 use crate::interpreter::MOST_LIVE;
 
@@ -860,6 +860,11 @@ pub(crate) fn compile_to_object_traced(
         i32_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
         None,
     );
+    let fn_handler_takes = module.add_function(
+        "code_handler_takes",
+        i32_ty.fn_type(&[i8_ptr_ty.into(); 5], false),
+        None,
+    );
     let fn_bool_value = module.add_function(
         "code_bool_value",
         i32_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
@@ -1117,6 +1122,8 @@ pub(crate) fn compile_to_object_traced(
         fn_is_particle,
         fn_class_hash,
         fn_is_type,
+        fn_handler_takes,
+        entries: crate::entry::Entries::of(program),
         types: Default::default(),
         type_nodes: HashMap::new(),
         fn_bool_value,
@@ -1552,6 +1559,10 @@ struct Gen<'a, 'm> {
     fn_class_hash: FunctionValue<'a>,
     /// `code_is_type`: `∈` a declared type or a label (ticket 123).
     fn_is_type: FunctionValue<'a>,
+    /// Whether a value given for a handler's labelled field is in its label.
+    fn_handler_takes: FunctionValue<'a>,
+    /// What each handler's labels ask, and what emits are sure to give.
+    entries: crate::entry::Entries,
     /// The program's `type`s.
     types: crate::types::Types,
     /// Each declared type's node (`type_node`), so a type that contains
@@ -2460,6 +2471,22 @@ impl<'a, 'm> Gen<'a, 'm> {
                     .expect("one parameter per field")
                     .into_pointer_value();
                 self.record_slot(slot, 1);
+                // A number or a boolean by its label, which it was held to on
+                // the way in, lives in a register like any other (`kinds.rs`).
+                let slot = match self.scalar_names.get(&entry.name).copied() {
+                    Some(kind) => {
+                        let plain: inkwell::values::BasicValueEnum = match kind {
+                            crate::kinds::Kind::Number => self.load_number(slot)?.into(),
+                            crate::kinds::Kind::Boolean => self.load_flag(slot)?.into(),
+                        };
+                        let own = self.alloc_scalar(kind)?;
+                        self.builder
+                            .build_store(own, plain)
+                            .map_err(|e| e.to_string())?;
+                        own
+                    }
+                    None => slot,
+                };
                 self.bind(&entry.name, slot);
             }
 
@@ -2612,14 +2639,16 @@ impl<'a, 'm> Gen<'a, 'm> {
                 self.copy_value(own, found)?;
                 args.push(own.into());
             }
-            let answered = self
-                .builder
-                .build_call(function, &args, "")
-                .map_err(|e| e.to_string())?
-                .try_as_basic_value()
-                .left()
-                .expect("a direct entry answers i32")
-                .into_int_value();
+            let asked = self.entries.asked.get(class_name).cloned();
+            let given: Vec<(PointerValue<'a>, Label, String)> = asked
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(at, label)| {
+                    let slot = self.slot_at(field_buf, at as u64, "field")?;
+                    Ok((slot, label, fields[at].field.clone()))
+                })
+                .collect::<Result<_, String>>()?;
+            let answered = self.call_taken(class_name, function, &args, wrapper_out, &given)?;
             // Whatever the handler did not take (it returned before taking
             // its fields, when it found itself too deep).
             for at in 0..fields.len() as u64 {
@@ -2644,6 +2673,102 @@ impl<'a, 'm> Gen<'a, 'm> {
             self.builder.position_at_end(block);
         }
         result
+    }
+
+    /// Calls a handler's direct entry once each of `given` — what is given
+    /// for a labelled field, the label, the field — is found to be in its
+    /// label. When one is not, `out` holds the Exception that says so, the
+    /// handler does not run, and the answer is the 0 of "whole, in `out`".
+    fn call_taken(
+        &mut self,
+        class: &str,
+        function: FunctionValue<'a>,
+        args: &[inkwell::values::BasicMetadataValueEnum<'a>],
+        out: PointerValue<'a>,
+        given: &[(PointerValue<'a>, Label, String)],
+    ) -> Result<IntValue<'a>, String> {
+        let here = self.builder.get_insert_block().expect("in a block");
+        let within = here.get_parent().expect("a block is in a function");
+        let done = self.context.append_basic_block(within, "handled");
+        let mut refused = Vec::new();
+        for (slot, label, field) in given {
+            let look = self.context.append_basic_block(within, "look");
+            let taken = self.context.append_basic_block(within, "taken");
+            // One of the six types is a look at the tag.
+            match crate::entry::Entries::kinds(label, &self.types) {
+                Some(kinds) => {
+                    let mut is = self.context.bool_type().const_zero();
+                    for kind in kinds {
+                        let has = self.has_tag(*slot, kind.tag())?;
+                        is = self
+                            .builder
+                            .build_or(is, has, "istaken")
+                            .map_err(|e| e.to_string())?;
+                    }
+                    self.builder
+                        .build_conditional_branch(is, taken, look)
+                        .map_err(|e| e.to_string())?;
+                }
+                None => {
+                    self.builder
+                        .build_unconditional_branch(look)
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+            self.builder.position_at_end(look);
+            let node = self.type_node(label);
+            let handler = self.global_str(class, "handlername")?;
+            let asks = self.global_str(&crate::entry::asks(class, field, label), "asks")?;
+            let takes = self
+                .builder
+                .build_call(
+                    self.fn_handler_takes,
+                    &[
+                        out.into(),
+                        (*slot).into(),
+                        node.into(),
+                        handler.into(),
+                        asks.into(),
+                    ],
+                    "takes",
+                )
+                .map_err(|e| e.to_string())?
+                .try_as_basic_value()
+                .left()
+                .expect("code_handler_takes returns i32")
+                .into_int_value();
+            let takes = self
+                .builder
+                .build_int_compare(IntPredicate::NE, takes, self.i32_ty.const_zero(), "takes")
+                .map_err(|e| e.to_string())?;
+            self.builder
+                .build_conditional_branch(takes, taken, done)
+                .map_err(|e| e.to_string())?;
+            refused.push(look);
+            self.builder.position_at_end(taken);
+        }
+        let answered = self
+            .builder
+            .build_call(function, args, "")
+            .map_err(|e| e.to_string())?
+            .try_as_basic_value()
+            .left()
+            .expect("a direct entry answers i32")
+            .into_int_value();
+        let from = self.builder.get_insert_block().expect("in a block");
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        let phi = self
+            .builder
+            .build_phi(self.i32_ty, "answered")
+            .map_err(|e| e.to_string())?;
+        phi.add_incoming(&[(&answered, from)]);
+        for block in refused {
+            phi.add_incoming(&[(&self.i32_ty.const_zero(), block)]);
+        }
+        Ok(phi.as_basic_value().into_int_value())
     }
 
     /// `return <particle>` — check, store, and branch to the frame's exit.
@@ -4709,14 +4834,26 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
             args.push(slot.into());
         }
-        let answered = self
-            .builder
-            .build_call(function, &args, "")
-            .map_err(|e| e.to_string())?
-            .try_as_basic_value()
-            .left()
-            .expect("a direct entry answers i32")
-            .into_int_value();
+        // What this emit is not sure to give of what the handler asks.
+        let sure = self.entries.given.get(&(particle as *const Expr as usize));
+        let unsure: Vec<(usize, Label)> = self
+            .entries
+            .asked
+            .get(class)
+            .into_iter()
+            .flatten()
+            .filter(|(at, _)| !sure.is_some_and(|sure| sure.contains(at)))
+            .cloned()
+            .collect();
+        let given: Vec<(PointerValue<'a>, Label, String)> = unsure
+            .into_iter()
+            .map(|(at, label)| {
+                let buf = args_buf.expect("a buffer when there are fields");
+                let slot = self.slot_at(buf, at as u64, "emitarg")?;
+                Ok((slot, label, params[at].clone()))
+            })
+            .collect::<Result<_, String>>()?;
+        let answered = self.call_taken(class, function, &args, temp, &given)?;
         if let Some(buf) = args_buf {
             self.settle_temp(buf, params.len() as u64)?;
         }

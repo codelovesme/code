@@ -5,8 +5,8 @@
       "name": "Load",
       "fields": [
         {"wire_name": "source", "type": "String"},
-        {"wire_name": "name", "type": "String"},
-        {"wire_name": "host", "type": "Boolean"}
+        {"wire_name": "name", "type": "String ∪ Null"},
+        {"wire_name": "host", "type": "Boolean ∪ Null"}
       ],
       "result_class": "Loaded",
       "result_fields": [
@@ -19,8 +19,8 @@
       "name": "Check",
       "fields": [
         {"wire_name": "source", "type": "String"},
-        {"wire_name": "name", "type": "String"},
-        {"wire_name": "host", "type": "Boolean"}
+        {"wire_name": "name", "type": "String ∪ Null"},
+        {"wire_name": "host", "type": "Boolean ∪ Null"}
       ],
       "result_class": "Checked",
       "result_fields": [
@@ -38,9 +38,9 @@
       "fields": [
         {"wire_name": "id", "type": "Number"},
         {"wire_name": "source", "type": "String"},
-        {"wire_name": "name", "type": "String"},
-        {"wire_name": "version", "type": "Number"},
-        {"wire_name": "host", "type": "Boolean"}
+        {"wire_name": "name", "type": "String ∪ Null"},
+        {"wire_name": "version", "type": "Number ∪ Null"},
+        {"wire_name": "host", "type": "Boolean ∪ Null"}
       ],
       "result_class": "Replaced",
       "result_fields": [

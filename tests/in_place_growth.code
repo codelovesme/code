@@ -253,10 +253,10 @@ assert merge_state.last = "é"
 | Failed expressions and invalid additions leave the global object intact.
 FailObjectOperand {} =>
     merge_state += { a = 1 / 0 }
-FailObjectAddition {} =>
-    merge_state += "invalid"
+FailObjectAddition { addition } =>
+    merge_state += addition
 emit FailObjectOperand to this get failed_merge_operand
-emit FailObjectAddition to this get failed_merge_addition
+emit FailObjectAddition { addition = 5 } to this get failed_merge_addition
 assert failed_merge_operand is Exception
 assert failed_merge_addition is Exception
 assert merge_state.a = 9

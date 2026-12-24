@@ -1,0 +1,8 @@
+type Point = { x ∈ Number, y ∈ Number }
+type Line = { start ∈ Point, points ∈ Array of Point }
+Show { line ∈ Line } =>
+    loop point over line.points
+        said = "at $point.w"
+    return Ok
+
+emit Show { line = { start = { x = 1, y = 2 }, points = [] } } to this
