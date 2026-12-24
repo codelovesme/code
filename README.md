@@ -1152,12 +1152,19 @@ at the first; `code check` lists them all:
 | `type-definition` | a `type` defined twice, or that is itself with nothing around it |
 | `type-change` | a name given a value of another type than it started with |
 
+An operation that cannot succeed is an `impossible-operation`, in the words
+the run would have for it: `name * 2` where `name` is only ever a text,
+`n.field` of a number, `if n`, `loop … over 5`. Only what is proven is told of:
+a variable the check has seen every value of, or a labelled field. Nothing is
+said of null, of `Any`, or of what a module answered.
+
 And it warns of what is allowed and is most likely a slip. Nothing is refused
 for a warning:
 
 | `code` | Pointed out |
 |---|---|
 | `absent-field` | a field read from a value written out in the file that never has it, or taken from the answer of a handler that never gives it: `user.nmae` reads as null |
+| `unread-change` | `fish.x = 99` in `loop fish over fishes`, or on a handler's field, when nothing reads `fish` after it: it is a copy that changes, and `fishes[i].x = 99` is what was meant |
 | `unknown-class` | `r is Quotiant`, where nothing is one and something is a `Quotient`. A class that is near no other is left alone, since it may come from anywhere |
 
 A file that cannot be read as Code at all, or a `link` that leads nowhere, is

@@ -300,3 +300,107 @@ fn a_class_one_letter_off_is_pointed_out() {
         "no type is named 'Colour' (try 'Color')",
     );
 }
+
+#[test]
+fn an_operation_that_cannot_succeed_is_refused_in_the_words_of_the_run() {
+    let work = |line: &str| {
+        format!(
+            "Work {{ m ∈ Number, k }} =>\n    s = \"ada\"\n    n = 5\n    b = true\n    \
+             o = {{ x = 1 }}\n    {line}\n    return Done\n"
+        )
+    };
+    for (line, words) in [
+        ("x = s * 2", "cannot apply '*' to a string and a number"),
+        ("x = m - s", "cannot apply '-' to a number and a string"),
+        ("x = s < \"b\"", "cannot apply '<' to a string and a string"),
+        ("x = b + 1", "cannot apply '+' to a boolean and a number"),
+        ("x = o + s", "cannot apply '+' to an object and a string"),
+        ("n += b", "cannot apply '+' to a number and a boolean"),
+        ("x = -s", "cannot negate a string"),
+        ("x = not n", "'not' requires a boolean, found a number"),
+        ("x = b and n", "'and' requires booleans, found a number"),
+        ("x = s or b", "'or' requires booleans, found a string"),
+        (
+            "x = n.field",
+            "cannot read field 'field' of a number — '.' requires an object",
+        ),
+        ("x = b[0]", "cannot index a boolean — '[]' requires"),
+        (
+            "x = o[0, 1]",
+            "cannot take a range of an object — '[from, to]' requires",
+        ),
+        ("if m, return Done", "if requires a boolean, found a number"),
+        ("assert s", "assert requires a boolean, found a string"),
+        (
+            "loop item over 5, z = item",
+            "loop requires an array or object, found a number",
+        ),
+    ] {
+        one(&work(line), 6, words);
+    }
+    for fine in [
+        // Nothing is known of these, or it is null for now.
+        "x = k * 2",
+        "x = k.field",
+        "x = null\n    y = x + 1",
+        "xs = [1]\n    y = xs[0] * 2",
+        "if k, return Done",
+        // Both joined and taken apart as the language says.
+        "x = s + n + b + null",
+        "x = [1] + o + s",
+        "x = o + { y = 2 }",
+        "x = s[0] + s[0, 1]",
+        // Never reached with a value it cannot take.
+        "x ∈ Any = k\n    if m ∈ String, x = m.size",
+        "x = m ∈ Object and m.size = 1",
+    ] {
+        assert_eq!(said(&work(fine)), [], "{fine}");
+    }
+}
+
+const FISHES: &str = "fishes = [{ x = 0 }, { x = 1 }]\nout = []\n";
+
+#[test]
+fn a_change_to_a_copy_nobody_reads_is_pointed_out() {
+    one(
+        &format!("{FISHES}loop fish over fishes\n    fish.x = 99\n"),
+        4,
+        "write `loop i, fish over fishes` and `fishes[i].x = …`",
+    );
+    one(
+        &format!("{FISHES}loop i, fish over fishes\n    fish.x += 1\n"),
+        4,
+        "write `fishes[i].x = …`",
+    );
+    one(
+        "Grow { fish } =>\n    fish.x = 500\n    return Grown\n",
+        2,
+        "return the changed value",
+    );
+    // Read before it, and not after.
+    one(
+        &format!("{FISHES}loop fish over fishes\n    out += fish\n    fish.x = 1\n"),
+        5,
+        "only the copy in 'fish' changes",
+    );
+}
+
+#[test]
+fn a_change_that_is_read_on_some_path_is_not_pointed_out() {
+    for body in [
+        "    fish.x = 1\n    out += fish\n",
+        "    fish.x = 1\n    if out = [], out += fish.x\n",
+        "    if out = []\n        fish.x = 1\n    out += fish\n",
+        "    fish.x = 1\n    out += \"at $fish\"\n",
+        "    fish.x = 1\n    emit Draw { fish = fish } to core\n",
+        // Later is also the next time round a loop inside.
+        "    loop n over [1, 2]\n        out += fish.x\n        fish.x = n\n",
+    ] {
+        let source = format!("{FISHES}loop fish over fishes\n{body}");
+        assert_eq!(said(&source), [], "{source}");
+    }
+    assert_eq!(
+        said("Grow { fish } =>\n    fish.x = 500\n    return Grown { fish = fish }\n"),
+        []
+    );
+}

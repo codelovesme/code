@@ -187,7 +187,7 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
         .iter()
         .map(|d| (d.span, d.origin.clone()))
         .collect();
-    let doubts = crate::doubts::doubts(program, contracts, &defs);
+    let doubts = crate::doubts::found(program, contracts, &defs);
     diagnostics.extend(
         doubts
             .into_iter()

@@ -105,6 +105,9 @@ NEEDS_NO_CHECK = {
     "emit_direct_call": "It sends a particle nobody handles.",
     "emit_unknown_handler_is_null": "It sends a particle nobody handles.",
     "emit_unknown_handler_is_null_no_handlers": "It sends a particle nobody handles.",
+    "borrowed_operands": "It reads a field of a list, and looks at what the failure answers.",
+    "join_once": "It joins what cannot be joined, and looks at what the failure answers.",
+    "trace_handler": "It fails on purpose, to be seen in the trace.",
     "handler_return_plain_object_is_exception": "Its handler returns a value that is no particle.",
 }
 

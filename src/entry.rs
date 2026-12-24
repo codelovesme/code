@@ -33,10 +33,6 @@ pub struct Entries {
     pub given: HashMap<usize, HashSet<usize>>,
     /// The particles that are sure to give all of them.
     certain: HashSet<usize>,
-    /// When asked for: every read of a field that none of the values it is
-    /// read from has (#198), by the address of the read, or of the field in a
-    /// `get { … }`, with the fields there are.
-    absent: Option<HashMap<usize, Vec<String>>>,
 }
 
 /// What a handler that asks for `field ∈ label` and is not given it says, up
@@ -46,17 +42,6 @@ pub struct Entries {
 pub fn asks(class: &str, field: &str, label: &Label) -> String {
     let label = crate::ast::in_a_sentence(&label.spelling());
     format!("handler '{class}' takes '{field}' ∈ {label}")
-}
-
-/// The reads of `program` that are sure to find nothing (#198), as
-/// `Entries::absent`.
-pub fn absent_reads(program: &Program, types: &Types) -> HashMap<usize, Vec<String>> {
-    let mut entries = Entries {
-        absent: Some(HashMap::new()),
-        ..Entries::default()
-    };
-    file(&program.statements, &HashMap::new(), types, &mut entries);
-    entries.absent.unwrap_or_default()
 }
 
 impl Entries {
@@ -146,15 +131,71 @@ struct Names<'a> {
 /// A name's proven type, by the function it is in (0: the file's top level).
 type Known = HashMap<(usize, String), Label>;
 
+/// Which emits of this file, and of those it links, need no look.
 fn file<'a>(statements: &'a [Stmt], handlers: &Handlers<'a>, types: &Types, entries: &mut Entries) {
+    for statement in statements {
+        if let Stmt::Import { body, .. } = statement {
+            file(body, handlers, types, entries);
+        }
+    }
+    let proof = prove(statements, types, false);
+    let mut emits = Vec::new();
+    sent(statements, 0, &mut emits);
+    for statement in statements {
+        if let Stmt::HandlerDef {
+            class_name, body, ..
+        } = statement
+        {
+            sent(body, proof.handled[class_name.as_str()], &mut emits);
+        }
+    }
+    for (from, particle) in emits {
+        let Expr::Object(literal) = particle else {
+            continue;
+        };
+        let Some((FieldKey::Literal(key), Expr::Str(class))) = literal.first() else {
+            continue;
+        };
+        let Some(fields) = handlers.get(class.as_str()).filter(|_| key == "_class") else {
+            continue;
+        };
+        let computed = literal.iter().any(|(key, _)| key.as_literal().is_none());
+        if computed {
+            continue;
+        }
+        let Some(asked) = entries.asked.get(class) else {
+            continue;
+        };
+        let given: HashSet<usize> = asked
+            .iter()
+            .filter(|(at, label)| {
+                let name = &fields[*at].field;
+                let value = literal
+                    .iter()
+                    .find(|(key, _)| key.as_literal() == Some(name));
+                match value {
+                    Some((_, value)) => proof.fits(value, label, from),
+                    None => types.admits_null(label),
+                }
+            })
+            .map(|(at, _)| *at)
+            .collect();
+        let address = particle as *const Expr as usize;
+        if given.len() == asked.len() {
+            entries.certain.insert(address);
+        }
+        entries.given.insert(address, given);
+    }
+}
+
+/// What is known of the names in one file. With `written_only`, only what the
+/// file writes out counts, and no label.
+pub(crate) fn prove<'a>(statements: &'a [Stmt], types: &'a Types, written_only: bool) -> Proof<'a> {
     let mut functions = vec![Names::default()];
     // A name written in a handler is the file's own when the top level has
     // it, so those are gathered first.
     walk(statements, 0, &HashSet::new(), &mut functions);
     let top: HashSet<&str> = functions[0].given.keys().copied().collect();
-    let mut emits = Vec::new();
-    sent(statements, 0, &mut emits);
-    let mut bodies: Vec<&[Stmt]> = vec![statements];
     let mut handled = HashMap::new();
     for statement in statements {
         match statement {
@@ -178,10 +219,7 @@ fn file<'a>(statements: &'a [Stmt], handlers: &Handlers<'a>, types: &Types, entr
                     given.push((at, gives));
                 }
                 walk(body, at, &top, &mut functions);
-                sent(body, at, &mut emits);
-                bodies.push(body);
             }
-            Stmt::Import { body, .. } => file(body, handlers, types, entries),
             _ => {}
         }
     }
@@ -191,10 +229,10 @@ fn file<'a>(statements: &'a [Stmt], handlers: &Handlers<'a>, types: &Types, entr
     // together, and the first value of each was in its type.
     let mut proof = Proof {
         types,
-        written_only: entries.absent.is_some(),
+        written_only,
         handled,
         known: HashMap::new(),
-        top: &top,
+        top,
     };
     let mut wanted: Vec<(usize, &str)> = Vec::new();
     for (at, names) in functions.iter().enumerate() {
@@ -247,49 +285,7 @@ fn file<'a>(statements: &'a [Stmt], handlers: &Handlers<'a>, types: &Types, entr
             proof.known.remove(&key);
         }
     }
-
-    if let Some(absent) = &mut entries.absent {
-        for (at, body) in bodies.iter().enumerate() {
-            proof.absent(body, at, absent);
-        }
-    }
-    for (from, particle) in emits {
-        let Expr::Object(literal) = particle else {
-            continue;
-        };
-        let Some((FieldKey::Literal(key), Expr::Str(class))) = literal.first() else {
-            continue;
-        };
-        let Some(fields) = handlers.get(class.as_str()).filter(|_| key == "_class") else {
-            continue;
-        };
-        let computed = literal.iter().any(|(key, _)| key.as_literal().is_none());
-        if computed {
-            continue;
-        }
-        let Some(asked) = entries.asked.get(class) else {
-            continue;
-        };
-        let given: HashSet<usize> = asked
-            .iter()
-            .filter(|(at, label)| {
-                let name = &fields[*at].field;
-                let value = literal
-                    .iter()
-                    .find(|(key, _)| key.as_literal() == Some(name));
-                match value {
-                    Some((_, value)) => proof.fits(value, label, from),
-                    None => types.admits_null(label),
-                }
-            })
-            .map(|(at, _)| *at)
-            .collect();
-        let address = particle as *const Expr as usize;
-        if given.len() == asked.len() {
-            entries.certain.insert(address);
-        }
-        entries.given.insert(address, given);
-    }
+    proof
 }
 
 /// A guess with more parts than this is not worth following.
@@ -357,7 +353,7 @@ fn exception() -> Label {
 }
 
 /// The class of a particle written in place and sent to `this`.
-fn own_class<'a>(particle: &'a Expr, target: &EmitTarget) -> Option<&'a str> {
+pub(crate) fn own_class<'a>(particle: &'a Expr, target: &EmitTarget) -> Option<&'a str> {
     match (particle, target) {
         (Expr::Object(literal), EmitTarget::This) => match literal.first() {
             Some((FieldKey::Literal(key), Expr::Str(class))) if key == "_class" => Some(class),
@@ -461,14 +457,16 @@ fn sent<'a>(statements: &'a [Stmt], at: usize, emits: &mut Vec<(usize, &'a Expr)
     }
 }
 
-struct Proof<'a> {
+/// The types of a file's names, by the function they are in: 0 is the top
+/// level, then each handler in the order written.
+pub(crate) struct Proof<'a> {
     types: &'a Types,
     /// Whether only what the file writes out counts, and no label.
     written_only: bool,
     /// The function each class's handler is, in this file.
     handled: HashMap<&'a str, usize>,
     known: Known,
-    top: &'a HashSet<&'a str>,
+    top: HashSet<&'a str>,
 }
 
 impl Proof<'_> {
@@ -477,71 +475,12 @@ impl Proof<'_> {
         self.known.get(&(of, name.to_string()))
     }
 
-    /// The fields `label` names, when it is only objects written out in the
-    /// program, or null, and none of them has `name`. What has a label is held
-    /// to that by itself (#241).
-    fn lacks(&self, label: &Label, name: &str) -> Option<Vec<String>> {
-        let members = match label {
-            Label::Union(members) => members.as_slice(),
-            one => std::slice::from_ref(one),
-        };
-        let mut there = Vec::new();
-        for member in members {
-            match member {
-                Label::Fields(fields) if fields.iter().all(|(field, _)| field != name) => {
-                    there.extend(fields.iter().map(|(field, _)| field.clone()))
-                }
-                Label::Named(null) if null == ValueKind::Null.name() => {}
-                _ => return None,
-            }
-        }
-        (name != "_class" && members.iter().any(|m| matches!(m, Label::Fields(_)))).then_some(there)
-    }
-
-    /// Finds the reads in `body` that find nothing.
-    fn absent<'b>(&self, body: &'b [Stmt], at: usize, found: &mut HashMap<usize, Vec<String>>) {
-        for statement in body {
-            statement.each_expr(&mut |expr| self.absent_in(expr, at, found));
-            match statement {
-                Stmt::If { body, .. } | Stmt::Loop { body, .. } => self.absent(body, at, found),
-                Stmt::Emit {
-                    particle,
-                    target,
-                    result: Some(EmitResult::Fields(fields)),
-                    ..
-                } => {
-                    let class = own_class(particle, target);
-                    let answer = class.and_then(|class| self.given(&Gives::Answer(class), at));
-                    for field in fields {
-                        let there = answer.as_ref().and_then(|a| self.lacks(a, &field.field));
-                        if let Some(there) = there {
-                            found.insert(field as *const Field as usize, there);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
-    fn absent_in(&self, expr: &Expr, at: usize, found: &mut HashMap<usize, Vec<String>>) {
-        let read = match expr {
-            Expr::Field(of, name) => Some((of, name)),
-            Expr::Index(of, key) => match &**key {
-                Expr::Str(name) => Some((of, name)),
-                _ => None,
-            },
-            _ => None,
-        };
-        if let Some((of, name)) = read {
-            let there = self
-                .type_of(of, at)
-                .and_then(|label| self.lacks(&label, name));
-            if let Some(there) = there {
-                found.insert(expr as *const Expr as usize, there);
-            }
-        }
-        expr.each_part(&mut |part| self.absent_in(part, at, found));
+    /// What this file's handler for `class` answers, null and a failure's
+    /// Exception among it.
+    pub(crate) fn answer(&self, class: &str) -> Option<Label> {
+        let of = *self.handled.get(class)?;
+        let answer = self.known.get(&(of, ANSWER.to_string()))?.clone();
+        Some(union(vec![answer, kind(ValueKind::Null), exception()]))
     }
 
     /// The type of what a binding gives, where it is known.
@@ -552,12 +491,7 @@ impl Proof<'_> {
             // say it.
             Gives::Label(_) if self.written_only => None,
             Gives::Label(label) => Some((*label).clone()),
-            Gives::Answer(class) => {
-                let of = *self.handled.get(class)?;
-                let answer = self.known.get(&(of, ANSWER.to_string()))?.clone();
-                // It may reach its end, or fail.
-                Some(union(vec![answer, kind(ValueKind::Null), exception()]))
-            }
+            Gives::Answer(class) => self.answer(class),
             Gives::Each(of) => match self.types.resolve(&self.type_of(of, from)?) {
                 Label::ArrayOf(element) | Label::ObjectOf(element) => Some((**element).clone()),
                 _ => None,
@@ -608,6 +542,10 @@ impl Proof<'_> {
             }
             (Expr::Array(items), Label::ArrayOf(element)) => {
                 items.iter().all(|item| self.fits(item, element, from))
+            }
+            // What cannot be joined gives nothing at all.
+            (Expr::Binary(left, BinOp::Add, right), _) if self.never_joins(left, right, from) => {
+                true
             }
             // Joining two lists, or a list and one more: each side by itself.
             (Expr::Binary(left, BinOp::Add, right), Label::ArrayOf(element)) => {
@@ -660,7 +598,18 @@ impl Proof<'_> {
         Some(at)
     }
 
-    fn type_of(&self, value: &Expr, from: usize) -> Option<Label> {
+    fn never_joins(&self, left: &Expr, right: &Expr, from: usize) -> bool {
+        let kind = |side: &Expr| self.kind_of(&self.type_of(side, from)?);
+        matches!((kind(left), kind(right)), (Some(l), Some(r)) if !joins(l, r))
+    }
+
+    /// The one of the six types all of `label` is of.
+    pub(crate) fn kind_of(&self, label: &Label) -> Option<ValueKind> {
+        self.types.kind_of(label)
+    }
+
+    /// The type every value `value` can have here is in, where it is known.
+    pub(crate) fn type_of(&self, value: &Expr, from: usize) -> Option<Label> {
         match value {
             Expr::Number(n) => Some(Label::Value(LabelValue::Number(*n))),
             Expr::Str(text) => Some(Label::Value(LabelValue::Str(text.clone()))),
@@ -779,6 +728,18 @@ impl Proof<'_> {
             }
             _ => false,
         }
+    }
+}
+
+/// Whether `+` takes the two, null aside: numbers, two objects, a list and
+/// anything, a text and anything but an object.
+pub(crate) fn joins(left: ValueKind, right: ValueKind) -> bool {
+    use ValueKind::{Array, Null, Number, Object, String as Text};
+    match (left, right) {
+        (Array | Null, _) | (_, Array | Null) => true,
+        (Text, other) | (other, Text) => other != Object,
+        (Number, Number) | (Object, Object) => true,
+        _ => false,
     }
 }
 

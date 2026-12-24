@@ -739,12 +739,16 @@ and ide on `typed-labels`; euglena's diagram gene on `typed-diagram`. All of
 those need this compiler, so they merge with its release — and the diagram
 gene's tag after it (gems-web pins 0.4.3 until then).
 
-## Warnings (v3: #198, #224)
+## What following values finds (v3: #198, #200, #216, #224)
 
-`src/doubts.rs` holds what `code check` doubts and never refuses. Which fields
-a value can have is asked of `entry.rs`'s proof run with `written_only`: only
-what the file writes out counts, and a label is nothing known, since a label
-is held to by itself. A class is a slip only one letter (or a swap) before the
+`src/doubts.rs` walks each file once with two proofs of `entry.rs`. With
+labels: an operation that cannot succeed (`impossible-operation`, an error, in
+the run's own words, so a new wording in `interpreter.rs`/`runtime.c` goes
+there too). With `written_only`: which fields a value can have, where only what
+the file writes out counts and a label is nothing known, since a label is held
+to by itself. The rest are warnings and never refuse. `unread-change` (#200)
+asks whether anything after `fish.x = …` reads `fish` on some path, an
+enclosing loop's body included, up to where `fish` is given. A class is a slip only one letter (or a swap) before the
 end of the name: measured over the applications, looser rules took `Sent` for
 `Send` and `Device` for `Devices`. A warning on a program that is right is a
 bug in the analysis.
