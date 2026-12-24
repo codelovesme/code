@@ -7351,6 +7351,7 @@ typedef struct CodeTypeNode {
 
 static int type_holds(const CodeValue *v, const CodeTypeNode *t) {
     static const CodeValue absent = {.tag = CODE_NULL};
+    long long next = 0, there = 0;
     switch (t->op) {
     case CODE_TYPE_ANY:
         return 1;
@@ -7387,16 +7388,29 @@ static int type_holds(const CodeValue *v, const CodeTypeNode *t) {
         if (v->tag != CODE_OBJECT) {
             return 0;
         }
-        /* A field left out is null, and fits what admits null. */
+        /* A field left out is null, and fits what admits null. The fields are
+         * most often in the label's own order, so each is looked for first
+         * where the last one was found. */
         for (int f = 0; f < t->count; f++) {
-            const CodeValue *part = find_field(v, t->names[f]);
+            const char *name = t->names[f];
+            const CodeValue *part = NULL;
+            if (next < LEN(v) && strcmp(KEYS(v)[next], name) == 0) {
+                part = slot_at(ITEMS(v), next++);
+            } else {
+                part = find_field(v, name);
+                next = part ? part - slot_at(ITEMS(v), 0) + 1 : next;
+            }
+            there += part != NULL;
             if (!type_holds(part ? part : &absent, t->children[f])) {
                 return 0;
             }
         }
         /* A closed label names every field there may be, and a particle's
          * class is what it is, not one of them. */
-        for (long long i = 0; t->op == CODE_TYPE_FIELDS && i < LEN(v); i++) {
+        if (t->op == CODE_TYPE_OPEN || there == LEN(v)) {
+            return 1;
+        }
+        for (long long i = 0; i < LEN(v); i++) {
             const char *key = KEYS(v)[i];
             int named = strcmp(key, "_class") == 0;
             for (int f = 0; f < t->count && !named; f++) {
