@@ -192,8 +192,7 @@ fn a_misspelt_name_comes_with_the_likely_one() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-/// `∈` is asked of a type or a class. A variable there was read as a class of
-/// its name, so the answer was always false; a type's name in small letters
+/// `∈` is asked of a type. A variable there was read as a class of its name, so the answer was always false; a type's name in small letters
 /// was the same.
 #[test]
 fn a_variable_after_in_is_refused_where_it_stands() {
@@ -240,7 +239,7 @@ fn each_question_names_the_other_when_it_is_asked_the_wrong_thing() {
         ("not-class", "a = r ∉ Reply", ":2:9", "write `is not Reply`"),
         ("near", "a = r ∈ Colr", ":2:9", "(try 'Color')"),
         (
-            "label",
+            "class-label",
             "a ∈ Reply = r",
             ":2:5",
             "`{ _class ∈ \"Reply\", … }`",
