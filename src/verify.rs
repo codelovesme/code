@@ -107,6 +107,7 @@ fn refusal(
         suggestion: None,
         span,
         origin,
+        declared_at: None,
     }
 }
 

@@ -5,6 +5,7 @@ use crate::ast::{
     UnOp, ValueKind,
 };
 use crate::introspection::HandlerDescription;
+use crate::lexer::{tokenize, Token};
 use crate::span::Origin;
 use crate::types::Types;
 
@@ -47,6 +48,9 @@ pub struct Diagnostic {
     pub span: Option<Span>,
     /// The source origin for `span`; linked imports carry their own origin.
     pub origin: Option<Origin>,
+    /// Where the label that `span` breaks is written, when that is another
+    /// place: a handler's field, in the file that declares it.
+    pub declared_at: Option<(Span, Origin)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -200,6 +204,7 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
             suggestion: None,
             span: None,
             origin: None,
+            declared_at: None,
         });
     }
     diagnostics
@@ -450,6 +455,7 @@ fn check_module_emit(
         suggestion,
         span: at,
         origin: context.origin.cloned(),
+        declared_at: None,
     };
     let or_try = |suggestion: &Option<String>| match suggestion {
         Some(name) => format!(" (try '{name}')"),
@@ -510,7 +516,7 @@ fn check_module_emit(
                     field,
                     expected,
                     suggestion,
-                    span,
+                    field_span(context.origin, span, name),
                 ));
             }
         }
@@ -552,7 +558,8 @@ fn check_module_emit(
     for (label, value, name) in labelled {
         let before = context.diagnostics.len();
         let named = Some(name);
-        check_value_against_annotation(&label, value, types, current_handler, context, named, span);
+        let at = field_span(context.origin, span, name);
+        check_value_against_annotation(&label, value, types, current_handler, context, named, at);
         for mismatch in &mut context.diagnostics[before..] {
             mismatch.message = format!("'{class_name}' of module '{module}': {}", mismatch.message);
             mismatch.particle = Some(class_name.to_owned());
@@ -585,6 +592,7 @@ fn check_emit(
             suggestion: None,
             span,
             origin: context.origin.cloned(),
+            declared_at: None,
         });
         return;
     }
@@ -611,6 +619,7 @@ fn check_emit(
             suggestion,
             span,
             origin: context.origin.cloned(),
+            declared_at: None,
         });
         return;
     };
@@ -652,27 +661,27 @@ fn check_emit(
                 expected: Some(expected),
                 actual: Some(field_name.to_owned()),
                 suggestion,
-                span,
+                span: field_span(context.origin, span, field_name),
                 origin: context.origin.cloned(),
+                declared_at: None,
             });
             continue;
         };
         if let Some(annotation) = &field.annotation {
-            // Said at the field's label, so in the file that declares it.
-            let mut declaring = CheckContext {
-                origin: declared_in,
-                diagnostics: &mut *context.diagnostics,
-                defs: context.defs,
-            };
+            let before = context.diagnostics.len();
+            let at = field_span(context.origin, span, field_name);
             check_value_against_annotation(
                 annotation,
                 value,
                 types,
                 current_handler,
-                &mut declaring,
+                context,
                 Some(field_name),
-                field.span,
+                at,
             );
+            for mismatch in &mut context.diagnostics[before..] {
+                mismatch.declared_at = field.span.zip(declared_in.cloned());
+            }
         }
     }
 
@@ -680,6 +689,49 @@ fn check_emit(
     // (ticket 122) — so a labelled field is not a required one. With every
     // field labelled to the leaf, requiring them would turn every optional
     // field in the apps into an error.
+}
+
+/// Where an emit's particle gives `name`, from the name to the end of its
+/// value: read again from the emit's own text, since the tree keeps no place
+/// for a field. The whole emit when it is not found.
+fn field_span(origin: Option<&Origin>, emit: Option<Span>, name: &str) -> Option<Span> {
+    let whole = emit?;
+    let given = || {
+        let length = whole.end.checked_sub(whole.start)? as usize;
+        let source = origin?.source.chars();
+        let text: String = source.skip(whole.start as usize).take(length).collect();
+        let lexed = tokenize(&text).ok()?;
+        let mut depth = 0;
+        let mut start = None;
+        for (i, token) in lexed.tokens.iter().enumerate() {
+            let closes = matches!(token, Token::RBrace | Token::RBracket | Token::RParen);
+            let parts = matches!(token, Token::Comma | Token::Newline);
+            if let (Some(from), 1, true) = (start, depth, closes || parts) {
+                let to = lexed.ends[i - 1];
+                return Some(Span::new(whole.start + from, whole.start + to));
+            }
+            match token {
+                Token::LBrace | Token::LBracket | Token::LParen => depth += 1,
+                _ if closes => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return None;
+                    }
+                }
+                Token::Ident(word)
+                    if depth == 1
+                        && start.is_none()
+                        && word == name
+                        && lexed.tokens.get(i + 1) == Some(&Token::Equals) =>
+                {
+                    start = Some(lexed.starts[i]);
+                }
+                _ => {}
+            }
+        }
+        None
+    };
+    given().or(emit)
 }
 
 fn check_return(
@@ -707,6 +759,7 @@ fn check_return(
         suggestion: None,
         span,
         origin: context.origin.cloned(),
+        declared_at: None,
     });
 }
 
@@ -749,6 +802,7 @@ fn check_value_against_annotation(
         suggestion: None,
         span,
         origin: context.origin.cloned(),
+        declared_at: None,
     });
 }
 
@@ -1313,13 +1367,12 @@ mod tests {
         let diagnostics = check_handlers(&program);
         assert_eq!(diagnostics.len(), 2);
         assert_eq!(diagnostics[0].code, "type-mismatch");
-        let field_start = source.find("score").unwrap() as u32;
+        // With no text to look for the field in, all of the emit.
+        let emit = "emit Grade { score = \"bad\", scoer = 1 } to this";
+        let end = source.trim_end().chars().count();
         assert_eq!(
             diagnostics[0].span,
-            Some(crate::ast::Span {
-                start: field_start,
-                end: field_start + "score ∈ Number".chars().count() as u32,
-            })
+            Some(Span::new((end - emit.chars().count()) as u32, end as u32))
         );
         assert_eq!(diagnostics[1].code, "unknown-field");
         assert_eq!(diagnostics[1].suggestion.as_deref(), Some("score"));
@@ -1354,6 +1407,60 @@ mod tests {
                 start: 0,
                 end: source.trim_end().chars().count() as u32,
             })
+        );
+    }
+
+    /// The `(text, declared)` a report points at, through a real origin.
+    fn places(source: &str) -> Vec<(String, Option<String>)> {
+        let origin = Origin {
+            file: "main.code".into(),
+            source: source.into(),
+        };
+        let mut program = parse(source);
+        program.origin = Some(origin);
+        let cut = |span: Span| -> String {
+            let length = (span.end - span.start) as usize;
+            source
+                .chars()
+                .skip(span.start as usize)
+                .take(length)
+                .collect()
+        };
+        check_handlers(&program)
+            .into_iter()
+            .map(|d| (cut(d.span.unwrap()), d.declared_at.map(|(at, _)| cut(at))))
+            .collect()
+    }
+
+    #[test]
+    fn a_wrong_field_is_reported_where_the_emit_gives_it() {
+        let source = "Greet { who ∈ String, times ∈ Number } =>
+    return Ok {}
+
+n = 5
+emit Greet { who = 5, times = 1 } to this get a
+emit Greet { times = 1, who = n } to this get b
+if n = 5
+    emit Greet {
+        times = { who = \"}\" }
+        whom = \"é\"
+        who = [
+            1
+        ]
+    } to this get c
+";
+        let who = Some("who ∈ String".to_string());
+        let times = Some("times ∈ Number".to_string());
+        let found = places(source);
+        assert_eq!(
+            found,
+            [
+                ("who = 5".to_string(), who.clone()),
+                ("who = n".to_string(), who.clone()),
+                ("times = { who = \"}\" }".to_string(), times),
+                ("whom = \"é\"".to_string(), None),
+                ("who = [\n            1\n        ]".to_string(), who),
+            ]
         );
     }
 
