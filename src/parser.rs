@@ -1215,13 +1215,17 @@ impl<'a> Parser<'a> {
                     } else {
                         ObjectLiteral::default()
                     };
+                    for (at, _) in &mut fields.labels {
+                        *at += 1;
+                    }
+                    // The short form states the class: `Circle { }` is
+                    // `{ _class ∈ "Circle" = "Circle" }`.
+                    let class = Label::Value(LabelValue::Str(name.clone()));
+                    fields.labels.insert(0, (0, class));
                     fields.fields.insert(
                         0,
                         (FieldKey::Literal("_class".to_string()), Expr::Str(name)),
                     );
-                    for (at, _) in &mut fields.labels {
-                        *at += 1;
-                    }
                     refuse_repeated_field(&fields)?;
                     Ok(Expr::Object(fields))
                 }
