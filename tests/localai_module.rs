@@ -31,7 +31,7 @@ const REPLY: &str =
 /// post and the multipart one alike.
 const API_KEY: &str = "test-key-7f";
 
-fn read_request(stream: &mut TcpStream) -> (String, String, bool) {
+fn read_request(stream: &mut TcpStream) -> (String, String, bool, bool) {
     let mut buf = Vec::new();
     let mut byte = [0u8; 1];
     while !buf.ends_with(b"\r\n\r\n") {
@@ -59,6 +59,9 @@ fn read_request(stream: &mut TcpStream) -> (String, String, bool) {
     if len > 0 {
         let _ = stream.read_exact(&mut body);
     }
+    let extra_usage = head
+        .lines()
+        .any(|l| l.to_ascii_lowercase().replace(' ', "") == "extra-usage:true");
     let authorized = head.lines().any(|l| {
         l.split_once(':').is_some_and(|(k, v)| {
             k.trim().eq_ignore_ascii_case("authorization")
@@ -69,6 +72,7 @@ fn read_request(stream: &mut TcpStream) -> (String, String, bool) {
         path,
         String::from_utf8_lossy(&body).into_owned(),
         authorized,
+        extra_usage,
     )
 }
 
@@ -84,7 +88,7 @@ fn respond(stream: &mut TcpStream, body: &str) {
 fn fake_openai(listener: TcpListener) {
     for incoming in listener.incoming() {
         let Ok(mut stream) = incoming else { continue };
-        let (path, req_body, authorized) = read_request(&mut stream);
+        let (path, req_body, authorized, extra_usage) = read_request(&mut stream);
 
         if !authorized {
             let body = r#"{"error":{"message":"invalid api key"}}"#;
@@ -113,6 +117,29 @@ fn fake_openai(listener: TcpListener) {
                     reflected
                 );
                 let _ = stream.flush();
+                continue;
+            }
+            // A server that times its work: LocalAI in `usage`, and only when
+            // asked with its header; llama.cpp's server in `timings`.
+            if request["model"] == "timed-localai" {
+                let usage = if extra_usage {
+                    r#"{"timing_prompt_processing":250.0,"timing_token_generation":1250.0}"#
+                } else {
+                    "{}"
+                };
+                respond(
+                    &mut stream,
+                    &format!(
+                        r#"{{"choices":[{{"message":{{"content":"timed"}}}}],"usage":{usage}}}"#
+                    ),
+                );
+                continue;
+            }
+            if request["model"] == "timed-llama" {
+                respond(
+                    &mut stream,
+                    r#"{"choices":[{"message":{"content":"timed"}}],"timings":{"prompt_ms":500.0,"predicted_ms":2000.0}}"#,
+                );
                 continue;
             }
             // Tools: a request offering them is answered with a call; the
@@ -230,6 +257,15 @@ emit ValidateImages {{ images = [{{ mime_type = "image/png", data_base64 = "%%%"
 assert bad_base64 ∈ Exception
 emit ValidateImages {{ images = images + images + images + images }} to ai get too_many
 assert too_many ∈ Exception
+
+| How long the server worked, in seconds, from one that says it; from one
+| that does not, the particle is what it always was.
+emit Chat {{ model = "timed-localai", user = "hi" }} to ai get timed
+assert timed.content = "timed"
+assert timed.work_seconds = 1.5
+emit Chat {{ model = "timed-llama", user = "hi" }} to ai get timed_llama
+assert timed_llama.work_seconds = 2.5
+assert plain.work_seconds = null
 
 | Tools: the model's call comes back as tool_calls, arguments as its text;
 | the call and its result go back as assistant/tool messages.

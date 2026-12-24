@@ -45,6 +45,7 @@
       "result_fields": [
         {"wire_name": "content", "type": "String"},
         {"wire_name": "tool_calls", "type": "Array of Object"},
+        {"wire_name": "work_seconds", "type": "Number"},
         {"wire_name": "value", "type": "Number"}
       ]
     },
@@ -67,6 +68,7 @@
       "result_fields": [
         {"wire_name": "content", "type": "String"},
         {"wire_name": "tool_calls", "type": "Array of Object"},
+        {"wire_name": "work_seconds", "type": "Number"},
         {"wire_name": "value", "type": "Number"}
       ]
     },

@@ -25,6 +25,11 @@
 //!   JSON text, unparsed) beside `content`. In `messages`, an assistant entry
 //!   may carry `tool_calls` (OpenAI shape, passed through) and a `tool` entry
 //!   its `tool_call_id`; `content` may then be empty.
+//!   **Work.** `work_seconds` is how long the server itself worked on the
+//!   answer — reading the prompt and writing the reply, without the time the
+//!   request waited for its turn — so a program can count what an answer
+//!   cost. Only when the server says so: LocalAI (asked with its
+//!   `Extra-Usage` header) and llama.cpp's server do.
 //! - `ChatJson { … same … }` → `ChatResult { content }` — `content` is the
 //!   model's reply with a surrounding ```-fence stripped, validated as JSON.
 //!   Not valid JSON → `Exception`.
@@ -299,17 +304,24 @@ fn chat(out: &mut CodeValue, particle: &CodeValue, json_mode: bool) -> Result<()
 struct ChatAnswer {
     content: String,
     tool_calls: Vec<Json>,
+    /// Seconds the server worked, when it says.
+    work_seconds: Option<f64>,
 }
 
-/// `ChatResult { content, tool_calls? }`, with `_request_id` for a `later`
-/// answer. `tool_calls` only when the model called a tool, so an app that
-/// never offers tools sees exactly the particle it always did.
+/// `ChatResult { content, tool_calls?, work_seconds? }`, with `_request_id`
+/// for a `later` answer. `tool_calls` only when the model called a tool, so
+/// an app that never offers tools sees exactly the particle it always did;
+/// `work_seconds` only when the server timed itself.
 fn chat_result(out: &mut CodeValue, answer: &ChatAnswer, request_id: Option<u64>) {
     let mut keys: Vec<&std::ffi::CStr> = vec![c"_class", c"content"];
     let mut values: Vec<Json> = vec![json!("ChatResult"), json!(answer.content)];
     if !answer.tool_calls.is_empty() {
         keys.push(c"tool_calls");
         values.push(Json::Array(answer.tool_calls.clone()));
+    }
+    if let Some(seconds) = answer.work_seconds {
+        keys.push(c"work_seconds");
+        values.push(json!(seconds));
     }
     if let Some(id) = request_id {
         keys.push(c"_request_id");
@@ -360,6 +372,19 @@ fn read_tool_calls(message: &Json) -> Vec<Json> {
         .unwrap_or_default()
 }
 
+/// Seconds the server worked on the answer: LocalAI's `usage` or llama.cpp's
+/// `timings`, both in milliseconds and both without the wait for a turn.
+fn read_work_seconds(reply: &Json) -> Option<f64> {
+    let pair = |object: &Json, prompt: &str, writing: &str| {
+        let writing = object[writing].as_f64()?;
+        Some(object[prompt].as_f64().unwrap_or(0.0) + writing)
+    };
+    pair(&reply["usage"], "timing_prompt_processing", "timing_token_generation")
+        .or_else(|| pair(&reply["timings"], "prompt_ms", "predicted_ms"))
+        .filter(|ms| *ms > 0.0 && ms.is_finite())
+        .map(|ms| ms / 1000.0)
+}
+
 /// The one exchange with the model: the request, the read, the checks —
 /// and for `ChatJson`, the fence stripped and the JSON made canonical.
 /// Blocking, which is why a `later` caller runs it on a thread.
@@ -375,6 +400,8 @@ fn chat_perform(
         .is_some_and(|messages| messages.iter().any(|message| message["content"].is_array()));
     let mut resp = authorized(agent(timeout).post(url), api_key)
         .header("Content-Type", "application/json")
+        // LocalAI times its work only when asked; others ignore it.
+        .header("Extra-Usage", "true")
         .send(body.to_string())
         .map_err(|e| format!("chat request to '{url}' failed: {e}"))?;
     let status = resp.status().as_u16();
@@ -398,6 +425,7 @@ fn chat_perform(
         .pointer("/choices/0/message")
         .ok_or("chat response carried no choices/0/message")?;
     let tool_calls = read_tool_calls(message);
+    let work_seconds = read_work_seconds(&parsed);
     let raw = match message["content"].as_str() {
         Some(text) => text,
         None if !tool_calls.is_empty() => "",
@@ -408,7 +436,7 @@ fn chat_perform(
     // A tool call answers in its arguments; the text beside it (often none)
     // is not held to ChatJson's one-object rule.
     if !tool_calls.is_empty() {
-        return Ok(ChatAnswer { content: content.trim().to_string(), tool_calls });
+        return Ok(ChatAnswer { content: content.trim().to_string(), tool_calls, work_seconds });
     }
     if json_mode {
         let content = strip_fence(&content);
@@ -424,9 +452,9 @@ fn chat_perform(
         // Re-serialise so `content` is canonical text, not the model's
         // whitespace — the euglena apps carry it as a string and parse it
         // downstream.
-        Ok(ChatAnswer { content: serde_json::to_string(&value).unwrap_or(content), tool_calls })
+        Ok(ChatAnswer { content: serde_json::to_string(&value).unwrap_or(content), tool_calls, work_seconds })
     } else {
-        Ok(ChatAnswer { content: content.trim().to_string(), tool_calls })
+        Ok(ChatAnswer { content: content.trim().to_string(), tool_calls, work_seconds })
     }
 }
 
