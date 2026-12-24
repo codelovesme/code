@@ -2057,9 +2057,10 @@ fn not_taken(
             return None;
         }
         let asks = crate::entry::asks(class, field, label);
-        Some(match value {
-            Value::Null => format!("{asks}, and the particle has none"),
-            _ => format!(
+        Some(match (value, env.st().types.fault(field, label, value)) {
+            (Value::Null, _) => format!("{asks}, and the particle has none"),
+            (_, Some(fault)) => format!("{asks}, and {fault}"),
+            (_, None) => format!(
                 "{asks}, and the {} it is given is not one",
                 type_name(value)
             ),
@@ -2613,7 +2614,7 @@ fn kind_of(v: &Value) -> ValueKind {
     }
 }
 
-fn type_name(v: &Value) -> &'static str {
+pub(crate) fn type_name(v: &Value) -> &'static str {
     match v {
         Value::Number(_) => "number",
         Value::Str(_) => "string",

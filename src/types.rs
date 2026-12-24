@@ -241,6 +241,78 @@ impl Types {
             }
         }
     }
+
+    /// Where in `value`, which is not in `label`, it goes wrong: the way in
+    /// from `field`, and what is there, `code_handler_takes`' words. `None`
+    /// when the value itself is what does not fit.
+    pub fn fault(&self, field: &str, label: &Label, value: &crate::value::Value) -> Option<String> {
+        use crate::value::Value;
+        let null = Value::Null;
+        let mut path = field.to_string();
+        let mut found = None;
+        let mut here = (label, value);
+        while let Some(inner) = self.inside(here.0, here.1) {
+            let value = here.1;
+            here = match (inner, value) {
+                (Label::ArrayOf(element), Value::Array(items)) => {
+                    let at = items.iter().position(|v| !self.contains(element, v))?;
+                    path.push_str(&format!("[{at}]"));
+                    (element, &items[at])
+                }
+                (Label::ObjectOf(element), Value::Object(fields)) => {
+                    let (key, v) = fields.iter().find(|(_, v)| !self.contains(element, v))?;
+                    path.push_str(&format!(".{key}"));
+                    (element, v)
+                }
+                (Label::Fields(expected) | Label::Open(expected), Value::Object(fields)) => {
+                    let given = |name: &str| {
+                        let field = fields.iter().find(|(key, _)| key == name);
+                        field.map_or(&null, |(_, v)| v)
+                    };
+                    let wrong = expected.iter().find(|(n, l)| !self.contains(l, given(n)));
+                    match wrong {
+                        Some((name, label)) => {
+                            path.push_str(&format!(".{name}"));
+                            (label, given(name))
+                        }
+                        None => {
+                            let named = |key: &str| expected.iter().any(|(name, _)| name == key);
+                            let (key, _) = fields
+                                .iter()
+                                .find(|(key, _)| *key != "_class" && !named(key))?;
+                            return Some(format!(
+                                "'{path}' has a field '{key}', which it does not name"
+                            ));
+                        }
+                    }
+                }
+                _ => break,
+            };
+            found = Some(match here.1 {
+                Value::Null => format!("'{path}' is missing"),
+                other => format!("'{path}' holds a {}", crate::interpreter::type_name(other)),
+            });
+        }
+        found
+    }
+
+    /// The part of `label` that says what is inside `value`: the only list,
+    /// or object, among what it may be. `None` when none does, or several.
+    fn inside<'a>(&'a self, label: &'a Label, value: &crate::value::Value) -> Option<&'a Label> {
+        use crate::value::Value;
+        match (label, value) {
+            (Label::Named(name), _) => self.inside(self.defs.get(name)?, value),
+            (Label::Union(members), _) => {
+                let mut fit = members.iter().filter_map(|m| self.inside(m, value));
+                fit.next().filter(|_| fit.next().is_none())
+            }
+            (Label::ArrayOf(_), Value::Array(_))
+            | (Label::ObjectOf(_) | Label::Fields(_) | Label::Open(_), Value::Object(_)) => {
+                Some(label)
+            }
+            _ => None,
+        }
+    }
 }
 
 fn value_kind(value: &crate::value::Value) -> ValueKind {

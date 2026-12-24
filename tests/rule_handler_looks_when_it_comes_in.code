@@ -40,4 +40,10 @@ emit Walk { tree = tree.children[0] } to this get one
 assert one.n = 1
 emit Walk { tree = tree } to this get none
 assert none is Exception
-assert none.message = "handler 'Walk' takes 'tree' ∈ Tree, and the object it is given is not one"
+assert none.message = "handler 'Walk' takes 'tree' ∈ Tree, and 'tree.children[1].children' is missing"
+tree.children[1] = { name = 5, children = [] }
+emit Walk { tree = tree } to this get number
+assert number.message = "handler 'Walk' takes 'tree' ∈ Tree, and 'tree.children[1].name' holds a number"
+tree.children[1] = { name = "c", children = [], size = 3 }
+emit Walk { tree = tree } to this get more
+assert more.message = "handler 'Walk' takes 'tree' ∈ Tree, and 'tree.children[1]' has a field 'size', which it does not name"

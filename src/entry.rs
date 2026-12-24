@@ -37,9 +37,11 @@ pub struct Entries {
 
 /// What a handler that asks for `field ∈ label` and is not given it says, up
 /// to what it was given instead. Both backends end it: `, and the particle
-/// has none`, or `, and the string it is given is not one`.
+/// has none`, `, and the string it is given is not one`, or where inside it
+/// the first thing wrong is: `, and 'tree.left' is missing`.
 pub fn asks(class: &str, field: &str, label: &Label) -> String {
-    format!("handler '{class}' takes '{field}' ∈ {}", label.spelling())
+    let label = crate::ast::in_a_sentence(&label.spelling());
+    format!("handler '{class}' takes '{field}' ∈ {label}")
 }
 
 impl Entries {

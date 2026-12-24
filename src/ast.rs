@@ -474,6 +474,38 @@ impl LabelValue {
     }
 }
 
+/// A label's spelling, short enough to read in a message: a long one with how
+/// many fields each `{ … }` names in the place of the fields.
+pub fn in_a_sentence(spelling: &str) -> String {
+    if spelling.chars().count() <= 120 {
+        return spelling.to_string();
+    }
+    let mut out = String::new();
+    let mut depth = 0;
+    let mut fields = 0;
+    for c in spelling.chars() {
+        match c {
+            '{' => {
+                if depth == 0 {
+                    fields = 0;
+                }
+                depth += 1;
+            }
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    let s = if fields == 1 { "" } else { "s" };
+                    out.push_str(&format!("{{ {fields} field{s} }}"));
+                }
+            }
+            '∈' if depth == 1 => fields += 1,
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
 impl Label {
     /// The label as it is written, one canonical way.
     pub fn spelling(&self) -> String {
@@ -1121,5 +1153,21 @@ impl FieldKey {
             FieldKey::Literal(name) => Some(name),
             FieldKey::Computed(_) => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_a_sentence;
+
+    #[test]
+    fn a_long_type_is_counted_in_a_message() {
+        let point = "{ x ∈ Number, y ∈ Number }";
+        assert_eq!(in_a_sentence(point), point);
+        let ten = (0..10)
+            .map(|i| format!("field{i} ∈ {point}"))
+            .collect::<Vec<_>>();
+        let long = format!("Array of {{ {} }} ∪ Null", ten.join(", "));
+        assert_eq!(in_a_sentence(&long), "Array of { 10 fields } ∪ Null");
     }
 }

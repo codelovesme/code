@@ -1,8 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
 
 use crate::ast::{
-    BinOp, EmitResult, EmitTarget, Expr, Field, FieldKey, Label, LabelValue, Program, Span, Stmt,
-    UnOp, ValueKind,
+    in_a_sentence, BinOp, EmitResult, EmitTarget, Expr, Field, FieldKey, Label, LabelValue,
+    Program, Span, Stmt, UnOp, ValueKind,
 };
 use crate::introspection::HandlerDescription;
 use crate::lexer::{tokenize, Token};
@@ -1170,19 +1170,24 @@ fn check_missing<'a>(
         let suggestion = closest_name(name, others);
         let misspelt = suggestion.is_some();
         let expected = label.spelling();
+        let shown = in_a_sentence(&expected);
         let hint = match &suggestion {
             Some(near) => format!(" — the emit gives '{near}': is that the one meant?"),
             // A module's label is not the program's to widen.
             None if declared_at.is_none() => String::new(),
-            None => {
-                format!(" — give it, or label it `{expected} ∪ Null` there if it may be left out")
-            }
+            None => format!(
+                " — give it, or {} there if it may be left out",
+                match expected.chars().count() {
+                    0..=60 => format!("label it `{expected} ∪ Null`"),
+                    _ => "add `∪ Null` to its label".to_string(),
+                }
+            ),
         };
         context.diagnostics.push(Diagnostic {
             code: "missing-field",
             severity: Severity::Error,
             message: format!(
-                "{taker} takes '{name}' ∈ {expected}, and this emit does not give it{hint}"
+                "{taker} takes '{name}' ∈ {shown}, and this emit does not give it{hint}"
             ),
             handler: current_handler.map(str::to_owned),
             particle: Some(class_name.to_owned()),
@@ -1295,17 +1300,21 @@ fn check_value_against_annotation(
         (None, false) => format!("'{}' of the annotated binding", &mismatch.path[1..]),
     };
     let expected = mismatch.expected;
+    let shown = in_a_sentence(&expected);
     let actual_name = mismatch.actual;
     let message = match mismatch.how {
-        How::Unnamed => unnamed_field(&at, &expected),
+        How::Unnamed => unnamed_field(&at, &shown),
         How::Missing => format!(
-            "{at} is missing, and its label says {expected} — give it, or write `{} ∪ Null` \
-             where the label is for one that may be left out",
-            expected
+            "{at} is missing, and its label says {shown} — give it, or {} where the label is \
+             for one that may be left out",
+            match expected.chars().count() {
+                0..=60 => format!("write `{expected} ∪ Null`"),
+                _ => "write `∪ Null` after it".to_string(),
+            }
         ),
         How::Wrong => {
             let way = way_out(&expected, &actual_name);
-            format!("{at} expects {expected}, but the statically known value is {actual_name}{way}")
+            format!("{at} expects {shown}, but the statically known value is {actual_name}{way}")
         }
     };
     context.diagnostics.push(Diagnostic {

@@ -1,0 +1,40 @@
+| A number written over another, in a loop: the compiled loop asks one question
+| for "is it zero", "is it finite" and "is the result", and whatever does not
+| pass is answered the slow way. The same answers either way.
+Over { list } =>
+    sum = 0
+    loop x over list
+        a = 1 / (x * 1 + 0)
+        b = 0.001 / x
+        sum = sum + a * x + b * x
+    return Total { value = sum }
+
+emit Over { list = [1, 2, 0 - 4, 1000] } to this get plain
+assert plain.value > 4.0039
+assert plain.value < 4.0041
+
+| Below the smallest normal number, and its reciprocal still a number.
+tiny = 1
+halved = 0
+loop
+    if halved = 1023, break
+    tiny = tiny / 2
+    halved = halved + 1
+assert tiny > 0
+emit Over { list = [1, tiny] } to this get small
+assert small.value > 2.0019
+assert small.value < 2.0021
+
+| Smaller, and it is not.
+less = tiny / 1024
+assert less > 0
+emit Over { list = [1, less] } to this get no
+assert no is Exception
+assert no.message = "the result is not a finite number"
+
+emit Over { list = [1, 0] } to this get zero
+assert zero is Exception
+assert zero.message = "division by zero"
+
+emit Over { list = [1, "x"] } to this get text
+assert text is Exception

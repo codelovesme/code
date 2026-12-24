@@ -7418,6 +7418,111 @@ int code_is_type(const CodeValue *v, const CodeTypeNode *t) {
     return type_holds(v, t);
 }
 
+/* The part of `t` that says what is inside `v`: the only list, or object,
+ * among what it may be. NULL when none does, or several. */
+static const CodeTypeNode *type_inside(const CodeValue *v, const CodeTypeNode *t) {
+    const CodeTypeNode *fit = NULL;
+    switch (t->op) {
+    case CODE_TYPE_UNION:
+        for (int i = 0; i < t->count; i++) {
+            const CodeTypeNode *one = type_inside(v, t->children[i]);
+            if (one && fit) {
+                return NULL;
+            }
+            fit = one ? one : fit;
+        }
+        return fit;
+    case CODE_TYPE_ARRAY_OF:
+        return v->tag == CODE_ARRAY ? t : NULL;
+    case CODE_TYPE_OBJECT_OF:
+    case CODE_TYPE_FIELDS:
+    case CODE_TYPE_OPEN:
+        return v->tag == CODE_OBJECT ? t : NULL;
+    default:
+        return NULL;
+    }
+}
+
+/* Where in `v`, which is not in `t`, it goes wrong, in the words of
+ * `types.rs`'s `Types::fault`: the way in from `field` (`field_len` bytes),
+ * and what is there. NULL when `v` itself is what does not fit. Only a
+ * refusal asks. */
+static const char *type_fault(const CodeValue *v, const CodeTypeNode *t, const char *field,
+                              size_t field_len) {
+    static const CodeValue absent = {.tag = CODE_NULL};
+    static char *path = NULL, *said = NULL;
+    static size_t path_cap = 0, said_cap = 0;
+    size_t len = field_len;
+    int found = 0;
+    path = grow(path, &path_cap, len + 1, 1);
+    memcpy(path, field, len);
+    path[len] = '\0';
+    while ((t = type_inside(v, t)) != NULL) {
+        const CodeValue *part = NULL;
+        const char *name = NULL;
+        long long at = 0;
+        if (t->op == CODE_TYPE_ARRAY_OF || t->op == CODE_TYPE_OBJECT_OF) {
+            while (at < LEN(v) && type_holds(slot_at(ITEMS(v), at), t->children[0])) {
+                at++;
+            }
+            if (at == LEN(v)) {
+                break;
+            }
+            part = slot_at(ITEMS(v), at);
+            name = t->op == CODE_TYPE_OBJECT_OF ? KEYS(v)[at] : NULL;
+            t = t->children[0];
+        } else {
+            for (int f = 0; f < t->count && !part; f++) {
+                const CodeValue *given = find_field(v, t->names[f]);
+                given = given ? given : &absent;
+                if (!type_holds(given, t->children[f])) {
+                    part = given;
+                    name = t->names[f];
+                    at = f;
+                }
+            }
+            for (long long i = 0; !part && i < LEN(v); i++) {
+                int named = strcmp(KEYS(v)[i], "_class") == 0;
+                for (int f = 0; f < t->count && !named; f++) {
+                    named = strcmp(t->names[f], KEYS(v)[i]) == 0;
+                }
+                if (!named) {
+                    size_t need = len + strlen(KEYS(v)[i]) + 64;
+                    said = grow(said, &said_cap, need, 1);
+                    snprintf(said, need, "'%s' has a field '%s', which it does not name", path,
+                             KEYS(v)[i]);
+                    return said;
+                }
+            }
+            if (!part) {
+                break;
+            }
+            t = t->children[at];
+        }
+        size_t need = len + (name ? strlen(name) : 24) + 4;
+        path = grow(path, &path_cap, need, 1);
+        if (name) {
+            snprintf(path + len, need - len, ".%s", name);
+        } else {
+            snprintf(path + len, need - len, "[%lld]", at);
+        }
+        len += strlen(path + len);
+        v = part;
+        found = 1;
+    }
+    if (!found) {
+        return NULL;
+    }
+    size_t need = len + 64;
+    said = grow(said, &said_cap, need, 1);
+    if (v->tag == CODE_NULL) {
+        snprintf(said, need, "'%s' is missing", path);
+    } else {
+        snprintf(said, need, "'%s' holds a %s", path, type_name(v));
+    }
+    return said;
+}
+
 /* A handler's field list is the type of what it takes: whether `v`, given for
  * one of its labelled fields, is in the label. When it is not, `out` is the
  * handler's answer, an Exception, and its body does not run. `asks` is
@@ -7429,10 +7534,22 @@ int code_handler_takes(CodeValue *out, const CodeValue *v, const CodeTypeNode *t
     }
     static char *message = NULL;
     static size_t cap = 0;
-    size_t need = strlen(asks) + 64;
+    /* `asks` is `handler 'Class' takes 'field' ∈ …`: past the third quote. */
+    const char *field = asks;
+    for (int quotes = 0; *field && quotes < 3; field++) {
+        quotes += *field == '\'';
+    }
+    size_t quoted = 0;
+    while (field[quoted] && field[quoted] != '\'') {
+        quoted++;
+    }
+    const char *fault = v->tag == CODE_NULL ? NULL : type_fault(v, t, field, quoted);
+    size_t need = strlen(asks) + (fault ? strlen(fault) : 0) + 64;
     message = grow(message, &cap, need, 1);
     if (v->tag == CODE_NULL) {
         snprintf(message, need, "%s, and the particle has none", asks);
+    } else if (fault) {
+        snprintf(message, need, "%s, and %s", asks, fault);
     } else {
         snprintf(message, need, "%s, and the %s it is given is not one", asks, type_name(v));
     }
