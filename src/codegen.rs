@@ -18,7 +18,7 @@ use inkwell::{FloatPredicate, IntPredicate};
 
 use crate::ast::{
     BinOp, Body, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, LoopOver, NativeFormat,
-    Program, Stmt, UnOp,
+    ObjectLiteral, Program, Stmt, UnOp,
 };
 use crate::interpreter::MOST_LIVE;
 
@@ -4135,7 +4135,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         // An alias binds an empty object — see the interpreter's `Import`
         // arm, which this has to match.
         if let Some(alias) = alias {
-            let object = self.gen_expr(&Expr::Object(Vec::new()))?;
+            let object = self.gen_expr(&Expr::Object(ObjectLiteral::default()))?;
             let permanent = self.alloc_slot("module")?;
             self.builder
                 .build_call(self.fn_copy, &[permanent.into(), object.into()], "")
@@ -5241,7 +5241,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                     // alone, as `name[key] = value` puts it (`code_add_field`).
                     // A list still takes the literal, its shape and all.
                     if let Expr::Object(fields) = &**rhs {
-                        if let [(key, part)] = fields.as_slice() {
+                        if let [(key, part)] = &fields[..] {
                             let key = match key {
                                 FieldKey::Literal(name) => Expr::Str(name.clone()),
                                 FieldKey::Computed(expr) => expr.clone(),

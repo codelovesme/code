@@ -1,0 +1,27 @@
+| A label is checked wherever it is written, and what it admits is accepted:
+| several types it names, a field `…` leaves room for, a text joining a list.
+Find { key } =>
+    if key = "n", return Found { value ∈ Number ∪ String = 1 }
+    if key = "s", return Found { value = "text" }
+    return Missing
+emit Find { key = "n" } to this get a
+emit Find { key = "s" } to this get b
+assert a.value = 1
+assert b.value = "text"
+note ∈ String ∪ Null = null
+note = "x"
+note = null
+o ∈ { a ∈ Number, … } = { a = 1 }
+o.b = 2
+m ∈ Object of Number = {}
+m["k"] = 1
+m.j = 2
+any ∈ Any = 1
+any = "x"
+req = { url ∈ String = "a", "$note-x" ∈ Number = 2 }
+assert req.url = "a"
+names ∈ Array of String = []
+names += "x"
+names += ["y"]
+more ∈ Array of String = "z" + names
+assert more = ["z", "x", "y"]

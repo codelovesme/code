@@ -28,8 +28,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::ast::{
-    BinOp, EmitResult, EmitTarget, Expr, Field, FieldKey, Label, LoopOver, Program, Span, Stmt,
-    UnOp, ValueKind,
+    BinOp, EmitResult, EmitTarget, Expr, Field, FieldKey, Label, LoopOver, ObjectLiteral, Program,
+    Span, Stmt, UnOp, ValueKind,
 };
 use crate::diagnostics::{Diagnostic, Severity};
 use crate::span::Origin;
@@ -203,7 +203,7 @@ fn check_file_into(
             for field in fields {
                 if let Some(label) = &field.annotation {
                     let var = infer.field(input, &field.field);
-                    let labelled = infer.label(label);
+                    let labelled = infer.label_at(label, &field_label(field), field.span);
                     infer.unify(var, labelled, &format!("field '{}'", field.field));
                 }
             }
@@ -311,6 +311,13 @@ fn literal_class(expr: &Expr) -> Option<&str> {
     })
 }
 
+/// A label that was written: what on, and where.
+#[derive(Debug, Clone)]
+struct Said {
+    on: std::rc::Rc<str>,
+    at: Option<Span>,
+}
+
 struct Infer<'a> {
     /// The program's `type`s (ticket 123).
     defs: &'a Types,
@@ -319,10 +326,9 @@ struct Infer<'a> {
     type_vars: HashMap<String, Var>,
     parent: Vec<Var>,
     shapes: Vec<Shape>,
-    /// Whether a variable's kind comes from a label. A value that breaks a
-    /// label is the label check's to report (`diagnostics.rs`), as an error;
-    /// this reports only kinds no label spoke for.
-    labelled: Vec<bool>,
+    /// The label a variable's kind comes from, when one said it. It is what
+    /// the kind stays, whatever is given to it later.
+    labelled: Vec<Option<Said>>,
     /// Set while the elements of one list literal meet: a list written with
     /// a text and an element in it is born of several types, which is no
     /// value changing type — its elements are `Shape::Mixed`.
@@ -360,7 +366,7 @@ impl Infer<'_> {
         let var = self.parent.len();
         self.parent.push(var);
         self.shapes.push(shape);
-        self.labelled.push(false);
+        self.labelled.push(None);
         var
     }
 
@@ -392,8 +398,8 @@ impl Infer<'_> {
         let (sa, sb) = (self.shapes[ra].clone(), self.shapes[rb].clone());
         // `b` is folded into `a`; the merged shape is written to `a`.
         self.parent[rb] = ra;
-        let labelled = self.labelled[ra] || self.labelled[rb];
-        self.labelled[ra] = labelled;
+        let (label_a, label_b) = (self.labelled[ra].clone(), self.labelled[rb].clone());
+        self.labelled[ra] = label_a.clone().or(label_b.clone());
         let merged = match (sa, sb) {
             (Shape::Unknown, other) | (other, Shape::Unknown) => other,
             (Shape::Any, _) | (_, Shape::Any) => Shape::Any,
@@ -452,17 +458,29 @@ impl Infer<'_> {
                 } else if joined.len() == kb.len() && matches!(sb, Shape::Mixed(_)) {
                     sb
                 } else {
-                    if !labelled {
-                        self.report(what, &sa, &sb);
+                    // A label stays what it says; without one nothing more
+                    // is known.
+                    match (label_a, label_b) {
+                        (Some(said), _) => {
+                            self.report(what, &sa, &sb, Some(said));
+                            sa
+                        }
+                        (None, Some(said)) => {
+                            self.report(what, &sb, &sa, Some(said));
+                            sb
+                        }
+                        (None, None) => {
+                            self.report(what, &sa, &sb, None);
+                            Shape::Any
+                        }
                     }
-                    Shape::Any
                 }
             }
         };
         self.shapes[ra] = merged;
     }
 
-    fn report(&mut self, what: &str, was: &Shape, now: &Shape) {
+    fn report(&mut self, what: &str, was: &Shape, now: &Shape, said: Option<Said>) {
         let name = |shape: &Shape| match shape {
             Shape::Scalar(kind) => kind.name().to_string(),
             Shape::Array(_) => "Array".to_string(),
@@ -475,16 +493,31 @@ impl Infer<'_> {
             Shape::Any | Shape::Unknown => "Any".to_string(),
         };
         let (was, now) = (name(was), name(now));
-        self.warnings.push(Diagnostic {
-            code: "type-change",
-            severity: Severity::Error,
-            message: format!(
-                "{what} holds {} and is given {} here — a value keeps the type it first \
-                 held (null aside); use another name, or a label (`∈ Any`, `∈ String ∪ \
-                 Element`) for one that is several types on purpose",
-                article(&was),
-                article(&now)
+        let (code, message) = match &said {
+            None => (
+                "type-change",
+                format!(
+                    "{what} holds {} and is given {} here — a value keeps the type it first \
+                     held (null aside); use another name, or a label (`∈ Any`, `∈ String ∪ \
+                     Element`) for one that is several types on purpose",
+                    article(&was),
+                    article(&now)
+                ),
             ),
+            Some(said) => (
+                "type-mismatch",
+                format!(
+                    "{what} is given {} here, and the label on {} says {}",
+                    article(&now),
+                    said.on,
+                    article(&was)
+                ),
+            ),
+        };
+        self.warnings.push(Diagnostic {
+            code,
+            severity: Severity::Error,
+            message,
             handler: self.handler.clone(),
             particle: None,
             target: None,
@@ -494,7 +527,7 @@ impl Infer<'_> {
             suggestion: None,
             span: self.span,
             origin: self.origin.cloned(),
-            declared_at: None,
+            declared_at: said.and_then(|said| said.at).zip(self.origin.cloned()),
         });
     }
 
@@ -588,14 +621,25 @@ impl Infer<'_> {
         }
     }
 
-    fn label(&mut self, label: &Label) -> Var {
-        let var = self.label_shape(label);
+    /// The variable of what `label` admits; `on` names what it is written on.
+    fn label(&mut self, label: &Label, on: &str) -> Var {
+        let at = self.span;
+        self.label_at(label, on, at)
+    }
+
+    fn label_at(&mut self, label: &Label, on: &str, at: Option<Span>) -> Var {
+        let on = Said { on: on.into(), at };
+        self.said(label, &on)
+    }
+
+    fn said(&mut self, label: &Label, on: &Said) -> Var {
+        let var = self.label_shape(label, on);
         let root = self.root(var);
-        self.labelled[root] = true;
+        self.labelled[root].get_or_insert_with(|| on.clone());
         var
     }
 
-    fn label_shape(&mut self, label: &Label) -> Var {
+    fn label_shape(&mut self, label: &Label, on: &Said) -> Var {
         match label {
             Label::Named(name) => match name.as_str() {
                 "Any" => self.fresh(Shape::Any),
@@ -612,7 +656,13 @@ impl Infer<'_> {
                     let var = self.fresh(Shape::Unknown);
                     self.type_vars.insert(other.to_string(), var);
                     let def = self.defs.get(other).cloned().expect("checked above");
-                    let shape = self.label(&def);
+                    let shape = self.said(
+                        &def,
+                        &Said {
+                            on: format!("type \'{other}\'").into(),
+                            at: None,
+                        },
+                    );
                     self.unify(var, shape, &format!("type '{other}'"));
                     var
                 }
@@ -627,7 +677,7 @@ impl Infer<'_> {
             Label::Fields(fields) | Label::Open(fields) => {
                 let mut vars = BTreeMap::new();
                 for (name, field) in fields {
-                    let var = self.label(field);
+                    let var = self.said(field, on);
                     vars.insert(name.clone(), var);
                 }
                 self.fresh(Shape::Object {
@@ -636,11 +686,11 @@ impl Infer<'_> {
                 })
             }
             Label::ArrayOf(element) => {
-                let element = self.label(element);
+                let element = self.said(element, on);
                 self.fresh(Shape::Array(element))
             }
             Label::ObjectOf(values) => {
-                let values = self.label(values);
+                let values = self.said(values, on);
                 self.fresh(Shape::Object {
                     fields: BTreeMap::new(),
                     map: Some(values),
@@ -652,14 +702,34 @@ impl Infer<'_> {
             // type is something the compiler keeps per value.
             Label::Union(members) => match self.defs.kind_of(label) {
                 Some(_) => {
-                    let var = self.label(&members[0]);
+                    let var = self.said(&members[0], on);
                     for member in &members[1..] {
-                        let other = self.label(member);
+                        let other = self.said(member, on);
                         self.unify(var, other, "a member of a union");
                     }
                     var
                 }
-                None => self.fresh(Shape::Any),
+                None => {
+                    let kinds: Option<Vec<ValueKind>> =
+                        members.iter().map(|m| self.defs.kind_of(m)).collect();
+                    let shape =
+                        kinds.map_or(Shape::Any, |mut kinds| {
+                            let mut seen = Vec::new();
+                            kinds.retain(|k| {
+                                let new = !seen.contains(k) && *k != ValueKind::Null;
+                                seen.push(*k);
+                                new
+                            });
+                            match kinds.as_slice() {
+                                [only @ (ValueKind::Number
+                                | ValueKind::String
+                                | ValueKind::Boolean)] => Shape::Scalar(*only),
+                                [_] => Shape::Any,
+                                _ => Shape::Mixed(kinds),
+                            }
+                        });
+                    self.fresh(shape)
+                }
             },
         }
     }
@@ -739,7 +809,7 @@ impl Infer<'_> {
         for field in fields {
             let var = self.field(class, &field.field);
             if let Some(label) = &field.annotation {
-                let labelled = self.label(label);
+                let labelled = self.label_at(label, &field_label(field), field.span);
                 self.unify(var, labelled, &format!("field '{}'", field.field));
             }
             self.bind(&field.name, var);
@@ -769,7 +839,7 @@ impl Infer<'_> {
                 self.span = *span;
                 let value = self.expr(value);
                 if let Some(label) = annotation {
-                    let labelled = self.label(label);
+                    let labelled = self.label(label, &format!("'{name}'"));
                     self.unify(labelled, value, &format!("'{name}'"));
                     self.assign(name, labelled);
                 } else {
@@ -822,7 +892,8 @@ impl Infer<'_> {
                         for field in fields {
                             let var = self.field(answer, &field.field);
                             if let Some(label) = &field.annotation {
-                                let labelled = self.label(label);
+                                let labelled =
+                                    self.label_at(label, &field_label(field), field.span);
                                 self.unify(var, labelled, &format!("field '{}'", field.field));
                             }
                             self.assign(&field.name, var);
@@ -1005,7 +1076,7 @@ impl Infer<'_> {
         base
     }
 
-    fn object(&mut self, fields: &[(FieldKey, Expr)]) -> Var {
+    fn object(&mut self, fields: &ObjectLiteral) -> Var {
         let mut known = BTreeMap::new();
         let mut map = None;
         let order: Option<Vec<String>> = fields
@@ -1015,8 +1086,17 @@ impl Infer<'_> {
                 FieldKey::Computed(_) => None,
             })
             .collect();
-        for (key, value) in fields {
-            let value = self.expr(value);
+        for (at, (key, value)) in fields.iter().enumerate() {
+            let mut value = self.expr(value);
+            if let Some((_, label)) = fields.labels.iter().find(|(on, _)| *on == at) {
+                let what = match key.as_literal() {
+                    Some(name) => format!("field '{name}'"),
+                    None => "a value of an object".to_string(),
+                };
+                let labelled = self.label(label, &what);
+                self.unify(labelled, value, &what);
+                value = labelled;
+            }
             match key {
                 FieldKey::Literal(name) => {
                     known.insert(name.clone(), value);
@@ -1105,6 +1185,10 @@ impl Infer<'_> {
             | BinOp::Or => self.scalar(ValueKind::Boolean),
         }
     }
+}
+
+fn field_label(field: &Field) -> String {
+    format!("field '{}'", field.field)
 }
 
 fn field_of(what: &str, name: &str) -> String {
@@ -1264,11 +1348,15 @@ mod tests {
             "Move { fish, by } =>\n    fish.x = fish.x + by\n    return Moved { fish = fish }\n\nemit Move { fish = { x = 1 }, by = 1 } to this\nemit Move { fish = { x = \"left\" }, by = 1 } to this\n",
         );
         assert_eq!(found.len(), 1, "{found:?}");
-        // Breaking a label is the label check's to say, as an error.
-        assert!(warnings(
-            "Move { fish ∈ { x ∈ Number } } =>\n    return Moved {}\n\nemit Move { fish = { x = \"left\" } } to this\n"
-        )
-        .is_empty());
+        // A label says it instead of the first value.
+        let found = warnings(
+            "Move { fish ∈ { x ∈ Number } } =>\n    return Moved {}\n\nemit Move { fish = { x = \"left\" } } to this\n",
+        );
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].contains("the label on field 'fish' says a Number"),
+            "{found:?}"
+        );
     }
 
     #[test]

@@ -283,10 +283,13 @@ Greet { who ∈ String } =>
 
 Annotations are [static contracts](#optional-type-contracts), not conversions
 or runtime checks. `code check` diagnoses a statically known mismatch such as
-`port ∈ Number = "8080"`; `code run --strict` and `code build --strict` refuse
-it before execution or artifact creation. Without `--strict`, that assignment
-runs and `port` holds a String. This differs from changing a binding's inferred
-type later, which ordinary run/build also refuse (see [Data types](#data-types)).
+`port ∈ Number = "8080"`, and a label holds for as long as its variable does:
+`port = "eighty"` ten lines on is one too, and so is a value of another type that
+reaches `port` through another variable. `code run --strict` and `code build --strict`
+refuse it before execution or artifact creation. Without `--strict`, that
+assignment runs and `port` holds a String. This differs from changing a
+binding's inferred type later, which ordinary run/build also refuse (see
+[Data types](#data-types)).
 Use `∈` as an *expression* when you want to test the actual value:
 
 ```
@@ -1030,6 +1033,17 @@ xs += ["three"]
 | fine: ys says so where it starts
 ys ∈ Array of (Number ∪ String) = [1, 2]
 ys += ["three"]
+```
+
+**A label takes the place of the first value.** What it says holds at every
+assignment, `+=` and part write (`p.x = …`), and on an object's field, a
+`get`'s and an answer's: a handler that answers one class with a field of
+several types says so where it returns it.
+
+```
+Find { key } =>
+    if key = "n", return Found { value ∈ Number ∪ String = 1 }
+    return Found { value = "text" }
 ```
 
 `code check` validates annotations when the value is statically knowable. It
