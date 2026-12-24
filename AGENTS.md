@@ -807,7 +807,8 @@ The LLVM-linked full CLI costs about 28 MiB even for `--version`. Therefore the
 release ships an independent `code-launcher` crate as `code`, with the original
 full CLI renamed `code-driver` beside it. Both use the same cache validator;
 the frontend has no LLVM or language-crate dependency. Keep the two release
-files together. In the checkout, the binaries are `target/{debug,release}/code`
+files together. The archive also holds `code-lsp`, for editors that do not
+bring their own. In the checkout, the binaries are `target/{debug,release}/code`
 (full CLI) and `code-launcher` (fast frontend). Existing test/embedding paths
 keep working; benchmark the frontend to measure the shipped warm path.
 `crates/code-launcher/tests/cli.rs` exercises the installed two-file layout.

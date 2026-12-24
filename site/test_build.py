@@ -150,7 +150,9 @@ class SiteBuild(unittest.TestCase):
     def test_the_site_has_one_address(self):
         named = subprocess.run(['git', 'grep', '-hoiE', r'https?://[a-z0-9.-]*github\.io[^ )"\'`<>;]*', '--', ':!benchmarks'],
                                cwd=ROOT, text=True, capture_output=True, check=True).stdout.split()
-        for link in named:
+        # What the tree-sitter grammar's files name as their format is not ours.
+        ours = [link for link in named if not link.startswith('https://tree-sitter.github.io/')]
+        for link in ours:
             self.assertTrue(link.startswith('https://codelovesme.github.io/code'), link)
 
     def test_reference_and_gallery_are_not_rendered_on_homepage(self):

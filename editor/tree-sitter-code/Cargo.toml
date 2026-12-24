@@ -1,0 +1,25 @@
+[package]
+name = "tree-sitter-code"
+version = "0.1.0"
+edition = "2021"
+description = "The Code programming language for tree-sitter: a grammar and highlight queries."
+license = "GPL-3.0"
+repository = "https://github.com/codelovesme/code"
+publish = false
+build = "bindings/rust/build.rs"
+
+# Nothing links this. It is here for its tests, which hold the grammar to the
+# language's own parser; an editor builds `src/parser.c` and `src/scanner.c`
+# itself.
+[lib]
+path = "bindings/rust/lib.rs"
+
+[dependencies]
+tree-sitter-language = "0.1"
+
+[build-dependencies]
+cc = "1"
+
+[dev-dependencies]
+code = { path = "../..", default-features = false }
+tree-sitter = "0.26"
