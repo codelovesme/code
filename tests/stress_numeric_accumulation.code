@@ -21,7 +21,7 @@ assert number = 0
 | A sum too large to hold fails, and the old accumulator survives.
 huge = 1
 loop i over [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    huge = huge * 10000000000000000000000000000
+    huge = huge * 9999999999999999583119736832
 number = huge
 DoubleIt {} => number += number
 emit DoubleIt to this get _
