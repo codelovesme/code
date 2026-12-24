@@ -1,0 +1,23 @@
+<section aria-labelledby="service-setup">
+  <h2 id="service-setup">1. Add two modules.</h2>
+  <p>Go on in the <code>prices</code> project of <a href="__ROOT__learn/tests.html">the lesson before</a>. <code>json</code> reads what a client sends; <code>http_server</code> listens for it.</p>
+  __PROJECT_SETUP__
+</section>
+<section aria-labelledby="service-request">
+  <h2 id="service-request">2. A request is a particle.</h2>
+  <p>The server sends your program a <code>Request</code> for each one that comes in, and what your handler returns goes back to the client. So the whole service is a handler, and a test can ask it without a network.</p>
+  __PROJECT_REQUEST__
+  <p>A text with a <code>$</code> writes an object as JSON, which is all <code>"$answer"</code> does.</p>
+</section>
+<section aria-labelledby="service-run">
+  <h2 id="service-run">3. Build it and ask it.</h2>
+  <p>The program that starts the service only links the two and says where to listen. It stays up for as long as the server does; no loop is needed.</p>
+  __PROJECT_SERVE__
+  <p><code>build/prices</code> is one native file, with its modules inside. It runs without Code installed. Ask it three things, then stop it:</p>
+  __PROJECT_ASK__
+  <p>The last answer is the type at work: nobody wrote a check for a price that is text.</p>
+</section>
+<section aria-labelledby="service-next">
+  <h2 id="service-next">Before you put it on the internet.</h2>
+  <p>The server listens on your own machine only, until <code>Config</code> is given a <code>host</code>. Put a web server in front of it for HTTPS. <a href="https://github.com/codelovesme/code/tree/main/crates/modules/http_server">The module's page</a> has its limits and its other settings.</p>
+</section>

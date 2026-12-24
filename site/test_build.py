@@ -76,7 +76,7 @@ class SiteBuild(unittest.TestCase):
         cls.temp.cleanup()
 
     def test_direct_pages_share_working_navigation(self):
-        self.assertEqual(set(self.pages), {'index.html', 'learn.html', 'playground.html', 'docs.html', 'compare.html', 'modules.html', 'catalog.html', 'execution.html', 'memory.html', 'learn/quick-start.html', 'learn/first-program.html', 'learn/values.html', 'learn/messages.html', 'learn/small-program.html'} | REFERENCE)
+        self.assertEqual(set(self.pages), {'index.html', 'learn.html', 'playground.html', 'docs.html', 'compare.html', 'modules.html', 'catalog.html', 'execution.html', 'memory.html', 'learn/quick-start.html', 'learn/first-program.html', 'learn/values.html', 'learn/messages.html', 'learn/small-program.html', 'learn/use-a-module.html', 'learn/errors.html', 'learn/tests.html', 'learn/service.html', 'learn/trace.html'} | REFERENCE)
         expected = ['index.html', 'learn.html', 'playground.html', 'docs.html', 'compare.html']
         for name, page in self.pages.items():
             prefix = '../' if '/' in name else ''

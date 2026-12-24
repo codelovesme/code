@@ -19,8 +19,8 @@ def load_plan(site_dir):
     return plan
 
 
-def label(index):
-    return 'Quick start' if index == 0 else f'Lesson {index} of 4'
+def label(index, plan):
+    return 'Quick start' if index == 0 else f'Lesson {index} of {len(plan) - 1}'
 
 
 def outline(plan, current=None, include_starter=True):
@@ -40,9 +40,40 @@ def outline(plan, current=None, include_starter=True):
     return '<ol class="learning-path">' + ''.join(items) + '</ol>'
 
 
+def project_files(lesson):
+    """The files and commands a lesson's local project is made of."""
+    for step in lesson.get('project', {}).get('steps', []):
+        yield from step.get('files', {}).values()
+        yield step['run']
+
+
+def figure(code_id, caption, text, kind, copy):
+    return (f'<figure class="module-panel lesson-example"><figcaption>{html.escape(caption)}</figcaption>'
+            f'<pre class="codeblock" id="{code_id}" tabindex="0">{html.escape(text.strip())}</pre>'
+            f'<button class="tool-btn" data-copy="{code_id}" data-copy-type="{kind}" hidden>{copy}</button>'
+            '<p role="status"></p></figure>')
+
+
+def project_panel(lesson, step, assets):
+    """One step in the reader's own project: the files to save, or the change
+    to make, the commands, and what they print. `tests/lessons.rs` does the
+    same with the same files."""
+    name = f'{lesson["id"]}-{step["id"]}'
+    parts = [figure(f'{name}-file-{number}', path, assets[source], 'file', f'Copy {html.escape(path)}')
+             for number, (path, source) in enumerate(step.get('files', {}).items())]
+    if 'edit' in step:
+        edit = step['edit']
+        parts.append(f'<p>In <code>{html.escape(edit["file"])}</code>, change <code>{html.escape(edit["find"])}</code> '
+                     f'to <code>{html.escape(edit["replace"])}</code>:</p>')
+    parts.append(figure(f'{name}-run', step.get('title', 'Run it'), assets[step['run']], 'shell', 'Copy commands'))
+    if 'output' in step:
+        parts.append(f'<div class="lesson-result"><span>It prints</span><pre>{html.escape(step["output"])}</pre></div>')
+    return ''.join(parts)
+
+
 def lesson_assets(site_dir, greeting, plan):
     paths = {path for lesson in plan if lesson['ready']
-             for path in lesson.get('snippets', {}).values()}
+             for path in [*lesson.get('snippets', {}).values(), *project_files(lesson)]}
     assets = {path: (site_dir / 'lesson-examples' / path).read_text().replace('__HOME_CODE__', greeting.strip())
               for path in paths}
     for lesson in plan:
@@ -71,7 +102,7 @@ def render_lesson(site_dir, plan, lesson, previews, assets, examples):
                          else f'<span class="lesson-pending">{text}: {title} · coming soon</span>')
     variants = []
     replacements = {
-        '__LESSON_LABEL__': label(index), '__LESSON_TITLE__': html.escape(lesson['title']),
+        '__LESSON_LABEL__': label(index, plan), '__LESSON_TITLE__': html.escape(lesson['title']),
         '__LESSON_GOAL__': html.escape(lesson['goal']),
         '__LESSON_OUTLINE__': outline(plan, current=lesson['id']),
         '__LESSON_CONTENT__': content, '__LESSON_NEIGHBORS__': ''.join(neighbors),
@@ -103,6 +134,8 @@ def render_lesson(site_dir, plan, lesson, previews, assets, examples):
                  f'<div class="lesson-result"><span>Expected output</span><pre>{html.escape(step["output"])}</pre></div>')
         replacements[f'__STEP_{step["id"].upper()}__'] = panel
         replacements[f'__STEP_{step["id"].upper()}_OUTPUT__'] = html.escape(step['output'])
+    for step in lesson.get('project', {}).get('steps', []):
+        replacements[f'__PROJECT_{step["id"].upper()}__'] = project_panel(lesson, step, assets)
     for check in lesson.get('checks', []):
         variants.append({**check, 'name': lesson['id'] + '-check-' + check['id'],
                          'code': (site_dir / 'lesson-checks' / check['source']).read_text()})

@@ -63,7 +63,7 @@ commands/pins require that release. Browser checkers consume the generated site.
 | Public route | Purpose | Source |
 |---|---|---|
 | `index.html` | Short introduction and next steps | `index.html` content fragment |
-| `learn.html` | Immediate greeting and the ordered four-lesson path | `learn.html`, `lessons.json` |
+| `learn.html` | Immediate greeting and the ordered lessons | `learn.html`, `lessons.json` |
 | `learn/quick-start.html` | Ready browser warm-up using the shared lesson layout | `learn/quick-start.html`, `lesson.html`, `lessons.py` |
 | `playground.html` | Four featured programs, editor/results and an expandable paged collection | `playground.html`, `playground.mjs` |
 | `docs.html` | Reference, CLI, modules, embedding and authoring | `docs.html` content fragment |
@@ -458,7 +458,7 @@ engine gate checks 177 cases: 146 gallery programs, four featured previews and
 
 ## Cart receipt lesson (222)
 
-`learn/small-program.html` completes the four-lesson course. Four console-only
+`learn/small-program.html` ends the half of the course that needs only a browser. Four console-only
 programs progress from one line to a cart receipt with checked negative counts
 and prices. Three edits cover an updated count, invalid price and zero count.
 Whole-number prices are sample arithmetic. No new input service is required.
@@ -476,6 +476,15 @@ it covers actual browser runs, clipboard/downloads, finish links, keyboard,
 no-JS reading and four widths. All four lessons are ready; application proof
 and the remaining website polish tasks are separate. The pinned engine gate
 checks 177 cases: 146 gallery programs, four previews and 27 lesson variants.
+
+## From modules to a service (171)
+
+Lessons 5–9 (`use-a-module`, `errors`, `tests`, `service`, `trace`) go on
+locally: published modules, failures, `code test`, an HTTP service built into
+one native file, `code trace` and `code replay`. Their commands, files and
+printed output come from `lessons.json`, and `tests/lessons.rs` follows them on
+every change with the checkout's own `code` and modules: see
+`learn/README.md`.
 
 ## Real applications on Home (223)
 

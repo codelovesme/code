@@ -1,0 +1,35 @@
+<section aria-labelledby="errors-answer">
+  <h2 id="errors-answer">1. A failure is an answer.</h2>
+  <p>Nothing is thrown and there is no <code>try</code>. When a handler fails, whoever sent the particle gets an <code>Exception</code> back, and <code>is</code> tells it from a good answer.</p>
+  __STEP_RUNTIME__
+  <p>Change <code>[4, 8]</code> to <code>[]</code>. The handler divides by zero and ends there; the program prints <code>no average: division by zero</code> and goes on.</p>
+</section>
+<section aria-labelledby="errors-pass">
+  <h2 id="errors-pass">2. Pass it on in your own words.</h2>
+  <p>A handler that asks another one gets the failure too. It can return it as it is, with <code>return part</code>, or say what it means here. <code>message</code> is for a person to read, <code>source</code> says who is speaking.</p>
+  __STEP_PASS__
+</section>
+<section aria-labelledby="errors-types">
+  <h2 id="errors-types">3. Say what you take.</h2>
+  <p><code>value ∈ Number</code> is a promise the handler can count on. A particle that does not keep it is refused at the door, and the body never runs.</p>
+  __STEP_TYPES__
+  <p>When the wrong value is written in the program itself, as in <code>emit Double { value = "three" }</code>, you hear about it before the program starts.</p>
+</section>
+<section aria-labelledby="errors-ignored">
+  <h2 id="errors-ignored">What still stops a program.</h2>
+  <p>A failure outside every handler has nobody to be an answer to, so it ends the program: a failed <code>assert</code>, for example, or this line after an answer nobody looked at.</p>
+  <pre class="codeblock">emit Divide { a = 1, b = 0 } to this get answer
+emit Print { value = answer.value + 1 } to out</pre>
+  <div class="lesson-result"><span>The program ends with</span><pre>error: cannot apply '+' to a null and a number</pre></div>
+  <p>The answer was an <code>Exception</code>, which has no <code>value</code>. Look at an answer before you use it.</p>
+</section>
+<section aria-labelledby="errors-exercise">
+  <h2 id="errors-exercise">Your turn.</h2>
+  <p>Make <code>Average</code> say <code>Give at least one number.</code> for an empty list, and ask it for three lists: <code>[4, 8]</code>, <code>[]</code> and <code>[5]</code>.</p>
+  <div class="lesson-result"><span>Your target output</span><pre>__STEP_SOLUTION_OUTPUT__</pre></div>
+  <a class="btn btn-primary" href="__ROOT__playground.html?example=learn_errors_runtime#playground">Start the exercise →</a>
+  <details class="module-details"><summary>Show a working solution</summary>
+    __STEP_SOLUTION__
+  </details>
+  <p><a href="__ROOT__reference/errors.html">Errors, in the reference →</a></p>
+</section>

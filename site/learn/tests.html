@@ -1,0 +1,26 @@
+<section aria-labelledby="tests-first">
+  <h2 id="tests-first">1. Write down what should hold.</h2>
+  <p>A test is an ordinary program in <code>tests/</code>. It passes when it runs to the end, so <code>assert</code> is all it needs.</p>
+  __PROJECT_SETUP__
+  <p>The program to test adds up a cart, like the one in <a href="__ROOT__learn/small-program.html">lesson 4</a>. It has a file of its own, so that a test can link it.</p>
+  __PROJECT_PASS__
+  <p>Ask for exact answers. <code>assert cart is Sum</code> alone would pass for any total. Every test runs twice, interpreted and built, so you know that both do the same.</p>
+</section>
+<section aria-labelledby="tests-break">
+  <h2 id="tests-break">2. Break it.</h2>
+  <p>A test you have never seen fail may not be testing anything.</p>
+  __PROJECT_BROKEN__
+  <p>Change it back.</p>
+</section>
+<section aria-labelledby="tests-refused">
+  <h2 id="tests-refused">3. Test that something is refused.</h2>
+  <p>A test whose name starts with <code>fail_</code> passes by <em>not</em> running to the end. This one sends a price that is text.</p>
+  __PROJECT_REFUSED__
+  <p>It would pass for a typing mistake as well, so look once at why it is refused:</p>
+  __PROJECT_WHY__
+</section>
+<section aria-labelledby="tests-next">
+  <h2 id="tests-next">Keep them running.</h2>
+  <p><code>code test</code> ends with an error when a test does not do what its name says, so any build service can run it for you. Keep this project: the next lesson puts it on the network.</p>
+  <p><a href="__ROOT__reference/command.html">Every command →</a></p>
+</section>
