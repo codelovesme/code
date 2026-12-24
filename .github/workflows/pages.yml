@@ -1,8 +1,12 @@
 name: Deploy playground
 
+# The playground is a Code program, site/playground.code, built here by the
+# release the site is pinned to, with that release's modules: what a reader
+# would get by building it.
+#
 # Dogfoods the published npm package rather than building code-wasm from
 # source: the same artifact a real `npm install code-wasm` embedder gets is
-# what the playground runs, so a packaging bug (missing file, wrong export)
+# what runs every example before the site is published, so a packaging bug (missing file, wrong export)
 # would show up here too, not just in crates/code-wasm/npm/'s own
 # smoke-test.mjs. This is also why `src/**`/`crates/code-wasm/**` are no
 # longer in the trigger path list below — a Rust source change has no effect
@@ -15,7 +19,6 @@ on:
     branches: [main]
     paths:
       - "site/**"
-      - "editor/vscode/src/symbols.js"
       - "tests/*.code"
       - ".github/workflows/pages.yml"
   workflow_dispatch: {}
@@ -82,11 +85,24 @@ jobs:
       - name: Build code doc
         run: cargo build --release --no-default-features --features install --bin code
 
+      # The same release's compiler and modules, for the playground. A wasm
+      # build links with the runner's own Rust.
+      - name: Fetch code v${{ env.PLAYGROUND_CODE_WASM_VERSION }} and the playground's modules
+        run: |
+          set -euo pipefail
+          curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh
+          CDLVSM_CODE_VERSION="v${PLAYGROUND_CODE_WASM_VERSION}" "$HOME/.local/bin/cdlvsm" install code
+          cd site
+          for module in $(sed -n 's/^link "\([a-z_]*\)".*/\1/p' playground.code); do
+            "$HOME/.local/bin/cdlvsm-code" install "$module"
+          done
+
       - name: Assemble site
         env:
           CODE_CLI: target/release/code
         run: |
           set -euo pipefail
+          export PLAYGROUND_CODE="$HOME/.local/bin/cdlvsm-code"
           rm -rf dist
           mkdir -p dist/pkg
           cp /tmp/code-wasm-pkg/node_modules/code-wasm/dist/* dist/pkg/

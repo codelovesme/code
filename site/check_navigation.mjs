@@ -71,8 +71,8 @@ try {
   await page.locator('#run').click();
   await page.goto(url('index.html'), { waitUntil: 'networkidle' });
   await page.goto(url('index.html#playground'), { waitUntil: 'networkidle' });
-  assert.equal(await page.locator('#source').inputValue(), saved);
   await waitFor(async () => (await page.locator('#output').innerText()).includes('saved draft'), 'draft did not survive the route split');
+  assert.equal(await page.locator('#source').inputValue(), saved);
   checks++;
 
   await page.goto(url('learn.html'), { waitUntil: 'networkidle' });

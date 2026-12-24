@@ -203,17 +203,20 @@
   .pane-head .mini { font: inherit; font-size: 0.75rem; color: var(--muted); background: none; border: none; cursor: pointer; padding: 0.2rem 0.4rem; border-radius: 6px; }
   .pane-head .mini:hover { color: var(--text); background: var(--panel-2); }
 
-  .editor-wrap { position: relative; height: 380px; }
-  .editor-wrap pre, .editor-wrap textarea {
-    position: absolute; inset: 0; margin: 0; border: 0;
+  /* The colours and the box typed in share one cell of a grid, and what
+     scrolls is around both: they are never in two places. */
+  .editor-wrap { height: 380px; overflow: auto; }
+  .editor-lay { display: grid; min-height: 100%; }
+  .editor-lay > pre, .editor-lay > textarea {
+    grid-area: 1 / 1; min-width: 0; margin: 0; border: 0;
     padding: 0.95rem 1.05rem;
     font-family: var(--mono); font-size: 13.5px; line-height: 1.65; tab-size: 4;
     white-space: pre-wrap; word-break: break-word;
-    overflow: auto; background: transparent;
+    overflow: hidden; background: transparent;
   }
-  .editor-wrap pre { pointer-events: none; color: var(--text); z-index: 1; overflow: hidden; }
-  .editor-wrap pre code { font: inherit; }
-  .editor-wrap textarea {
+  .editor-lay > pre { pointer-events: none; color: var(--text); z-index: 1; }
+  .editor-lay > pre code { font: inherit; }
+  .editor-lay > textarea {
     z-index: 2; color: var(--text); caret-color: var(--teal);
     resize: none; outline: none;
   }

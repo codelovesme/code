@@ -1,8 +1,9 @@
 # Code website
 
 The site is static HTML, CSS and JavaScript, assembled by `build.py` and
-published through `.github/workflows/pages.yml`. It uses the published browser
-engine pinned in that workflow; building the site does not publish a language
+published through `.github/workflows/pages.yml`. The playground is a Code
+program, `playground.code`, built with the release pinned in that workflow;
+building the site does not publish a language
 release or replace the engine with a source build.
 
 ## Addresses
@@ -55,6 +56,11 @@ made by `code doc` from the contract the release's tag holds. The Pages
 workflow always sets it; without it those pages, and the catalog's links to
 them, are left out.
 
+`PLAYGROUND_CODE=path/to/code` builds the playground. Its modules come from
+where any build takes them: `code install` each in `site/`, or name a folder of
+`<module>-wasm32.a` files in `CODE_MODULE_PATH`. Without it the page is there
+and says that it could not load its interpreter.
+
 Run the native guide checkers with the actual published v2.41.1 CLI; their
 commands/pins require that release. Browser checkers consume the generated site.
 
@@ -65,7 +71,7 @@ commands/pins require that release. Browser checkers consume the generated site.
 | `index.html` | Short introduction and next steps | `index.html` content fragment |
 | `learn.html` | Immediate greeting and the ordered lessons | `learn.html`, `lessons.json` |
 | `learn/quick-start.html` | Ready browser warm-up using the shared lesson layout | `learn/quick-start.html`, `lesson.html`, `lessons.py` |
-| `playground.html` | Four featured programs, editor/results and an expandable paged collection | `playground.html`, `playground.mjs` |
+| `playground.html` | Four featured programs, editor/results and an expandable paged collection | `playground.html`, `playground.code` |
 | `docs.html` | Reference, CLI, modules, embedding and authoring | `docs.html` content fragment |
 | `modules.html` | Install, link, reuse and target support | `modules.html`, `module-examples/` |
 | `execution.html` | Run/cache/interpret/native and the two WASM paths | `execution.html`, `execution-examples/` |
@@ -290,12 +296,13 @@ are created only when the advanced details opens. Category and name/description
 search combine; pagination renders at most 12 cards. Named example URLs still
 load every program directly. Home renders no gallery.
 
-Source selection, reset and editing work while the engine is loading. Run,
-keyboard execution and auto-run are guarded until ready; the latest source
-runs when initialization finishes. An engine JS/WASM download failure keeps
-execution disabled and displays connection/reload guidance. Tab indentation
-saves through the same input path as typing; Escape leaves the editor. Scrolling
-respects reduced motion. The page supplies only console, and links native
+The page is `playground.code`: what a reader writes is a program it loads with
+the `interpreter` module, and `syntax` colours it. `playground.html` holds the
+same page as it is before the program arrives, with the greeting to read. Until
+then a featured example is a link to itself (`?example=…`), and Run and auto-run
+are off. When a download fails they stay off and the page says to reload. Tab
+indentation saves through the same input path as typing; Escape leaves the
+editor. The page supplies only console, and links native
 installation/multi-file reuse to the Modules guide.
 
 The pinned-engine gate checks all gallery programs and every featured output.
@@ -581,7 +588,8 @@ for visual review; a zero-violation scan is not a conformance certification or
 proof of every assistive-technology/browser combination. Checks here use real
 Chromium keyboard/DOM access and visual review, not a spoken screen-reader test.
 `check_playground.mjs` additionally gates engine download to check slow loading,
-then aborts WASM and JS engine requests separately to check failure states.
+then aborts the program and its `host.mjs` separately to check failure states,
+and compares the page as served with the page as drawn, so the two stay one.
 
 ## Share previews (225)
 
