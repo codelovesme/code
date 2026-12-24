@@ -191,3 +191,41 @@ fn a_misspelt_name_comes_with_the_likely_one() {
     assert!(report.contains("\"suggestion\": \"total\""), "{report}");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// `∈` is asked of a type or a class. A variable there was read as a class of
+/// its name, so the answer was always false; a type's name in small letters
+/// was the same.
+#[test]
+fn a_variable_after_in_is_refused_where_it_stands() {
+    for (name, source, at, says) in [
+        (
+            "in",
+            "xs = [3]\na = 3 ∈ xs\n",
+            ":2:9",
+            "'xs' is not a type —",
+        ),
+        (
+            "not-in",
+            "xs = [3]\na = 3 ∉ xs\n",
+            ":2:9",
+            "'xs' is not a type —",
+        ),
+        ("label", "x ∈ number = 5\n", ":1:5", "(try 'Number')"),
+        (
+            "inside",
+            "x ∈ Array of { a ∈ y } = []\n",
+            ":1:20",
+            "'y' is not",
+        ),
+    ] {
+        let dir = written(name, source);
+        for args in [&["run", "main.code"][..], &["check", "main.code"][..]] {
+            let out = code(&dir, args);
+            let said = text(&out.stdout) + &text(&out.stderr);
+            assert!(!out.status.success(), "{name}: {said}");
+            assert!(said.contains(says), "{name}: {said}");
+            assert!(said.contains(&format!("main.code{at}")), "{name}: {said}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

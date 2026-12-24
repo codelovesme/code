@@ -1419,6 +1419,27 @@ fn reject_kind_as_class(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A variable where a type belongs: `3 ∈ xs`, or `x ∈ number`.
+fn not_a_type(name: &str) -> String {
+    let mut letters = name.chars();
+    let capital: String = letters
+        .next()
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .chain(letters)
+        .collect();
+    let meant = if ValueKind::parse(&capital).is_some() || capital == "Any" {
+        format!(" (try '{capital}')")
+    } else {
+        String::new()
+    };
+    format!(
+        "'{name}' is not a type{meant} — '∈' asks whether a value is of a type or a class, and \
+         their names start with a capital. Whether a list holds a value is `Contains` of the \
+         arrays module; whether an object has a field is `obj.name ≠ null`"
+    )
+}
+
 /// A label written on its own, `Array of { x ∈ Number }` — what
 /// `code check --write-types --observed` reads back from `CODE_OBSERVE`.
 pub fn parse_label(text: &str) -> Result<Label, String> {
@@ -1477,6 +1498,10 @@ impl Parser<'_> {
                     } else {
                         Label::ObjectOf(inner)
                     });
+                }
+                // `_` is what `code check --write-types` could not tell.
+                if name != "_" && name.starts_with(|c: char| c == '_' || c.is_lowercase()) {
+                    return Err(not_a_type(&name));
                 }
                 Ok(Label::Named(name))
             }

@@ -1,0 +1,4 @@
+| The right of `∈` is a type or a class, never a value: this answered false for
+| every list.
+xs = [1, 2, 3]
+found = 3 ∈ xs

@@ -999,6 +999,8 @@ type Size = 1 ∪ 2 ∪ 3
   that names `_class` needs the value to have one; any other field left out
   is null, which fits. A capitalised name no `type` declares is the
   particles of that class — what `r ∈ Exception` has always meant.
+- **It is never a variable.** `3 ∈ xs` is refused: whether a list holds a value
+  is `arrays`' `Contains`.
 
 Building a particle is not checked against a type: `Point { x = 1 }` is the
 object it spells, and the label of the handler it is sent to checks it where
