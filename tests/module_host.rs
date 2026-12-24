@@ -48,13 +48,16 @@ fn doubler_module(env: &mut Environment, name: &str) {
 /// shortcut stopped working. Sending a real particle is what a JS module
 /// receives anyway.
 fn double_particle(n: f64) -> Expr {
-    Expr::Object(vec![
-        (
-            FieldKey::Literal("_class".to_string()),
-            Expr::Str("Double".to_string()),
-        ),
-        (FieldKey::Literal("value".to_string()), Expr::Number(n)),
-    ])
+    Expr::Object(
+        vec![
+            (
+                FieldKey::Literal("_class".to_string()),
+                Expr::Str("Double".to_string()),
+            ),
+            (FieldKey::Literal("value".to_string()), Expr::Number(n)),
+        ]
+        .into(),
+    )
 }
 
 #[test]

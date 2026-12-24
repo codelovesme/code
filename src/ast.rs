@@ -738,7 +738,7 @@ pub enum Expr {
     /// Insertion-ordered `key: value` pairs — keys are always string
     /// literals, values are any expression (which may itself reference a
     /// variable, unlike strict JSON).
-    Object(Vec<(FieldKey, Expr)>),
+    Object(ObjectLiteral),
     /// `expr.field` — reading a field. Writing one (`fish.x = 1`) is
     /// `Expr::SetAt`.
     ///
@@ -1006,6 +1006,48 @@ impl BinOp {
 pub enum UnOp {
     Neg,
     Not,
+}
+
+/// `{ name = value, … }`: its fields in the order they are written, and the
+/// labels some of them carry (`url ∈ String = …`), each with its field's
+/// place in the list. It reads as the list of fields it holds; the labels
+/// are for the checks before a program runs, and nothing looks at them after.
+#[derive(Debug, Clone, Default)]
+pub struct ObjectLiteral {
+    pub fields: Vec<(FieldKey, Expr)>,
+    pub labels: Vec<(usize, Label)>,
+}
+
+impl std::ops::Deref for ObjectLiteral {
+    type Target = [(FieldKey, Expr)];
+    fn deref(&self) -> &Self::Target {
+        &self.fields
+    }
+}
+
+impl<'a> IntoIterator for &'a ObjectLiteral {
+    type Item = &'a (FieldKey, Expr);
+    type IntoIter = std::slice::Iter<'a, (FieldKey, Expr)>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.fields.iter()
+    }
+}
+
+/// Fields nobody wrote a label on.
+impl From<Vec<(FieldKey, Expr)>> for ObjectLiteral {
+    fn from(fields: Vec<(FieldKey, Expr)>) -> Self {
+        ObjectLiteral {
+            fields,
+            labels: Vec::new(),
+        }
+    }
+}
+
+/// The object it builds, not what is said of it.
+impl PartialEq for ObjectLiteral {
+    fn eq(&self, other: &Self) -> bool {
+        self.fields == other.fields
+    }
 }
 
 /// An object literal's field name: `{ a = 1 }`, `{ "a" = 1 }`, or

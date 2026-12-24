@@ -151,7 +151,8 @@ const EXCEPTION_FIELDS: &[&str] = &["source", "message", "innerException", "at",
 fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
     // What the program is refused for whether it is checked or not. Broken
     // `type`s first: everything after is read through them.
-    let (mut diagnostics, refused): (Vec<_>, Vec<_>) = crate::verify::refusals(program)
+    let (refused, labels) = crate::verify::refusals_and_labels(program);
+    let (mut diagnostics, refused): (Vec<_>, Vec<_>) = refused
         .into_iter()
         .partition(|d| d.code == "type-definition");
     let defs = Types::of(program);
@@ -174,17 +175,25 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
         &defs,
     );
     // Kinds fixed by first assignment (ticket 122). A statement whose value
-    // already breaks a label says so as a type mismatch; the same conflict
-    // is not said twice.
-    let broken: Vec<Option<Span>> = diagnostics
+    // already breaks a label says so as a type mismatch, at the statement or
+    // at the field in it; the same conflict is not said twice.
+    let broken: Vec<(Span, Option<Origin>)> = diagnostics
         .iter()
         .filter(|d| d.code == "type-mismatch")
-        .map(|d| d.span)
+        .filter_map(|d| Some((d.span?, d.origin.clone())))
         .collect();
+    let said = |d: &Diagnostic| {
+        d.span.is_some_and(|all| {
+            broken.iter().any(|(at, origin)| {
+                all.start <= at.start && at.end <= all.end && *origin == d.origin
+            })
+        })
+    };
     diagnostics.extend(
         refused
             .into_iter()
-            .filter(|d| d.code != "type-change" || d.span.is_none() || !broken.contains(&d.span)),
+            .chain(labels)
+            .filter(|d| !matches!(d.code, "type-change" | "type-mismatch") || !said(d)),
     );
     if !known.unknown.is_empty() {
         let names: Vec<String> = known.unknown.into_iter().collect();
@@ -266,7 +275,7 @@ fn check_file<'a>(
     defs: &Types,
 ) {
     // A file's own world for bindings: nothing from the file that linked it.
-    let mut types = HashMap::new();
+    let mut names = Names::default();
     let natives = statements
         .iter()
         .filter_map(|statement| match statement {
@@ -279,7 +288,7 @@ fn check_file<'a>(
         statements,
         known,
         None,
-        &mut types,
+        &mut names,
         origin,
         diagnostics,
         defs,
@@ -287,37 +296,68 @@ fn check_file<'a>(
     known.natives = linking;
 }
 
+/// What is known of the names in scope: the type of the value each was last
+/// given, and the label each was given for good.
+#[derive(Clone, Default)]
+struct Names {
+    types: HashMap<String, StaticType>,
+    labels: HashMap<String, Label>,
+}
+
 fn check_statements<'a>(
     statements: &'a [Stmt],
     known: &mut Known<'a>,
     current_handler: Option<&str>,
-    types: &mut HashMap<String, StaticType>,
+    names: &mut Names,
     origin: Option<&Origin>,
     diagnostics: &mut Vec<Diagnostic>,
     defs: &Types,
 ) {
     for statement in statements {
+        {
+            let (value, span) = match statement {
+                Stmt::Assign { value, span, .. } | Stmt::Return { value, span } => {
+                    (Some(value), *span)
+                }
+                Stmt::Emit { particle, span, .. } => (Some(particle), *span),
+                Stmt::Assert(value) | Stmt::Unlink(value) => (Some(value), None),
+                Stmt::If { condition, .. } => (Some(condition), None),
+                Stmt::Loop { over, .. } => (over.as_ref().map(|over| &over.iterable), None),
+                _ => (None, None),
+            };
+            if let Some(value) = value {
+                let mut context = CheckContext {
+                    origin,
+                    diagnostics,
+                    defs,
+                };
+                check_written_labels(value, &names.types, current_handler, &mut context, span);
+            }
+        }
         match statement {
             Stmt::HandlerDef {
                 class_name,
                 fields,
                 body,
             } => {
-                let mut handler_types = HashMap::new();
+                let mut inside = Names::default();
                 for field in fields {
+                    if let Some(label) = &field.annotation {
+                        inside.labels.insert(field.name.clone(), label.clone());
+                    }
                     if let Some(known) = field
                         .annotation
                         .as_ref()
                         .and_then(|label| static_type_from_annotation(label, defs))
                     {
-                        handler_types.insert(field.name.clone(), known);
+                        inside.types.insert(field.name.clone(), known);
                     }
                 }
                 check_statements(
                     body,
                     known,
                     Some(class_name),
-                    &mut handler_types,
+                    &mut inside,
                     origin,
                     diagnostics,
                     defs,
@@ -329,12 +369,12 @@ fn check_statements<'a>(
                 ..
             } => check_file(body, known, Some(imported_origin), diagnostics, defs),
             Stmt::If { body, .. } | Stmt::Loop { body, .. } => {
-                let mut nested_types = types.clone();
+                let mut nested = names.clone();
                 check_statements(
                     body,
                     known,
                     current_handler,
-                    &mut nested_types,
+                    &mut nested,
                     origin,
                     diagnostics,
                     defs,
@@ -346,29 +386,33 @@ fn check_statements<'a>(
                 value,
                 span,
             } => {
-                if let Some(annotation) = annotation {
-                    let mut context = CheckContext {
-                        origin,
-                        diagnostics,
-                        defs,
-                    };
-                    check_value_against_annotation(
-                        annotation,
+                let mut context = CheckContext {
+                    origin,
+                    diagnostics,
+                    defs,
+                };
+                if let Some(label) = annotation {
+                    names.labels.insert(name.clone(), label.clone());
+                }
+                if let Some(label) = names.labels.get(name) {
+                    // The label is what the variable holds from here on,
+                    // whatever is given to it.
+                    check_given(
+                        (name, label),
                         value,
-                        types,
+                        &names.types,
                         current_handler,
                         &mut context,
-                        Some(name),
                         *span,
                     );
-                    match static_type_from_annotation(annotation, defs) {
-                        Some(known) => types.insert(name.clone(), known),
-                        None => types.remove(name),
+                    match static_type_from_annotation(label, defs) {
+                        Some(known) => names.types.insert(name.clone(), known),
+                        None => names.types.remove(name),
                     };
-                } else if let Some(value_type) = static_type(value, types) {
-                    types.insert(name.clone(), value_type);
+                } else if let Some(value_type) = static_type(value, &names.types) {
+                    names.types.insert(name.clone(), value_type);
                 } else {
-                    types.remove(name);
+                    names.types.remove(name);
                 }
             }
             Stmt::Emit {
@@ -387,7 +431,7 @@ fn check_statements<'a>(
                         particle,
                         &known.handlers,
                         current_handler,
-                        types,
+                        &names.types,
                         &mut context,
                         *span,
                     ),
@@ -395,7 +439,7 @@ fn check_statements<'a>(
                         (particle, alias, result.as_ref()),
                         known,
                         current_handler,
-                        types,
+                        &names.types,
                         &mut context,
                         *span,
                     ),
@@ -408,10 +452,136 @@ fn check_statements<'a>(
                     diagnostics,
                     defs,
                 };
-                check_return(value, current_handler, types, &mut context, *span)
+                check_return(value, current_handler, &names.types, &mut context, *span)
             }
             _ => {}
         }
+    }
+}
+
+/// `value` given to a variable that has a label: all of it, or the part a
+/// `name.part = …` writes, against that part's label.
+fn check_given(
+    (name, label): (&str, &Label),
+    value: &Expr,
+    types: &HashMap<String, StaticType>,
+    current_handler: Option<&str>,
+    context: &mut CheckContext<'_>,
+    span: Option<Span>,
+) {
+    let Expr::SetAt { path, value, .. } = value else {
+        let named = Some(name);
+        check_value_against_annotation(label, value, types, current_handler, context, named, span);
+        return;
+    };
+    let defs = context.defs;
+    let mut spelled = name.to_string();
+    let mut at = defs.resolve(label);
+    for key in path {
+        let next = match (at, key) {
+            (Label::Fields(fields) | Label::Open(fields), Expr::Str(part)) => {
+                spelled.push('.');
+                spelled.push_str(part);
+                let found = fields.iter().find(|(field, _)| field == part);
+                if found.is_none() && part != "_class" && matches!(at, Label::Fields(_)) {
+                    let expected = at.spelling();
+                    let message = unnamed_field(&format!("field '{spelled}'"), &expected);
+                    let actual = static_type(value, types).map(|kind| kind.name());
+                    context.diagnostics.push(Diagnostic {
+                        code: "type-mismatch",
+                        severity: Severity::Error,
+                        message,
+                        handler: current_handler.map(str::to_owned),
+                        particle: None,
+                        target: None,
+                        field: Some(spelled),
+                        expected: Some(expected),
+                        actual,
+                        suggestion: None,
+                        span,
+                        origin: context.origin.cloned(),
+                        declared_at: None,
+                    });
+                    return;
+                }
+                found.map(|(_, label)| label)
+            }
+            (Label::ObjectOf(values), _) => {
+                spelled.push_str("[…]");
+                Some(&**values)
+            }
+            (Label::ArrayOf(element), key) if !matches!(key, Expr::Str(_)) => {
+                spelled.push_str("[…]");
+                Some(&**element)
+            }
+            _ => None,
+        };
+        let Some(next) = next else {
+            return;
+        };
+        at = defs.resolve(next);
+    }
+    let named = Some(spelled.as_str());
+    check_value_against_annotation(at, value, types, current_handler, context, named, span);
+}
+
+/// The labels written on the fields of the object literals in `expr`, each
+/// against the value beside it.
+fn check_written_labels(
+    expr: &Expr,
+    types: &HashMap<String, StaticType>,
+    current_handler: Option<&str>,
+    context: &mut CheckContext<'_>,
+    span: Option<Span>,
+) {
+    let mut inside = |expr: &Expr| {
+        check_written_labels(expr, types, current_handler, context, span);
+    };
+    match expr {
+        Expr::Object(literal) => {
+            for (key, value) in literal {
+                if let FieldKey::Computed(name) = key {
+                    inside(name);
+                }
+                inside(value);
+            }
+            for (at, label) in &literal.labels {
+                let (key, value) = &literal[*at];
+                let name = key.as_literal();
+                let at = match name {
+                    Some(name) => field_span(context.origin, span, name),
+                    None => span,
+                };
+                check_value_against_annotation(
+                    label,
+                    value,
+                    types,
+                    current_handler,
+                    context,
+                    name,
+                    at,
+                );
+            }
+        }
+        Expr::Array(items) | Expr::Interpolated(items) => items.iter().for_each(inside),
+        Expr::Field(of, _) | Expr::LengthOf(of) | Expr::Unary(_, of) | Expr::Is(of, _) => {
+            inside(of)
+        }
+        Expr::Index(left, right) | Expr::Binary(left, _, right) => {
+            inside(left);
+            inside(right);
+        }
+        Expr::Slice { value, from, to } => {
+            inside(value);
+            inside(from);
+            inside(to);
+        }
+        Expr::SetAt { base, path, value } => {
+            inside(base);
+            path.iter().for_each(&mut inside);
+            inside(value);
+        }
+        Expr::Number(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null | Expr::Ident(_) => {}
     }
 }
 
@@ -722,7 +892,7 @@ fn field_span(origin: Option<&Origin>, emit: Option<Span>, name: &str) -> Option
                     if depth == 1
                         && start.is_none()
                         && word == name
-                        && lexed.tokens.get(i + 1) == Some(&Token::Equals) =>
+                        && matches!(lexed.tokens.get(i + 1), Some(Token::Equals | Token::In)) =>
                 {
                     start = Some(lexed.starts[i]);
                 }
@@ -785,7 +955,7 @@ fn check_value_against_annotation(
     let expected = mismatch.expected;
     let actual_name = mismatch.actual;
     let message = if mismatch.unnamed {
-        format!("{at} is not in its label {expected} — a label names every field, to the last one")
+        unnamed_field(&at, &expected)
     } else {
         format!("{at} expects {expected}, but the statically known value is {actual_name}")
     };
@@ -804,6 +974,10 @@ fn check_value_against_annotation(
         origin: context.origin.cloned(),
         declared_at: None,
     });
+}
+
+fn unnamed_field(at: &str, expected: &str) -> String {
+    format!("{at} is not in its label {expected} — a label names every field, to the last one")
 }
 
 /// Where a statically known value does not fit a label, and how.
@@ -1140,18 +1314,20 @@ fn static_binary_type(
             }
         }
         BinOp::Add => match (static_type(left, types), static_type(right, types)) {
-            (Some(StaticType::Kind(ValueKind::String)), _)
-            | (_, Some(StaticType::Kind(ValueKind::String))) => {
+            // Anything added to a list is one more element, a text too.
+            (Some(StaticType::Kind(ValueKind::Array)), _)
+            | (_, Some(StaticType::Kind(ValueKind::Array))) => {
+                Some(StaticType::Kind(ValueKind::Array))
+            }
+            // A text with something unknown may be such a list.
+            (Some(StaticType::Kind(ValueKind::String)), Some(_))
+            | (Some(_), Some(StaticType::Kind(ValueKind::String))) => {
                 Some(StaticType::Kind(ValueKind::String))
             }
             (
                 Some(StaticType::Kind(ValueKind::Number)),
                 Some(StaticType::Kind(ValueKind::Number)),
             ) => Some(StaticType::Kind(ValueKind::Number)),
-            (Some(StaticType::Kind(ValueKind::Array)), _)
-            | (_, Some(StaticType::Kind(ValueKind::Array))) => {
-                Some(StaticType::Kind(ValueKind::Array))
-            }
             (
                 Some(StaticType::Kind(ValueKind::Object)),
                 Some(StaticType::Kind(ValueKind::Object)),

@@ -1,6 +1,6 @@
 use crate::ast::{
     BinOp, Body, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, Label, LabelValue,
-    LoopOver, Program, Span, Stmt, UnOp, ValueKind,
+    LoopOver, ObjectLiteral, Program, Span, Stmt, UnOp, ValueKind,
 };
 use crate::lexer::{Lexed, StringPart, Token};
 use crate::span::Located;
@@ -1144,12 +1144,15 @@ impl<'a> Parser<'a> {
                     let mut fields = if matches!(self.peek(), Token::LBrace) {
                         self.object_fields()?
                     } else {
-                        Vec::new()
+                        ObjectLiteral::default()
                     };
-                    fields.insert(
+                    fields.fields.insert(
                         0,
                         (FieldKey::Literal("_class".to_string()), Expr::Str(name)),
                     );
+                    for (at, _) in &mut fields.labels {
+                        *at += 1;
+                    }
                     refuse_repeated_field(&fields)?;
                     Ok(Expr::Object(fields))
                 }
@@ -1205,13 +1208,13 @@ impl<'a> Parser<'a> {
     /// while the program runs when the quotes contain an interpolation
     /// (`"$header"`). The last is why a key is a `FieldKey` rather than a
     /// `String`.
-    fn object_fields(&mut self) -> Result<Vec<(FieldKey, Expr)>, String> {
+    fn object_fields(&mut self) -> Result<ObjectLiteral, String> {
         self.advance(); // '{'
         self.skip_newlines();
-        let mut fields = Vec::new();
+        let mut literal = ObjectLiteral::default();
         if matches!(self.peek(), Token::RBrace) {
             self.advance();
-            return Ok(fields);
+            return Ok(literal);
         }
         loop {
             let key = match self.advance() {
@@ -1237,7 +1240,9 @@ impl<'a> Parser<'a> {
                     ))
                 }
             };
-            let _ = self.parse_annotation()?;
+            if let Some(label) = self.parse_annotation()? {
+                literal.labels.push((literal.fields.len(), label));
+            }
             match self.advance() {
                 Token::Equals => {}
                 // Every program written before 2026-08-29 hits exactly this,
@@ -1253,12 +1258,12 @@ impl<'a> Parser<'a> {
             }
             self.skip_newlines();
             let value = self.expr()?;
-            fields.push((key, value));
+            literal.fields.push((key, value));
             if self.list_separator(&Token::RBrace, "}")? {
                 break;
             }
         }
-        Ok(fields)
+        Ok(literal)
     }
 }
 

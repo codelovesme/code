@@ -63,6 +63,12 @@ pub fn verify_defined(program: &Program) -> Result<(), String> {
 /// cannot see the `link` (every file is parsed on its own), so the resolved
 /// tree is the earliest place the question is answerable.
 pub fn refusals(program: &Program) -> Vec<Diagnostic> {
+    refusals_and_labels(program).0
+}
+
+/// `refusals`, and every label a value that flows to it breaks. Those are
+/// `code check`'s to report: a program runs with a label it contradicts.
+pub(crate) fn refusals_and_labels(program: &Program) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
     let mut checker = Checker {
         program,
         found: Vec::new(),
@@ -84,8 +90,11 @@ pub fn refusals(program: &Program) -> Vec<Diagnostic> {
     // A value keeps the type it first held (ticket 122): one given another
     // type, with no label saying it may be, is refused before it runs. Last:
     // a name bound twice looks like this too, and the name is the mistake.
-    checker.found.extend(crate::infer::kind_warnings(program));
-    checker.found
+    let (changes, labels) = crate::infer::kind_warnings(program)
+        .into_iter()
+        .partition::<Vec<_>, _>(|d| d.code == "type-change");
+    checker.found.extend(changes);
+    (checker.found, labels)
 }
 
 fn refusal(
