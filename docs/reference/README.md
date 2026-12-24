@@ -9,6 +9,7 @@ be ahead of the newest release.
 **Start here**
 
 - [Installing Code](install.md): one line, a first program, and the other platforms.
+- [Coming from another language](from-another-language.md): a function, an `else`, a `while` or a `try`, and what to write instead.
 - [The code command](command.md): run, build, test, format, the prompt and the debugger.
 
 **The language**

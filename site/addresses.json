@@ -28,7 +28,10 @@
     "reference/modules.html",
     "reference/hosting.html",
     "reference/writing-modules.html",
-    "reference/output-modes.html"
+    "reference/output-modes.html",
+    "reference/from-another-language.html",
+    "agents.md",
+    "llms.txt"
   ],
   "moved": {}
 }

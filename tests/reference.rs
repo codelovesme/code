@@ -33,6 +33,7 @@ fn pages() -> Vec<PathBuf> {
         .collect();
     pages.sort();
     pages.push(modules::repo().join("README.md"));
+    pages.push(modules::repo().join("skills/code-language/SKILL.md"));
     assert!(pages.len() > 10, "the reference has moved");
     pages
 }

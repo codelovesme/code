@@ -68,8 +68,8 @@ The rest of the rules:
   a linked source file's handlers join it: `to this` reaches a handler in any
   of a program's files, whichever of them links which. A second definition of
   the same class is an error.
-- **`return` must yield a particle**, so every result has a class to test
-  with `∈`. A body that never returns yields null, which is fine: plenty of
+- **`return` must yield a particle**, so every result has a class to ask
+  about with `is`. A body that never returns yields null, which is fine: plenty of
   handlers exist for their effect rather than their answer.
 - **No matching handler is null**, not an error — the same answer `to core`
   and a native module give. Emitting is not a demand: whether to act on a

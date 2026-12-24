@@ -756,6 +756,9 @@ h1, h2, h3, p, .learning-path li > div { overflow-wrap: anywhere; }
 .module-doc p { margin: 0; }
 .reference-page { overflow-wrap: break-word; }
 .reference-page > * { max-width: 48rem; }
+.reference-page > .reference-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; max-width: none; }
+.reference-page .reference-pair p { margin: 0 0 .3rem; color: var(--muted); font-size: .85rem; }
+@media (max-width: 760px) { .reference-page > .reference-pair { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 .reference-page :is(h2, h3) { scroll-margin-top: 5rem; }
 .reference-page h2 { font-size: 1.45rem; margin: 2.6rem 0 .8rem; }
 .reference-page h3 { font-size: 1.15rem; margin: 2rem 0 .6rem; }

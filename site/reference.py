@@ -108,8 +108,17 @@ def blocks(lines: list):
             text = coloured(text) if fence[1] == "code" else html.escape(text, quote=False)
             marked = (fence[2] or "").strip()
             note = '<p class="reference-note">This one fails, on purpose:</p>\n' if marked == "fails" else ""
-            yield "pre", f'{note}<pre class="codeblock" tabindex="0"><code>{text}</code></pre>'
+            drawn = f'{note}<pre class="codeblock" tabindex="0"><code>{text}</code></pre>'
             at = end + 1
+            if fence[1] == "js":
+                # The familiar form, beside the Code that comes next.
+                (_, code), *_ = blocks(lines[at : lines.index("```", at + 2) + 1])
+                at = lines.index("```", at + 2) + 1
+                drawn = (
+                    '<div class="reference-pair">'
+                    f"<div><p>JavaScript</p>{drawn}</div>\n<div><p>Code</p>{code}</div></div>"
+                )
+            yield "pre", drawn
         elif heading := re.fullmatch(r"(#{1,4}) (.+)", line):
             level = len(heading[1])
             plain = heading[2].replace("`", "")

@@ -6,7 +6,7 @@
 | `and` | `and` | short-circuits, binds tighter than `or` |
 | `not` | `not` | prefix |
 | comparison | `=` `≠` `<` `>` `≤` `≥` | **non-associative** |
-| `∈` | `∈` `∉` | see [∈](types.md#asking-with-) |
+| `∈`, `is` | `∈` `∉` `is` `is not` | a [type](types.md#asking-with-), a [class](particles.md#asking-with-is) |
 | additive | `+` `-` | |
 | multiplicative | `*` `/` | |
 | unary | `-` | negation |

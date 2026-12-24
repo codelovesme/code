@@ -429,6 +429,13 @@ def main() -> None:
     for item in omitted:
         print(f"Browser {version} omits {item['name']}: {item['reason']}")
     (dist_dir / "modules-index.json").write_text(json.dumps(index, indent=1) + "\n")
+    # For an agent: the language in one file, and where that file is.
+    shutil.copyfile(repo_root / "skills/code-language/SKILL.md", dist_dir / "agents.md")
+    (dist_dir / "llms.txt").write_text(
+        "# Code\n\n> A small programming language made to be read: programs are handlers that answer messages.\n\n"
+        f"- [The language in one file]({SITE}agents.md): enough to write correct programs\n"
+        + "".join(f"- [{label}]({SITE}reference/{name}.html): {what}\n" for _, pages in groups for name, label, what in pages)
+    )
     # The characters a keyboard lacks: the editor extension's own file.
     shutil.copyfile(repo_root / "editor/vscode/src/symbols.js", dist_dir / "symbols.js")
     for name in ["site.css", "navigation.css", "navigation.js", "playground.mjs", "lesson.mjs", "catalog.mjs"]:

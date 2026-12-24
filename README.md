@@ -37,6 +37,8 @@ macOS, Windows and your first program: [Installing Code](docs/reference/install.
 - **[Playground](https://codelovesme.github.io/code/playground.html)**: write and run in the browser, nothing to install.
 - **[Lessons](https://codelovesme.github.io/code/learn.html)**: from a first program to a small application.
 - **[Reference](docs/reference/README.md)**: the whole language, a file for each part.
+- **[For people who know another language](docs/reference/from-another-language.md)**: a function, an `else`, a `while` or a `try`, and what to write instead.
+- **[For a coding agent](skills/code-language/SKILL.md)**: the language in one file, also a skill.
 - **[Built with Code](https://codelovesme.github.io/code/#built-with-code)**: applications to try, and how they are made.
 
 ## Building from source
@@ -76,6 +78,7 @@ crates/
 editor/         the Visual Studio Code extension, a tree-sitter grammar, and
                 setup for Neovim, Helix and Zed
 site/           the playground; build.py embeds tests/*.code as examples
+skills/         the language in one file, for a coding agent
 templates/      module/ — a working starting point for publishing your own
 docs/reference/ the language, a file for each part; the site shows them as pages
 docs/todo/      open tasks, one file each, written to be picked up cold
