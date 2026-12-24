@@ -6,7 +6,7 @@ if(!process.env.AXE_PATH) throw Error('Set AXE_PATH to the pinned axe-core 4.14.
 const axeSource=readFileSync(process.env.AXE_PATH,'utf8');
 const base=new URL(process.argv[2]);
 const url=path=>new URL(path,base).href;
-const routes=['index.html','learn.html','playground.html','docs.html','compare.html','modules.html','execution.html','memory.html',...JSON.parse(readFileSync(new URL('lessons.json',import.meta.url))).filter(x=>x.ready).map(x=>x.route)];
+const routes=['index.html','learn.html','playground.html','showcase.html','docs.html','compare.html','modules.html','execution.html','memory.html',...JSON.parse(readFileSync(new URL('lessons.json',import.meta.url))).filter(x=>x.ready).map(x=>x.route)];
 const browser=await chromium.launch({headless:true,channel:'chromium'});
 const audit=[];
 try {

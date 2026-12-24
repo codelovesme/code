@@ -638,6 +638,8 @@
 .home-apps-heading h2 { margin: .5rem 0 0; font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -.025em; }
 .home-apps-heading > p { color: var(--muted); font-size: .92rem; margin: 0; max-width: 48ch; }
 .home-app-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.3rem; align-items: start; }
+#badge .codeblock { margin-bottom: 1.2rem; }
+.home-apps-more { margin: 1.2rem 0 0; font-size: .92rem; }
 .home-app { min-width: 0; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--panel); }
 .home-app > img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: contain; background: #0c1117; }
 .home-app-body { padding: 1.3rem; }

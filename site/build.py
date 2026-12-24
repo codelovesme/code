@@ -340,6 +340,10 @@ def main() -> None:
             "playground", "Code playground — write and run",
             "Edit and run Code in your browser, with the complete collection of language examples.",
         ),
+        "showcase": (
+            "showcase", "Made with Code — applications you can open",
+            "Applications built with Code, what the language does in each, a badge for yours and how to add it.",
+        ),
         "docs": (
             "docs", "Code documentation — reference and integration",
             "Language reference, modules, CLI commands, WebAssembly embedding and native module authoring.",
@@ -434,6 +438,7 @@ def main() -> None:
             "__CANONICAL__": address(filename + ".html"),
             "__ENGINE_VERSION__": html.escape(version),
             "__EXAMPLE_COUNT__": str(len(examples)),
+            "__APPS__": (site_dir / "apps.html").read_text(),
             "__PLAYGROUND_FILES__": playground_files,
             "__FEATURED__": "".join(
                 f'<button type="submit" name="example" value="{html.escape(preview["name"])}" class="pg-feature" '
@@ -493,7 +498,7 @@ def main() -> None:
     )
     for name in ["site.css", "navigation.css", "navigation.js", "lesson.mjs", "catalog.mjs"]:
         shutil.copyfile(site_dir / name, dist_dir / name)
-    for asset in sorted(site_dir.glob("*.png")):
+    for asset in sorted([*site_dir.glob("*.png"), *site_dir.glob("*.svg")]):
         shutil.copyfile(asset, dist_dir / asset.name)
     shutil.copytree(site_dir / "module-examples", dist_dir / "module-examples", dirs_exist_ok=True)
     shutil.copytree(site_dir / "execution-examples", dist_dir / "execution-examples", dirs_exist_ok=True)

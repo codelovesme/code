@@ -72,6 +72,7 @@ commands/pins require that release. Browser checkers consume the generated site.
 | `learn.html` | Immediate greeting and the ordered lessons | `learn.html`, `lessons.json` |
 | `learn/quick-start.html` | Ready browser warm-up using the shared lesson layout | `learn/quick-start.html`, `lesson.html`, `lessons.py` |
 | `playground.html` | Four featured programs, editor/results and an expandable paged collection | `playground.html`, `playground.code` |
+| `showcase.html` | Applications built with Code, the badge and how to propose one | `showcase.html`, `apps.html` (the cards the home page has too) |
 | `docs.html` | Reference, CLI, modules, embedding and authoring | `docs.html` content fragment |
 | `modules.html` | Install, link, reuse and target support | `modules.html`, `module-examples/` |
 | `execution.html` | Run/cache/interpret/native and the two WASM paths | `execution.html`, `execution-examples/` |
