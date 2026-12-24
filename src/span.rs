@@ -157,6 +157,12 @@ impl<S: AsRef<str>> Lines<S> {
         (index + 1, at - line_start + 1, line)
     }
 
+    /// The line and the column of char offset `at`, both counted from 1.
+    pub fn line_col(&self, at: u32) -> (usize, usize) {
+        let (line, column, _) = self.find(at);
+        (line, column)
+    }
+
     /// The `--> file:line:col` block for char offset `at`.
     pub fn block(&self, file: &str, at: u32) -> String {
         let (line_no, col, line) = self.find(at);
@@ -195,6 +201,16 @@ impl Source {
     /// What follows the message when a failure ends the program.
     pub fn block(&self, at: u32) -> String {
         self.lines().block(&self.origin.file, at)
+    }
+
+    /// The file's name as messages show it, and its text.
+    pub fn origin(&self) -> &Origin {
+        &self.origin
+    }
+
+    /// The line and the column of char offset `at`, both counted from 1.
+    pub fn line_col(&self, at: u32) -> (usize, usize) {
+        self.lines().line_col(at)
     }
 
     /// `file:line:col`, the `at` of a handler's `Exception`. The value may

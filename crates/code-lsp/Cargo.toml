@@ -16,10 +16,13 @@ path = "src/main.rs"
 # Source analysis (parser, verifier and static diagnostics) — no LLVM backend
 # and no native module loading. `install` for what a project's lockfile and a
 # module's manifest say of a linked module: that is what is completed after
-# `emit`. Nothing is installed, and no module is opened.
-code = { path = "../..", default-features = false, features = ["install"] }
+# `emit`. Nothing is installed, and only a program that is debugged opens a
+# module: `native-modules` is for that.
+code = { path = "../..", default-features = false, features = ["install", "native-modules"] }
 tower-lsp = "0.20"
 tokio = { version = "1", features = ["io-std", "macros", "rt"] }
 
-[dev-dependencies]
 serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

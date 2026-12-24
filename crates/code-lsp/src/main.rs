@@ -10,6 +10,7 @@ use tower_lsp::lsp_types::*;
 use tower_lsp::{Client, LanguageServer, LspService, Server};
 
 mod analysis;
+mod debugger;
 mod diagnostics;
 mod features;
 mod index;
@@ -349,8 +350,17 @@ impl LanguageServer for Backend {
     }
 }
 
+/// The language server; with `--debug-adapter`, a debugger for one program,
+/// whose own words follow.
+fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--debug-adapter") {
+        debugger::run();
+    }
+    serve();
+}
+
 #[tokio::main(flavor = "current_thread")]
-async fn main() {
+async fn serve() {
     let stdin = tokio::io::stdin();
     let stdout = tokio::io::stdout();
 

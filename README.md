@@ -1489,6 +1489,24 @@ once, when it is linked. The session always interprets; both ways of running
 are held to the same behaviour. `exit` or ctrl-D leaves. Lines can come from a
 pipe as well.
 
+### Stopping a program to look at it
+
+In [the VS Code extension](editor/vscode), open a `.code` file, click left of a
+line number to put a breakpoint there, and press F5. The program runs to that
+line and stops, with the names seen there and what they hold, the particle the
+handler was given, and the `emit`s that led to it. From there it goes on one
+statement at a time: over an `emit to this`, or into the handler that answers
+it. An `emit` to a module is one step, and shows what was sent and what came
+back.
+
+A breakpoint can have a condition, any value a program can write (`n > 10`),
+and any value can be asked for while it is stopped. It also stops at the error
+that ends a program, and, if you tick it, wherever a handler fails.
+
+The program is interpreted, as `code run` does it. The debugger is
+`code-lsp --debug-adapter`, which speaks the Debug Adapter Protocol, so other
+editors can use it too.
+
 ### Capability metadata
 
 `code handlers` also reports a `modules` array. Source modules expose the
@@ -2315,7 +2333,8 @@ crates/
   code-native/  the crate for writing native modules in Rust (crates.io)
   code-lsp/     diagnostics, completion, hover, navigation, rename, outline,
                 semantic tokens and formatting, over the real
-                lexer/parser and the same `code format` the CLI runs
+                lexer/parser and the same `code format` the CLI runs; and
+                the debugger, over the interpreter
   modules/      first-party modules: console, canvas, dom, guest, math, strings, arrays, time, env, json,
                 json_store, vacuole, crypto, uuid, jwt, markdown, xml, regex, csv, fs, process, git, mailer,
                 azure_mailer,

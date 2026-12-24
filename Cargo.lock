@@ -127,6 +127,7 @@ name = "code-lsp"
 version = "2.41.2"
 dependencies = [
  "code",
+ "libc",
  "serde_json",
  "tokio",
  "tower-lsp",

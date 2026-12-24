@@ -24,9 +24,12 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The repository root.
+/// The repository root, from any of its packages.
 pub fn repo() -> &'static Path {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
+    let mut above = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors();
+    above
+        .find(|dir| dir.join("crates/modules").is_dir())
+        .expect("a package of the repository")
 }
 
 /// One of the repository's `scripts/*.sh`, run by `bash`: Windows runs no
