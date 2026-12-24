@@ -157,28 +157,12 @@ jobs:
       - name: Build release binary
         run: cargo build --release --workspace
 
-      # The language server, for every editor but Visual Studio Code, whose
-      # extension brings its own. By itself, or it takes LLVM in with it: a
-      # workspace's packages share one set of features.
-      - name: Build code-lsp
-        run: cargo build --release -p code-lsp
-
       # The binary embeds the C runtime compiled at build time (build.rs,
       # ticket 111). A runner without `cc` or `clang` would leave an object
       # empty and ship a `code` that compiles the runtime on every user's
       # first build instead — so a release refuses to go out that way.
-      - name: Only the system's libraries (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          for b in target/release/code target/release/code-launcher target/release/code-lsp; do
-            otool -L "$b"
-            if otool -L "$b" | tail -n +2 | grep -vE '^[[:space:]]*(/usr/lib/|/System/)'; then
-              echo "::error::$b loads a library that is not part of macOS"
-              exit 1
-            fi
-          done
-
+      # Before code-lsp is built: that builds the library without LLVM, and
+      # leaves empty objects of its own.
       - name: The C runtime is embedded
         run: |
           set -euo pipefail
@@ -189,6 +173,24 @@ jobs:
             obj=$( [ -n "$found" ] && ls -t $found | head -1 || true )
             test -n "$obj" || { echo "::error::runtime-$kind.o not found under target/release"; exit 1; }
             test -s "$obj" || { echo "::error::runtime-$kind.o is empty: build.rs could not compile the runtime"; exit 1; }
+          done
+
+      # The language server, for every editor but Visual Studio Code, whose
+      # extension brings its own. By itself, or it takes LLVM in with it: a
+      # workspace's packages share one set of features.
+      - name: Build code-lsp
+        run: cargo build --release -p code-lsp
+
+      - name: Only the system's libraries (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          for b in target/release/code target/release/code-launcher target/release/code-lsp; do
+            otool -L "$b"
+            if otool -L "$b" | tail -n +2 | grep -vE '^[[:space:]]*(/usr/lib/|/System/)'; then
+              echo "::error::$b loads a library that is not part of macOS"
+              exit 1
+            fi
           done
 
       - name: Determine version string
