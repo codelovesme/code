@@ -186,6 +186,17 @@ fn main() -> ExitCode {
         "test" => cmd_test(args.collect()),
         "handlers" => cmd_handlers(args.collect()),
         "doc" => cmd_doc(args.collect()),
+        #[cfg(feature = "repl")]
+        "repl" => match args.next() {
+            Some(unknown) => {
+                eprintln!("error: code repl takes no arguments, not '{unknown}'\n\n{REPL_HELP}");
+                ExitCode::FAILURE
+            }
+            None => {
+                code::repl::run();
+                ExitCode::SUCCESS
+            }
+        },
         "format" => cmd_format(args.collect()),
         // Global flags rather than subcommands, so they take no feature gate
         // and work even in the wasm-only interpreter build.
@@ -233,6 +244,7 @@ to the program, which reads it with the `env` module's `Args`.",
         "replay" => REPLAY_HELP,
         "handlers" => HANDLERS_HELP,
         "doc" => DOC_HELP,
+        "repl" => REPL_HELP,
         "format" => FORMAT_HELP,
         "test" => TEST_HELP,
         "cache" => CACHE_HELP,
@@ -260,6 +272,7 @@ commands:
   test [path]...                 run the fixtures in tests/, or the ones named
   handlers [path]                describe source handlers as JSON
   doc [path] [-o <file>]         the same, as a page to read
+  repl                           run what you type, line by line
   format [--check] <path>...     the canonical layout, rewritten in place
   cache [clean]                  where the build cache is and how big; empty it
 
@@ -389,6 +402,21 @@ Prints a deterministic JSON description of source handlers and linked modules
 in a file or project. Defaults to `.`. Source handler contracts come from the
 source declarations. Native handler names, effects, configuration, timeouts,
 and contracts are included only when explicit module metadata provides them.";
+
+const REPL_HELP: &str = "\
+usage: code repl
+
+Runs what you type, line by line. A name keeps its value for the lines after
+it, a value on its own is shown, and an error leaves the session as it was.
+
+  > x = 20
+  > x + 1
+  21
+
+A line that ends in `=>`, and an `if` or a `loop`, waits for its body; an empty
+line ends that. Handlers, types and `link` work as in a file of the directory
+you are in, and a handler given again takes the place of the first. It always
+interprets. `exit` or ctrl-D leaves.";
 
 const DOC_HELP: &str = "\
 usage: code doc [path] [-o <file>] [--fragment]
