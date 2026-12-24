@@ -699,10 +699,11 @@ check("a wide number was not refused",
   "a Number cannot hold 9007199254740993 (byte 6); `wide_as_text = true` reads it as a String");
 check("a wide number was not a text",
   host.ask({ _class: "ReadWide", text: '[9007199254740993,1152921504606846976,1152921504606847000,1e23,7]' }).value,
-  ["9007199254740993", 2 ** 60, 2 ** 60, 1e23, 7]);
+  ["9007199254740993", 2 ** 60, "1152921504606847000", 1e23, 7]);
 for (const n of [2 ** 53, 2 ** 60, 2 ** 80, 1e21, 1e300, -(2 ** 70)]) {
   const back = host.ask({ _class: "Echo", value: n });
   check(`${n} did not pass`, back.value, n);
+  check(`${n} was not written in full`, back.text, BigInt(n).toString());
   check(`${n} was not read back`, host.ask({ _class: "Read", text: back.text }).value, n);
 }
 check("half a surrogate pair did not read as U+FFFD",

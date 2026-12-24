@@ -1,15 +1,22 @@
 | A whole number written in the source or read from a text is the number the
-| program holds, or it is refused (fail_number_not_held.code). It is held
-| when it is exact, or written back in the same digits.
+| program holds, or it is refused (fail_number_not_held.code), and it is
+| written in all its digits.
 link "native_modules/json.so" as json
 link "native_modules/math.so" as math
 
 last = 9007199254740992
 assert "$last" = "9007199254740992"
-| 2^60 exactly, and as it is written back.
-assert 1152921504606846976 = 1152921504606847000
-large = 1000000000000000000000000000000
-assert "$large" = "1000000000000000000000000000000"
+power = 1152921504606846976
+assert "$power" = "1152921504606846976"
+| The largest power of ten held, and one more step.
+large = 10000000000000000000000
+assert "$large" = "10000000000000000000000"
+larger = large * 10
+assert "$larger" = "99999999999999991611392"
+least = 0 - larger
+assert "$least" = "-99999999999999991611392"
+inside = [power, least]
+assert "$inside" = "[1152921504606846976,-99999999999999991611392]"
 | A fraction is approximate, and known to be.
 assert 0.1000000000000000055 = 0.1
 assert 9007199254740993.0 = 9007199254740992
@@ -24,13 +31,21 @@ emit Parse { text = text, wide_as_text = true } to json get { value as read }
 assert read = { id = "9007199254740993", n = "-9007199254740993" }
 
 | Every other number is a Number either way.
-rest = "[9007199254740992,1152921504606846976,1152921504606847000,1e23,9007199254740993.5,-0,12]"
+rest = "[9007199254740992,1152921504606846976,99999999999999991611392,1e23,9007199254740993.5,-0,12]"
 emit Parse { text = rest } to json get plain
 emit Parse { text = rest, wide_as_text = true } to json get asked
 assert plain ∈ ParseResult
 assert plain.value = asked.value
 assert plain.value[0] = 9007199254740992
-assert plain.value[1] = plain.value[2]
+assert plain.value[1] = power
+assert plain.value[2] = plain.value[3]
+| The digits a Number rounds to are not the number, even when a shorter
+| spelling would come back the same.
+loop near over ["1152921504606847000", "100000000000000000000000"]
+    emit Parse { text = near } to json get rounded
+    assert rounded.message = "a Number cannot hold $near (byte 0); `wide_as_text = true` reads it as a String"
+    emit Parse { text = near } to math get by_math
+    assert by_math.message = "Parse: a Number cannot hold that whole number"
 emit Parse { text = "[1,-123456789012345678901234567890]" } to json get longer
 assert longer.message = "a Number cannot hold -123456789012345678901234567890 (byte 3); `wide_as_text = true` reads it as a String"
 | Past the largest Number too.

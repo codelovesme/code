@@ -5562,8 +5562,9 @@ static void text_push_str(TextBuf *t, const char *s) { text_push(t, s, strlen(s)
  * rounding to the shortest round-tripping length happens below. Verified
  * against Rust's own output over 205k values, random bit patterns included.
  *
- * Integral values short-circuit through a digit loop: it is the overwhelmingly
- * common case, and it is exact.
+ * Whole numbers are the exception: they are written in all their digits
+ * (`whole_digits`), which below 2^53 is the same thing and the overwhelmingly
+ * common case.
  *
  * The fractional path needs exactly two things a freestanding build cannot
  * compute for itself — the exact expansion, and reading a candidate back —
@@ -5617,12 +5618,62 @@ static double number_parse(const char *text, size_t len) {
 #endif
 }
 
+/* Every digit of a whole number that is not negative, written so that they
+ * end before `end`; answers where they start. At most 309 of them. Past 2^53
+ * too, where fewer digits would already read back as the same number: those
+ * would be another whole number than the one held, and one no Number holds is
+ * refused (`code_number_kept`), so this runtime could not read what it wrote.
+ * Rust's `{:.0}`. */
+static char *whole_digits(double whole, char *end) {
+    char *at = end;
+    if (whole < 18446744073709551616.0) {
+        unsigned long long left = (unsigned long long)whole;
+        do {
+            *--at = (char)('0' + left % 10);
+            left /= 10;
+        } while (left);
+        return at;
+    }
+    /* 53 bits doubled as often as the exponent says, nine digits to a limb. */
+    unsigned long long bits;
+    memcpy(&bits, &whole, sizeof bits);
+    int doublings = (int)(bits >> 52) - 1075;
+    unsigned long long carry = (bits & 0xFFFFFFFFFFFFFULL) | 0x10000000000000ULL;
+    unsigned int limbs[36];
+    int count = 0;
+    for (; carry; carry /= 1000000000) {
+        limbs[count++] = (unsigned int)(carry % 1000000000);
+    }
+    while (doublings > 0) {
+        int step = doublings > 29 ? 29 : doublings;
+        doublings -= step;
+        for (int i = 0; i < count; i++) {
+            carry += (unsigned long long)limbs[i] << step;
+            limbs[i] = (unsigned int)(carry % 1000000000);
+            carry /= 1000000000;
+        }
+        if (carry) {
+            limbs[count++] = (unsigned int)carry;
+            carry = 0;
+        }
+    }
+    for (int i = 0; i < count; i++) {
+        unsigned int limb = limbs[i];
+        /* Nine digits each, but none before the first of the last. */
+        for (int k = 0; k < 9 && (limb || i < count - 1); k++, limb /= 10) {
+            *--at = (char)('0' + limb % 10);
+        }
+    }
+    return at;
+}
+
 static void text_push_number(TextBuf *t, double d) {
     char tmp[512];
     if (d != d) { text_push_str(t, "NaN"); return; }
     if (d > 1.7976931348623157e308) { text_push_str(t, "inf"); return; }
     if (d < -1.7976931348623157e308) { text_push_str(t, "-inf"); return; }
-    if (d >= -9007199254740992.0 && d <= 9007199254740992.0 && d == (double)(long long)d) {
+    double size = d < 0 ? -d : d;
+    if (size >= 9007199254740992.0 || size == (double)(long long)size) {
         /* `(long long)-0.0` is 0, which would print an unsigned zero — but
          * Rust's `Display` keeps the sign. Tested by dividing rather than
          * with `signbit`, so the wasm build needs no `math.h`. */
@@ -5630,13 +5681,8 @@ static void text_push_number(TextBuf *t, double d) {
             text_push_str(t, "-0");
             return;
         }
-        unsigned long long magnitude = (unsigned long long)(d < 0 ? -d : d);
         char *end = tmp + sizeof tmp;
-        char *at = end;
-        do {
-            *--at = (char)('0' + magnitude % 10);
-            magnitude /= 10;
-        } while (magnitude);
+        char *at = whole_digits(size, end);
         if (d < 0) *--at = '-';
         text_push(t, at, (size_t)(end - at));
         return;
@@ -5775,15 +5821,8 @@ static void text_push_number(TextBuf *t, double d) {
     if (negative) {
         tmp[out++] = '-';
     }
-    if (exp10 >= (int)n - 1) {
-        /* Whole number: every digit, then zeros out to the decimal point. */
-        memcpy(tmp + out, m, n);
-        out += n;
-        for (int i = 0; i < exp10 - (int)n + 1; i++) {
-            tmp[out++] = '0';
-        }
-    } else if (exp10 >= 0) {
-        /* Point falls inside the digit run. */
+    if (exp10 >= 0) {
+        /* Point falls inside the digit run: a whole number left above. */
         memcpy(tmp + out, m, (size_t)exp10 + 1);
         out += (size_t)exp10 + 1;
         tmp[out++] = '.';
@@ -5909,11 +5948,7 @@ void code_to_text(CodeValue *out, const CodeValue *v) {
 }
 
 /* Whether `held`, the nearest Number to the whole number `digits` spell (no
- * sign), is still that number: exactly, or in the digits it is written back
- * in. The second is what lets a text this runtime wrote be read again (2^60
- * is written 1152921504606847000) and `1000…0` stand for a very large number;
- * an identifier that fits neither would come out as another one. Must match
- * lexer.rs's `kept`. */
+ * sign), is that number. Must match lexer.rs's `held`. */
 int code_number_kept(const char *digits, long long len, double held) {
     while (len > 1 && *digits == '0') {
         digits++;
@@ -5925,52 +5960,9 @@ int code_number_kept(const char *digits, long long len, double held) {
     if (!__builtin_isfinite(held)) {
         return 0;
     }
-    if (held < 0) {
-        held = -held;
-    }
-    CodeValue text = {0};
-    TextBuf t = {NULL, 0, 0};
-    text_push_number(&t, held);
-    int same = t.len == (size_t)len && memcmp(t.buf, digits, t.len) == 0;
-    finish_text(&text, &t, 0);
-    code_release(&text);
-    if (same || held < 9007199254740992.0) {
-        return same;
-    }
-    /* All of it: 53 bits doubled as often as the exponent says, nine digits
-     * to a limb. The largest has 309. */
-    unsigned long long bits;
-    memcpy(&bits, &held, sizeof bits);
-    int doublings = (int)(bits >> 52) - 1075;
-    unsigned long long carry = (bits & 0xFFFFFFFFFFFFFULL) | 0x10000000000000ULL;
-    unsigned int limbs[36];
-    int count = 0;
-    for (; carry; carry /= 1000000000) {
-        limbs[count++] = (unsigned int)(carry % 1000000000);
-    }
-    while (doublings > 0) {
-        int step = doublings > 29 ? 29 : doublings;
-        doublings -= step;
-        for (int i = 0; i < count; i++) {
-            carry += (unsigned long long)limbs[i] << step;
-            limbs[i] = (unsigned int)(carry % 1000000000);
-            carry /= 1000000000;
-        }
-        if (carry) {
-            limbs[count++] = (unsigned int)carry;
-            carry = 0;
-        }
-    }
-    char exact[36 * 9];
+    char exact[309];
     char *end = exact + sizeof exact;
-    char *at = end;
-    for (int i = 0; i < count; i++) {
-        unsigned int limb = limbs[i];
-        /* Nine digits each, but none before the first of the last. */
-        for (int k = 0; k < 9 && (limb || i < count - 1); k++, limb /= 10) {
-            *--at = (char)('0' + limb % 10);
-        }
-    }
+    char *at = whole_digits(held < 0 ? -held : held, end);
     return end - at == len && memcmp(at, digits, (size_t)len) == 0;
 }
 

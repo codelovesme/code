@@ -99,7 +99,7 @@ fn payload_text(p: Option<&CodeValue>) -> Option<String> {
         None => Some(String::new()),
         Some(p) if p.tag == CodeTag::Str => Some(read_str(p).unwrap_or("").to_string()),
         Some(p) if p.tag == CodeTag::Number => {
-            Some(read_number(p).map(|n| format!("{n}")).unwrap_or_default())
+            Some(read_number(p).map(number_text).unwrap_or_default())
         }
         Some(p) if p.tag == CodeTag::Bool => {
             Some(read_bool(p).map(|b| b.to_string()).unwrap_or_default())

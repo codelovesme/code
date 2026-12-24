@@ -683,7 +683,7 @@ fn value_text(v: &CodeValue) -> String {
         Some(s) => s.to_string(),
         None => match read_number(v) {
             Some(n) if n.fract() == 0.0 && n.abs() < 1e15 => format!("{}", n as i64),
-            Some(n) => format!("{n}"),
+            Some(n) => number_text(n),
             None => match read_bool(v) {
                 Some(b) => b.to_string(),
                 None => String::new(),

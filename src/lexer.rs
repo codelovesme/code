@@ -151,7 +151,7 @@ impl std::fmt::Display for Token {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let spelled = match self {
             Token::Ident(name) => return write!(f, "'{name}'"),
-            Token::Number(n) => return write!(f, "the number {n}"),
+            Token::Number(n) => return write!(f, "the number {}", crate::value::Value::Number(*n)),
             Token::Str(text) => return write!(f, "the text {text:?}"),
             Token::InterpStr(_) => "a text",
             Token::True => "true",
@@ -582,11 +582,11 @@ pub fn tokenize(src: &str) -> Result<Lexed, Located> {
                     ),
                 ));
             }
-            if !text.contains('.') && !kept(&text, n) {
+            if !text.contains('.') && !held(&text, n) {
                 return Err(Located::at(
                     start,
                     format!(
-                        "a Number cannot hold {text} — the nearest it can is {n}; an identifier \
+                        "a Number cannot hold {text} — the nearest it can is {n:.0}; an identifier \
                          is better written as a String, \"{text}\""
                     ),
                 ));
@@ -665,14 +665,12 @@ pub fn tokenize(src: &str) -> Result<Lexed, Located> {
     })
 }
 
-/// Whether `n`, the nearest Number to the whole number `digits` spell, is
-/// still that number: exactly, or in the digits it is written back in. The
-/// second lets `1000…0` stand for a very large number, since there is no
-/// other way to write one here. Must match `runtime.c`'s `code_number_kept`.
-fn kept(digits: &str, n: f64) -> bool {
+/// Whether `n`, the nearest Number to the whole number `digits` spell, is that
+/// number. Must match `runtime.c`'s `code_number_kept`.
+fn held(digits: &str, n: f64) -> bool {
     let digits = digits.trim_start_matches('0');
     // Below 2^53 every one is held.
-    digits.len() < 16 || n.to_string() == digits || format!("{n:.0}") == digits
+    digits.len() < 16 || format!("{n:.0}") == digits
 }
 
 #[cfg(test)]

@@ -568,8 +568,8 @@ long long code_json_parse(const char *text, long long len, CodeValue *out);
  * `as_text`, and otherwise refuses the whole text, answering -2 less the
  * offset where the number starts.
  *
- * `code_number_kept` is the question it asks: whether `held` is still the
- * number `digits` (no sign) spell, exactly or as it is written back. */
+ * `code_number_kept` is the question it asks: whether `held` is the number
+ * `digits` (no sign) spell. */
 long long code_json_parse_whole(const char *text, long long len, CodeValue *out, int as_text);
 int code_number_kept(const char *digits, long long len, double held);
 void code_json_text(CodeValue *out, const CodeValue *v, int flags);

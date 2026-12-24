@@ -27,7 +27,7 @@ assert empty.message = "cannot apply '*' to a null and a number"
 emit ReadNumber { values = [2, null], index = 1 } to this get missing
 assert missing ∈ Exception
 assert missing.message = empty.message
-loop bad_index over [-1, 0.5, 3, 1000000000000000000000000000000]
+loop bad_index over [-1, 0.5, 3, 1000000000000000000000]
     emit ReadNumber { values = items, index = bad_index } to this get outside
     assert outside ∈ Exception
     assert outside.message = empty.message

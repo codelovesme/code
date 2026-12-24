@@ -93,9 +93,10 @@ The value model is JSON's, so there is one number type (`f64`).
 - `Parse` maps both `1` and `1.0` to the same value; there is no separate
   integer type to preserve.
 - No bignum, and no quiet rounding of one: a whole number is read when a
-  Number holds it exactly, or writes it back in the same digits (so whatever
-  `Stringify` wrote is read again). Any other would become a different number,
-  and it is usually an identifier. With `wide_as_text = true` those, and only
+  Number holds it exactly. Any other would become a different number, and it is
+  usually an identifier. `Stringify` writes a whole number in all its digits,
+  so what it wrote is read again; a writer that shortens (JavaScript spells
+  2^60 `1152921504606847000`) names another number, and is refused. With `wide_as_text = true` those, and only
   those, arrive as Strings: the same field can then be a Number in one
   document and a String in the next (label it `String ∪ Number`), and
   `Stringify` writes a string where a number was read. A number with a

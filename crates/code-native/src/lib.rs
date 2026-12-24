@@ -389,10 +389,19 @@ pub fn json_parse_whole(
 }
 
 /// Whether `held`, the nearest Number to the whole number `digits` spell (no
-/// sign), is still that number: exactly, or in the digits it is written back
-/// in.
+/// sign), is that number.
 pub fn number_kept(digits: &str, held: f64) -> bool {
     unsafe { code_number_kept(digits.as_ptr().cast(), digits.len() as i64, held) != 0 }
+}
+
+/// A Number as the language writes it: the shortest text that reads back as
+/// it, and a whole one in all its digits.
+pub fn number_text(n: f64) -> alloc::string::String {
+    if n.abs() >= 9007199254740992.0 {
+        alloc::format!("{n:.0}")
+    } else {
+        alloc::format!("{n}")
+    }
 }
 
 /// Write `v` as JSON text into `out`, through the runtime's writer: `pretty`

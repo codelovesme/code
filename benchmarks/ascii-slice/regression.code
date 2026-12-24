@@ -17,7 +17,7 @@ loop
     characters += [piece]
     position += 1
 saved = text
-huge = 100000000000000000000000000000000000000000000000000
+huge = 100000000000000007629769841091887003294964970946560
 bounds = [0 - huge, 0, 0.5, 1, 7, 7.9, 8, 9, 63, 64, 127, 255, 256, 257, 511, 512, 513, 799, 801, huge]
 loop lo over bounds
     loop hi over bounds
