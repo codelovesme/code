@@ -37,6 +37,7 @@ macOS, Windows and your first program: [Installing Code](docs/reference/install.
 - **[Playground](https://codelovesme.github.io/code/playground.html)**: write and run in the browser, nothing to install.
 - **[Lessons](https://codelovesme.github.io/code/learn.html)**: from a first program to a small application.
 - **[Reference](docs/reference/README.md)**: the whole language, a file for each part.
+- **[Why Code](docs/reference/why.md)**: what is different, what it costs, and when not to use it.
 - **[For people who know another language](docs/reference/from-another-language.md)**: a function, an `else`, a `while` or a `try`, and what to write instead.
 - **[For a coding agent](skills/code-language/SKILL.md)**: the language in one file, also a skill.
 - **[Built with Code](https://codelovesme.github.io/code/#built-with-code)**: applications to try, and how they are made.
