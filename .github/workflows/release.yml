@@ -139,13 +139,19 @@ jobs:
           v="${{ needs.plan.outputs.version }}"
           v="${v#v}"
           # Perl, not `sed -i`, whose syntax differs between GNU and macOS.
-          for toml in Cargo.toml crates/code-launcher/Cargo.toml; do
+          for toml in Cargo.toml crates/code-launcher/Cargo.toml crates/code-lsp/Cargo.toml; do
             V="$v" perl -pi -e 'if (!$done && s/^version = ".*"/version = "$ENV{V}"/) { $done = 1 }' "$toml"
           done
           grep -m1 '^version = ' Cargo.toml
 
       - name: Build release binary
         run: cargo build --release --workspace
+
+      # The language server, for every editor but Visual Studio Code, whose
+      # extension brings its own. By itself, or it takes LLVM in with it: a
+      # workspace's packages share one set of features.
+      - name: Build code-lsp
+        run: cargo build --release -p code-lsp
 
       # The binary embeds the C runtime compiled at build time (build.rs,
       # ticket 111). A runner without `cc` or `clang` would leave an object
@@ -155,7 +161,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
-          for b in target/release/code target/release/code-launcher; do
+          for b in target/release/code target/release/code-launcher target/release/code-lsp; do
             otool -L "$b"
             if otool -L "$b" | tail -n +2 | grep -vE '^[[:space:]]*(/usr/lib/|/System/)'; then
               echo "::error::$b loads a library that is not part of macOS"
@@ -189,6 +195,7 @@ jobs:
           [[ "${{ runner.os }}" == Windows ]] && x=.exe
           cp "target/release/code-launcher$x" "$stage/code$x"
           cp "target/release/code$x" "$stage/code-driver$x"
+          cp "target/release/code-lsp$x" "$stage/code-lsp$x"
           cp LICENSE "$stage/"
           tar -czf "${stage}.tar.gz" "$stage"
           ls -1 ./*.tar.gz

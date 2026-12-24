@@ -1,0 +1,16 @@
+id = "code-lang"
+name = "Code"
+version = "0.1.0"
+schema_version = 1
+authors = ["codelovesme"]
+description = "The Code programming language: highlighting and its language server."
+repository = "https://github.com/codelovesme/code"
+
+[grammars.code]
+repository = "https://github.com/codelovesme/code"
+rev = "47deae54cb2eb7969dfa104132c756a30841b5a2"
+path = "editor/tree-sitter-code"
+
+[language_servers.code-lsp]
+name = "code-lsp"
+languages = ["Code"]

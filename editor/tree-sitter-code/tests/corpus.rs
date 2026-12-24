@@ -171,6 +171,13 @@ fn it_colours_what_a_word_is() {
     }
 }
 
+/// Zed takes its queries from its extension's own folder.
+#[test]
+fn zed_has_the_same_queries() {
+    let zed = include_str!("../../zed/languages/code/highlights.scm");
+    assert_eq!(zed, tree_sitter_code::HIGHLIGHTS_QUERY);
+}
+
 /// Helix has other names for the same colours, so its queries are a second
 /// file: every word one of them colours, the other does.
 #[test]

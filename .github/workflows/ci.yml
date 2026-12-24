@@ -304,6 +304,11 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
 
+      - name: The Zed extension builds
+        run: |
+          rustup target add wasm32-wasip2
+          cargo build --locked --manifest-path editor/zed/Cargo.toml --target wasm32-wasip2
+
       - name: Assert code-wasm pulls in no LLVM (must stay interpreter-only)
         run: |
           if cargo tree -p code-wasm -e normal | grep -Ei 'inkwell|llvm-sys'; then

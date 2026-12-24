@@ -88,7 +88,8 @@ is on your `PATH`, `cdlvsm-code` is enough; the installer says so when it is
 not. `cdlvsm install code --link` adds the bare name `code` as well. In the
 reference commands below, `code` means the language.
 
-To install the editor extension, see [its README](editor/vscode/README.md).
+For Visual Studio Code there is [an extension](editor/vscode/README.md); for
+Neovim, Helix and Zed, [a few lines of setup](editor/README.md).
 
 ### macOS and Windows
 
@@ -2293,6 +2294,8 @@ crates/
                 http_client, http_server, net_client, net_server — plus
                 <name>_mock twins for
                 mailer, oauth, mongodb, blob_storage, cloud_drive, git, localai
+editor/         the Visual Studio Code extension, a tree-sitter grammar, and
+                setup for Neovim, Helix and Zed
 site/           the playground; build.py embeds tests/*.code as examples
 templates/      module/ — a working starting point for publishing your own
 docs/todo/      open tasks, one file each, written to be picked up cold
