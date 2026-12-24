@@ -120,6 +120,29 @@ struct Scope {
     blocks: Vec<tree::Names>,
 }
 impl Scope {
+    /// What this scope holds, in a scope of `layout`: a name keeps its value
+    /// wherever the layout has put it, and one the layout does not know is
+    /// kept too.
+    fn laid_out(self, layout: &Layout) -> Self {
+        let mut scope = Scope::new(layout);
+        for (name, slot) in self.names.iter() {
+            let new_slot = match scope.names.get(name) {
+                Some(slot) => *slot,
+                None => {
+                    let slot = scope.values.len();
+                    Rc::make_mut(&mut scope.names).insert(name.clone(), slot);
+                    scope.values.push(None);
+                    slot
+                }
+            };
+            if let Some(value) = self.read(*slot) {
+                let number = scope.number_slots.get(&new_slot).copied();
+                scope.set(new_slot, number, value);
+            }
+        }
+        scope
+    }
+
     fn new(layout: &Layout) -> Self {
         Self {
             values: vec![None; layout.size],
@@ -865,6 +888,12 @@ impl Wakeup {
         self.arrived.notify_all();
     }
 
+    /// Sleep until something is pushed, or for a second, for a host that waits
+    /// for something else as well and signals when it comes.
+    pub fn rest(&self) {
+        self.wait(SERVING_RECHECK);
+    }
+
     /// Sleep until something is pushed, or until it is time to re-ask who is
     /// still serving. Consumes the count whole: the drain that follows hands
     /// over everything queued in one pass, so one wait answers every push
@@ -1036,7 +1065,16 @@ pub fn run(program: &Program) -> Result<Environment, String> {
 /// question. `run_with` boxes the environment for that reason; a caller
 /// that keeps one itself must keep it where it is.
 pub fn prepare(program: &Program, env: &Environment) -> Result<(), String> {
-    env.st_mut().types = crate::types::Types::of(program);
+    go_on(program, 0, env).map_err(|(_, message)| message)
+}
+
+/// `prepare`, for a program whose first `done` statements this environment
+/// has run already: only those after them run, and what every file's names
+/// hold stays. A session (`repl.rs`) grows its program this way.
+///
+/// An error comes with how many statements of the program have run.
+pub fn go_on(program: &Program, done: usize, env: &Environment) -> Result<(), (usize, String)> {
+    let before = |message| (done, message);
     // The same pre-run check `code build` has always run (`verify.rs`, which
     // is where it moved out of `codegen.rs` on 2026-08-28 so both backends
     // could share it). Interpreting used to find an undefined name only on
@@ -1046,39 +1084,34 @@ pub fn prepare(program: &Program, env: &Environment) -> Result<(), String> {
     // interpreted program running to completion while `code build` refused it
     // outright — the two modes disagreeing about which programs fail, which is
     // the one thing they may not do.
-    crate::verify::verify_defined(program)?;
+    crate::verify::verify_defined(program).map_err(before)?;
+    env.st_mut().types = crate::types::Types::of(program);
     let resolved = tree::resolve(program);
     {
         let mut st = env.st_mut();
         let old = std::mem::take(&mut st.scopes[0]);
-        let mut root = Scope::new(&resolved.files[0]);
-        for (name, slot) in old.names.iter() {
-            let new_slot = match root.names.get(name) {
-                Some(slot) => *slot,
-                None => {
-                    let slot = root.values.len();
-                    Rc::make_mut(&mut root.names).insert(name.clone(), slot);
-                    root.values.push(None);
-                    slot
-                }
-            };
-            if let Some(value) = old.read(*slot) {
-                let number = root.number_slots.get(&new_slot).copied();
-                root.set(new_slot, number, value);
-            }
-        }
-        st.scopes[0] = root;
-        st.file_scopes = resolved.files.iter().map(Scope::new).collect();
+        st.scopes[0] = old.laid_out(&resolved.files[0]);
+        // Files are numbered as they are linked, so those linked before keep
+        // their number.
+        let mut old = std::mem::take(&mut st.file_scopes).into_iter();
+        let files = resolved.files.iter();
+        st.file_scopes = files
+            .map(|layout| old.next().unwrap_or_default().laid_out(layout))
+            .collect();
+        st.handlers.clear();
+        st.handler_tables.clear();
     }
-    register_handlers(&resolved.body, env, 0, 0)?;
+    register_handlers(&resolved.body, env, 0, 0).map_err(before)?;
     // A program that answers `Trace` is given one after each interaction;
     // one that does not records nothing. Decided once, here, because the
     // handlers are all known by now and never change while it runs.
-    if env.st().handlers.contains_key(crate::flows::HANDLER) {
+    if !env.st().handlers.contains_key(crate::flows::HANDLER) {
+        env.st_mut().flows = None;
+    } else if env.st().flows.is_none() {
         env.st_mut().flows = Some(crate::flows::Flows::new());
     }
 
-    for (i, stmt) in resolved.body.iter().enumerate() {
+    for (i, stmt) in resolved.body.iter().enumerate().skip(done) {
         // Can only ever be `Flow::Normal` out here: the parser rejects a
         // `break` that isn't inside a loop, so nothing can propagate one up
         // to the top level.
@@ -1094,13 +1127,19 @@ pub fn prepare(program: &Program, env: &Environment) -> Result<(), String> {
                     resolved.body.source.as_ref(),
                     resolved.body.starts.get(i).copied(),
                 );
-                match env.st_mut().failed.take() {
+                let message = match env.st_mut().failed.take() {
                     Some((source, at)) => format!("{msg}\n{}", source.block(at)),
                     None => msg,
-                }
+                };
+                (i, message)
             })?;
     }
     Ok(())
+}
+
+/// The last a program does: whatever it linked as it ran is released.
+pub fn close(env: &Environment) {
+    env.unlink_all();
 }
 
 /// Like `run`, but against a caller-supplied `Environment` rather than

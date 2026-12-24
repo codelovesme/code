@@ -881,7 +881,7 @@ impl ModuleResolver for NoModules {
 /// The working directory is tried as given and as made whole: an identity is
 /// canonical, and the directory may be named another way — through a
 /// symlink, or on Windows by its short name (`C:\Users\RUNNER~1`).
-fn display_path(identity: &str) -> &str {
+pub(crate) fn display_path(identity: &str) -> &str {
     if let Ok(cwd) = std::env::current_dir() {
         let whole = crate::paths::canonical(&cwd).ok();
         for dir in std::iter::once(cwd.as_path()).chain(whole.as_deref()) {

@@ -29,8 +29,8 @@ here adds to the language; each item is tooling, checking or precision.
 3. **Closed 2026-12-24: `code doc`** turns what `code handlers` prints, and
    the comment above each handler, into a page; the site's module pages are
    made with it.
-4. **No interactive prompt.** The playground covers trying things out in a
-   browser; a terminal REPL is a convenience, not a gap anyone is blocked on.
+4. **Closed 2026-12-24: `code repl`** runs what is typed, line by line, and
+   keeps names, handlers and linked modules for the lines after it.
 5. **Static checking is opt-in** (`--strict`). Professional languages refuse
    before running by default. Making `--strict` the default is a policy
    decision with compatibility cost, not tooling work.
