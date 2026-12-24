@@ -94,6 +94,23 @@ pub fn location_block(source: &str, file: &str, at: u32) -> String {
     Lines::new(source).block(file, at)
 }
 
+/// The line and the column of char `offset` in `source`, both counted from 1.
+pub fn line_col(source: &str, offset: u32) -> (usize, usize) {
+    let chars: Vec<char> = source.chars().collect();
+    let at = (offset as usize).min(chars.len());
+    let mut line = 1;
+    let mut column = 1;
+    for &character in &chars[..at] {
+        if character == '\n' {
+            line += 1;
+            column = 1;
+        } else {
+            column += 1;
+        }
+    }
+    (line, column)
+}
+
 /// Where each line of a source starts, found in one walk of the text, so
 /// that locating many offsets in it (codegen bakes one block per top-level
 /// statement) costs a binary search each rather than a walk of everything

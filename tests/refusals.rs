@@ -191,3 +191,103 @@ fn a_misspelt_name_comes_with_the_likely_one() {
     assert!(report.contains("\"suggestion\": \"total\""), "{report}");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// The report as text, with every place in it on its own line.
+fn report(dir: &Path) -> String {
+    text(&code(dir, &["check", "main.code"]).stdout)
+}
+
+/// "Handlers first, state below" is how many people lay a file out (#219).
+#[test]
+fn a_name_declared_below_its_use_says_so() {
+    let dir = written(
+        "below",
+        "Add { n } =>\n    total += n\n    return Added { total = total }\n\ntotal = 0\nemit Add { n = 2 } to this get r\n",
+    );
+    let run = text(&code(&dir, &["run", "main.code"]).stderr);
+    assert!(
+        run.starts_with(
+            "error: undefined variable 'total' — it is declared on line 5, below this handler — a \
+             handler sees the top-level names above it, so move the declaration above the handler"
+        ),
+        "{run}"
+    );
+    let said = report(&dir);
+    assert!(
+        said.contains("\"declared_at\": {\"file\": \"main.code\", \"line\": 5, \"column\": 1,"),
+        "{said}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+
+    let dir = written("below-top", "x = y\ny = 2\n");
+    let run = text(&code(&dir, &["run", "main.code"]).stderr);
+    assert!(
+        run.contains("declared on line 2, below this — a name"),
+        "{run}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+
+    // In another file it cannot be seen wherever it stands.
+    let dir = written("elsewhere", "link \"part.code\"\nx = there\n");
+    std::fs::write(dir.join("part.code"), "there = 1\n").unwrap();
+    let run = text(&code(&dir, &["run", "main.code"]).stderr);
+    assert!(
+        run.contains("is declared in part.code; this use cannot see it"),
+        "{run}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A program that cannot be read says where as data, like any other (#220).
+#[test]
+fn a_file_that_cannot_be_read_has_a_location() {
+    for (name, main, place) in [
+        (
+            "parse",
+            "x = 1\ny = (2 +\n",
+            r#"{"file": "main.code", "line": 2, "column": 9, "end_line": 2, "end_column": 9}"#,
+        ),
+        (
+            "lex",
+            "x = 1 ~ 2\n",
+            r#"{"file": "main.code", "line": 1, "column": 7, "end_line": 1, "end_column": 8}"#,
+        ),
+        (
+            "nowhere",
+            "x = 1\nlink \"nowhere.code\"\n",
+            r#"{"file": "main.code", "line": 2, "column": 1, "end_line": 2, "end_column": 2}"#,
+        ),
+        (
+            "inside",
+            "link \"part.code\"\n",
+            r#"{"file": "part.code", "line": 1, "column": 5, "end_line": 1, "end_column": 5}"#,
+        ),
+    ] {
+        let dir = written(name, main);
+        std::fs::write(dir.join("part.code"), "x = \n").unwrap();
+        let said = report(&dir);
+        assert!(said.contains("\"code\": \"load-error\""), "{said}");
+        assert!(said.contains(&format!("\"location\": {place}")), "{said}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+/// What is there twice is named in both places, the second as the mistake.
+#[test]
+fn a_second_definition_names_the_first() {
+    let dir = written(
+        "twice",
+        "link \"part.code\"\ntype T = Number\nSame =>\n    return B\n\ntype T = String\n",
+    );
+    std::fs::write(dir.join("part.code"), "Same =>\n    return A\n").unwrap();
+    let said = report(&dir);
+    for words in [
+        "only one handler per class (the first is at part.code:1)",
+        "\"declared_at\": {\"file\": \"part.code\", \"line\": 1, \"column\": 1,",
+        "a type's name is the whole program's (the first is at main.code:2)",
+        "\"declared_at\": {\"file\": \"main.code\", \"line\": 2, \"column\": 1,",
+    ] {
+        assert!(said.contains(words), "{words}\n{said}");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
