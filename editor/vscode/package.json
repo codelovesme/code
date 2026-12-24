@@ -46,6 +46,11 @@
           "default": "",
           "markdownDescription": "Path to a `code-lsp` binary to serve `.code` files. Leave empty to use the server compiled from this repository and shipped inside the extension, which always matches the `code` version in this extension's description. As a last resort the extension looks for `code-lsp` on `PATH` and says so in a warning, because a server from another vintage would answer about a different language than the one these documents describe."
         },
+        "codelanguage.symbols": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Write the language's own characters as they are typed: `!=` becomes `≠`, `<=` `≤`, `>=` `≥`, `==` `=`, `...` `…`, `\\in` `∈`, `\\notin` `∉` and `\\union` `∪`. Undo gives back what was typed."
+        },
         "codelanguage.trace.server": {
           "type": "string",
           "enum": ["off", "messages", "verbose"],

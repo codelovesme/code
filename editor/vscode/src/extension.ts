@@ -18,6 +18,7 @@ import {
     LanguageClientOptions,
     ServerOptions,
 } from 'vscode-languageclient/node';
+import { symbolAt } from './symbols.js';
 
 let client: LanguageClient | undefined;
 let announcedFallbackOnce = false;
@@ -98,8 +99,51 @@ async function launch(context: vscode.ExtensionContext): Promise<void> {
     }
 }
 
+/**
+ * Puts the language's own character where what is typed for it was just
+ * typed: `!=` becomes `≠` (symbols.js). Undoing gives back what was typed,
+ * and what is undone or pasted is left as it is.
+ */
+async function writeSymbols(event: vscode.TextDocumentChangeEvent): Promise<void> {
+    const { document } = event;
+    const editor = vscode.window.activeTextEditor;
+    if (
+        document.languageId !== 'code' ||
+        editor?.document !== document ||
+        event.reason !== undefined ||
+        !vscode.workspace.getConfiguration('codelanguage', document).get<boolean>('symbols', true)
+    ) {
+        return;
+    }
+    const typed = event.contentChanges.filter((change) => change.text.length === 1);
+    // Typing on moves nothing before the cursor, so the places hold; an edit
+    // refused because the document has moved on is tried once more.
+    for (let attempt = 0; typed.length > 0 && attempt < 2; attempt++) {
+        const found = typed.flatMap(({ range, text }) => {
+            const end = range.start.translate(0, text.length);
+            const line = document.lineAt(end.line).text.slice(0, end.character);
+            const symbol = symbolAt(line);
+            if (symbol === null) {
+                return [];
+            }
+            const start = end.translate(0, -symbol.typed.length);
+            return [{ range: new vscode.Range(start, end), symbol: symbol.symbol }];
+        });
+        if (found.length === 0) {
+            return;
+        }
+        const done = await editor.edit((edit) => {
+            found.forEach(({ range, symbol }) => edit.replace(range, symbol));
+        });
+        if (done) {
+            return;
+        }
+    }
+}
+
 export function activate(context: vscode.ExtensionContext): void {
     void launch(context);
+    context.subscriptions.push(vscode.workspace.onDidChangeTextDocument(writeSymbols));
     context.subscriptions.push({ dispose: () => void shutdown() });
 }
 

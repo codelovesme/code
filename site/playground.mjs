@@ -1,3 +1,5 @@
+import { symbolAt } from "./symbols.js";
+
   const EXAMPLES = JSON.parse(document.getElementById("examples-data").textContent);
   const byName = Object.fromEntries(EXAMPLES.map((e) => [e.name, e]));
   const FEATURED = JSON.parse(document.getElementById("featured-data").textContent);
@@ -56,11 +58,24 @@
     hl.innerHTML = highlight(source.value) + "\n";
     lineCount.textContent = source.value.split("\n").length + " lines";
   }
+  // `!=` becomes `≠` as it is typed, the way the editor extension does it.
+  // `insertText` keeps it in the browser's own undo.
+  function writeSymbol() {
+    const at = source.selectionStart;
+    const line = source.value.slice(source.value.lastIndexOf("\n", at - 1) + 1, at);
+    const found = symbolAt(line);
+    if (found === null) return;
+    source.setSelectionRange(at - found.typed.length, at);
+    if (!document.execCommand("insertText", false, found.symbol)) {
+      source.setRangeText(found.symbol, at - found.typed.length, at, "end");
+    }
+  }
   source.addEventListener("scroll", () => {
     hl.parentElement.scrollTop = source.scrollTop;
     hl.parentElement.scrollLeft = source.scrollLeft;
   });
-  source.addEventListener("input", () => {
+  source.addEventListener("input", (e) => {
+    if (e.inputType === "insertText") writeSymbol();
     syncEditor();
     try { localStorage.setItem(STORE_KEY, source.value); } catch {}
     updateExampleContext();

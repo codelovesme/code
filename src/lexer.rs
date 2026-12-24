@@ -367,7 +367,13 @@ pub fn tokenize(src: &str) -> Result<Lexed, Located> {
         if c == '!' {
             return Err(Located::at(
                 i,
-                "unexpected character '!' (inequality is '≠')",
+                match chars.get(i + 1) {
+                    Some('=') => format!(
+                        "unexpected character '!' (inequality is '≠') — {}",
+                        crate::symbols::how("!=", '≠')
+                    ),
+                    _ => "unexpected character '!' — a boolean is turned round by 'not'".into(),
+                },
             ));
         }
 
@@ -637,7 +643,25 @@ pub fn tokenize(src: &str) -> Result<Lexed, Located> {
             continue;
         }
 
-        return Err(Located::at(i, format!("unexpected character '{c}'")));
+        let word: String = chars[i..]
+            .iter()
+            .enumerate()
+            .take_while(|(at, c)| *at == 0 || c.is_alphabetic())
+            .map(|(_, c)| c)
+            .collect();
+        let known = crate::symbols::SYMBOLS
+            .iter()
+            .find(|(typed, _)| *typed == word);
+        return Err(Located::at(
+            i,
+            match known {
+                Some((typed, symbol)) => {
+                    let how = crate::symbols::how(typed, *symbol);
+                    format!("unexpected character '{c}' — {how}")
+                }
+                None => format!("unexpected character '{c}'"),
+            },
+        ));
     }
 
     // Both synthetic: they stand at the end of the source, which is exactly

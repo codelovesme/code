@@ -15,6 +15,7 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "editor/vscode/src/symbols.js"
       - "tests/*.code"
       - ".github/workflows/pages.yml"
   workflow_dispatch: {}

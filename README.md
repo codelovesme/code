@@ -380,7 +380,7 @@ assert "$whole" = "3"          | numbers: shortest form that round-trips
 
 Every comparison operator is exactly **one character**: `≠`, `≤` and `≥` are
 the real spellings, and `==`, `!=`, `<=`, `>=` are rejected with a message
-saying so. The only two-character operator in the language is `+=`.
+saying so. [Typing them](#typing-the-symbols) takes no special keyboard. The only two-character operator in the language is `+=`.
 
 `=` is both the equality operator and the separator in `x = …`.
 They cannot collide: a statement's `NAME =` prefix is consumed before
@@ -389,6 +389,27 @@ equality.
 
 Comparison matches at most one operator, so `1 < 2 < 3` is a parse error
 rather than quietly grouping as `(1 < 2) < 3`.
+
+#### Typing the symbols
+
+Type what is in the second column. The editor extension and the playground
+turn it into the symbol at once, and `code format` does in a file written
+anywhere else, so a file on disk holds the symbols themselves.
+
+| Symbol | Type | macOS | Linux, with a Compose key | Code point |
+|---|---|---|---|---|
+| `≠` | `!=` | `⌥ =` | `Compose / =` | 2260 |
+| `≤` | `<=` | `⌥ ,` | `Compose < =` | 2264 |
+| `≥` | `>=` | `⌥ .` | `Compose > =` | 2265 |
+| `…` | `...` | `⌥ ;` | `Compose . .` | 2026 |
+| `∈` | `\in` | Character Viewer | by code point | 2208 |
+| `∉` | `\notin` | Character Viewer | by code point | 2209 |
+| `∪` | `\union` | Character Viewer | by code point | 222A |
+
+The macOS keys are those of a US keyboard, and its Character Viewer is
+`⌃ ⌘ Space`. By code point, on a Linux desktop: `Ctrl Shift U`, the number,
+`Enter`. On Windows every one of them is in the panel `Win .` opens, under
+Symbols, among the mathematical ones.
 
 **Operand rules.** Ordering (`< > ≤ ≥`) is Number-only — strings included,
 comparing them is an error. Equality (`= ≠`) is the opposite: defined for any

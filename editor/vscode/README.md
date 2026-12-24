@@ -55,11 +55,28 @@ semantics. Formatting and semantic tokens remain available; completion, hover,
 go-to-definition, references and rename are not implemented. The server never
 executes your program while you edit it.
 
+## Symbols
+
+Code writes `≠`, `≤`, `≥`, `∈`, `∉`, `∪` and `…`, and no keyboard needs to have
+them. They are put in as you type:
+
+| Type | Get |
+|---|---|
+| `!=` `<=` `>=` | `≠` `≤` `≥` |
+| `==` | `=` |
+| `\in` `\notin` `\union` | `∈` `∉` `∪` |
+| `...` | `…` |
+
+Not inside a string or a comment. Undo gives back what was typed, and
+`codelanguage.symbols` turns it off. Formatting a document does the same for
+what was pasted.
+
 ## Settings
 
 | Setting                         | Meaning                                                                        |
 |---------------------------------|--------------------------------------------------------------------------------|
 | `codelanguage.server.path`      | Launch a specific `code-lsp` binary instead of the bundled one (dev escape hatch — pin a particular build without touching the bundled binary) |
+| `codelanguage.symbols` | On by default: `!=` becomes `≠` as it is typed, and so on |
 | `codelanguage.trace.server` | Off by default; turn on `verbose` to inspect raw protocol traffic when debugging |
 
 The bundled binary is looked up under `server/<platform>/code-lsp` inside the

@@ -195,7 +195,7 @@ impl LanguageServer for Backend {
             Some(doc) => doc.text.clone(),
             None => return Ok(None),
         };
-        let Ok(formatted) = code::format::format(&text) else {
+        let Ok(formatted) = code::format::format_typed(&text) else {
             return Ok(None);
         };
         if formatted == text {

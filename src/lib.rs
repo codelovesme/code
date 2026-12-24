@@ -26,6 +26,7 @@ mod run_inputs;
 pub mod span;
 #[cfg(feature = "llvm")]
 mod split;
+pub mod symbols;
 pub mod timings;
 pub mod trace;
 pub mod types;

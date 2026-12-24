@@ -1569,14 +1569,19 @@ fn cmd_format(args: Vec<String>) -> ExitCode {
                 continue;
             }
         };
-        let formatted = match code::format::format(&src) {
+        let deliberate = file
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with("fail_"));
+        // One that fails by a spelling the language refuses keeps it.
+        let formatted = match deliberate {
+            true => code::format::format(&src),
+            false => code::format::format_typed(&src),
+        };
+        let formatted = match formatted {
             Ok(formatted) => formatted,
             // A deliberate failure is only reported — see the doc comment
             // above.
             Err(e) => {
-                let deliberate = file
-                    .file_name()
-                    .is_some_and(|name| name.to_string_lossy().starts_with("fail_"));
                 if deliberate {
                     eprintln!("skipped {} ({})", file.display(), e.msg);
                 } else {
