@@ -137,70 +137,6 @@ impl std::ops::DerefMut for ObjectFields {
     }
 }
 
-#[cfg(test)]
-mod object_index_tests {
-    use super::*;
-
-    fn wide() -> ObjectFields {
-        (0..64)
-            .map(|i| (format!("k{i}"), Value::Number(i as f64)))
-            .collect()
-    }
-
-    #[test]
-    fn indexed_snapshots_survive_value_writes_appends_and_external_key_changes() {
-        let mut fields = Rc::new(wide());
-        assert_eq!(fields.field("k40"), Some(&Value::Number(40.0)));
-        let original = Rc::clone(&fields);
-        let edited = Rc::make_mut(&mut fields);
-        assert!(edited.replace_all("k40", &Value::Number(400.0)));
-        edited.push(("added".into(), Value::Number(65.0)));
-        assert_eq!(edited.field("added"), Some(&Value::Number(65.0)));
-        assert_eq!(original.field("k40"), Some(&Value::Number(40.0)));
-        assert_eq!(original.field("added"), None);
-        // Public Vec-style mutation can alter both positions and duplicates.
-        edited.swap(0, 40);
-        edited[1].0 = "k40".into();
-        assert_eq!(edited.field("k40"), Some(&Value::Number(400.0)));
-        edited.remove(0);
-        assert_eq!(edited.field("k40"), Some(&Value::Number(1.0)));
-        edited.retain(|(key, _)| key != "added");
-        assert_eq!(edited.field("added"), None);
-        assert_eq!(original.field("k0"), Some(&Value::Number(0.0)));
-    }
-
-    #[test]
-    fn duplicates_keep_first_reads_and_all_left_merge_positions() {
-        let mut fields = wide();
-        fields.push(("k40".into(), Value::Number(99.0)));
-        assert_eq!(fields.field("k40"), Some(&Value::Number(40.0)));
-        assert!(fields.replace_all("k40", &Value::Number(7.0)));
-        assert_eq!(fields[40].1, Value::Number(7.0));
-        assert_eq!(fields[64].1, Value::Number(7.0));
-        fields.push(("k40".into(), Value::Number(100.0)));
-        assert_eq!(fields.field("k40"), Some(&Value::Number(7.0)));
-        assert!(fields.replace_all("k40", &Value::Number(8.0)));
-        assert_eq!(fields[65].1, Value::Number(8.0));
-        fields.push(("".into(), Value::Number(5.0)));
-        fields.push(("日本語".into(), Value::Number(6.0)));
-        assert_eq!(fields.field(""), Some(&Value::Number(5.0)));
-        assert_eq!(fields.field("日本語"), Some(&Value::Number(6.0)));
-        assert_eq!(fields.field("missing"), None);
-    }
-
-    #[test]
-    fn indexed_objects_drop_deep_children_iteratively() {
-        let mut value = Value::Null;
-        for _ in 0..4000 {
-            let mut fields = wide();
-            fields.push(("child".into(), value));
-            assert_eq!(fields.field("k40"), Some(&Value::Number(40.0)));
-            value = Value::Object(Rc::new(fields));
-        }
-        drop(value);
-    }
-}
-
 /// Shared UTF-8 text with spare capacity for an exclusively held value.
 /// Cloning shares the bytes; writes detach before changing a shared string.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -531,5 +467,69 @@ pub fn label_of_value(value: &Value) -> Option<crate::ast::Label> {
                     .collect(),
             ))
         }
+    }
+}
+
+#[cfg(test)]
+mod object_index_tests {
+    use super::*;
+
+    fn wide() -> ObjectFields {
+        (0..64)
+            .map(|i| (format!("k{i}"), Value::Number(i as f64)))
+            .collect()
+    }
+
+    #[test]
+    fn indexed_snapshots_survive_value_writes_appends_and_external_key_changes() {
+        let mut fields = Rc::new(wide());
+        assert_eq!(fields.field("k40"), Some(&Value::Number(40.0)));
+        let original = Rc::clone(&fields);
+        let edited = Rc::make_mut(&mut fields);
+        assert!(edited.replace_all("k40", &Value::Number(400.0)));
+        edited.push(("added".into(), Value::Number(65.0)));
+        assert_eq!(edited.field("added"), Some(&Value::Number(65.0)));
+        assert_eq!(original.field("k40"), Some(&Value::Number(40.0)));
+        assert_eq!(original.field("added"), None);
+        // Public Vec-style mutation can alter both positions and duplicates.
+        edited.swap(0, 40);
+        edited[1].0 = "k40".into();
+        assert_eq!(edited.field("k40"), Some(&Value::Number(400.0)));
+        edited.remove(0);
+        assert_eq!(edited.field("k40"), Some(&Value::Number(1.0)));
+        edited.retain(|(key, _)| key != "added");
+        assert_eq!(edited.field("added"), None);
+        assert_eq!(original.field("k0"), Some(&Value::Number(0.0)));
+    }
+
+    #[test]
+    fn duplicates_keep_first_reads_and_all_left_merge_positions() {
+        let mut fields = wide();
+        fields.push(("k40".into(), Value::Number(99.0)));
+        assert_eq!(fields.field("k40"), Some(&Value::Number(40.0)));
+        assert!(fields.replace_all("k40", &Value::Number(7.0)));
+        assert_eq!(fields[40].1, Value::Number(7.0));
+        assert_eq!(fields[64].1, Value::Number(7.0));
+        fields.push(("k40".into(), Value::Number(100.0)));
+        assert_eq!(fields.field("k40"), Some(&Value::Number(7.0)));
+        assert!(fields.replace_all("k40", &Value::Number(8.0)));
+        assert_eq!(fields[65].1, Value::Number(8.0));
+        fields.push(("".into(), Value::Number(5.0)));
+        fields.push(("日本語".into(), Value::Number(6.0)));
+        assert_eq!(fields.field(""), Some(&Value::Number(5.0)));
+        assert_eq!(fields.field("日本語"), Some(&Value::Number(6.0)));
+        assert_eq!(fields.field("missing"), None);
+    }
+
+    #[test]
+    fn indexed_objects_drop_deep_children_iteratively() {
+        let mut value = Value::Null;
+        for _ in 0..4000 {
+            let mut fields = wide();
+            fields.push(("child".into(), value));
+            assert_eq!(fields.field("k40"), Some(&Value::Number(40.0)));
+            value = Value::Object(Rc::new(fields));
+        }
+        drop(value);
     }
 }
