@@ -1,7 +1,8 @@
 //! The characters of the language a keyboard may not have, and what is typed
-//! for them. A file holds the characters: the editor and the playground put
-//! them in as they are typed (`editor/vscode/src/symbols.js`, the same list),
-//! and `code format` does in a file written anywhere else.
+//! for them. A file holds the characters: an editor puts them in as they are
+//! typed (ours for VS Code by `editor/vscode/src/symbols.js`, the same list;
+//! the playground by this one, through the `syntax` module), and `code format`
+//! does in a file written anywhere else.
 
 /// What is typed, and what is written for it. None of the first is anything in
 /// a program otherwise, so a program that parses has none.
@@ -19,6 +20,22 @@ pub const SYMBOLS: &[(&str, char)] = &[
 /// How to get `symbol`, for the message about what was typed instead.
 pub fn how(typed: &str, symbol: char) -> String {
     format!("write '{symbol}', which `code format` and the editor put where '{typed}' is typed")
+}
+
+/// What the end of `line`, a line's text up to the cursor, was typed for, or
+/// `None`. Nothing in a text or a comment is typed for anything.
+pub fn typed(line: &str) -> Option<(&'static str, char)> {
+    let found = SYMBOLS.iter().find(|(typed, _)| line.ends_with(typed))?;
+    let (mut text, mut chars) = (false, line.chars());
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if text => drop(chars.next()),
+            '"' => text = !text,
+            '|' if !text => return None,
+            _ => {}
+        }
+    }
+    (!text).then_some(*found)
 }
 
 /// `source` with every typed form outside its texts and comments written as
@@ -79,6 +96,16 @@ pub fn written(source: &str) -> Option<(String, Vec<u32>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_symbol_is_what_the_line_ends_with_outside_texts_and_comments() {
+        assert_eq!(typed("if a !="), Some(("!=", '≠')));
+        assert_eq!(typed("a \\notin"), Some(("\\notin", '∉')));
+        assert_eq!(typed("say \"a \\\" b\" <="), Some(("<=", '≤')));
+        for nothing in ["", "a =", "a != ", "\"a !=", "\"a \\\" !=", "| a !=", "x = 1 | a !="] {
+            assert_eq!(typed(nothing), None, "{nothing}");
+        }
+    }
 
     #[test]
     fn what_is_typed_becomes_what_is_written() {

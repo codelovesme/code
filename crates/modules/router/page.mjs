@@ -57,6 +57,19 @@
             return { _class: "NavigateResult", ok: false };
           }
           const route = particle.mode === "path" ? theHistory : where;
+          // In place of the address shown now, rather than after it: Back
+          // skips it, nothing scrolls and `Watch` hears nothing. Only the
+          // page's own address; an application inside another goes there the
+          // ordinary way, since the rest of the address is not its own.
+          if (particle.replace === true && route !== ctx.address && globalThis.history && globalThis.location) {
+            const { pathname, search } = globalThis.location;
+            const query = typeof particle.search === "string" ? particle.search : search;
+            const target = particle.mode === "path"
+              ? (particle.path.startsWith("/") ? particle.path : `/${particle.path}`) + query
+              : pathname + query + "#" + particle.path.replace(/^#/, "");
+            globalThis.history.replaceState(null, "", target);
+            return { _class: "NavigateResult", ok: true };
+          }
           return { _class: "NavigateResult", ok: route.write(particle.path) === true };
         }
 
@@ -94,6 +107,7 @@
               protocol: null,
               hostname: null,
               port: null,
+              search: "",
             };
           }
           return {
@@ -102,6 +116,7 @@
             protocol: loc.protocol.replace(/:$/, ""),
             hostname: loc.hostname,
             port: loc.port || null,
+            search: String(loc.search || ""),
           };
         }
 

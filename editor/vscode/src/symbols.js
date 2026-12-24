@@ -1,6 +1,6 @@
 // The characters of the language a keyboard may not have, put in as they are
-// typed. `src/symbols.rs` has the same list, for `code format`, and a test
-// there holds the two together. The playground loads this very file.
+// typed. `src/symbols.rs` has the same list, for `code format` and the `syntax`
+// module, and a test there holds the two together.
 
 export const SYMBOLS = [
     ["!=", "≠"],

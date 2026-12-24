@@ -555,7 +555,7 @@ if (host.start(instance) !== 0) throw new Error("did not start");
 // No page at all — the same fact a program opened straight off disk faces.
 check("a page with no address answered something other than the honest gap",
   host.ask({ _class: "Whereabouts" }),
-  { _class: "WhereResult", origin: null, protocol: null, hostname: null, port: null });
+  { _class: "WhereResult", origin: null, protocol: null, hostname: null, port: null, search: "" });
 
 // The address this module reads is not held anywhere of its own; asking
 // again after the page changed answers the page as it is now.
@@ -567,7 +567,7 @@ globalThis.location = {
 };
 check("the page's own address did not come back whole",
   host.ask({ _class: "Whereabouts" }),
-  { _class: "WhereResult", origin: "http://192.0.2.1:8923", protocol: "http", hostname: "192.0.2.1", port: "8923" });
+  { _class: "WhereResult", origin: "http://192.0.2.1:8923", protocol: "http", hostname: "192.0.2.1", port: "8923", search: "" });
 "#,
     )
     .expect("write the probe");

@@ -189,6 +189,26 @@
       "result_fields": [
         {"wire_name": "value", "type": "String"}
       ]
+    },
+    {
+      "name": "EncodeUri",
+      "fields": [
+        {"wire_name": "value", "type": "String"}
+      ],
+      "result_class": "EncodeUriResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    },
+    {
+      "name": "DecodeUri",
+      "fields": [
+        {"wire_name": "value", "type": "String"}
+      ],
+      "result_class": "DecodeUriResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
     }
   ]
 }

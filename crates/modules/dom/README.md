@@ -155,6 +155,36 @@ A **key event** — `on = { keydown = "Pressed" }` — adds `key` to the
 particle (`"Escape"`, `"Enter"`, `"a"`), since "a key was pressed" is never
 what an application wanted to know.
 
+A **tick box** says whether it is ticked, as `checked`, and a `<details>` whose
+`toggle` is listened to says whether it is `open`: neither is what the element
+holds.
+
+**Keys a node takes for itself.** A key event tells the program and the browser
+does what it always does with the key. `keys` is for the ones that should do
+something else instead:
+
+```code
+{ tag = "textarea", keys = { Escape = "Leave", "mod+Enter" = "Run", Tab = "Indent" } }
+```
+
+Each is a particle or its class, sent when that key is pressed in the node, and
+the browser then leaves the key alone. `ctrl+`, `shift+`, `alt+` and `meta+` go
+before the key; `mod+` is Ctrl or a Mac's Command. A key that is not named is
+not touched. Taking `Tab` keeps a keyboard user in the box, so give them another
+way out and say it on the page.
+
+**Typing for the reader.** `Type { into, text, replace? } → TypeResult { ok }` puts
+text at the caret of the box `into` names, in place of what is selected and of `replace`
+characters before the caret, as if it had been typed: undo takes it back,
+and the box's `input` follows. A box with `caret = true` says, when a character
+is typed, what is `before` the caret on its line. The two together are how an
+editor turns `!=` into `≠`.
+
+**What is already on the page.** `Read { from } → ReadResult { text }` answers
+the text of the element a selector finds, null when there is none: data the page
+was served with. `Select { from } → SelectResult { ok }` selects that text for
+the reader, for a copy the browser refused to do.
+
 **The caret survives a render.** Every render is a new tree, and the node
 the reader was typing in goes with the old one — so the page remembers
 where the caret was as a path of child positions, and after the render the

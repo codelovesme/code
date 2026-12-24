@@ -18,6 +18,14 @@
       ]
     },
     {
+      "name": "Elapsed",
+      "fields": [],
+      "result_class": "ElapsedResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
       "name": "DaysFromDate",
       "fields": [
         {"wire_name": "year", "type": "Number"},

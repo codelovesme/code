@@ -18,6 +18,7 @@ Stateless: the same handlers, inputs and results on a machine and in a browser.
 | Replace | value, search, replacement (strings) | All literal, non-overlapping matches replaced |
 | Slice | value (string), start? (default 0), end? (default length) | Text in [start, end) |
 | Pad | value (string), width, fill? (default space), side? (default "left") | Text padded to width, never truncated |
+| EncodeUri / DecodeUri | value (string) | The text as one part of an address (`a b/ç` is `a%20b%2F%C3%A7`), and back |
 
 Each answers `<Name>Result { value }`. Unknown classes answer null; invalid
 operands answer Exception with source "strings" and innerException null.
@@ -56,6 +57,11 @@ padding `x` to width 4 with `ab` produces `abax` on the left or `xaba` on
 the right. Validation also applies when the text already meets the width.
 The width cap bounds newly padded output to at most 4 MB of UTF-8; existing
 longer input is returned unchanged. No module state or Config is needed.
+
+EncodeUri writes what JavaScript's `encodeURIComponent` does: letters, digits
+and `-_.!~*'()` stay, every other character becomes `%XX` for each byte of its
+UTF-8. DecodeUri reads that back, and refuses a `%` without two hex digits or
+bytes that are not UTF-8. A `+` stays a plus.
 
 Split supports multi-character separators. Adjacent/leading/trailing
 separators retain empty parts, and splitting empty text returns [""]. Split

@@ -22,6 +22,70 @@
     return null;
   }
 
+  // Whether a tick box is ticked, or a section is open: `[name, true/false]`.
+  function eventState(el) {
+    const tag = String(el.tagName || "").toLowerCase();
+    if (tag === "details") return ["open", el.open === true];
+    const type = tag === "input" ? String((el.getAttribute && el.getAttribute("type")) || "").toLowerCase() : "";
+    return type === "checkbox" || type === "radio" ? ["checked", el.checked === true] : null;
+  }
+
+  // The text on the caret's line, up to the caret; null where there is none.
+  function beforeCaret(el) {
+    if (typeof el.selectionStart !== "number") return null;
+    const upTo = String(el.value ?? "").slice(0, el.selectionStart);
+    return upTo.slice(upTo.lastIndexOf("\n") + 1);
+  }
+
+  // `keys` on a node: the keys it takes for itself. `"Escape"`, `"ctrl+s"`,
+  // `"mod+Enter"` (Ctrl, or Command on a Mac). The browser then does not do
+  // what it would have done with one; any other key is left alone.
+  function takeKeys(el, keys) {
+    if (!keys || typeof keys !== "object") return;
+    const taken = Object.entries(keys)
+      .map(([name, wanted]) => {
+        const held = name.split("+");
+        // "+" itself is a key: "+" splits into two empties, "ctrl++" into three parts.
+        const key = name.endsWith("+") ? "+" : held[held.length - 1];
+        return { key: key.toLowerCase(), held: new Set(held.slice(0, -1).filter(Boolean)), particle: asParticle(wanted) };
+      })
+      .filter((one) => one.particle);
+    if (!taken.length) return;
+    el.addEventListener("keydown", (e) => {
+      const key = String(e.key || "").toLowerCase();
+      const found = taken.find((one) => {
+        if (one.key !== key) return false;
+        const mod = one.held.has("mod");
+        if (mod ? !(e.ctrlKey || e.metaKey) : (!!e.ctrlKey !== one.held.has("ctrl") || !!e.metaKey !== one.held.has("meta"))) return false;
+        // A sign that needs Shift to be typed at all ("?") is asked for as itself.
+        const sign = key.length === 1 && key.toUpperCase() === key;
+        return (sign || !!e.shiftKey === one.held.has("shift")) && !!e.altKey === one.held.has("alt");
+      });
+      if (!found) return;
+      if (e.preventDefault) e.preventDefault();
+      if (e.stopPropagation) e.stopPropagation();
+      fire(found.particle);
+    });
+  }
+
+  // Text into a box at its caret, in place of what is selected and of `replace`
+  // characters before it, as if typed: the browser's own undo has it, and
+  // the box's `input` says so.
+  function typeInto(el, text, over) {
+    if (!el || typeof el.selectionStart !== "number" || typeof el.setSelectionRange !== "function") return false;
+    const before = Array.from(String(el.value ?? "").slice(0, el.selectionStart));
+    const end = el.selectionEnd;
+    const start = before.slice(0, Math.max(0, before.length - over)).join("").length;
+    if (typeof el.focus === "function" && doc.activeElement !== el) el.focus();
+    el.setSelectionRange(start, end);
+    // Deprecated, and still the only way that keeps undo.
+    if (typeof doc.execCommand === "function" && doc.execCommand("insertText", false, text)) return true;
+    if (typeof el.setRangeText !== "function") return false;
+    el.setRangeText(text, start, end, "end");
+    if (typeof el.dispatchEvent === "function") el.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }
+
   // A file box: the one element whose value is not what it holds.
   const isFileBox = (el) =>
     String(el.tagName || "").toLowerCase() === "input" &&
@@ -1002,7 +1066,10 @@
     for (const [k, v] of Object.entries(spec.attrs || {})) {
       if (/^on/i.test(k)) continue; // never an event handler
       el.setAttribute(k, String(v));
+      // The one box whose attribute is not even its first value.
+      if (k === "value" && String(tag).toLowerCase() === "textarea") el.value = String(v);
     }
+    takeKeys(el, spec.keys);
     // `on` maps an event name to the *particle* the application wants back —
     // a whole one, written in the tree, or just its class when there is
     // nothing else to say. Nothing is registered and nothing is held: it
@@ -1047,6 +1114,16 @@
         // What the element holds, added only when the application did not
         // say it itself — an `on` that names `value` means that value.
         let sent = value === null || "value" in particle ? particle : { ...particle, value };
+        // What a box holds is not whether it is ticked, and a section that
+        // opens and closes holds nothing: each says its own state.
+        const state = eventState(target);
+        if (state && !(state[0] in sent)) sent = { ...sent, [state[0]]: state[1] };
+        // A box that asks (`caret = true`) hears what stands before the
+        // caret on its line, when a character was just typed.
+        if (spec.caret === true && event === "input" && e.inputType === "insertText" && !("before" in sent)) {
+          const before = beforeCaret(target);
+          if (before !== null) sent = { ...sent, before };
+        }
         // A key event says which key, since "a key was pressed" is never
         // what an application wanted to know.
         if (typeof e.key === "string" && !("key" in sent)) sent = { ...sent, key: e.key };
@@ -1091,7 +1168,7 @@
     return null;
   };
 
-  const eventShape = (spec) => JSON.stringify(spec?.on || {});
+  const eventShape = (spec) => JSON.stringify([spec?.on || {}, spec?.keys || {}, spec?.caret === true]);
 
   const mediaValue = (spec) =>
     isElementSpec(spec) && typeof spec.media === "string" && spec.media ? spec.media : null;
@@ -1178,11 +1255,21 @@
         parent.removeChild(slot.dom);
       }
     }
+    // The children are read once and the list kept in step with each move:
+    // reading them again for every child made a long list cost its square.
+    const now = childNodesOf(parent);
     for (let index = 0; index < wanted.length; index += 1) {
-      const currentAt = childNodesOf(parent)[index] || null;
-      if (currentAt === wanted[index]) continue;
-      if (typeof parent.insertBefore === "function") parent.insertBefore(wanted[index], currentAt);
-      else if (!wanted[index].parentNode || wanted[index].parentNode !== parent) parent.appendChild(wanted[index]);
+      const child = wanted[index];
+      if (now[index] === child) continue;
+      if (typeof parent.insertBefore === "function") {
+        parent.insertBefore(child, now[index] || null);
+        const from = now.indexOf(child, index);
+        if (from >= 0) now.splice(from, 1);
+        now.splice(index, 0, child);
+      } else if (!child.parentNode || child.parentNode !== parent) {
+        parent.appendChild(child);
+        now.push(child);
+      }
     }
   }
 
@@ -1469,6 +1556,26 @@
       }
       if (particle._class === "ForgetFile") {
         return { _class: "ForgetFileResult", existed: heldFiles.delete(particle.handle) };
+      }
+      if (particle._class === "Read") {
+        const from = typeof particle.from === "string" ? doc.querySelector(particle.from) : null;
+        return { _class: "ReadResult", text: from ? String(from.textContent ?? "") : null };
+      }
+      if (particle._class === "Type") {
+        const box = typeof particle.into === "string" ? doc.querySelector(particle.into) : null;
+        const over = Number.isInteger(particle.replace) && particle.replace > 0 ? particle.replace : 0;
+        return { _class: "TypeResult", ok: typeof particle.text === "string" && typeInto(box, particle.text, over) };
+      }
+      if (particle._class === "Select") {
+        const from = typeof particle.from === "string" ? doc.querySelector(particle.from) : null;
+        const selection = globalThis.getSelection ? globalThis.getSelection() : null;
+        if (!from || !selection || typeof doc.createRange !== "function") return { _class: "SelectResult", ok: false };
+        const range = doc.createRange();
+        range.selectNodeContents(from);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        if (typeof from.focus === "function") from.focus();
+        return { _class: "SelectResult", ok: true };
       }
       if (particle._class !== "Render") return null;
 

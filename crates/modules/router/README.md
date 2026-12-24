@@ -16,9 +16,10 @@ Went { path } =>
 
 ```
 Route { }             → RouteResult { value }     | the path shown now
-Navigate { path }     → NavigateResult { ok }     | go there
+Navigate { path, replace?, search? }
+                      → NavigateResult { ok }     | go there
 Watch { then }        → WatchResult { ok }        | and tell me when it changes
-Where { }             → WhereResult { origin, protocol, hostname, port }
+Where { }             → WhereResult { origin, protocol, hostname, port, search }
 ```
 
 `Watch` names the class the application wants back. From then on every change
@@ -28,6 +29,20 @@ of the path arrives as a particle of that class, carrying the new path as
 `Navigate` fires it too. An application that draws in one place — the handler
 — does not then have to draw again at every call site, and the two ways a
 path can change stop being two paths through the code.
+
+## In place of this address, rather than after it
+
+`replace = true` puts the new path where the shown one was. Back skips the old
+one, nothing scrolls, and `Watch` hears nothing, since the application is where
+it was. `search` rewrites the address's query at the same time (`""` drops it):
+
+```code
+| The reader chose something else: the link they came by no longer says it.
+emit Navigate { path = "editor", replace = true, search = "" } to router
+```
+
+An application running inside another shares the address with it, so there
+`replace` navigates the ordinary way.
 
 ## Pathname mode for an SPA shell
 
@@ -56,6 +71,9 @@ already *is* that address.
 emit Where {} to router get here
 api = here.origin + "/api"
 ```
+
+`search` is the query as it stands, `?` included, and `""` without one.
+`strings`' `DecodeUri` reads a value out of it.
 
 `origin` is null for a page with no address at all — one opened straight off
 disk (`file://`). Not an exception: this answers what the page *is*, and a
