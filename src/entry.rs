@@ -198,29 +198,27 @@ pub(crate) fn prove<'a>(statements: &'a [Stmt], types: &'a Types, written_only: 
     let top: HashSet<&str> = functions[0].given.keys().copied().collect();
     let mut handled = HashMap::new();
     for statement in statements {
-        match statement {
-            Stmt::HandlerDef {
-                class_name,
-                fields,
-                body,
-            } => {
-                let at = functions.len();
-                handled.insert(class_name.as_str(), at);
-                functions.push(Names::default());
-                for field in fields {
-                    let gives = match &field.annotation {
-                        Some(label) => {
-                            functions[at].labels.insert(&field.name, label);
-                            Gives::Label(label)
-                        }
-                        None => Gives::Unknown,
-                    };
-                    let given = functions[at].given.entry(&field.name).or_default();
-                    given.push((at, gives));
-                }
-                walk(body, at, &top, &mut functions);
+        if let Stmt::HandlerDef {
+            class_name,
+            fields,
+            body,
+        } = statement
+        {
+            let at = functions.len();
+            handled.insert(class_name.as_str(), at);
+            functions.push(Names::default());
+            for field in fields {
+                let gives = match &field.annotation {
+                    Some(label) => {
+                        functions[at].labels.insert(&field.name, label);
+                        Gives::Label(label)
+                    }
+                    None => Gives::Unknown,
+                };
+                let given = functions[at].given.entry(&field.name).or_default();
+                given.push((at, gives));
             }
-            _ => {}
+            walk(body, at, &top, &mut functions);
         }
     }
 

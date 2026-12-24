@@ -202,7 +202,7 @@ fn slip<'a>(name: &str, mut known: impl Iterator<Item = &'a String>) -> Option<&
 }
 
 /// One letter left out, added or changed, or two neighbours swapped, before
-/// the end: `Sent` and `Send`, or `Device` and `Devices`, are two words.
+/// the end: `Sent` and `Send`, or `Chapter` and `Chapters`, are two words.
 fn is_slip(name: &str, known: &str) -> bool {
     let (a, b): (Vec<char>, Vec<char>) = (name.chars().collect(), known.chars().collect());
     let same = a.iter().zip(&b).take_while(|(a, b)| a == b).count();
@@ -720,9 +720,9 @@ mod tests {
         for (one, other) in [
             ("Sent", "Send"),
             ("Closed", "Close"),
-            ("Device", "Devices"),
+            ("Chapter", "Chapters"),
             ("ChatMessage", "Message"),
-            ("DeviceRemoved", "DeviceRevoked"),
+            ("RowMoved", "RowSaved"),
             ("Ok", "On"),
         ] {
             assert!(!is_slip(one, other) && !is_slip(other, one), "{one}");
