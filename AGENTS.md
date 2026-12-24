@@ -159,7 +159,11 @@ needs one · `tests/<name>_module.rs` integration test.
   `push_token`, and `crates/code-lsp/src/tokens.rs`. The VS Code extension's
   `language-configuration.json` indents after a block header too, so its
   `increaseIndentPattern` is a fifth place — it has to know that `if x, …` on
-  one line opens nothing.
+  one line opens nothing. `crates/code-lsp/src/index.rs` is a sixth: it reads
+  statements and bodies off the tokens itself, because an editor asks in the
+  middle of a line, when there is no tree. New syntax that gives a name or
+  opens a body goes there too (`real_programs_are_read_whole` holds it to
+  every fixture).
 - **`length` inside an index, and `xs[from, to]`** (2026-09-10). `length` is
   not a reserved word — it is a field name in a dozen module contracts
   (`RandomCode { length = 12 }`), and taking the token would have broken all

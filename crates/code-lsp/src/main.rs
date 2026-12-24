@@ -1,16 +1,18 @@
-//! Stdio LSP: shared non-executing source checks, semantic tokens and formatting.
+//! Stdio LSP: shared non-executing source checks, semantic tokens, formatting,
+//! and what an editor asks of a place in a program (`features.rs`).
 //! Open buffers override disk. No program or native module is executed.
-//! Completion, hover, definitions, references and rename remain separate work.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-use tower_lsp::jsonrpc::Result;
+use tower_lsp::jsonrpc::{Error, Result};
 use tower_lsp::lsp_types::*;
 use tower_lsp::{Client, LanguageServer, LspService, Server};
 
 mod analysis;
 mod diagnostics;
+mod features;
+mod index;
 mod tokens;
 
 #[derive(Default)]
@@ -18,6 +20,8 @@ struct State {
     documents: HashMap<Url, analysis::Document>,
     published: HashSet<Url>,
     revision: u64,
+    /// The program last asked about, as it was at that revision.
+    project: Option<(u64, Url, Arc<features::Project>)>,
 }
 
 struct Backend {
@@ -63,6 +67,19 @@ impl Backend {
                 .publish_diagnostics(uri, diagnostics, version)
                 .await;
         }
+    }
+
+    /// The program `uri` belongs to, read as its files are now.
+    fn project(&self, uri: &Url) -> Option<Arc<features::Project>> {
+        let mut state = self.state.lock().unwrap();
+        if let Some((revision, of, project)) = &state.project {
+            if *revision == state.revision && of == uri {
+                return Some(project.clone());
+            }
+        }
+        let project = Arc::new(features::Project::of(&state.documents, uri)?);
+        state.project = Some((state.revision, uri.clone(), project.clone()));
+        Some(project)
     }
 
     async fn on_change(&self, uri: Url, text: String, version: i32) {
@@ -114,6 +131,19 @@ impl LanguageServer for Backend {
                     ),
                 ),
                 document_formatting_provider: Some(OneOf::Left(true)),
+                completion_provider: Some(CompletionOptions {
+                    // A word asks by itself; these are not part of one.
+                    trigger_characters: Some(vec![".".into(), " ".into()]),
+                    ..Default::default()
+                }),
+                hover_provider: Some(HoverProviderCapability::Simple(true)),
+                definition_provider: Some(OneOf::Left(true)),
+                references_provider: Some(OneOf::Left(true)),
+                rename_provider: Some(OneOf::Right(RenameOptions {
+                    prepare_provider: Some(true),
+                    work_done_progress_options: Default::default(),
+                })),
+                document_symbol_provider: Some(OneOf::Left(true)),
                 ..Default::default()
             },
             server_info: Some(ServerInfo {
@@ -205,6 +235,73 @@ impl LanguageServer for Backend {
             range: whole_document(&text),
             new_text: formatted,
         }]))
+    }
+
+    async fn completion(&self, params: CompletionParams) -> Result<Option<CompletionResponse>> {
+        let place = params.text_document_position;
+        let project = self.project(&place.text_document.uri);
+        // A space is only worth answering after a word that wants one thing.
+        let space = params
+            .context
+            .is_some_and(|context| context.trigger_character.as_deref() == Some(" "));
+        Ok(project
+            .filter(|project| !space || project.expects(place.position))
+            .map(|project| CompletionResponse::Array(project.complete(place.position))))
+    }
+
+    async fn hover(&self, params: HoverParams) -> Result<Option<Hover>> {
+        let place = params.text_document_position_params;
+        let project = self.project(&place.text_document.uri);
+        Ok(project.and_then(|project| project.hover(place.position)))
+    }
+
+    async fn goto_definition(
+        &self,
+        params: GotoDefinitionParams,
+    ) -> Result<Option<GotoDefinitionResponse>> {
+        let place = params.text_document_position_params;
+        let project = self.project(&place.text_document.uri);
+        Ok(
+            project
+                .map(|project| GotoDefinitionResponse::Array(project.definition(place.position))),
+        )
+    }
+
+    async fn references(&self, params: ReferenceParams) -> Result<Option<Vec<Location>>> {
+        let place = params.text_document_position;
+        let declaration = params.context.include_declaration;
+        let project = self.project(&place.text_document.uri);
+        Ok(project.map(|project| project.references(place.position, declaration)))
+    }
+
+    async fn prepare_rename(
+        &self,
+        place: TextDocumentPositionParams,
+    ) -> Result<Option<PrepareRenameResponse>> {
+        let Some(project) = self.project(&place.text_document.uri) else {
+            return Ok(None);
+        };
+        let range = project.renamable(place.position);
+        range
+            .map(|range| Some(PrepareRenameResponse::Range(range)))
+            .map_err(Error::invalid_params)
+    }
+
+    async fn rename(&self, params: RenameParams) -> Result<Option<WorkspaceEdit>> {
+        let place = params.text_document_position;
+        let Some(project) = self.project(&place.text_document.uri) else {
+            return Ok(None);
+        };
+        let edit = project.rename(place.position, &params.new_name);
+        edit.map(Some).map_err(Error::invalid_params)
+    }
+
+    async fn document_symbol(
+        &self,
+        params: DocumentSymbolParams,
+    ) -> Result<Option<DocumentSymbolResponse>> {
+        let project = self.project(&params.text_document.uri);
+        Ok(project.map(|project| DocumentSymbolResponse::Nested(project.outline())))
     }
 
     async fn semantic_tokens_full(

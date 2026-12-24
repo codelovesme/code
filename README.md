@@ -2269,7 +2269,8 @@ tests/          *.code fixtures (the spec) + the harnesses that run them
 crates/
   code-wasm/    interpreter-only build for the browser playground (npm)
   code-native/  the crate for writing native modules in Rust (crates.io)
-  code-lsp/     diagnostics, semantic tokens and formatting, over the real
+  code-lsp/     diagnostics, completion, hover, navigation, rename, outline,
+                semantic tokens and formatting, over the real
                 lexer/parser and the same `code format` the CLI runs
   modules/      first-party modules: console, canvas, dom, guest, math, strings, arrays, time, env, json,
                 json_store, vacuole, crypto, uuid, jwt, markdown, xml, regex, csv, fs, process, git, mailer,
