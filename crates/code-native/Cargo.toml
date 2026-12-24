@@ -1,6 +1,6 @@
 [package]
 name = "code-native"
-version = "2.41.1"
+version = "2.41.2"
 edition = "2021"
 homepage = "https://codelovesme.github.io/code/"
 description = "Write native .so modules for codelovesme code, the Code programming language, in Rust — safe CodeValue builders/readers over the real runtime.c, no reimplementation."

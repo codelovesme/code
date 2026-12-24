@@ -1,6 +1,6 @@
 [package]
 name = "code-lsp"
-version = "2.41.1"
+version = "2.41.2"
 edition = "2021"
 homepage = "https://codelovesme.github.io/code/"
 description = "Language Server Protocol implementation for codelovesme code, the Code programming language — static diagnostics, semantic tokens and formatting over the language engine."

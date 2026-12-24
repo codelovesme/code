@@ -35,7 +35,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "code"
-version = "2.41.1"
+version = "2.41.2"
 dependencies = [
  "cc",
  "js-sys",
@@ -44,7 +44,7 @@ dependencies = [
 
 [[package]]
 name = "code-native"
-version = "2.41.1"
+version = "2.41.2"
 dependencies = [
  "cc",
 ]
@@ -120,7 +120,7 @@ dependencies = [
 
 [[package]]
 name = "interpreter"
-version = "2.41.1"
+version = "2.41.2"
 dependencies = [
  "code",
  "code-native",

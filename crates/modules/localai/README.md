@@ -112,6 +112,14 @@ own and answers `Sent { value = id }` at once; the `ChatResult { content }`
 minute of model time then never holds the program's thread.
 
 
+## How long the server worked
+
+A `ChatResult` carries `work_seconds` when the server says how long it worked:
+reading the prompt and writing the reply, without the time the request waited
+for its turn. LocalAI says it when asked with the header `Extra-Usage: true`,
+which every chat request sends; llama.cpp's server says it in `timings`. From
+any other server the field is not there.
+
 ## Bounded images and thinking (ticket 185, unreleased)
 
 Chat/ChatJson accept `images = [{ mime_type, data_base64 }]`: at most three
