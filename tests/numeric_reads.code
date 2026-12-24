@@ -32,7 +32,7 @@ loop bad_index over [-1, 3, 1000000000000000000000]
     assert outside is Exception
     assert outside.message = empty.message
 emit ReadNumber { values = items, index = 0.5 } to this get between
-assert between ∈ Exception
+assert between is Exception
 assert between.message = "cannot read that element — an index is a whole number, and 0.5 is not one (round it with Floor, Ceil or Round of the math module)"
 
 ReadNullable { values ∈ Array of Number, index ∈ Number } =>

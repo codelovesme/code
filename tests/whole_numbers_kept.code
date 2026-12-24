@@ -24,7 +24,7 @@ assert 9007199254740993.0 = 9007199254740992
 | An identifier one more than a Number holds.
 text = "{\"id\": 9007199254740993, \"n\": -9007199254740993}"
 emit Parse { text = text } to json get refused
-assert refused ∈ Exception
+assert refused is Exception
 assert refused.source = "json"
 assert refused.message = "a Number cannot hold 9007199254740993 (byte 7); `wide_as_text = true` reads it as a String"
 emit Parse { text = text, wide_as_text = true } to json get { value as read }
@@ -34,7 +34,7 @@ assert read = { id = "9007199254740993", n = "-9007199254740993" }
 rest = "[9007199254740992,1152921504606846976,99999999999999991611392,1e23,9007199254740993.5,-0,12]"
 emit Parse { text = rest } to json get plain
 emit Parse { text = rest, wide_as_text = true } to json get asked
-assert plain ∈ ParseResult
+assert plain is ParseResult
 assert plain.value = asked.value
 assert plain.value[0] = 9007199254740992
 assert plain.value[1] = power
@@ -53,7 +53,7 @@ huge = "9"
 loop time over [1, 2, 3, 4, 5, 6, 7, 8, 9]
     huge = huge + huge
 emit Parse { text = huge } to json get past
-assert past ∈ Exception
+assert past is Exception
 emit Parse { text = huge, wide_as_text = true } to json get as_text
 assert as_text.value = huge
 | What is not JSON is told apart as before.
@@ -73,7 +73,7 @@ loop
     turns += 1
 
 emit Parse { text = "9007199254740993" } to math get inexact
-assert inexact ∈ Exception
+assert inexact is Exception
 assert inexact.message = "Parse: a Number cannot hold that whole number"
 emit Parse { text = "-0009007199254740992" } to math get exact
 assert exact.value = -9007199254740992

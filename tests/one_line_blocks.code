@@ -7,7 +7,7 @@ Early { x } =>
     if x = 1, return Yes
     return No
 emit Early { x = 1 } to this get yes
-assert yes ∈ Yes
+assert yes is Yes
 Once {} => return Did { a = 1, b = [1, 2] }
 emit Once to this get { a as one, b as two }
 assert one = 1, assert two = [1, 2]

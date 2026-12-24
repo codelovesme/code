@@ -4389,7 +4389,7 @@ static int code_event_read(long long len, CodeValue *out) {
     }
     code_event_buf[len] = 0;
 
-    JsonReader reader = {code_event_buf, code_event_buf + len, 0, 0};
+    JsonReader reader = {code_event_buf, code_event_buf + len, 0, 0, WIDE_ROUNDED, NULL};
     CodeValue particle = {0};
     if (!json_value(&reader, &particle) || reader.failed) {
         code_release(&particle);
