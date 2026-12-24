@@ -1152,6 +1152,14 @@ at the first; `code check` lists them all:
 | `type-definition` | a `type` defined twice, or that is itself with nothing around it |
 | `type-change` | a name given a value of another type than it started with |
 
+And it warns of what is allowed and is most likely a slip. Nothing is refused
+for a warning:
+
+| `code` | Pointed out |
+|---|---|
+| `absent-field` | a field read from a value written out in the file that never has it, or taken from the answer of a handler that never gives it: `user.nmae` reads as null |
+| `unknown-class` | `r is Quotiant`, where nothing is one and something is a `Quotient`. A class that is near no other is left alone, since it may come from anywhere |
+
 A file that cannot be read as Code at all, or a `link` that leads nowhere, is
 one `load-error`, with its place like any other.
 

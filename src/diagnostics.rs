@@ -132,7 +132,8 @@ pub struct ModuleContract {
 
 /// What every failed emit answers, whatever class the handler promises: a
 /// `get { … }` may always ask for these.
-const EXCEPTION_FIELDS: &[&str] = &["source", "message", "innerException", "at", "handler"];
+pub(crate) const EXCEPTION_FIELDS: &[&str] =
+    &["source", "message", "innerException", "at", "handler"];
 
 fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
     // What the program is refused for whether it is checked or not. Broken
@@ -180,6 +181,17 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
             .into_iter()
             .chain(labels)
             .filter(|d| !matches!(d.code, "type-change" | "type-mismatch") || !said(d)),
+    );
+    // A program refused for a part of a value is not doubted for it too.
+    let refused: Vec<(Option<Span>, Option<Origin>)> = diagnostics
+        .iter()
+        .map(|d| (d.span, d.origin.clone()))
+        .collect();
+    let doubts = crate::doubts::doubts(program, contracts, &defs);
+    diagnostics.extend(
+        doubts
+            .into_iter()
+            .filter(|d| !refused.contains(&(d.span, d.origin.clone()))),
     );
     if !known.unknown.is_empty() {
         let names: Vec<String> = known.unknown.into_iter().collect();
@@ -708,40 +720,11 @@ fn check_reads(
             context.diagnostics.push(found);
         }
     }
-    let mut inside = |expr: &Expr| check_reads(expr, names, current_handler, context, place);
-    match expr {
-        Expr::Object(literal) => {
-            for (key, value) in literal {
-                if let FieldKey::Computed(name) = key {
-                    inside(name);
-                }
-                inside(value);
-            }
-        }
-        Expr::Array(items) | Expr::Interpolated(items) => items.iter().for_each(inside),
-        Expr::Field(of, _) | Expr::LengthOf(of) | Expr::Unary(_, of) | Expr::Is(of, _) => {
-            inside(of)
-        }
-        Expr::Index(left, right) | Expr::Binary(left, _, right) => {
-            inside(left);
-            inside(right);
-        }
-        Expr::Slice { value, from, to } => {
-            inside(value);
-            inside(from);
-            inside(to);
-        }
-        Expr::SetAt { base, path, value } => {
-            inside(base);
-            path.iter().for_each(&mut inside);
-            inside(value);
-        }
-        Expr::Number(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null | Expr::Ident(_) => {}
-    }
+    expr.each_part(&mut |part| check_reads(part, names, current_handler, context, place));
 }
 
 /// A labelled name, or a part of one, as it is written.
-fn spelled(expr: &Expr) -> String {
+pub(crate) fn spelled(expr: &Expr) -> String {
     match expr {
         Expr::Ident(name) => name.clone(),
         Expr::Field(of, name) => format!("{}.{name}", spelled(of)),
@@ -757,7 +740,7 @@ fn spelled(expr: &Expr) -> String {
 
 /// Where `.name` is read, in the statement at `place`: the tree keeps no
 /// place for a part of an expression.
-fn read_span(origin: Option<&Origin>, place: Span, name: &str) -> Option<Span> {
+pub(crate) fn read_span(origin: Option<&Origin>, place: Span, name: &str) -> Option<Span> {
     let source: Vec<char> = origin?.source.chars().collect();
     let end = (place.end as usize).min(source.len());
     let text = source.get(place.start as usize..end)?;
@@ -831,54 +814,17 @@ fn check_written_labels(
     context: &mut CheckContext<'_>,
     span: Option<Span>,
 ) {
-    let mut inside = |expr: &Expr| {
-        check_written_labels(expr, types, current_handler, context, span);
-    };
-    match expr {
-        Expr::Object(literal) => {
-            for (key, value) in literal {
-                if let FieldKey::Computed(name) = key {
-                    inside(name);
-                }
-                inside(value);
-            }
-            for (at, label) in &literal.labels {
-                let (key, value) = &literal[*at];
-                let name = key.as_literal();
-                let at = match name {
-                    Some(name) => field_span(context.origin, span, name),
-                    None => span,
-                };
-                check_value_against_annotation(
-                    label,
-                    value,
-                    types,
-                    current_handler,
-                    context,
-                    name,
-                    at,
-                );
-            }
+    expr.each_part(&mut |part| check_written_labels(part, types, current_handler, context, span));
+    if let Expr::Object(literal) = expr {
+        for (at, label) in &literal.labels {
+            let (key, value) = &literal[*at];
+            let name = key.as_literal();
+            let at = match name {
+                Some(name) => field_span(context.origin, span, name),
+                None => span,
+            };
+            check_value_against_annotation(label, value, types, current_handler, context, name, at);
         }
-        Expr::Array(items) | Expr::Interpolated(items) => items.iter().for_each(inside),
-        Expr::Field(of, _) | Expr::LengthOf(of) | Expr::Unary(_, of) | Expr::Is(of, _) => {
-            inside(of)
-        }
-        Expr::Index(left, right) | Expr::Binary(left, _, right) => {
-            inside(left);
-            inside(right);
-        }
-        Expr::Slice { value, from, to } => {
-            inside(value);
-            inside(from);
-            inside(to);
-        }
-        Expr::SetAt { base, path, value } => {
-            inside(base);
-            path.iter().for_each(&mut inside);
-            inside(value);
-        }
-        Expr::Number(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null | Expr::Ident(_) => {}
     }
 }
 

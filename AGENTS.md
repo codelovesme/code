@@ -739,6 +739,16 @@ and ide on `typed-labels`; euglena's diagram gene on `typed-diagram`. All of
 those need this compiler, so they merge with its release — and the diagram
 gene's tag after it (gems-web pins 0.4.3 until then).
 
+## Warnings (v3: #198, #224)
+
+`src/doubts.rs` holds what `code check` doubts and never refuses. Which fields
+a value can have is asked of `entry.rs`'s proof run with `written_only`: only
+what the file writes out counts, and a label is nothing known, since a label
+is held to by itself. A class is a slip only one letter (or a swap) before the
+end of the name: measured over the applications, looser rules took `Sent` for
+`Send` and `Device` for `Devices`. A warning on a program that is right is a
+bug in the analysis.
+
 ## The one rule (v3: #243, with #199, #241, #242, #244)
 
 The rule and its table are at the head of README's *Data types*; each row has

@@ -33,6 +33,10 @@ pub struct Entries {
     pub given: HashMap<usize, HashSet<usize>>,
     /// The particles that are sure to give all of them.
     certain: HashSet<usize>,
+    /// When asked for: every read of a field that none of the values it is
+    /// read from has (#198), by the address of the read, or of the field in a
+    /// `get { … }`, with the fields there are.
+    absent: Option<HashMap<usize, Vec<String>>>,
 }
 
 /// What a handler that asks for `field ∈ label` and is not given it says, up
@@ -42,6 +46,17 @@ pub struct Entries {
 pub fn asks(class: &str, field: &str, label: &Label) -> String {
     let label = crate::ast::in_a_sentence(&label.spelling());
     format!("handler '{class}' takes '{field}' ∈ {label}")
+}
+
+/// The reads of `program` that are sure to find nothing (#198), as
+/// `Entries::absent`.
+pub fn absent_reads(program: &Program, types: &Types) -> HashMap<usize, Vec<String>> {
+    let mut entries = Entries {
+        absent: Some(HashMap::new()),
+        ..Entries::default()
+    };
+    file(&program.statements, &HashMap::new(), types, &mut entries);
+    entries.absent.unwrap_or_default()
 }
 
 impl Entries {
@@ -115,6 +130,8 @@ enum Gives<'a> {
     Key(&'a Expr),
     /// A handler's field with this label: looked at on the way in.
     Label(&'a Label),
+    /// What this file's handler for the class answers.
+    Answer(&'a str),
     Unknown,
 }
 
@@ -137,11 +154,17 @@ fn file<'a>(statements: &'a [Stmt], handlers: &Handlers<'a>, types: &Types, entr
     let top: HashSet<&str> = functions[0].given.keys().copied().collect();
     let mut emits = Vec::new();
     sent(statements, 0, &mut emits);
-    let mut bodies = Vec::new();
+    let mut bodies: Vec<&[Stmt]> = vec![statements];
+    let mut handled = HashMap::new();
     for statement in statements {
         match statement {
-            Stmt::HandlerDef { fields, body, .. } => {
+            Stmt::HandlerDef {
+                class_name,
+                fields,
+                body,
+            } => {
                 let at = functions.len();
+                handled.insert(class_name.as_str(), at);
                 functions.push(Names::default());
                 for field in fields {
                     let gives = match &field.annotation {
@@ -168,6 +191,8 @@ fn file<'a>(statements: &'a [Stmt], handlers: &Handlers<'a>, types: &Types, entr
     // together, and the first value of each was in its type.
     let mut proof = Proof {
         types,
+        written_only: entries.absent.is_some(),
+        handled,
         known: HashMap::new(),
         top: &top,
     };
@@ -185,6 +210,7 @@ fn file<'a>(statements: &'a [Stmt], handlers: &Handlers<'a>, types: &Types, entr
         for &(at, name) in &wanted {
             let names = &functions[at];
             let guess = match names.labels.get(name) {
+                Some(_) if proof.written_only => continue,
                 Some(label) => (*label).clone(),
                 None => {
                     let given: Vec<Label> = names.given[name]
@@ -222,6 +248,11 @@ fn file<'a>(statements: &'a [Stmt], handlers: &Handlers<'a>, types: &Types, entr
         }
     }
 
+    if let Some(absent) = &mut entries.absent {
+        for (at, body) in bodies.iter().enumerate() {
+            proof.absent(body, at, absent);
+        }
+    }
     for (from, particle) in emits {
         let Expr::Object(literal) = particle else {
             continue;
@@ -315,6 +346,27 @@ fn union(members: Vec<Label>) -> Label {
     }
 }
 
+/// The name a handler's answers go by among its own: no name has a space.
+const ANSWER: &str = "the answer";
+
+/// What a failed emit answers instead: `core`'s Exception.
+fn exception() -> Label {
+    let any = |name: &str| (name.to_string(), Label::Named("Any".to_string()));
+    let fields = crate::diagnostics::EXCEPTION_FIELDS.iter().copied();
+    Label::Fields(std::iter::once("_class").chain(fields).map(any).collect())
+}
+
+/// The class of a particle written in place and sent to `this`.
+fn own_class<'a>(particle: &'a Expr, target: &EmitTarget) -> Option<&'a str> {
+    match (particle, target) {
+        (Expr::Object(literal), EmitTarget::This) => match literal.first() {
+            Some((FieldKey::Literal(key), Expr::Str(class))) if key == "_class" => Some(class),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Every name `statements` binds, into its own function's names or, when the
 /// top level has it, the file's.
 fn walk<'a>(
@@ -360,8 +412,16 @@ fn walk<'a>(
                 walk(body, at, top, functions);
             }
             Stmt::If { body, .. } => walk(body, at, top, functions),
-            Stmt::Emit { result, .. } => match result {
-                Some(EmitResult::Whole(name)) => give(name, Gives::Unknown),
+            Stmt::Emit {
+                particle,
+                target,
+                result,
+                ..
+            } => match result {
+                Some(EmitResult::Whole(name)) => match own_class(particle, target) {
+                    Some(class) => give(name, Gives::Answer(class)),
+                    None => give(name, Gives::Unknown),
+                },
                 Some(EmitResult::Fields(fields)) => {
                     for field in fields {
                         give(&field.name, Gives::Unknown);
@@ -376,6 +436,10 @@ fn walk<'a>(
             }
             Stmt::ImportNative { alias, .. } | Stmt::LinkRuntime { alias, .. } => {
                 give(alias, Gives::Unknown)
+            }
+            Stmt::Return { value, .. } => {
+                let given = functions[at].given.entry(ANSWER).or_default();
+                given.push((at, Gives::Value(value)));
             }
             _ => {}
         }
@@ -399,6 +463,10 @@ fn sent<'a>(statements: &'a [Stmt], at: usize, emits: &mut Vec<(usize, &'a Expr)
 
 struct Proof<'a> {
     types: &'a Types,
+    /// Whether only what the file writes out counts, and no label.
+    written_only: bool,
+    /// The function each class's handler is, in this file.
+    handled: HashMap<&'a str, usize>,
     known: Known,
     top: &'a HashSet<&'a str>,
 }
@@ -409,11 +477,87 @@ impl Proof<'_> {
         self.known.get(&(of, name.to_string()))
     }
 
+    /// The fields `label` names, when it is only objects written out in the
+    /// program, or null, and none of them has `name`. What has a label is held
+    /// to that by itself (#241).
+    fn lacks(&self, label: &Label, name: &str) -> Option<Vec<String>> {
+        let members = match label {
+            Label::Union(members) => members.as_slice(),
+            one => std::slice::from_ref(one),
+        };
+        let mut there = Vec::new();
+        for member in members {
+            match member {
+                Label::Fields(fields) if fields.iter().all(|(field, _)| field != name) => {
+                    there.extend(fields.iter().map(|(field, _)| field.clone()))
+                }
+                Label::Named(null) if null == ValueKind::Null.name() => {}
+                _ => return None,
+            }
+        }
+        (name != "_class" && members.iter().any(|m| matches!(m, Label::Fields(_)))).then_some(there)
+    }
+
+    /// Finds the reads in `body` that find nothing.
+    fn absent<'b>(&self, body: &'b [Stmt], at: usize, found: &mut HashMap<usize, Vec<String>>) {
+        for statement in body {
+            statement.each_expr(&mut |expr| self.absent_in(expr, at, found));
+            match statement {
+                Stmt::If { body, .. } | Stmt::Loop { body, .. } => self.absent(body, at, found),
+                Stmt::Emit {
+                    particle,
+                    target,
+                    result: Some(EmitResult::Fields(fields)),
+                    ..
+                } => {
+                    let class = own_class(particle, target);
+                    let answer = class.and_then(|class| self.given(&Gives::Answer(class), at));
+                    for field in fields {
+                        let there = answer.as_ref().and_then(|a| self.lacks(a, &field.field));
+                        if let Some(there) = there {
+                            found.insert(field as *const Field as usize, there);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn absent_in(&self, expr: &Expr, at: usize, found: &mut HashMap<usize, Vec<String>>) {
+        let read = match expr {
+            Expr::Field(of, name) => Some((of, name)),
+            Expr::Index(of, key) => match &**key {
+                Expr::Str(name) => Some((of, name)),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some((of, name)) = read {
+            let there = self
+                .type_of(of, at)
+                .and_then(|label| self.lacks(&label, name));
+            if let Some(there) = there {
+                found.insert(expr as *const Expr as usize, there);
+            }
+        }
+        expr.each_part(&mut |part| self.absent_in(part, at, found));
+    }
+
     /// The type of what a binding gives, where it is known.
     fn given(&self, gives: &Gives<'_>, from: usize) -> Option<Label> {
         match gives {
             Gives::Value(value) => self.type_of(value, from),
+            // What came in is no more than its label says, and that is where to
+            // say it.
+            Gives::Label(_) if self.written_only => None,
             Gives::Label(label) => Some((*label).clone()),
+            Gives::Answer(class) => {
+                let of = *self.handled.get(class)?;
+                let answer = self.known.get(&(of, ANSWER.to_string()))?.clone();
+                // It may reach its end, or fail.
+                Some(union(vec![answer, kind(ValueKind::Null), exception()]))
+            }
             Gives::Each(of) => match self.types.resolve(&self.type_of(of, from)?) {
                 Label::ArrayOf(element) | Label::ObjectOf(element) => Some((**element).clone()),
                 _ => None,
@@ -535,7 +679,9 @@ impl Proof<'_> {
             Expr::Object(literal) => {
                 let mut fields = Vec::new();
                 for (key, value) in literal {
-                    fields.push((key.as_literal()?.to_string(), self.type_of(value, from)?));
+                    let label = self.type_of(value, from);
+                    let label = label.unwrap_or_else(|| Label::Named("Any".to_string()));
+                    fields.push((key.as_literal()?.to_string(), label));
                 }
                 Some(Label::Fields(fields))
             }

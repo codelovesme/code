@@ -218,3 +218,85 @@ fn an_open_type_and_no_type_may_be_asked_for_anything() {
         assert_eq!(said(fine), [], "{fine}");
     }
 }
+
+#[test]
+fn a_field_that_is_never_there_is_pointed_out() {
+    one("o = { name = \"a\" }\nx = o.nmae\n", 2, "(try 'name')");
+    one(
+        "o = { name = \"a\" }\nx = o[\"size\"]\n",
+        2,
+        "'o' never has a field 'size'",
+    );
+    one(
+        "xs = [{ a = 1 }, { b = 2 }]\nloop x over xs\n    y = x.c\n",
+        3,
+        "'x' never has",
+    );
+    // An answer whose every `return` is in the file, read whole or in parts.
+    let half = "Half { n } =>\n    if n = 0\n        return Exception { message = \"none\" }\n    \
+                return Two { left = n / 2, right = n / 2 }\n\n";
+    one(
+        &format!("{half}emit Half {{ n = 1 }} to this get {{ left, rihgt }}\n"),
+        6,
+        "what 'Half' answers never has a field 'rihgt' (try 'right')",
+    );
+    one(
+        &format!("{half}emit Half {{ n = 1 }} to this get r\nx = r.lfet\n"),
+        7,
+        "(try 'left')",
+    );
+}
+
+#[test]
+fn a_field_that_may_be_there_is_not_pointed_out() {
+    for fine in [
+        // Of one value it may be, what a failure answers, and its class.
+        "xs = [{ a = 1 }, { b = 2 }]\nloop x over xs\n    y = x.a\n",
+        "H =>\n    return Ok\n\nemit H to this get r\nx = r.message\ny = r._class\n",
+        // Written later, by name or by a key.
+        "o = { a = 1 }\nx = o.b\no.b = 2\n",
+        "o = {}\nk = \"b\"\no[k] = 2\nx = o.b\n",
+        "o = { a = 1 }\nSet =>\n    o.b = 2\n    return Ok\nx = o.b\n",
+        // Given something nobody here wrote out.
+        "o = { a = 1 }\nemit Read to core get r\no = r\nx = o.b\n",
+        "M { o } =>\n    x = o.b\n    return Ok\n",
+        "M { o ∈ Any } =>\n    p = { a = 1 }\n    p = o\n    x = p.b\n    return Ok\n",
+        "Give { o } =>\n    return o\n\nemit Give { o = Ok } to this get r\nx = r.b\n",
+        // A handler that only runs to its end answers null.
+        "H =>\n    x = 1\n\nemit H to this get r\ny = r.b\n",
+    ] {
+        assert_eq!(said(fine), [], "{fine}");
+    }
+}
+
+#[test]
+fn a_class_one_letter_off_is_pointed_out() {
+    let divide = "Divide { a, b } =>\n    return Quotient { value = a / b }\n\n\
+                  emit Divide { a = 1, b = 2 } to this get r\n";
+    one(
+        &format!("{divide}x = r is Quotiant\n"),
+        5,
+        "(try 'Quotient')",
+    );
+    one(
+        &format!("{divide}if r is not Exeption, r = r\n"),
+        5,
+        "(try 'Exception')",
+    );
+    for fine in [
+        "Quotient",
+        "Exception",
+        "ChatMessage",
+        "Quotients",
+        "Divide",
+        "Divided",
+    ] {
+        assert_eq!(said(&format!("{divide}x = r is {fine}\n")), [], "{fine}");
+    }
+    // A type is asked for by `∈`, and one with no name near is still an error.
+    one(
+        "type Color = \"red\" ∪ \"blue\"\nc = \"red\"\nx = c ∈ Colour\n",
+        3,
+        "no type is named 'Colour' (try 'Color')",
+    );
+}

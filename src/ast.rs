@@ -923,6 +923,58 @@ pub enum Expr {
     Is(Box<Expr>, IsTest),
 }
 
+impl Expr {
+    /// The expressions directly inside this one, in the order written.
+    pub fn each_part<'a>(&'a self, see: &mut impl FnMut(&'a Expr)) {
+        match self {
+            Expr::Object(literal) => {
+                for (key, value) in literal {
+                    if let FieldKey::Computed(name) = key {
+                        see(name);
+                    }
+                    see(value);
+                }
+            }
+            Expr::Array(items) | Expr::Interpolated(items) => items.iter().for_each(see),
+            Expr::Field(of, _) | Expr::LengthOf(of) | Expr::Unary(_, of) | Expr::Is(of, _) => {
+                see(of)
+            }
+            Expr::Index(left, right) | Expr::Binary(left, _, right) => {
+                see(left);
+                see(right);
+            }
+            Expr::Slice { value, from, to } => {
+                see(value);
+                see(from);
+                see(to);
+            }
+            Expr::SetAt { base, path, value } => {
+                see(base);
+                path.iter().for_each(&mut *see);
+                see(value);
+            }
+            Expr::Number(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null | Expr::Ident(_) => {}
+        }
+    }
+}
+
+impl Stmt {
+    /// The expressions this statement evaluates itself, not those in the
+    /// statements under it.
+    pub fn each_expr<'a>(&'a self, see: &mut impl FnMut(&'a Expr)) {
+        match self {
+            Stmt::Assign { value, .. } | Stmt::Return { value, .. } => see(value),
+            Stmt::Emit { particle, .. } => see(particle),
+            Stmt::Assert(value) | Stmt::Unlink(value) => see(value),
+            Stmt::If { condition, .. } => see(condition),
+            Stmt::Loop {
+                over: Some(over), ..
+            } => see(&over.iterable),
+            _ => {}
+        }
+    }
+}
+
 /// What a test asks. A type is a set of values and `∈` asks whether the value
 /// is in it; a particle's class is one field of an object and `is` asks for
 /// that. A name can be both, and neither question changes the other.
