@@ -302,7 +302,7 @@
   // Names in `on` the page reads as gestures rather than forwarding as
   // events. Nothing is held between renders here either: what a gesture
   // needs to remember lives on the node, and goes when the node does.
-  const GESTURES = new Set(["swipeleft", "swiperight", "doubletap", "drag", "edgeclose", "reorder", "longreorder", "viewport", "longpress"]);
+  const GESTURES = new Set(["swipeleft", "swiperight", "doubletap", "drag", "edgeclose", "reorder", "longreorder", "viewport", "longpress", "carry", "resize"]);
 
   // SVG needs its own namespace when it is created through the DOM API. A
   // plain `createElement("svg")` looks like an element in the HTML namespace
@@ -323,6 +323,18 @@
   const DRAG_PX = 8;
   const LONG_REORDER_MS = 450;
   const LONG_PRESS_MS = 450;
+  // How long a size has to stand still before it is said again.
+  const RESIZE_MS = 120;
+
+  // The nearest node from `n` up to `root` that wears `mark`, or null.
+  // `root` null looks as far as the tree goes.
+  const wearing = (n, mark, root) => {
+    while (n && n !== root) {
+      if (n.nodeType === 1 && n.hasAttribute && n.hasAttribute(mark)) return n;
+      n = n.parentNode;
+    }
+    return null;
+  };
 
   function gesture(el, name, particle) {
     if (name === "viewport") {
@@ -518,6 +530,9 @@
         held = false;
         stop();
         if (e.button !== undefined && e.button !== 0) return;
+        // A mouse held on something that can be carried is about to carry
+        // it: there the right click alone is the long press.
+        if (e.pointerType === "mouse" && wearing(el, "data-carry", null)) return;
         down = { x: e.clientX, y: e.clientY, id: e.pointerId };
         timer = setTimeout(() => {
           timer = null;
@@ -891,6 +906,152 @@
         rememberBase();
         close(edge);
       }, { passive: false });
+      return;
+    }
+    if (name === "resize") {
+      // How large the node is: said once when it is on the page, and again
+      // when that has changed and stood still. Never from inside the
+      // observer: a program that draws there would change what is measured
+      // while it is being measured, which browsers report as an error.
+      if (typeof ResizeObserver !== "function") return;
+      let last = "";
+      let timer = null;
+      const tell = () => {
+        timer = null;
+        if (el.isConnected === false) return;
+        const box = el.getBoundingClientRect();
+        const width = Math.round(box.width);
+        const height = Math.round(box.height);
+        // What is not shown has no size, and says nothing.
+        if (width === 0 && height === 0) return;
+        if (last === `${width} ${height}`) return;
+        last = `${width} ${height}`;
+        fire({ ...particle, width, height });
+      };
+      const watcher = new ResizeObserver(() => {
+        if (el.isConnected === false) {
+          watcher.disconnect();
+          return;
+        }
+        if (timer !== null) clearTimeout(timer);
+        timer = setTimeout(tell, last === "" ? 0 : RESIZE_MS);
+      });
+      watcher.observe(el);
+      return;
+    }
+    if (name === "carry") {
+      // On a container: whatever wears `data-carry` inside it can be picked
+      // up with a mouse or a pen and let go on whatever wears `data-place`,
+      // in any list of it. What is sent is the two marks, `item` and
+      // `place`. The page moves the thing itself while it is carried and
+      // puts it back where it was: the program draws where it belongs.
+      //
+      // Meanwhile the container wears `data-code-carrying`, the thing
+      // `data-code-dragging` and the place under the pointer
+      // `data-code-over`, for the program's own styles; none of it needs a
+      // redraw. A finger scrolls, so it carries nothing here.
+      let held = null;
+      let suppressClick = false;
+      const mark = (place) => {
+        if (held.place === place) return;
+        if (held.place) held.place.removeAttribute("data-code-over");
+        if (place) place.setAttribute("data-code-over", "");
+        held.place = place;
+      };
+      const placeAt = (e) => {
+        const under = typeof doc.elementFromPoint === "function" ? doc.elementFromPoint(e.clientX, e.clientY) : null;
+        return under && el.contains(under) ? wearing(under, "data-place", el) : null;
+      };
+      const end = (back) => {
+        const was = held;
+        if (!was) return;
+        if (was.carrying) {
+          mark(null);
+          el.removeAttribute("data-code-carrying");
+          was.item.removeAttribute("data-code-dragging");
+          was.item.style.pointerEvents = "";
+          was.item.style.transform = "";
+          if (back) {
+            was.item.style.transition = "transform .16s ease";
+            setTimeout(() => { was.item.style.transition = ""; }, 180);
+          }
+          if (typeof doc.removeEventListener === "function") doc.removeEventListener("keydown", escape, true);
+        }
+        held = null;
+      };
+      const escape = (e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        end(true);
+      };
+      el.addEventListener("click", (e) => {
+        if (!suppressClick) return;
+        suppressClick = false;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }, true);
+      // The browser's own dragging (a picture, a link) would take the
+      // pointer away.
+      el.addEventListener("dragstart", (e) => {
+        if (wearing(e.target, "data-carry", el)) e.preventDefault();
+      });
+      el.addEventListener("pointerdown", (e) => {
+        suppressClick = false;
+        end(false);
+        if (e.pointerType === "touch" || (e.button !== undefined && e.button !== 0)) return;
+        // In a box one types in, a press is the caret's.
+        if (VALUED.has(String(e.target.tagName || "").toLowerCase())) return;
+        const item = wearing(e.target, "data-carry", el);
+        if (!item) return;
+        const box = el.getBoundingClientRect();
+        held = { item, id: e.pointerId, x: e.clientX - box.left, y: e.clientY - box.top, place: null, carrying: false };
+      });
+      el.addEventListener("pointermove", (e) => {
+        if (!held || e.pointerId !== held.id) return;
+        // Let go where the page could not see it.
+        if (e.buttons === 0) {
+          end(true);
+          return;
+        }
+        // Measured from the container, so a page scrolled meanwhile keeps
+        // the thing under the pointer.
+        const box = el.getBoundingClientRect();
+        const dx = e.clientX - box.left - held.x;
+        const dy = e.clientY - box.top - held.y;
+        if (!held.carrying) {
+          if (Math.abs(dx) <= TAP_PX && Math.abs(dy) <= TAP_PX) return;
+          held.carrying = true;
+          el.setAttribute("data-code-carrying", "");
+          held.item.setAttribute("data-code-dragging", "");
+          held.item.style.transition = "";
+          // What lies under it is what is asked for.
+          held.item.style.pointerEvents = "none";
+          if (typeof doc.addEventListener === "function") doc.addEventListener("keydown", escape, true);
+          try {
+            held.item.setPointerCapture(e.pointerId);
+          } catch {
+            // Without capture it still works while the pointer is over us.
+          }
+        }
+        held.item.style.transform = `translate(${Math.round(dx)}px, ${Math.round(dy)}px)`;
+        mark(placeAt(e));
+      });
+      el.addEventListener("pointercancel", () => end(true));
+      el.addEventListener("pointerup", (e) => {
+        if (!held || e.pointerId !== held.id) return;
+        if (!held.carrying) {
+          end(false);
+          return;
+        }
+        // The release may make a click; it was a carry and not a tap.
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 0);
+        const place = placeAt(e);
+        const item = held.item.getAttribute("data-carry");
+        end(!place);
+        if (place) fire({ ...particle, item, place: place.getAttribute("data-place") });
+      });
       return;
     }
     if (name === "reorder" || name === "longreorder") {
