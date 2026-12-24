@@ -99,6 +99,15 @@ BROWSER_INCOMPATIBILITIES = {
     },
 }
 
+# Fixtures of what a program does once it runs, which nothing runs unless it is
+# asked to: `code run` and the page check a program first, and refuse these.
+NEEDS_NO_CHECK = {
+    "emit_direct_call": "It sends a particle nobody handles.",
+    "emit_unknown_handler_is_null": "It sends a particle nobody handles.",
+    "emit_unknown_handler_is_null_no_handlers": "It sends a particle nobody handles.",
+    "handler_return_plain_object_is_exception": "Its handler returns a value that is no particle.",
+}
+
 
 def engine_version(repo_root: Path) -> str:
     configured = os.environ.get("PLAYGROUND_CODE_WASM_VERSION")
@@ -172,7 +181,7 @@ def main() -> None:
 
     examples = []
     version = engine_version(repo_root)
-    incompatibilities = BROWSER_INCOMPATIBILITIES.get(version, {})
+    incompatibilities = NEEDS_NO_CHECK | BROWSER_INCOMPATIBILITIES.get(version, {})
     omitted = []
 
     # The playground's own examples come first, because they are the only
