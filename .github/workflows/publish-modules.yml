@@ -30,7 +30,7 @@ jobs:
     outputs:
       version: ${{ steps.parse.outputs.version }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: parse
         run: |
           set -euo pipefail
@@ -80,7 +80,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: plan
         run: |
           set -euo pipefail
@@ -138,7 +138,7 @@ jobs:
             echo ""
             echo "**Reuse from ${previous:-—} (${#reuse[@]}):** ${reuse[*]:-none}"
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-plan
           path: module-hashes.json
@@ -176,7 +176,7 @@ jobs:
         module: ${{ fromJSON(needs.plan.outputs.build) }}
         platform: [linux-x86_64, linux-arm64]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Each module is its own workspace with its own Cargo.lock (see those
       # crates' Cargo.toml for why they opt out of the main one), so the cache
       # is pointed at that workspace rather than the repository root. It holds
@@ -194,7 +194,7 @@ jobs:
           # with the system libraries it needs at that link beside it.
           scripts/build-module-static.sh "${{ matrix.module }}" dist
       - name: Upload artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: module-${{ matrix.module }}-${{ matrix.platform }}
           path: |
@@ -221,7 +221,7 @@ jobs:
       matrix:
         module: ${{ fromJSON(needs.plan.outputs.build_wasm) }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates/modules/${{ matrix.module }}
@@ -240,7 +240,7 @@ jobs:
           mv "crates/modules/$m/target/wasm32-unknown-unknown/release/lib$m.a" \
              "dist/${m}-wasm32.a"
       - name: Upload artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: module-${{ matrix.module }}-wasm32
           path: "dist/*.a"
@@ -275,7 +275,7 @@ jobs:
       # The same files a build uploads: the .so, and the static archive with
       # its .libs (2.18.2 uploaded only the .so here, and the attach step
       # found no archive for a reused module).
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: module-${{ matrix.module }}-linux-x86_64
           path: |
@@ -283,13 +283,13 @@ jobs:
             dist/*-linux-x86_64.a
             dist/*-linux-x86_64.a.libs
           if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: module-${{ matrix.module }}-linux-arm64
           path: dist/*-linux-arm64.*
           if-no-files-found: ignore
       - if: contains(fromJSON(needs.plan.outputs.wasm), matrix.module)
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: module-${{ matrix.module }}-wasm32
           path: "dist/*-wasm32.a"
@@ -312,7 +312,7 @@ jobs:
     env:
       LLVM_SYS_170_PREFIX: /usr/lib/llvm-17
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install LLVM 17
         run: |
           sudo apt-get update
@@ -323,7 +323,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Build code
         run: cargo build --release --bin code
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: code-binary
           path: target/release/code
@@ -347,14 +347,14 @@ jobs:
       matrix:
         module: ${{ fromJSON(needs.plan.outputs.all) }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # No toolchain and no LLVM on this runner: nothing here compiles Rust.
       # `code build` does still shell out to a system `cc` for the final
       # link, which ubuntu-latest ships — that is the one build dependency
       # this job has left, and it is why removing the toolchain is safe.
       - name: Download the code binary
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: code-binary
           path: target/release
@@ -366,7 +366,7 @@ jobs:
           ./target/release/code --version
 
       - name: Download linux-x86_64 artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: module-${{ matrix.module }}-linux-x86_64
           path: dogfood
@@ -728,21 +728,21 @@ jobs:
       # drop a 44MB compiler into dist/ — which `files: dist/*` below would
       # then try to attach to the release.
       - name: Download the module artifacts
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           pattern: module-*
       # The fingerprints this release was planned from, published beside the
       # artifacts for the next release's `plan` to compare against.
       - name: Download the release plan
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-plan
           path: dist
       - name: Flatten into dist/
         run: find dist -type f \( -name '*.so' -o -name '*.dylib' -o -name '*.a' -o -name '*.a.libs' \) -exec mv {} dist/ \;
       - name: Check out the source, for each module's contract, description and README
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: src
       - name: Write one module.json per module
@@ -821,7 +821,7 @@ jobs:
           python3 src/scripts/module-index.py dist src > dist/modules-index.json
           python3 -m json.tool dist/modules-index.json >/dev/null
       - name: Upload build artifacts (always — usable as a dry-run record)
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: modules-${{ needs.resolve.outputs.version }}
           path: dist/*
