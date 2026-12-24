@@ -212,6 +212,7 @@ lines += [
     "emit Tagged { v = n0 } to this get t0",
     "tagged = Tagged { v = n1 }",
     "emit tagged to this get t1",
-    'emit Print { value = "$t0.value $t1.value" } to term',
+    'p_t = "$t0.value $t1.value"',
+    "emit Print { value = p_t } to term",
 ]
 print("\n".join(lines))
