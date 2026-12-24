@@ -23,7 +23,7 @@ env:
   CARGO_TERM_COLOR: always
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # Which platforms, from the tag: `-macos` and `-windows` name theirs; a
@@ -37,7 +37,7 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       kind: ${{ steps.plan.outputs.kind }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Before anything is built: the notes are written, and say what happened
       # to the language.
@@ -85,7 +85,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # inkwell links LLVM 17 (codegen.rs). Same setup as ci.yml.
       - name: Install LLVM 17 (Linux)
@@ -134,8 +134,10 @@ jobs:
             echo "CC_aarch64_pc_windows_msvc=clang-cl"
           } >> "$GITHUB_ENV"
 
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       # Single source of truth for the shipped version is the git tag, so the
       # binary's `--version` matches the release rather than trusting a
@@ -209,7 +211,7 @@ jobs:
           ls -1 ./*.tar.gz
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: code-release-${{ steps.version.outputs.version }}-${{ matrix.platform }}
           path: "*.tar.gz"
@@ -220,14 +222,16 @@ jobs:
   # release, which must already exist.
   publish:
     name: Publish to the release
+    permissions:
+      contents: write
     needs: [plan, build-release]
     if: >-
       github.ref_type == 'tag' && !cancelled()
       && (needs.plan.outputs.kind != 'linux' || needs.build-release.result == 'success')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: code-release-*
           merge-multiple: true
@@ -257,7 +261,7 @@ jobs:
 
       - name: Create GitHub Release
         if: needs.plan.outputs.kind == 'linux'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: "*.tar.gz"
           body_path: ${{ runner.temp }}/notes.md

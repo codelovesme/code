@@ -30,12 +30,13 @@ jobs:
     name: Build, smoke-test, and publish code-wasm
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       # Trusted Publishing needs npm CLI 11.5.1+ and Node 22.14.0+. Node 24
       # (not just the documented 22.14 floor) because npm's own engine
@@ -44,7 +45,7 @@ jobs:
       # ^24.15.0, breaking a run pinned to the bare minimum. Pin npm to
       # major 11 (still gets 11.x patches) instead of `@latest`, so a
       # future npm major bump can't silently break this again the same way.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
       - name: Ensure npm CLI is new enough for Trusted Publishing

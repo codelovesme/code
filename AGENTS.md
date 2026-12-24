@@ -1032,6 +1032,14 @@ once CI passes, its author has agreed to `CLA.md`, and the owner has approved it
 An agent working with the owner's credentials pushes as the owner, so nothing
 stops it: take the pull request road anyway unless the owner says otherwise.
 
+### What we build from
+
+`.github/workflows/dependencies.yml` runs daily and on every change. It fails
+when a lock file holds a package with a published advisory (update it with
+`cargo update -p <package>` in that workspace) and when a workflow names an
+outside step by tag or branch instead of by its commit
+(`scripts/pinned_steps.py`). `.github/dependabot.yml` sends the updates.
+
 ### Two agents at once
 
 Codex and Claude Code may be working these repos simultaneously. To stay out of

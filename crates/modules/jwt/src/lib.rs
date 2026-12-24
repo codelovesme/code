@@ -247,7 +247,9 @@ fn key_bytes(text: &str, name: &str) -> Result<[u8; 32], String> {
 /// generated together and an operator should never be assembling a key pair
 /// out of two commands' output.
 fn generate_keypair(out: &mut CodeValue) -> Result<(), String> {
-    let signing = SigningKey::generate(&mut rand_core::OsRng);
+    let mut seed = [0u8; 32];
+    getrandom::fill(&mut seed).map_err(|e| format!("no randomness to make a key from: {e}"))?;
+    let signing = SigningKey::from_bytes(&seed);
     let private = URL_SAFE_NO_PAD.encode(signing.to_bytes());
     let public = URL_SAFE_NO_PAD.encode(signing.verifying_key().to_bytes());
 
