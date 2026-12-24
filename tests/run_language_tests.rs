@@ -38,6 +38,7 @@
 //! (`scripts/test-changed.sh` sets it). Unset, everything runs, as on CI.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -463,13 +464,27 @@ fn check_compile(
             // instead of happening to still look right — which is how
             // `code_copy` reading a part of the value it was replacing
             // (`o = o.inner`, ticket 120) shows up. Ignored off glibc.
-            let output = Command::new(&exe_path)
+            let mut command = Command::new(&exe_path);
+            command
                 .env("CODE_CHECK_LEAKS", "1")
                 .env("MALLOC_PERTURB_", "165")
                 .env("MALLOC_CHECK_", "3")
-                .env("GLIBC_TUNABLES", "glibc.malloc.tcache_count=0")
-                .output()
-                .unwrap_or_else(|e| panic!("{name}: run compiled binary: {e}"));
+                .env("GLIBC_TUNABLES", "glibc.malloc.tcache_count=0");
+            // "Text file busy" is not about this program: a child another
+            // fixture's thread is starting holds the file it was linked
+            // into, still open for writing, between its fork and its exec.
+            let mut tries = 0;
+            let output = loop {
+                match command.output() {
+                    Err(e) if e.kind() == ErrorKind::ExecutableFileBusy && tries < 200 => {
+                        tries += 1;
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    ran => {
+                        break ran.unwrap_or_else(|e| panic!("{name}: run compiled binary: {e}"))
+                    }
+                }
+            };
 
             if output.status.code().is_none() {
                 failures.push(format!(

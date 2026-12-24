@@ -76,8 +76,21 @@ fn request_with(
                 stream.write_all(request.as_bytes()).expect("write request");
                 stream.flush().expect("flush");
                 let mut response = String::new();
-                stream.read_to_string(&mut response).expect("read response");
-                return response;
+                match stream.read_to_string(&mut response) {
+                    Ok(_) => return response,
+                    // Not the program: `free_port`'s listener lives on for a
+                    // moment in a child another test is starting, between
+                    // its fork and its exec, and takes the connection. A
+                    // server that resets every time still fails this.
+                    Err(e)
+                        if e.kind() == std::io::ErrorKind::ConnectionReset
+                            && response.is_empty()
+                            && Instant::now() < deadline =>
+                    {
+                        thread::sleep(Duration::from_millis(25))
+                    }
+                    Err(e) => panic!("read response: {e}"),
+                }
             }
             // The program is still starting: `Listen` happens a few
             // statements in, and the compiled binary has to be exec'd first.
