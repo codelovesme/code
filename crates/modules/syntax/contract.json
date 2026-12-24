@@ -5,8 +5,8 @@
       "name": "Highlight",
       "fields": [
         {"wire_name": "source", "type": "String"},
-        {"wire_name": "from", "type": "Number"},
-        {"wire_name": "until", "type": "Number"}
+        {"wire_name": "from", "type": "Number ∪ Null"},
+        {"wire_name": "until", "type": "Number ∪ Null"}
       ],
       "result_class": "Highlighted",
       "result_fields": [

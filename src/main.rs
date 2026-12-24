@@ -396,6 +396,7 @@ contains an error.
 --write-types writes, into every handler field without a label, the label the
 program shows for it (what is sent to the handler, to the last field), in the
 project's own files only, and lists the fields nothing in the program decides.
+It also adds `∪ Null` to a label some value leaves out or gives null.
 --observed adds what the fixtures saw arrive: run them first with
 CODE_OBSERVE=<file> set (`code test`, `euglena test`).
 
@@ -790,6 +791,27 @@ fn said(out: &std::process::Output) -> String {
     }
 }
 
+/// Adds `∪ Null` round by round (`code::loosen`): a check stops at the first
+/// thing wrong with each value, so one round shows the next what to add.
+fn loosen(
+    entry: &str,
+    project: &std::path::Path,
+    observed: &std::collections::HashMap<(String, String), code::ast::Label>,
+) -> Result<usize, String> {
+    let mut total = 0;
+    for _ in 0..100 {
+        let resolver = code::loader::PolicyResolver(code::loader::LinkPolicy::Any);
+        let program = code::loader::load(entry, &resolver)?;
+        let written = code::loosen::loosen(&program, project, observed)?;
+        let added: usize = written.values().sum();
+        if added == 0 {
+            break;
+        }
+        total += added;
+    }
+    Ok(total)
+}
+
 /// `code check [path]` runs the agent-facing static checks and emits one JSON
 /// report. It does not execute the program and does not change permissive
 /// runtime dispatch; the exit status is the convenient shell signal for
@@ -831,21 +853,22 @@ fn cmd_check(args: Vec<String>) -> ExitCode {
                 span: None,
                 origin: None,
                 declared_at: None,
+                lacking: None,
             };
             println!("{}", render_check_report(&[diagnostic], None));
             return ExitCode::FAILURE;
         }
     };
-    let program = match code::loader::load(
+    let program = match code::loader::load_located(
         &entry,
         &code::loader::PolicyResolver(code::loader::LinkPolicy::Any),
     ) {
         Ok(program) => program,
-        Err(message) => {
+        Err(error) => {
             let diagnostic = code::diagnostics::Diagnostic {
                 code: "load-error",
                 severity: code::diagnostics::Severity::Error,
-                message,
+                message: error.message,
                 handler: None,
                 particle: None,
                 target: None,
@@ -853,9 +876,10 @@ fn cmd_check(args: Vec<String>) -> ExitCode {
                 expected: None,
                 actual: None,
                 suggestion: None,
-                span: None,
-                origin: None,
+                span: error.place.as_ref().map(|(span, _)| *span),
+                origin: error.place.map(|(_, origin)| origin),
                 declared_at: None,
+                lacking: None,
             };
             println!("{}", render_check_report(&[diagnostic], None));
             return ExitCode::FAILURE;
@@ -892,8 +916,12 @@ fn cmd_check(args: Vec<String>) -> ExitCode {
             },
             None => Default::default(),
         };
-        return match code::write_types::write_types(&program, &project, &observed) {
-            Ok(report) => {
+        let written = code::write_types::write_types(&program, &project, &observed);
+        return match written.and_then(|report| Ok((report, loosen(&entry, &project, &observed)?))) {
+            Ok((report, loosened)) => {
+                if loosened > 0 {
+                    println!("{loosened} label(s) given `∪ Null`: some value leaves them out");
+                }
                 let total: usize = report.written.values().sum();
                 for (file, count) in &report.written {
                     println!("{file}: {count} label(s) written");
@@ -1128,8 +1156,8 @@ fn json_location(span: Option<code::ast::Span>, origin: Option<&code::span::Orig
     let (Some(span), Some(origin)) = (span, origin) else {
         return "null".to_string();
     };
-    let (line, column) = source_line_column(&origin.source, span.start);
-    let (end_line, end_column) = source_line_column(&origin.source, span.end);
+    let (line, column) = code::span::line_col(&origin.source, span.start);
+    let (end_line, end_column) = code::span::line_col(&origin.source, span.end);
     format!(
         "{{\"file\": {}, \"line\": {}, \"column\": {}, \"end_line\": {}, \"end_column\": {}}}",
         json_quote(&origin.file),
@@ -1138,22 +1166,6 @@ fn json_location(span: Option<code::ast::Span>, origin: Option<&code::span::Orig
         end_line,
         end_column,
     )
-}
-
-fn source_line_column(source: &str, offset: u32) -> (usize, usize) {
-    let chars: Vec<char> = source.chars().collect();
-    let at = (offset as usize).min(chars.len());
-    let mut line = 1;
-    let mut column = 1;
-    for &character in &chars[..at] {
-        if character == '\n' {
-            line += 1;
-            column = 1;
-        } else {
-            column += 1;
-        }
-    }
-    (line, column)
 }
 
 /// `code handlers [path]` describes the source handlers an agent can call.

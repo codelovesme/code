@@ -410,7 +410,7 @@ pub struct Field {
 
 /// What a `∈` label says a value is (ticket 122): what a handler's field
 /// list promises about what arrives, to the last leaf, and what a variable's
-/// label promises about what it holds. null fits every label.
+/// label promises about what it holds.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Label {
     /// One of the six types, `Any`, `Particle`, a `type`'s name, or a
@@ -474,6 +474,38 @@ impl LabelValue {
     }
 }
 
+/// A label's spelling, short enough to read in a message: a long one with how
+/// many fields each `{ … }` names in the place of the fields.
+pub fn in_a_sentence(spelling: &str) -> String {
+    if spelling.chars().count() <= 120 {
+        return spelling.to_string();
+    }
+    let mut out = String::new();
+    let mut depth = 0;
+    let mut fields = 0;
+    for c in spelling.chars() {
+        match c {
+            '{' => {
+                if depth == 0 {
+                    fields = 0;
+                }
+                depth += 1;
+            }
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    let s = if fields == 1 { "" } else { "s" };
+                    out.push_str(&format!("{{ {fields} field{s} }}"));
+                }
+            }
+            '∈' if depth == 1 => fields += 1,
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
 impl Label {
     /// The label as it is written, one canonical way.
     pub fn spelling(&self) -> String {
@@ -515,24 +547,74 @@ impl Label {
 }
 
 impl Label {
+    /// `self`, or null: `String ∪ Null`. `Any` has null in it.
+    pub fn or_null(self) -> Label {
+        let null = Label::Named("Null".to_string());
+        match self {
+            Label::Named(name) if name == "Any" || name == "Null" => Label::Named(name),
+            Label::Union(members) if members.contains(&null) => Label::Union(members),
+            Label::Union(mut members) => {
+                members.push(null);
+                Label::Union(members)
+            }
+            one => Label::Union(vec![one, null]),
+        }
+    }
+
+    /// `self` without null, and whether it had it. `None` when null is all
+    /// there is.
+    pub fn without_null(self) -> (Option<Label>, bool) {
+        let null = Label::Named("Null".to_string());
+        match self {
+            one if one == null => (None, true),
+            Label::Union(mut members) if members.contains(&null) => {
+                members.retain(|member| *member != null);
+                match members.len() {
+                    0 => (None, true),
+                    1 => (members.pop(), true),
+                    _ => (Some(Label::Union(members)), true),
+                }
+            }
+            one => (Some(one), false),
+        }
+    }
+
     /// One label that both `self` and `other` fit, as narrow as that can be:
-    /// the same kind stays itself, two objects take every field either has,
-    /// two lists merge their elements; anything else is `Any`.
+    /// the same kind stays itself, two objects take every field either has
+    /// (`∪ Null` when the other lacks it), two lists merge their elements,
+    /// null adds `∪ Null`; anything else is `Any`.
     pub fn merge(self, other: Label) -> Label {
         let any = || Label::Named("Any".to_string());
-        match (self, other) {
+        let (a, null_a) = self.without_null();
+        let (b, null_b) = other.without_null();
+        if null_a || null_b {
+            return match (a, b) {
+                (Some(a), Some(b)) => a.merge(b).or_null(),
+                (Some(one), None) | (None, Some(one)) => one.or_null(),
+                (None, None) => Label::Named("Null".to_string()),
+            };
+        }
+        let (Some(a), Some(b)) = (a, b) else {
+            return any();
+        };
+        match (a, b) {
             (a, b) if a == b => a,
             (Label::Named(a), _) | (_, Label::Named(a)) if a == "Any" => any(),
             (Label::ArrayOf(a), Label::ArrayOf(b)) => Label::ArrayOf(Box::new(a.merge(*b))),
             (Label::ObjectOf(a), Label::ObjectOf(b)) => Label::ObjectOf(Box::new(a.merge(*b))),
             (Label::Fields(mut a), Label::Fields(b)) => {
+                for (name, label) in &mut a {
+                    if !b.iter().any(|(other, _)| other == name) {
+                        *label = label.clone().or_null();
+                    }
+                }
                 for (name, label) in b {
                     match a.iter().position(|(existing, _)| *existing == name) {
                         Some(at) => {
                             let merged = a[at].1.clone().merge(label);
                             a[at].1 = merged;
                         }
-                        None => a.push((name, label)),
+                        None => a.push((name, label.or_null())),
                     }
                 }
                 Label::Fields(a)
@@ -841,6 +923,58 @@ pub enum Expr {
     Is(Box<Expr>, IsTest),
 }
 
+impl Expr {
+    /// The expressions directly inside this one, in the order written.
+    pub fn each_part<'a>(&'a self, see: &mut impl FnMut(&'a Expr)) {
+        match self {
+            Expr::Object(literal) => {
+                for (key, value) in literal {
+                    if let FieldKey::Computed(name) = key {
+                        see(name);
+                    }
+                    see(value);
+                }
+            }
+            Expr::Array(items) | Expr::Interpolated(items) => items.iter().for_each(see),
+            Expr::Field(of, _) | Expr::LengthOf(of) | Expr::Unary(_, of) | Expr::Is(of, _) => {
+                see(of)
+            }
+            Expr::Index(left, right) | Expr::Binary(left, _, right) => {
+                see(left);
+                see(right);
+            }
+            Expr::Slice { value, from, to } => {
+                see(value);
+                see(from);
+                see(to);
+            }
+            Expr::SetAt { base, path, value } => {
+                see(base);
+                path.iter().for_each(&mut *see);
+                see(value);
+            }
+            Expr::Number(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null | Expr::Ident(_) => {}
+        }
+    }
+}
+
+impl Stmt {
+    /// The expressions this statement evaluates itself, not those in the
+    /// statements under it.
+    pub fn each_expr<'a>(&'a self, see: &mut impl FnMut(&'a Expr)) {
+        match self {
+            Stmt::Assign { value, .. } | Stmt::Return { value, .. } => see(value),
+            Stmt::Emit { particle, .. } => see(particle),
+            Stmt::Assert(value) | Stmt::Unlink(value) => see(value),
+            Stmt::If { condition, .. } => see(condition),
+            Stmt::Loop {
+                over: Some(over), ..
+            } => see(&over.iterable),
+            _ => {}
+        }
+    }
+}
+
 /// What a test asks. A type is a set of values and `∈` asks whether the value
 /// is in it; a particle's class is one field of an object and `is` asks for
 /// that. A name can be both, and neither question changes the other.
@@ -1071,5 +1205,21 @@ impl FieldKey {
             FieldKey::Literal(name) => Some(name),
             FieldKey::Computed(_) => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_a_sentence;
+
+    #[test]
+    fn a_long_type_is_counted_in_a_message() {
+        let point = "{ x ∈ Number, y ∈ Number }";
+        assert_eq!(in_a_sentence(point), point);
+        let ten = (0..10)
+            .map(|i| format!("field{i} ∈ {point}"))
+            .collect::<Vec<_>>();
+        let long = format!("Array of {{ {} }} ∪ Null", ten.join(", "));
+        assert_eq!(in_a_sentence(&long), "Array of { 10 fields } ∪ Null");
     }
 }

@@ -1,0 +1,49 @@
+| What a handler's labels ask for is looked at when the particle comes in,
+| where it is not proven before (#244): the body does not run, and the emit
+| answers an Exception that names the handler and the field.
+type Tree = { name ∈ String, children ∈ Array of Tree }
+
+ran = 0
+Point { x ∈ Number, y ∈ Number } =>
+    ran += 1
+    return Got { text = "$x $y" }
+
+Walk { tree ∈ Tree } =>
+    n = 1
+    loop child over tree.children
+        emit Walk { tree = child } to this get r
+        n += r.n
+    return Count { n = n }
+
+wanted = [
+    "handler 'Point' takes 'y' ∈ Number, and the particle has none"
+    "handler 'Point' takes 'y' ∈ Number, and the string it is given is not one"
+    "handler 'Point' takes 'y' ∈ Number, and the particle has none"
+]
+given ∈ Array of Any = [Point { x = 1 }, Point { x = 1, y = "two" }, Point { x = 1, y = null }]
+loop i, v over given
+    emit v to this get whole
+    assert whole is Exception
+    assert whole.message = wanted[i]
+    emit Point { x = v.x, y = v.y } to this get direct
+    assert direct is Exception
+    assert direct.message = wanted[i]
+assert ran = 0
+
+fine ∈ Any = Point { x = 1, y = 5, more = 1 }
+emit fine to this get got
+assert got.text = "1 5"
+
+| A type inside a type is asked to the last field.
+tree ∈ Any = { name = "a", children = [{ name = "b", children = [] }, { name = "c" }] }
+emit Walk { tree = tree.children[0] } to this get one
+assert one.n = 1
+emit Walk { tree = tree } to this get none
+assert none is Exception
+assert none.message = "handler 'Walk' takes 'tree' ∈ Tree, and 'tree.children[1].children' is missing"
+tree.children[1] = { name = 5, children = [] }
+emit Walk { tree = tree } to this get number
+assert number.message = "handler 'Walk' takes 'tree' ∈ Tree, and 'tree.children[1].name' holds a number"
+tree.children[1] = { name = "c", children = [], size = 3 }
+emit Walk { tree = tree } to this get more
+assert more.message = "handler 'Walk' takes 'tree' ∈ Tree, and 'tree.children[1]' has a field 'size', which it does not name"

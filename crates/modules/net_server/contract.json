@@ -4,11 +4,11 @@
     {
       "name": "Config",
       "fields": [
-        {"wire_name": "host", "type": "String"},
-        {"wire_name": "port", "type": "Number"},
-        {"wire_name": "max_particle_bytes", "type": "Number"},
-        {"wire_name": "response_timeout_seconds", "type": "Number"},
-        {"wire_name": "allow_origin", "type": "String"}
+        {"wire_name": "host", "type": "String ∪ Null"},
+        {"wire_name": "port", "type": "Number ∪ Null"},
+        {"wire_name": "max_particle_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "response_timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "allow_origin", "type": "String ∪ Null"}
       ],
       "result_class": "ConfigResult",
       "result_fields": [

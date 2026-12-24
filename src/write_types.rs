@@ -79,11 +79,12 @@ pub fn write_types(
             Some(label) => fill(label, seen),
             None => seen.cloned(),
         };
-        match label {
+        // Only ever null: nothing says what it holds.
+        match label.filter(|label| label.clone().without_null().0.is_some()) {
             Some(label) => entry.1.push(Edit {
                 start: span.start as usize,
                 field: suggestion.field,
-                label,
+                label: settled(label),
             }),
             None => {
                 let line = line_of(&origin.source, span.start as usize);
@@ -126,6 +127,13 @@ pub fn write_types(
 /// says anything; a part still undecided below the top is `Any`.
 fn fill(program: Label, seen: Option<&Label>) -> Option<Label> {
     let any = || Label::Named("Any".to_string());
+    // Seen to be null at times, whatever it is the rest of the time.
+    if let Some((rest, true)) = seen.map(|seen| seen.clone().without_null()) {
+        return match rest {
+            Some(rest) => Some(fill(program, Some(&rest))?.or_null()),
+            None => fill(program, None).map(Label::or_null),
+        };
+    }
     match program {
         Label::Named(name) if name == UNKNOWN => seen.cloned(),
         Label::Fields(fields) => {
@@ -167,6 +175,29 @@ fn fill(program: Label, seen: Option<&Label>) -> Option<Label> {
             )))
         }
         other => Some(other),
+    }
+}
+
+/// An object nobody saw a field of is an `Object`: `{}` would say that it
+/// has none.
+fn settled(label: Label) -> Label {
+    // Only ever seen to be null: it may turn out to be anything.
+    let part = |label: Label| match label.clone().without_null() {
+        (None, _) => Label::Named("Any".to_string()),
+        _ => settled(label),
+    };
+    match label {
+        Label::Fields(fields) if fields.is_empty() => Label::Named("Object".to_string()),
+        Label::Fields(fields) => Label::Fields(
+            fields
+                .into_iter()
+                .map(|(name, label)| (name, part(label)))
+                .collect(),
+        ),
+        Label::ArrayOf(element) => Label::ArrayOf(Box::new(part(*element))),
+        Label::ObjectOf(value) => Label::ObjectOf(Box::new(part(*value))),
+        Label::Union(members) => Label::Union(members.into_iter().map(settled).collect()),
+        other => other,
     }
 }
 

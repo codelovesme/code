@@ -654,10 +654,16 @@ fn wasm_appends_interpolations_with_the_same_answers() {
 fn wasm_asks_types_with_the_same_answers() {
     let dir = temp_dir("wasm-types");
     let out = dir.join("types.wasm");
-    code::compile_file(&fixture("types.code"), code::BuildTarget::Wasm, &out, false)
-        .expect("build types.code --target wasm");
-
-    run_wasm_under_node(&dir, &out);
+    // What a value's type is, and what a handler asks of what comes in.
+    for name in [
+        "types.code",
+        "rule_handler_looks_when_it_comes_in.code",
+        "rule_handler_field_list.code",
+    ] {
+        code::compile_file(&fixture(name), code::BuildTarget::Wasm, &out, false)
+            .unwrap_or_else(|e| panic!("build {name} --target wasm: {e}"));
+        run_wasm_under_node(&dir, &out);
+    }
     let _ = fs::remove_dir_all(&dir);
 }
 

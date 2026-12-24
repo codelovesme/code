@@ -4,8 +4,8 @@
     {
       "name": "Start",
       "fields": [
-        {"wire_name": "key", "type": "String"},
-        {"wire_name": "resize", "type": "String"}
+        {"wire_name": "key", "type": "String ∪ Null"},
+        {"wire_name": "resize", "type": "String ∪ Null"}
       ],
       "result_class": "StartResult",
       "result_fields": [
@@ -16,10 +16,10 @@
     {
       "name": "Draw",
       "fields": [
-        {"wire_name": "rows", "type": "Array"},
-        {"wire_name": "overlays", "type": "Array of Object"},
-        {"wire_name": "cursor_row", "type": "Number"},
-        {"wire_name": "cursor_col", "type": "Number"}
+        {"wire_name": "rows", "type": "Array ∪ Null"},
+        {"wire_name": "overlays", "type": "Array of Object ∪ Null"},
+        {"wire_name": "cursor_row", "type": "Number ∪ Null"},
+        {"wire_name": "cursor_col", "type": "Number ∪ Null"}
       ],
       "result_class": "DrawResult",
       "result_fields": [

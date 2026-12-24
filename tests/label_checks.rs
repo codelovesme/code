@@ -80,7 +80,7 @@ fn a_union_and_a_set_of_values_are_held_to() {
     one(
         &format!("{POINT}p = {{ name = \"ada\" }}\n"),
         3,
-        "'p.name' is not in its label",
+        "'p.x' is missing",
     );
 }
 
@@ -91,7 +91,11 @@ fn a_part_is_checked_against_its_own_label() {
         3,
         "'p.y' expects Number",
     );
-    one(&format!("{POINT}p.z = 3\n"), 3, "'p.z' is not in its label");
+    one(
+        &format!("{POINT}p.z = 3\n"),
+        3,
+        "'p' is Point, which has no field 'z'",
+    );
     one(
         &format!("{POINT}p = \"not a point\"\n"),
         3,
@@ -131,7 +135,8 @@ fn a_label_on_an_answer_says_what_the_handler_answers() {
     let find = |label: &str| {
         format!("Find {{ key }} =>\n    if key = 1, return Found {{ value{label} = 1 }}\n    if key = 2, return Found {{ value = \"text\" }}\n    return Missing\n")
     };
-    assert_eq!(said(&find("")).len(), 1);
+    // What a handler can answer is all of it from the start.
+    assert_eq!(said(&find("")), []);
     assert_eq!(said(&find(" ∈ Number ∪ String")), []);
     assert_eq!(said(&find(" ∈ Any")), []);
 }
@@ -158,4 +163,244 @@ fn a_program_that_breaks_its_label_still_runs() {
     assert_eq!(said(source).len(), 1);
     let program = code::parser::parse(&code::lexer::tokenize(source).unwrap()).unwrap();
     assert_eq!(code::verify::verify_defined(&program), Ok(()));
+}
+
+/// A type that names its fields has no other, wherever the label that says so
+/// is reached from (#241).
+#[test]
+fn a_closed_type_is_kept_to_when_it_is_read() {
+    let no = |rest: &str, line, words: &str| one(&format!("{POINT}{rest}"), line, words);
+    no(
+        "a = p.zz\n",
+        3,
+        "'p' is Point, which has no field 'zz' — add 'zz' to the type, or end the type with `…`",
+    );
+    no("a = \"at $p.z\"\n", 3, "no field 'z'");
+    no("a = p[\"z\"]\n", 3, "no field 'z'");
+    no("if p.z = null\n    a = 1\n", 3, "no field 'z'");
+    no("assert p.z = null\n", 3, "no field 'z'");
+    no("Look =>\n    a = p.z\n    return Ok\n", 4, "no field 'z'");
+    no(
+        "l ∈ { start ∈ Point } = { start = p }\na = l.start.z\n",
+        4,
+        "'l.start' is Point",
+    );
+    no(
+        "Walk { ps ∈ Array of Point } =>\n    loop q over ps\n        a = q.z\n    return Ok\n",
+        5,
+        "'q' is Point",
+    );
+    no(
+        "Look { at ∈ Point ∪ Null } =>\n    a = at.z\n    return Ok\n",
+        4,
+        "'at' is Point",
+    );
+    // A near name is offered, and one with every letter changed is not near.
+    one(
+        "u ∈ { colour ∈ String } = { colour = \"red\" }\na = u.color\n",
+        2,
+        "(try 'colour')",
+    );
+}
+
+#[test]
+fn an_open_type_and_no_type_may_be_asked_for_anything() {
+    for fine in [
+        "o ∈ { x ∈ Number, … } = { x = 1 }\na = o.z\no.z = 3\n",
+        "plain = { x = 1 }\na = plain.z\nplain.z = 3\n",
+        "o ∈ Object of Number = { x = 1 }\na = o.z\no.z = 3\n",
+        "o ∈ Particle = Dot { x = 1 }\na = o.z\n",
+        "o ∈ { x ∈ Number } ∪ { z ∈ Number } = { x = 1 }\na = o.z\n",
+        "o ∈ { x ∈ Number } = Dot { x = 1 }\na = o._class\n",
+        // A copy with no label is read as any value without one.
+        "type P = { x ∈ Number }\np ∈ P = { x = 1 }\nq = p\na = q.z\n",
+    ] {
+        assert_eq!(said(fine), [], "{fine}");
+    }
+}
+
+#[test]
+fn a_field_that_is_never_there_is_pointed_out() {
+    one("o = { name = \"a\" }\nx = o.nmae\n", 2, "(try 'name')");
+    one(
+        "o = { name = \"a\" }\nx = o[\"size\"]\n",
+        2,
+        "'o' never has a field 'size'",
+    );
+    one(
+        "xs = [{ a = 1 }, { b = 2 }]\nloop x over xs\n    y = x.c\n",
+        3,
+        "'x' never has",
+    );
+    // An answer whose every `return` is in the file, read whole or in parts.
+    let half = "Half { n } =>\n    if n = 0\n        return Exception { message = \"none\" }\n    \
+                return Two { left = n / 2, right = n / 2 }\n\n";
+    one(
+        &format!("{half}emit Half {{ n = 1 }} to this get {{ left, rihgt }}\n"),
+        6,
+        "what 'Half' answers never has a field 'rihgt' (try 'right')",
+    );
+    one(
+        &format!("{half}emit Half {{ n = 1 }} to this get r\nx = r.lfet\n"),
+        7,
+        "(try 'left')",
+    );
+}
+
+#[test]
+fn a_field_that_may_be_there_is_not_pointed_out() {
+    for fine in [
+        // Of one value it may be, what a failure answers, and its class.
+        "xs = [{ a = 1 }, { b = 2 }]\nloop x over xs\n    y = x.a\n",
+        "H =>\n    return Ok\n\nemit H to this get r\nx = r.message\ny = r._class\n",
+        // Written later, by name or by a key.
+        "o = { a = 1 }\nx = o.b\no.b = 2\n",
+        "o = {}\nk = \"b\"\no[k] = 2\nx = o.b\n",
+        "o = { a = 1 }\nSet =>\n    o.b = 2\n    return Ok\nx = o.b\n",
+        // Given something nobody here wrote out.
+        "o = { a = 1 }\nemit Read to core get r\no = r\nx = o.b\n",
+        "M { o } =>\n    x = o.b\n    return Ok\n",
+        "M { o ∈ Any } =>\n    p = { a = 1 }\n    p = o\n    x = p.b\n    return Ok\n",
+        "Give { o } =>\n    return o\n\nemit Give { o = Ok } to this get r\nx = r.b\n",
+        // A handler that only runs to its end answers null.
+        "H =>\n    x = 1\n\nemit H to this get r\ny = r.b\n",
+    ] {
+        assert_eq!(said(fine), [], "{fine}");
+    }
+}
+
+#[test]
+fn a_class_one_letter_off_is_pointed_out() {
+    let divide = "Divide { a, b } =>\n    return Quotient { value = a / b }\n\n\
+                  emit Divide { a = 1, b = 2 } to this get r\n";
+    one(
+        &format!("{divide}x = r is Quotiant\n"),
+        5,
+        "(try 'Quotient')",
+    );
+    one(
+        &format!("{divide}if r is not Exeption, r = r\n"),
+        5,
+        "(try 'Exception')",
+    );
+    for fine in [
+        "Quotient",
+        "Exception",
+        "ChatMessage",
+        "Quotients",
+        "Divide",
+        "Divided",
+    ] {
+        assert_eq!(said(&format!("{divide}x = r is {fine}\n")), [], "{fine}");
+    }
+    // A type is asked for by `∈`, and one with no name near is still an error.
+    one(
+        "type Color = \"red\" ∪ \"blue\"\nc = \"red\"\nx = c ∈ Colour\n",
+        3,
+        "no type is named 'Colour' (try 'Color')",
+    );
+}
+
+#[test]
+fn an_operation_that_cannot_succeed_is_refused_in_the_words_of_the_run() {
+    let work = |line: &str| {
+        format!(
+            "Work {{ m ∈ Number, k }} =>\n    s = \"ada\"\n    n = 5\n    b = true\n    \
+             o = {{ x = 1 }}\n    {line}\n    return Done\n"
+        )
+    };
+    for (line, words) in [
+        ("x = s * 2", "cannot apply '*' to a string and a number"),
+        ("x = m - s", "cannot apply '-' to a number and a string"),
+        ("x = s < \"b\"", "cannot apply '<' to a string and a string"),
+        ("x = b + 1", "cannot apply '+' to a boolean and a number"),
+        ("x = o + s", "cannot apply '+' to an object and a string"),
+        ("n += b", "cannot apply '+' to a number and a boolean"),
+        ("x = -s", "cannot negate a string"),
+        ("x = not n", "'not' requires a boolean, found a number"),
+        ("x = b and n", "'and' requires booleans, found a number"),
+        ("x = s or b", "'or' requires booleans, found a string"),
+        (
+            "x = n.field",
+            "cannot read field 'field' of a number — '.' requires an object",
+        ),
+        ("x = b[0]", "cannot index a boolean — '[]' requires"),
+        (
+            "x = o[0, 1]",
+            "cannot take a range of an object — '[from, to]' requires",
+        ),
+        ("if m, return Done", "if requires a boolean, found a number"),
+        ("assert s", "assert requires a boolean, found a string"),
+        (
+            "loop item over 5, z = item",
+            "loop requires an array or object, found a number",
+        ),
+    ] {
+        one(&work(line), 6, words);
+    }
+    for fine in [
+        // Nothing is known of these, or it is null for now.
+        "x = k * 2",
+        "x = k.field",
+        "x = null\n    y = x + 1",
+        "xs = [1]\n    y = xs[0] * 2",
+        "if k, return Done",
+        // Both joined and taken apart as the language says.
+        "x = s + n + b + null",
+        "x = [1] + o + s",
+        "x = o + { y = 2 }",
+        "x = s[0] + s[0, 1]",
+        // Never reached with a value it cannot take.
+        "x ∈ Any = k\n    if m ∈ String, x = m.size",
+        "x = m ∈ Object and m.size = 1",
+    ] {
+        assert_eq!(said(&work(fine)), [], "{fine}");
+    }
+}
+
+const FISHES: &str = "fishes = [{ x = 0 }, { x = 1 }]\nout = []\n";
+
+#[test]
+fn a_change_to_a_copy_nobody_reads_is_pointed_out() {
+    one(
+        &format!("{FISHES}loop fish over fishes\n    fish.x = 99\n"),
+        4,
+        "write `loop i, fish over fishes` and `fishes[i].x = …`",
+    );
+    one(
+        &format!("{FISHES}loop i, fish over fishes\n    fish.x += 1\n"),
+        4,
+        "write `fishes[i].x = …`",
+    );
+    one(
+        "Grow { fish } =>\n    fish.x = 500\n    return Grown\n",
+        2,
+        "return the changed value",
+    );
+    // Read before it, and not after.
+    one(
+        &format!("{FISHES}loop fish over fishes\n    out += fish\n    fish.x = 1\n"),
+        5,
+        "only the copy in 'fish' changes",
+    );
+}
+
+#[test]
+fn a_change_that_is_read_on_some_path_is_not_pointed_out() {
+    for body in [
+        "    fish.x = 1\n    out += fish\n",
+        "    fish.x = 1\n    if out = [], out += fish.x\n",
+        "    if out = []\n        fish.x = 1\n    out += fish\n",
+        "    fish.x = 1\n    out += \"at $fish\"\n",
+        "    fish.x = 1\n    emit Draw { fish = fish } to core\n",
+        // Later is also the next time round a loop inside.
+        "    loop n over [1, 2]\n        out += fish.x\n        fish.x = n\n",
+    ] {
+        let source = format!("{FISHES}loop fish over fishes\n{body}");
+        assert_eq!(said(&source), [], "{source}");
+    }
+    assert_eq!(
+        said("Grow { fish } =>\n    fish.x = 500\n    return Grown { fish = fish }\n"),
+        []
+    );
 }

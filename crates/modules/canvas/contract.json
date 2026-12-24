@@ -4,16 +4,16 @@
     {
       "name": "Draw",
       "fields": [
-        {"wire_name": "into", "type": "String"},
-        {"wire_name": "width", "type": "Number"},
-        {"wire_name": "height", "type": "Number"},
+        {"wire_name": "into", "type": "String ∪ Null"},
+        {"wire_name": "width", "type": "Number ∪ Null"},
+        {"wire_name": "height", "type": "Number ∪ Null"},
         {"wire_name": "commands", "type": "Array"},
-        {"wire_name": "event", "type": "String"},
-        {"wire_name": "clear", "type": "Boolean"},
-        {"wire_name": "density", "type": "Number"},
-        {"wire_name": "board", "type": "Object"},
-        {"wire_name": "above", "type": "Array"},
-        {"wire_name": "touch", "type": "Object"}
+        {"wire_name": "event", "type": "String ∪ Null"},
+        {"wire_name": "clear", "type": "Boolean ∪ Null"},
+        {"wire_name": "density", "type": "Number ∪ Null"},
+        {"wire_name": "board", "type": "Object ∪ Null"},
+        {"wire_name": "above", "type": "Array ∪ Null"},
+        {"wire_name": "touch", "type": "Object ∪ Null"}
       ],
       "result_class": "CanvasResult",
       "result_fields": [
@@ -32,11 +32,11 @@
     {
       "name": "Keep",
       "fields": [
-        {"wire_name": "into", "type": "String"},
+        {"wire_name": "into", "type": "String ∪ Null"},
         {"wire_name": "name", "type": "String"},
-        {"wire_name": "commands", "type": "Array"},
-        {"wire_name": "add", "type": "Boolean"},
-        {"wire_name": "drop", "type": "Number"}
+        {"wire_name": "commands", "type": "Array ∪ Null"},
+        {"wire_name": "add", "type": "Boolean ∪ Null"},
+        {"wire_name": "drop", "type": "Number ∪ Null"}
       ],
       "result_class": "CanvasResult",
       "result_fields": [
@@ -49,10 +49,10 @@
       "name": "Picture",
       "fields": [
         {"wire_name": "name", "type": "String"},
-        {"wire_name": "url", "type": "String"},
-        {"wire_name": "handle", "type": "String"},
-        {"wire_name": "image_base64", "type": "String"},
-        {"wire_name": "content_type", "type": "String"},
+        {"wire_name": "url", "type": "String ∪ Null"},
+        {"wire_name": "handle", "type": "String ∪ Null"},
+        {"wire_name": "image_base64", "type": "String ∪ Null"},
+        {"wire_name": "content_type", "type": "String ∪ Null"},
         {"wire_name": "then", "type": "Any"}
       ],
       "result_class": "CanvasResult",
@@ -66,9 +66,9 @@
       "name": "Measure",
       "fields": [
         {"wire_name": "text", "type": "String"},
-        {"wire_name": "size", "type": "Number"},
-        {"wire_name": "weight", "type": "Number"},
-        {"wire_name": "font", "type": "String"}
+        {"wire_name": "size", "type": "Number ∪ Null"},
+        {"wire_name": "weight", "type": "Number ∪ Null"},
+        {"wire_name": "font", "type": "String ∪ Null"}
       ],
       "result_class": "CanvasResult",
       "result_fields": [
@@ -80,15 +80,15 @@
     {
       "name": "Export",
       "fields": [
-        {"wire_name": "into", "type": "String"},
+        {"wire_name": "into", "type": "String ∪ Null"},
         {"wire_name": "width", "type": "Number"},
         {"wire_name": "height", "type": "Number"},
         {"wire_name": "commands", "type": "Array"},
-        {"wire_name": "content_type", "type": "String"},
-        {"wire_name": "quality", "type": "Number"},
-        {"wire_name": "background", "type": "String"},
-        {"wire_name": "like", "type": "String"},
-        {"wire_name": "most_points", "type": "Number"},
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "quality", "type": "Number ∪ Null"},
+        {"wire_name": "background", "type": "String ∪ Null"},
+        {"wire_name": "like", "type": "String ∪ Null"},
+        {"wire_name": "most_points", "type": "Number ∪ Null"},
         {"wire_name": "then", "type": "Any"}
       ],
       "result_class": "CanvasResult",

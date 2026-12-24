@@ -6,9 +6,9 @@
       "fields": [
         {"wire_name": "client_id", "type": "String"},
         {"wire_name": "client_secret", "type": "String"},
-        {"wire_name": "redirect_uri", "type": "String"},
-        {"wire_name": "scope", "type": "String"},
-        {"wire_name": "auth_url", "type": "String"}
+        {"wire_name": "redirect_uri", "type": "String ∪ Null"},
+        {"wire_name": "scope", "type": "String ∪ Null"},
+        {"wire_name": "auth_url", "type": "String ∪ Null"}
       ],
       "result_class": "ConfigResult",
       "result_fields": [
@@ -19,10 +19,10 @@
     {
       "name": "AuthUrl",
       "fields": [
-        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "provider", "type": "String ∪ Null"},
         {"wire_name": "state", "type": "String"},
-        {"wire_name": "redirect_uri", "type": "String"},
-        {"wire_name": "extra", "type": "Object"}
+        {"wire_name": "redirect_uri", "type": "String ∪ Null"},
+        {"wire_name": "extra", "type": "Object ∪ Null"}
       ],
       "result_class": "AuthUrlResult",
       "result_fields": [
@@ -32,10 +32,10 @@
     {
       "name": "BuildAuthUrl",
       "fields": [
-        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "provider", "type": "String ∪ Null"},
         {"wire_name": "state", "type": "String"},
-        {"wire_name": "redirect_uri", "type": "String"},
-        {"wire_name": "extra", "type": "Object"}
+        {"wire_name": "redirect_uri", "type": "String ∪ Null"},
+        {"wire_name": "extra", "type": "Object ∪ Null"}
       ],
       "result_class": "AuthUrlResult",
       "result_fields": [
@@ -45,9 +45,9 @@
     {
       "name": "ExchangeCode",
       "fields": [
-        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "provider", "type": "String ∪ Null"},
         {"wire_name": "code", "type": "String"},
-        {"wire_name": "redirect_uri", "type": "String"}
+        {"wire_name": "redirect_uri", "type": "String ∪ Null"}
       ],
       "result_class": "Tokens",
       "result_fields": [
@@ -60,7 +60,7 @@
     {
       "name": "RefreshToken",
       "fields": [
-        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "provider", "type": "String ∪ Null"},
         {"wire_name": "refresh_token", "type": "String"}
       ],
       "result_class": "Tokens",
@@ -74,7 +74,7 @@
     {
       "name": "GetQuota",
       "fields": [
-        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "provider", "type": "String ∪ Null"},
         {"wire_name": "access_token", "type": "String"}
       ],
       "result_class": "Quota",
@@ -88,10 +88,10 @@
     {
       "name": "ListFiles",
       "fields": [
-        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "provider", "type": "String ∪ Null"},
         {"wire_name": "access_token", "type": "String"},
-        {"wire_name": "query", "type": "String"},
-        {"wire_name": "page_size", "type": "Number"}
+        {"wire_name": "query", "type": "String ∪ Null"},
+        {"wire_name": "page_size", "type": "Number ∪ Null"}
       ],
       "result_class": "FileList",
       "result_fields": [
@@ -102,12 +102,12 @@
     {
       "name": "UploadFile",
       "fields": [
-        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "provider", "type": "String ∪ Null"},
         {"wire_name": "access_token", "type": "String"},
         {"wire_name": "file_name", "type": "String"},
         {"wire_name": "data", "type": "String"},
-        {"wire_name": "content_type", "type": "String"},
-        {"wire_name": "base64", "type": "Boolean"}
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "base64", "type": "Boolean ∪ Null"}
       ],
       "result_class": "RemoteFile",
       "result_fields": [
@@ -121,10 +121,10 @@
     {
       "name": "DownloadFile",
       "fields": [
-        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "provider", "type": "String ∪ Null"},
         {"wire_name": "access_token", "type": "String"},
         {"wire_name": "file_id", "type": "String"},
-        {"wire_name": "base64", "type": "Boolean"}
+        {"wire_name": "base64", "type": "Boolean ∪ Null"}
       ],
       "result_class": "FileContent",
       "result_fields": [
@@ -137,7 +137,7 @@
     {
       "name": "DeleteFile",
       "fields": [
-        {"wire_name": "provider", "type": "String"},
+        {"wire_name": "provider", "type": "String ∪ Null"},
         {"wire_name": "access_token", "type": "String"},
         {"wire_name": "file_id", "type": "String"}
       ],

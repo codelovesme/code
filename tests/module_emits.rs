@@ -84,13 +84,14 @@ fn a_wrong_name_or_type_sent_to_a_module_is_reported() {
         r#"link "console" as term
 link "json" as json
 link "strings" as strings
-emit Print { vlaue = "hello" } to term
+emit Contains { value = "hello", saerch = "h" } to strings get _
 emit Pritn { value = "hello" } to term
 emit Parse { value = "[1]" } to json get _
 emit Split { value = "a,b", separator = "," } to strings get { valeu }
 emit Join { value = ["a", 2], separator = "," } to strings get _
 Said { text } =>
-    emit Print { valu = text } to term
+    emit Trim { valu = text } to strings get _
+    emit Trim { value = text, extra = 1 } to strings get _
 "#,
     );
     let (passed, found) = dir.check();
@@ -98,30 +99,30 @@ Said { text } =>
     assert_eq!(
         parts(&found),
         [
-            ("unknown-field", 4, Some("vlaue"), Some("value")),
+            ("missing-field", 4, Some("search"), Some("saerch")),
             ("unknown-handler", 5, None, Some("Print")),
-            ("unknown-field", 6, Some("value"), None),
+            ("missing-field", 6, Some("text"), None),
             ("unknown-field", 7, Some("valeu"), Some("value")),
             ("type-mismatch", 8, Some("value"), None),
-            ("unknown-field", 10, Some("valu"), Some("value")),
+            ("missing-field", 10, Some("value"), Some("valu")),
         ]
     );
-    assert_eq!(found[0]["target"], "term");
+    assert_eq!(found[0]["target"], "strings");
     // The field that is wrong, not all of the emit.
     let place = |d: &serde_json::Value| {
         let at = &d["location"];
         (at["column"].as_u64(), at["end_column"].as_u64())
     };
-    assert_eq!(place(&found[0]), (Some(14), Some(29)));
     assert_eq!(place(&found[4]), (Some(13), Some(29)));
     assert_eq!(
         found[0]["message"],
-        "'Print' of module 'console' has no field 'vlaue' (try 'value')"
+        "'Contains' of module 'strings' takes 'search' ∈ String, and this emit does not give it \
+         — the emit gives 'saerch': is that the one meant?"
     );
-    // Nothing is like `value` there, so it says what there is.
+    // Nothing given is like it, and the module's label is not to be widened.
     assert_eq!(
         found[2]["message"],
-        "'Parse' of module 'json' has no field 'value' (it takes text, wide_as_text)"
+        "'Parse' of module 'json' takes 'text' ∈ String, and this emit does not give it"
     );
 }
 

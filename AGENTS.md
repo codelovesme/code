@@ -541,8 +541,7 @@ parts, and fields the program never reads). Long labels lay the header out one
 field per line; nothing else in the file is touched (no reformat — the
 first run reformatted whole files and buried the labels in noise), and a file
 that would not parse after is not written. Field names that are not words are quoted (`ast::field_name`).
-`missing-field` is gone: a field an emit leaves out is null, which fits every
-label. On every app: ~1,760 fields labelled, ~610 left (handlers only the
+(Since v3 null fits only a label that says so: see *The one rule*.) On every app: ~1,760 fields labelled, ~610 left (handlers only the
 host/modules/other apps call and no fixture reaches), ~35% of new label parts
 `Any`; zero new `code check` errors; every fixture still passes. Observation
 cannot tell a map from a record (`house.temperature.bedroom` is user data) —
@@ -701,17 +700,12 @@ several: none), which is what `diagnostics::static_type_from_annotation` and
 `infer` use; `infer` gives each declared type one variable (`type_vars`) so
 a recursive type terminates, and a union of several types is `Any`.
 
-**A label that names `_class` needs the value to have one** — otherwise a
-field left out is null, and null fits, so `{ x = 1 }` would have been a
-`Particle`. That one exception is in all three: `label_mismatch`,
-`Types::holds`, and `runtime.c`'s `type_holds`.
-
 **`∈` takes a label at run time** (`IsTest::Label`, or `Class` naming a
 declared type). The interpreter asks `Types::contains`; codegen emits the
 type as a graph of constant `CodeTypeNode`s (`type_node`; a declared type is
 its own node, made before its parts, so `Element`'s children point back at
 it) and calls `code_is_type`. **Null at run time** is in `Null` and `Any`
-only (as `x ∈ String` always answered); a *part* that is null fits. The node
+only, on its own and as a part (#199). The node
 struct is laid out by both LLVM and C (`{i32, i32, ptr, ptr, ptr, double}`),
 which `wasm_asks_types_with_the_same_answers` checks where pointers are 4
 bytes. `tests/types.code` holds the cases.
@@ -744,6 +738,56 @@ Element), … }` in each web app on my-euglena-apps `typed-labels`; console
 and ide on `typed-labels`; euglena's diagram gene on `typed-diagram`. All of
 those need this compiler, so they merge with its release — and the diagram
 gene's tag after it (gems-web pins 0.4.3 until then).
+
+## What following values finds (v3: #198, #200, #216, #224)
+
+`src/doubts.rs` walks each file once with two proofs of `entry.rs`. With
+labels: an operation that cannot succeed (`impossible-operation`, an error, in
+the run's own words, so a new wording in `interpreter.rs`/`runtime.c` goes
+there too). With `written_only`: which fields a value can have, where only what
+the file writes out counts and a label is nothing known, since a label is held
+to by itself. The rest are warnings and never refuse. `unread-change` (#200)
+asks whether anything after `fish.x = …` reads `fish` on some path, an
+enclosing loop's body included, up to where `fish` is given. A class is a slip only one letter (or a swap) before the
+end of the name: measured over the applications, looser rules took `Sent` for
+`Send` and `Chapter` for `Chapters`. A warning on a program that is right is a
+bug in the analysis.
+
+## The one rule (v3: #243, with #199, #241, #242, #244)
+
+The rule and its table are at the head of README's *Data types*; each row has
+a fixture (`rule_*`, `fail_rule_*`, `*type_closed*`). Where it is applied:
+
+- **What a type holds** is one question asked in three places, which have to
+  agree: `label_mismatch` (before the run), `Types::contains` and `runtime.c`'s
+  `type_holds`. A field a label names has to be there; null is as good as
+  missing unless the label admits it (`Types::admits_null`). A closed label
+  lets a value carry a `_class` it does not name, and nothing else.
+- **What a name starts as** is `infer.rs`. A class is a shape of its own
+  (`Shape::Classes`, a set): `Circle { }` is parsed with a label on its
+  `_class`, so the field is `"Circle"` and not a String. What can give several
+  classes has them all from the start: `answered_classes()` works out what each
+  handler answers before anything is unified. `+` makes a new value unless it
+  grows the name it is given back to (`sum()`, `grows()`).
+- **Closed types** (#241): `check_reads` and `check_given` in `diagnostics.rs`
+  follow *labels*, not the union-find: a labelled name, its parts, and a loop's
+  variable over a labelled list. A copy under a name with no label is read as
+  ever. `part_labels` answers for both reading and writing.
+- **A handler's field list** (#244) is an open type. Before the run:
+  `check_emit` and `check_missing` (`missing-field`, with a near name). At
+  entry: `entry.rs` says what an emit is *sure* to give, from the handler's own
+  labels, literals and operators; a variable's label alone is no proof, since
+  `--no-check` runs a program that breaks it. What is not sure is asked, by
+  `code_handler_takes` in the runtime and `not_taken` in the interpreter, with
+  the same words. A plain type is a look at the tag, in line.
+- **Module contracts** mark what may be left out with `∪ Null`. The test for a
+  field: does the module answer an error when it is not there? Then it is
+  required; if it has a default, it is not.
+- **`--write-types` brings a program over** (`loosen.rs`): each report that is
+  only about a null or a field left out carries the label that lacks it
+  (`Diagnostic::lacking`), the tool adds `∪ Null` there, and goes round until
+  nothing is added. Observed runs add what they saw. The applications needed
+  513 of them; what was left for a person was 102 places in 69 applications.
 
 ## Wasm handler stack (root-caused 2026-09-07)
 

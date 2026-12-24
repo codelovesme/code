@@ -4,9 +4,9 @@
     {
       "name": "Render",
       "fields": [
-        {"wire_name": "into", "type": "String"},
-        {"wire_name": "styles", "type": "Object"},
-        {"wire_name": "page", "type": "String"},
+        {"wire_name": "into", "type": "String ∪ Null"},
+        {"wire_name": "styles", "type": "Object ∪ Null"},
+        {"wire_name": "page", "type": "String ∪ Null"},
         {"wire_name": "tree", "type": "Any"}
       ],
       "result_class": "RenderResult",
@@ -18,7 +18,7 @@
       "name": "Download",
       "fields": [
         {"wire_name": "uri", "type": "String"},
-        {"wire_name": "name", "type": "String"}
+        {"wire_name": "name", "type": "String ∪ Null"}
       ],
       "result_class": "DownloadResult",
       "result_fields": [

@@ -5,8 +5,8 @@
       "name": "Parse",
       "fields": [
         {"wire_name": "value", "type": "String"},
-        {"wire_name": "header", "type": "Boolean"},
-        {"wire_name": "separator", "type": "String"}
+        {"wire_name": "header", "type": "Boolean ∪ Null"},
+        {"wire_name": "separator", "type": "String ∪ Null"}
       ],
       "result_class": "ParseResult",
       "result_fields": [
@@ -17,8 +17,8 @@
       "name": "Stringify",
       "fields": [
         {"wire_name": "value", "type": "Array"},
-        {"wire_name": "header", "type": "Boolean"},
-        {"wire_name": "separator", "type": "String"}
+        {"wire_name": "header", "type": "Boolean ∪ Null"},
+        {"wire_name": "separator", "type": "String ∪ Null"}
       ],
       "result_class": "StringifyResult",
       "result_fields": [

@@ -7324,8 +7324,8 @@ unsigned int code_class_hash(const CodeValue *p) {
  * nodes (`codegen.rs`'s `type_node`): a type that contains itself — an
  * element whose children are elements — points back at its own node. Not in
  * `code_abi.h`: only generated code asks. Must answer as `types.rs`'s
- * `Types::contains` does: null is in `Null` and `Any` only, but a part that
- * is null (a field left out) fits whatever its label is. */
+ * `Types::contains` does: null is in `Null` and `Any` only, and a field left
+ * out is one that holds null. */
 enum {
     CODE_TYPE_ANY,
     CODE_TYPE_KIND,   /* `number` is the tag */
@@ -7349,10 +7349,9 @@ typedef struct CodeTypeNode {
     double number;
 } CodeTypeNode;
 
-static int type_holds(const CodeValue *v, const CodeTypeNode *t, int part) {
-    if (part && v->tag == CODE_NULL) {
-        return 1;
-    }
+static int type_holds(const CodeValue *v, const CodeTypeNode *t) {
+    static const CodeValue absent = {.tag = CODE_NULL};
+    long long next = 0, there = 0;
     switch (t->op) {
     case CODE_TYPE_ANY:
         return 1;
@@ -7366,7 +7365,7 @@ static int type_holds(const CodeValue *v, const CodeTypeNode *t, int part) {
         return v->tag == CODE_BOOL && (v->boolean != 0) == (t->number != 0);
     case CODE_TYPE_UNION:
         for (int i = 0; i < t->count; i++) {
-            if (type_holds(v, t->children[i], part)) {
+            if (type_holds(v, t->children[i])) {
                 return 1;
             }
         }
@@ -7378,7 +7377,7 @@ static int type_holds(const CodeValue *v, const CodeTypeNode *t, int part) {
             return 0;
         }
         for (long long i = 0; i < LEN(v); i++) {
-            if (!type_holds(slot_at(ITEMS(v), i), t->children[0], 1)) {
+            if (!type_holds(slot_at(ITEMS(v), i), t->children[0])) {
                 return 0;
             }
         }
@@ -7389,31 +7388,35 @@ static int type_holds(const CodeValue *v, const CodeTypeNode *t, int part) {
         if (v->tag != CODE_OBJECT) {
             return 0;
         }
-        /* A label that names `_class` is about particles: an object
-         * without one is not one (a field left out is otherwise null, which
-         * fits). */
+        /* A field left out is null, and fits what admits null. The fields are
+         * most often in the label's own order, so each is looked for first
+         * where the last one was found. */
         for (int f = 0; f < t->count; f++) {
-            if (strcmp(t->names[f], "_class") == 0) {
-                const CodeValue *class_val = find_field(v, "_class");
-                if (!class_val || class_val->tag == CODE_NULL) {
-                    return 0;
-                }
+            const char *name = t->names[f];
+            const CodeValue *part = NULL;
+            if (next < LEN(v) && strcmp(KEYS(v)[next], name) == 0) {
+                part = slot_at(ITEMS(v), next++);
+            } else {
+                part = find_field(v, name);
+                next = part ? part - slot_at(ITEMS(v), 0) + 1 : next;
             }
+            there += part != NULL;
+            if (!type_holds(part ? part : &absent, t->children[f])) {
+                return 0;
+            }
+        }
+        /* A closed label names every field there may be, and a particle's
+         * class is what it is, not one of them. */
+        if (t->op == CODE_TYPE_OPEN || there == LEN(v)) {
+            return 1;
         }
         for (long long i = 0; i < LEN(v); i++) {
             const char *key = KEYS(v)[i];
-            int found = -1;
-            for (int f = 0; f < t->count; f++) {
-                if (strcmp(t->names[f], key) == 0) {
-                    found = f;
-                    break;
-                }
+            int named = strcmp(key, "_class") == 0;
+            for (int f = 0; f < t->count && !named; f++) {
+                named = strcmp(t->names[f], key) == 0;
             }
-            if (found >= 0) {
-                if (!type_holds(slot_at(ITEMS(v), i), t->children[found], 1)) {
-                    return 0;
-                }
-            } else if (t->op == CODE_TYPE_FIELDS && strcmp(key, "_class") != 0) {
+            if (!named) {
                 return 0;
             }
         }
@@ -7426,7 +7429,146 @@ static int type_holds(const CodeValue *v, const CodeTypeNode *t, int part) {
 }
 
 int code_is_type(const CodeValue *v, const CodeTypeNode *t) {
-    return type_holds(v, t, 0);
+    return type_holds(v, t);
+}
+
+/* The part of `t` that says what is inside `v`: the only list, or object,
+ * among what it may be. NULL when none does, or several. */
+static const CodeTypeNode *type_inside(const CodeValue *v, const CodeTypeNode *t) {
+    const CodeTypeNode *fit = NULL;
+    switch (t->op) {
+    case CODE_TYPE_UNION:
+        for (int i = 0; i < t->count; i++) {
+            const CodeTypeNode *one = type_inside(v, t->children[i]);
+            if (one && fit) {
+                return NULL;
+            }
+            fit = one ? one : fit;
+        }
+        return fit;
+    case CODE_TYPE_ARRAY_OF:
+        return v->tag == CODE_ARRAY ? t : NULL;
+    case CODE_TYPE_OBJECT_OF:
+    case CODE_TYPE_FIELDS:
+    case CODE_TYPE_OPEN:
+        return v->tag == CODE_OBJECT ? t : NULL;
+    default:
+        return NULL;
+    }
+}
+
+/* Where in `v`, which is not in `t`, it goes wrong, in the words of
+ * `types.rs`'s `Types::fault`: the way in from `field` (`field_len` bytes),
+ * and what is there. NULL when `v` itself is what does not fit. Only a
+ * refusal asks. */
+static const char *type_fault(const CodeValue *v, const CodeTypeNode *t, const char *field,
+                              size_t field_len) {
+    static const CodeValue absent = {.tag = CODE_NULL};
+    static char *path = NULL, *said = NULL;
+    static size_t path_cap = 0, said_cap = 0;
+    size_t len = field_len;
+    int found = 0;
+    path = grow(path, &path_cap, len + 1, 1);
+    memcpy(path, field, len);
+    path[len] = '\0';
+    while ((t = type_inside(v, t)) != NULL) {
+        const CodeValue *part = NULL;
+        const char *name = NULL;
+        long long at = 0;
+        if (t->op == CODE_TYPE_ARRAY_OF || t->op == CODE_TYPE_OBJECT_OF) {
+            while (at < LEN(v) && type_holds(slot_at(ITEMS(v), at), t->children[0])) {
+                at++;
+            }
+            if (at == LEN(v)) {
+                break;
+            }
+            part = slot_at(ITEMS(v), at);
+            name = t->op == CODE_TYPE_OBJECT_OF ? KEYS(v)[at] : NULL;
+            t = t->children[0];
+        } else {
+            for (int f = 0; f < t->count && !part; f++) {
+                const CodeValue *given = find_field(v, t->names[f]);
+                given = given ? given : &absent;
+                if (!type_holds(given, t->children[f])) {
+                    part = given;
+                    name = t->names[f];
+                    at = f;
+                }
+            }
+            for (long long i = 0; !part && i < LEN(v); i++) {
+                int named = strcmp(KEYS(v)[i], "_class") == 0;
+                for (int f = 0; f < t->count && !named; f++) {
+                    named = strcmp(t->names[f], KEYS(v)[i]) == 0;
+                }
+                if (!named) {
+                    size_t need = len + strlen(KEYS(v)[i]) + 64;
+                    said = grow(said, &said_cap, need, 1);
+                    snprintf(said, need, "'%s' has a field '%s', which it does not name", path,
+                             KEYS(v)[i]);
+                    return said;
+                }
+            }
+            if (!part) {
+                break;
+            }
+            t = t->children[at];
+        }
+        size_t need = len + (name ? strlen(name) : 24) + 4;
+        path = grow(path, &path_cap, need, 1);
+        if (name) {
+            snprintf(path + len, need - len, ".%s", name);
+        } else {
+            snprintf(path + len, need - len, "[%lld]", at);
+        }
+        len += strlen(path + len);
+        v = part;
+        found = 1;
+    }
+    if (!found) {
+        return NULL;
+    }
+    size_t need = len + 64;
+    said = grow(said, &said_cap, need, 1);
+    if (v->tag == CODE_NULL) {
+        snprintf(said, need, "'%s' is missing", path);
+    } else {
+        snprintf(said, need, "'%s' holds a %s", path, type_name(v));
+    }
+    return said;
+}
+
+/* A handler's field list is the type of what it takes: whether `v`, given for
+ * one of its labelled fields, is in the label. When it is not, `out` is the
+ * handler's answer, an Exception, and its body does not run. `asks` is
+ * `entry.rs`'s; must end it as interpreter.rs's `not_taken` does. */
+int code_handler_takes(CodeValue *out, const CodeValue *v, const CodeTypeNode *t,
+                       const char *handler, const char *asks) {
+    if (type_holds(v, t)) {
+        return 1;
+    }
+    static char *message = NULL;
+    static size_t cap = 0;
+    /* `asks` is `handler 'Class' takes 'field' ∈ …`: past the third quote. */
+    const char *field = asks;
+    for (int quotes = 0; *field && quotes < 3; field++) {
+        quotes += *field == '\'';
+    }
+    size_t quoted = 0;
+    while (field[quoted] && field[quoted] != '\'') {
+        quoted++;
+    }
+    const char *fault = v->tag == CODE_NULL ? NULL : type_fault(v, t, field, quoted);
+    size_t need = strlen(asks) + (fault ? strlen(fault) : 0) + 64;
+    message = grow(message, &cap, need, 1);
+    if (v->tag == CODE_NULL) {
+        snprintf(message, need, "%s, and the particle has none", asks);
+    } else if (fault) {
+        snprintf(message, need, "%s, and %s", asks, fault);
+    } else {
+        snprintf(message, need, "%s, and the %s it is given is not one", asks, type_name(v));
+    }
+    code_refuse_handler(out, message, handler);
+    return 0;
 }
 
 /* Used by `and`/`or`/`if` codegen to check an operand is actually a bool

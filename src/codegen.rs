@@ -17,8 +17,8 @@ use inkwell::OptimizationLevel;
 use inkwell::{FloatPredicate, IntPredicate};
 
 use crate::ast::{
-    BinOp, Body, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, LoopOver, NativeFormat,
-    ObjectLiteral, Program, Stmt, UnOp,
+    BinOp, Body, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, Label, LoopOver,
+    NativeFormat, ObjectLiteral, Program, Stmt, UnOp,
 };
 use crate::interpreter::MOST_LIVE;
 
@@ -860,6 +860,11 @@ pub(crate) fn compile_to_object_traced(
         i32_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
         None,
     );
+    let fn_handler_takes = module.add_function(
+        "code_handler_takes",
+        i32_ty.fn_type(&[i8_ptr_ty.into(); 5], false),
+        None,
+    );
     let fn_bool_value = module.add_function(
         "code_bool_value",
         i32_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
@@ -1117,8 +1122,11 @@ pub(crate) fn compile_to_object_traced(
         fn_is_particle,
         fn_class_hash,
         fn_is_type,
+        fn_handler_takes,
+        entries: crate::entry::Entries::of(program),
         types: Default::default(),
         type_nodes: HashMap::new(),
+        type_parts: HashMap::new(),
         fn_bool_value,
         fn_values_equal,
         fn_assert,
@@ -1182,6 +1190,7 @@ pub(crate) fn compile_to_object_traced(
         bail: None,
         generic_entries: HashMap::new(),
         fast_temps_mark: 0,
+        way_out: None,
         binding_slots: HashMap::new(),
         scalar_names: HashMap::new(),
         scalar_slots: HashMap::new(),
@@ -1552,11 +1561,19 @@ struct Gen<'a, 'm> {
     fn_class_hash: FunctionValue<'a>,
     /// `code_is_type`: `∈` a declared type or a label (ticket 123).
     fn_is_type: FunctionValue<'a>,
+    /// Whether a value given for a handler's labelled field is in its label.
+    fn_handler_takes: FunctionValue<'a>,
+    /// What each handler's labels ask, and what emits are sure to give.
+    entries: crate::entry::Entries,
     /// The program's `type`s.
     types: crate::types::Types,
     /// Each declared type's node (`type_node`), so a type that contains
     /// itself points back at itself.
     type_nodes: HashMap<String, PointerValue<'a>>,
+    /// Every other node, its tables and its texts, by what they hold: a
+    /// program's labels say the same small things over and over, and a page
+    /// carries each once.
+    type_parts: HashMap<String, PointerValue<'a>>,
     fn_bool_value: FunctionValue<'a>,
     fn_values_equal: FunctionValue<'a>,
     fn_assert: FunctionValue<'a>,
@@ -1724,6 +1741,9 @@ struct Gen<'a, 'm> {
     /// The temporaries live when the fast body began: a failed check clears
     /// the ones made after it before leaving for the generic version.
     fast_temps_mark: usize,
+    /// The last block `bail` made on the way to a statement's shared one, and
+    /// the temporaries it clears, for the next check with the same alive.
+    way_out: Option<WayOut<'a>>,
     /// The slot a binding got the first time its statement was generated,
     /// by the statement's address: a loop's two versions are one variable.
     binding_slots: HashMap<(usize, usize), PointerValue<'a>>,
@@ -2032,6 +2052,9 @@ enum Written<'a> {
     /// The builder is at the slow half, which goes on to this block.
     Slow(BasicBlock<'a>),
 }
+
+/// Where checks with these temporaries alive go, on the way to that block.
+type WayOut<'a> = (BasicBlock<'a>, Vec<(PointerValue<'a>, u64)>, BasicBlock<'a>);
 
 /// A statement's way out of a loop's fast version (`Gen::bail`).
 #[derive(Clone, Copy)]
@@ -2460,6 +2483,22 @@ impl<'a, 'm> Gen<'a, 'm> {
                     .expect("one parameter per field")
                     .into_pointer_value();
                 self.record_slot(slot, 1);
+                // A number or a boolean by its label, which it was held to on
+                // the way in, lives in a register like any other (`kinds.rs`).
+                let slot = match self.scalar_names.get(&entry.name).copied() {
+                    Some(kind) => {
+                        let plain: inkwell::values::BasicValueEnum = match kind {
+                            crate::kinds::Kind::Number => self.load_number(slot)?.into(),
+                            crate::kinds::Kind::Boolean => self.load_flag(slot)?.into(),
+                        };
+                        let own = self.alloc_scalar(kind)?;
+                        self.builder
+                            .build_store(own, plain)
+                            .map_err(|e| e.to_string())?;
+                        own
+                    }
+                    None => slot,
+                };
                 self.bind(&entry.name, slot);
             }
 
@@ -2612,14 +2651,16 @@ impl<'a, 'm> Gen<'a, 'm> {
                 self.copy_value(own, found)?;
                 args.push(own.into());
             }
-            let answered = self
-                .builder
-                .build_call(function, &args, "")
-                .map_err(|e| e.to_string())?
-                .try_as_basic_value()
-                .left()
-                .expect("a direct entry answers i32")
-                .into_int_value();
+            let asked = self.entries.asked.get(class_name).cloned();
+            let given: Vec<(PointerValue<'a>, Label, String)> = asked
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(at, label)| {
+                    let slot = self.slot_at(field_buf, at as u64, "field")?;
+                    Ok((slot, label, fields[at].field.clone()))
+                })
+                .collect::<Result<_, String>>()?;
+            let answered = self.call_taken(class_name, function, &args, wrapper_out, &given)?;
             // Whatever the handler did not take (it returned before taking
             // its fields, when it found itself too deep).
             for at in 0..fields.len() as u64 {
@@ -2644,6 +2685,102 @@ impl<'a, 'm> Gen<'a, 'm> {
             self.builder.position_at_end(block);
         }
         result
+    }
+
+    /// Calls a handler's direct entry once each of `given` — what is given
+    /// for a labelled field, the label, the field — is found to be in its
+    /// label. When one is not, `out` holds the Exception that says so, the
+    /// handler does not run, and the answer is the 0 of "whole, in `out`".
+    fn call_taken(
+        &mut self,
+        class: &str,
+        function: FunctionValue<'a>,
+        args: &[inkwell::values::BasicMetadataValueEnum<'a>],
+        out: PointerValue<'a>,
+        given: &[(PointerValue<'a>, Label, String)],
+    ) -> Result<IntValue<'a>, String> {
+        let here = self.builder.get_insert_block().expect("in a block");
+        let within = here.get_parent().expect("a block is in a function");
+        let done = self.context.append_basic_block(within, "handled");
+        let mut refused = Vec::new();
+        for (slot, label, field) in given {
+            let look = self.context.append_basic_block(within, "look");
+            let taken = self.context.append_basic_block(within, "taken");
+            // One of the six types is a look at the tag.
+            match crate::entry::Entries::kinds(label, &self.types) {
+                Some(kinds) => {
+                    let mut is = self.context.bool_type().const_zero();
+                    for kind in kinds {
+                        let has = self.has_tag(*slot, kind.tag())?;
+                        is = self
+                            .builder
+                            .build_or(is, has, "istaken")
+                            .map_err(|e| e.to_string())?;
+                    }
+                    self.builder
+                        .build_conditional_branch(is, taken, look)
+                        .map_err(|e| e.to_string())?;
+                }
+                None => {
+                    self.builder
+                        .build_unconditional_branch(look)
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+            self.builder.position_at_end(look);
+            let node = self.type_node(label);
+            let handler = self.global_str(class, "handlername")?;
+            let asks = self.global_str(&crate::entry::asks(class, field, label), "asks")?;
+            let takes = self
+                .builder
+                .build_call(
+                    self.fn_handler_takes,
+                    &[
+                        out.into(),
+                        (*slot).into(),
+                        node.into(),
+                        handler.into(),
+                        asks.into(),
+                    ],
+                    "takes",
+                )
+                .map_err(|e| e.to_string())?
+                .try_as_basic_value()
+                .left()
+                .expect("code_handler_takes returns i32")
+                .into_int_value();
+            let takes = self
+                .builder
+                .build_int_compare(IntPredicate::NE, takes, self.i32_ty.const_zero(), "takes")
+                .map_err(|e| e.to_string())?;
+            self.builder
+                .build_conditional_branch(takes, taken, done)
+                .map_err(|e| e.to_string())?;
+            refused.push(look);
+            self.builder.position_at_end(taken);
+        }
+        let answered = self
+            .builder
+            .build_call(function, args, "")
+            .map_err(|e| e.to_string())?
+            .try_as_basic_value()
+            .left()
+            .expect("a direct entry answers i32")
+            .into_int_value();
+        let from = self.builder.get_insert_block().expect("in a block");
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        let phi = self
+            .builder
+            .build_phi(self.i32_ty, "answered")
+            .map_err(|e| e.to_string())?;
+        phi.add_incoming(&[(&answered, from)]);
+        for block in refused {
+            phi.add_incoming(&[(&self.i32_ty.const_zero(), block)]);
+        }
+        Ok(phi.as_basic_value().into_int_value())
     }
 
     /// `return <particle>` — check, store, and branch to the frame's exit.
@@ -3728,8 +3865,8 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// loop's fast version — `None` anywhere else, and the check makes its
     /// own slow path as it always did.
     ///
-    /// Each check gets a block of its own on the way there, which clears the
-    /// temporaries alive at that check. The shared block is generated after
+    /// Checks with the same temporaries alive share a block on the way there,
+    /// which clears them. The shared block is generated after
     /// the whole statement, when its temporaries have been cleared and
     /// forgotten, or marked as holding nothing (an object literal's scratch
     /// once the template has taken it); a check that fails halfway through
@@ -3745,16 +3882,25 @@ impl<'a, 'm> Gen<'a, 'm> {
                 .block
                 .get_or_insert_with(|| self.context.append_basic_block(function, "bail"))
         };
+        let alive: Vec<(PointerValue<'a>, u64)> = self.temps[self.fast_temps_mark..]
+            .iter()
+            .filter(|(_, _, plain)| !plain)
+            .map(|(buf, count, _)| (*buf, *count))
+            .collect();
+        if alive.is_empty() {
+            return Some(shared);
+        }
+        if let Some((block, from, to)) = &self.way_out {
+            if *block == shared && *from == alive {
+                return Some(*to);
+            }
+        }
         let here = self.builder.get_insert_block()?;
         let landing = self.context.append_basic_block(function, "bailhere");
         self.builder.position_at_end(landing);
-        for i in self.fast_temps_mark..self.temps.len() {
-            let (buf, count, plain) = self.temps[i];
-            if plain {
-                continue;
-            }
-            for j in 0..count {
-                let slot = self.slot_at(buf, j, "temp").ok()?;
+        for (buf, count) in &alive {
+            for j in 0..*count {
+                let slot = self.slot_at(*buf, j, "temp").ok()?;
                 self.builder
                     .build_call(self.fn_clear, &[slot.into()], "")
                     .ok()?;
@@ -3762,6 +3908,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         }
         self.builder.build_unconditional_branch(shared).ok()?;
         self.builder.position_at_end(here);
+        self.way_out = Some((shared, alive, landing));
         Some(landing)
     }
 
@@ -4709,14 +4856,26 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
             args.push(slot.into());
         }
-        let answered = self
-            .builder
-            .build_call(function, &args, "")
-            .map_err(|e| e.to_string())?
-            .try_as_basic_value()
-            .left()
-            .expect("a direct entry answers i32")
-            .into_int_value();
+        // What this emit is not sure to give of what the handler asks.
+        let sure = self.entries.given.get(&(particle as *const Expr as usize));
+        let unsure: Vec<(usize, Label)> = self
+            .entries
+            .asked
+            .get(class)
+            .into_iter()
+            .flatten()
+            .filter(|(at, _)| !sure.is_some_and(|sure| sure.contains(at)))
+            .cloned()
+            .collect();
+        let given: Vec<(PointerValue<'a>, Label, String)> = unsure
+            .into_iter()
+            .map(|(at, label)| {
+                let buf = args_buf.expect("a buffer when there are fields");
+                let slot = self.slot_at(buf, at as u64, "emitarg")?;
+                Ok((slot, label, params[at].clone()))
+            })
+            .collect::<Result<_, String>>()?;
+        let answered = self.call_taken(class, function, &args, temp, &given)?;
         if let Some(buf) = args_buf {
             self.settle_temp(buf, params.len() as u64)?;
         }
@@ -6112,8 +6271,10 @@ impl<'a, 'm> Gen<'a, 'm> {
                     _ => self.never_fails(rhs),
                 };
                 let lhs = self.gen_deferred(lhs, quiet)?;
-                // A divisor that is not finite would not show: 1 / inf is 0.
-                let rhs = self.gen_deferred(rhs, *op != BinOp::Div)?;
+                // A divisor that is not finite would not show, 1 / inf being 0,
+                // unless `written_over` looks at it.
+                let shows = *op != BinOp::Div || self.written(&lhs).is_some();
+                let rhs = self.gen_deferred(rhs, shows)?;
                 self.gen_arith(*op, &[lhs, rhs], deferred)
             }
             Expr::Unary(UnOp::Neg, operand) => {
@@ -6200,15 +6361,24 @@ impl<'a, 'm> Gen<'a, 'm> {
         value
     }
 
-    /// Whether generating `expr` makes no check of its own: arithmetic (but
-    /// `/`) on literals and variables that are plain numbers.
+    /// Whether generating `expr` makes no check that says anything: arithmetic
+    /// (but `/`) on literals and variables that are plain numbers, or that a
+    /// loop's fast version reads as numbers. There a failed check leaves for
+    /// the generic version, which finds the statement's first failure itself.
     fn never_fails(&self, expr: &Expr) -> bool {
         match expr {
             Expr::Number(_) => true,
-            Expr::Ident(name) => self
-                .lookup(name)
-                .and_then(|slot| self.scalar_slots.get(&slot))
-                .is_some_and(|kind| *kind == crate::kinds::Kind::Number),
+            Expr::Ident(name) => {
+                self.lookup(name)
+                    .and_then(|slot| self.scalar_slots.get(&slot))
+                    .is_some_and(|kind| *kind == crate::kinds::Kind::Number)
+                    || (self.bail.is_some()
+                        && self.hot()
+                        && self
+                            .layouts
+                            .numbers
+                            .contains(&(expr as *const Expr as usize)))
+            }
             Expr::Binary(lhs, BinOp::Add | BinOp::Sub | BinOp::Mul, rhs) => {
                 self.never_fails(lhs) && self.never_fails(rhs)
             }
@@ -6236,6 +6406,55 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
         }
         Ok(Val::Num(value))
+    }
+
+    /// The number `value` is written as, where dividing it takes one check
+    /// (`written_over`): in a loop's fast version.
+    fn written(&self, value: &Val<'a>) -> Option<f64> {
+        match value {
+            Val::Num(n) if self.bail.is_some() => n.get_constant().map(|(n, _)| n),
+            _ => None,
+        }
+    }
+
+    /// `n / divisor` in a loop's fast version. That the divisor is not zero,
+    /// that it is finite and that the result is are one comparison: its size
+    /// is between `|n|` times the smallest normal number and the largest one.
+    /// Outside that the generic version answers, which looks at each.
+    fn written_over(&mut self, n: f64, divisor: FloatValue<'a>) -> Result<Val<'a>, String> {
+        let b = self.builder;
+        // Without its sign, a double orders as its bits do.
+        let bits = |n: f64| n.to_bits() << 1;
+        let least = bits(n.abs().max(1.0) * f64::MIN_POSITIVE);
+        let word = |n: u64| self.i64_ty.const_int(n, false);
+        let size = b
+            .build_bitcast(divisor, self.i64_ty, "divisorbits")
+            .map_err(|e| e.to_string())?
+            .into_int_value();
+        let size = b
+            .build_left_shift(size, word(1), "divisorsize")
+            .map_err(|e| e.to_string())?;
+        let above = b
+            .build_int_sub(size, word(least), "aboveleast")
+            .map_err(|e| e.to_string())?;
+        let fine = b
+            .build_int_compare(
+                IntPredicate::ULT,
+                above,
+                word(bits(f64::INFINITY) - least),
+                "divides",
+            )
+            .map_err(|e| e.to_string())?;
+        let bail = self.bail().ok_or("a fast version without a way out")?;
+        let fast = self
+            .context
+            .append_basic_block(self.current_function(), "divided");
+        b.build_conditional_branch(fine, fast, bail)
+            .map_err(|e| e.to_string())?;
+        b.position_at_end(fast);
+        b.build_float_div(self.f64_ty.const_float(n), divisor, "div")
+            .map(Val::Num)
+            .map_err(|e| e.to_string())
     }
 
     /// Whether `operand` is a number, or is read as one in a loop's fast
@@ -7969,6 +8188,11 @@ impl<'a, 'm> Gen<'a, 'm> {
             // `code_div` refuses a zero divisor (`-0` included); a divisor
             // only known when the program runs is left to it.
             let divisor = self.number_of(operands[1])?;
+            if let Some(n) = self.written(&operands[0]) {
+                if !divisor.is_const() {
+                    return self.written_over(n, divisor);
+                }
+            }
             let nonzero = self
                 .builder
                 .build_float_compare(
@@ -8446,10 +8670,13 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
         }
         let text = |gen: &mut Self, t: &str| -> inkwell::values::BasicValueEnum<'a> {
-            gen.builder
-                .build_global_string_ptr(t, "typetext")
-                .map(|g| g.as_pointer_value().into())
-                .expect("a global string")
+            let key = format!("text {t}");
+            if let Some(known) = gen.type_parts.get(&key) {
+                return (*known).into();
+            }
+            let made = gen.global_str(t, "typetext").expect("a global string");
+            gen.type_parts.insert(key, made);
+            made.into()
         };
         let (op, count, children, names, text_value, number) = match label {
             Label::Named(name) => match name.as_str() {
@@ -8495,9 +8722,20 @@ impl<'a, 'm> Gen<'a, 'm> {
                 (op, nodes.len() as u64, table, names, null.into(), 0.0)
             }
         };
+        let key = format!(
+            "node {op} {count} {} {} {} {}",
+            slot_key(children),
+            slot_key(names),
+            slot_key(text_value.into_pointer_value()),
+            number.to_bits()
+        );
+        if let Some(known) = self.type_parts.get(&key) {
+            return *known;
+        }
         let global = self.module.add_global(node_ty, None, "typenode");
         global.set_constant(true);
         global.set_linkage(inkwell::module::Linkage::Private);
+        self.type_parts.insert(key, global.as_pointer_value());
         global.set_initializer(&node_ty.const_named_struct(&[
             self.i32_ty.const_int(op, false).into(),
             self.i32_ty.const_int(count, false).into(),
@@ -8511,8 +8749,14 @@ impl<'a, 'm> Gen<'a, 'm> {
 
     /// A constant array of these pointers, and where it is.
     fn pointer_table(&mut self, pointers: &[PointerValue<'a>]) -> PointerValue<'a> {
+        let of: Vec<usize> = pointers.iter().map(|p| slot_key(*p)).collect();
+        let key = format!("table {of:?}");
+        if let Some(known) = self.type_parts.get(&key) {
+            return *known;
+        }
         let ty = self.i8_ptr_ty.array_type(pointers.len() as u32);
         let global = self.module.add_global(ty, None, "typetable");
+        self.type_parts.insert(key, global.as_pointer_value());
         global.set_constant(true);
         global.set_linkage(inkwell::module::Linkage::Private);
         global.set_initializer(&self.i8_ptr_ty.const_array(pointers));

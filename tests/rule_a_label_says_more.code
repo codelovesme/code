@@ -1,0 +1,33 @@
+| A name that will hold more says so where it starts, with a label.
+x ∈ Number ∪ String = 12
+x = "text"
+assert x = "text"
+
+s ∈ Particle = Circle { r = 1 }
+s = Square { side = 2 }
+assert s is Square
+
+| An object written by hand is an Object, whatever its fields are.
+o = { x = 1, y = 2 }
+o = { name = "ada" }
+assert o = { name = "ada" }
+
+| Nor does a class written by hand say more than that the field is a String.
+h = { _class = "Circle" }
+h._class = "Other"
+assert h is Other
+
+| What can give several types has all of them from the start.
+MayDraw { who } =>
+    if who = "ada", return Allowed
+    return Refused
+
+emit MayDraw { who = "bo" } to this get r
+assert r is Refused
+emit MayDraw { who = "ada" } to this get allowed
+assert allowed is Allowed
+
+| null decides nothing: the first real value does.
+late = null
+late = Circle { r = 1 }
+assert late is Circle

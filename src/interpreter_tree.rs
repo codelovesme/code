@@ -176,12 +176,15 @@ pub(super) enum Stmt {
         particle: Expr,
         target: EmitTarget,
         result: Option<EmitResult>,
+        certain: bool,
     },
     Break,
     Continue,
     HandlerDef {
         class_name: String,
         fields: Vec<Field>,
+        /// `Entries::asked` of this handler.
+        asked: Rc<Vec<(usize, ast::Label)>>,
         body: Block,
     },
     Return {
@@ -230,6 +233,7 @@ struct Resolver {
     scalar: HashMap<String, crate::kinds::Kind>,
     numbers: HashMap<usize, usize>,
     inferred: crate::infer::Layouts,
+    entries: crate::entry::Entries,
     /// The file being resolved.
     source: Option<Rc<Source>>,
 }
@@ -488,6 +492,8 @@ impl Resolver {
                             .cloned()
                             .unwrap_or_default(),
                     );
+                    let asked = self.entries.asked.get(class_name);
+                    let asked = asked.cloned().unwrap_or_default();
                     let (mut body, fields, _) = self.block(body, fields, None);
                     body.layout.numbers = Rc::new(std::mem::replace(&mut self.numbers, numbers));
                     self.scalar = scalar;
@@ -497,6 +503,7 @@ impl Resolver {
                     Stmt::HandlerDef {
                         class_name: class_name.clone(),
                         fields,
+                        asked: Rc::new(asked),
                         body,
                     }
                 }
@@ -561,6 +568,10 @@ impl Resolver {
                     result,
                     ..
                 } => {
+                    // Nothing is looked at on the way into a handler that is
+                    // sure to be given what it asks (`entry.rs`).
+                    let certain =
+                        matches!(target, ast::EmitTarget::This) && self.entries.certain(particle);
                     let particle = self.expr(particle);
                     let target = match target {
                         ast::EmitTarget::Core => EmitTarget::Core,
@@ -576,6 +587,7 @@ impl Resolver {
                         particle,
                         target,
                         result,
+                        certain,
                     }
                 }
                 ast::Stmt::Return { value, .. } => Stmt::Return {
@@ -613,6 +625,7 @@ pub(super) fn resolve(program: &ast::Program) -> Tree {
         scalar,
         numbers: HashMap::new(),
         inferred: crate::infer::field_layouts(program),
+        entries: crate::entry::Entries::of(program),
         source: program.origin.as_ref().map(|o| Rc::new(Source::new(o))),
     };
     let statements = r.stmts(&program.statements);

@@ -1,0 +1,9 @@
+| What `code check` only warns of runs as written: a class nobody has is one
+| that nothing is, and a field that is never there reads as null.
+Divide { a, b } =>
+    return Quotient { value = a / b }
+
+emit Divide { a = 1, b = 2 } to this get r
+assert not (r is Quotiant)
+assert r.valeu = null
+assert r.value = 0.5

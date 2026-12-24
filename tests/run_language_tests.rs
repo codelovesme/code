@@ -12,7 +12,8 @@
 //! otherwise silent — there is no bindings dump anymore, so a module's
 //! `Print` writes straight to stdout and there is nothing to compare across
 //! backends; a fixture that prints simply prints, in both modes.
-//! For a `fail_foo.code`: both modes must produce an error — for the
+//! For a `fail_rule_*` or a `fail_type_closed_*`: the check refuses it, whichever
+//! way it is started. For any other `fail_foo.code`: both modes must produce an error — for the
 //! interpreter that's the `code run` subprocess exiting non-zero (the
 //! interpret check runs the real binary in a child process, because a
 //! linked module's fatal error takes the *host* process down with it —
@@ -38,6 +39,7 @@
 //! (`scripts/test-changed.sh` sets it). Unset, everything runs, as on CI.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -50,7 +52,9 @@ mod modules;
 #[test]
 fn code_fixtures_run_as_expected() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
-    let tmp_dir = std::env::temp_dir().join("code-compiler-tests");
+    // This run's own: two at once, from two checkouts or one, would build
+    // over each other's programs.
+    let tmp_dir = std::env::temp_dir().join(format!("code-compiler-tests-{}", std::process::id()));
     fs::create_dir_all(&tmp_dir).expect("create temp dir for compiled fixtures");
 
     let mut fixtures: Vec<(String, PathBuf, Expect)> = Vec::new();
@@ -141,6 +145,10 @@ fn code_fixtures_run_as_expected() {
                 scope.spawn(move || {
                     let mut mine = Vec::new();
                     for (name, path, expect) in batch {
+                        if refused_by_the_check(name) {
+                            check_refused(name, path, tmp_dir, &mut mine);
+                            continue;
+                        }
                         // Both modes take the fixture's *path*, not its text:
                         // `link` resolves relative to the linking file, so
                         // `tests/modules/*.code` is only reachable from a
@@ -179,6 +187,8 @@ fn code_fixtures_run_as_expected() {
     }
 
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    // Left behind by a run that failed, for whoever looks into it.
+    let _ = fs::remove_dir_all(tmp_dir);
 }
 
 /// Modules with no build for this system: the terminal ones are written
@@ -325,10 +335,17 @@ fn build_native_dynamic_test_modules(tests_dir: &Path, wants: &dyn Fn(&str) -> b
         // for itself and takes them from the shared target directory, and a
         // move would pull the file out from under it whenever the two suites
         // overlap.
-        fs::copy(&built, &dest).unwrap_or_else(|e| {
-            panic!("cannot copy {} to {}: {e}", built.display(), dest.display())
-        });
+        in_place(&dest, |fresh| fs::copy(&built, fresh));
     }
+}
+
+/// Puts a freshly made file at `dest` whole: made beside it and moved there,
+/// so that another run of this suite reading it sees the old one or the new
+/// one and never half of it.
+fn in_place<T, E: std::fmt::Display>(dest: &Path, make: impl FnOnce(&Path) -> Result<T, E>) {
+    let fresh = dest.with_extension(format!("{}.new", std::process::id()));
+    make(&fresh).unwrap_or_else(|e| panic!("cannot make {}: {e}", dest.display()));
+    fs::rename(&fresh, dest).unwrap_or_else(|e| panic!("cannot place {}: {e}", dest.display()));
 }
 
 /// Builds the modules written in `code` that the `runtime_link_keeps_*`
@@ -343,8 +360,9 @@ fn build_code_test_guests(tests_dir: &Path) {
     for stem in guests {
         let source = modules_dir.join(format!("{stem}.code"));
         let dest = modules_dir.join(format!("{stem}.so"));
-        code::compile_file(&source, code::BuildTarget::Shared, &dest, false)
-            .unwrap_or_else(|e| panic!("build {stem}.code as a shared module: {e}"));
+        in_place(&dest, |fresh| {
+            code::compile_file(&source, code::BuildTarget::Shared, fresh, false)
+        });
     }
 }
 
@@ -370,13 +388,41 @@ fn build_native_static_test_modules(tests_dir: &Path, wants: &dyn Fn(&str) -> bo
         // keeps a second copy of `runtime.c` out of the archive.
         let built = modules::build_a(stem);
         let archive = modules_dir.join(format!("{stem}.a"));
-        fs::copy(&built, &archive).unwrap_or_else(|e| {
-            panic!(
-                "cannot copy {} to {}: {e}",
-                built.display(),
-                archive.display()
-            )
-        });
+        in_place(&archive, |fresh| fs::copy(&built, fresh));
+    }
+}
+
+/// Whether a fixture is about what `code check` proves, which `code run` and
+/// `code build` ask first. The others are run with `--no-check`.
+fn refused_by_the_check(name: &str) -> bool {
+    name.starts_with("fail_rule_") || name.starts_with("fail_type_closed_")
+}
+
+/// Every way to start the program refuses it, in the same words.
+fn check_refused(name: &str, path: &Path, tmp_dir: &Path, failures: &mut Vec<String>) {
+    let out = tmp_dir.join(name.trim_end_matches(".code"));
+    let out = out.to_str().expect("a plain temporary path");
+    let ways: [&[&str]; 4] = [
+        &["run", "--interpret"],
+        &["run"],
+        &["build", "-o", out],
+        &["build", "--target", "wasm", "-o", out],
+    ];
+    let mut said = Vec::new();
+    for way in ways {
+        let output = Command::new(env!("CARGO_BIN_EXE_code"))
+            .args(way)
+            .arg(path)
+            .output()
+            .unwrap_or_else(|e| panic!("{name}: code {way:?}: {e}"));
+        let words = String::from_utf8_lossy(&output.stderr).into_owned();
+        if output.status.code() != Some(1) || !words.starts_with("error: ") {
+            failures.push(format!("{name}: {way:?}: not refused: {words}"));
+        }
+        said.push(words);
+    }
+    if said.iter().any(|words| *words != said[0]) {
+        failures.push(format!("{name}: refused in different words: {said:?}"));
     }
 }
 
@@ -466,13 +512,27 @@ fn check_compile(
             // instead of happening to still look right — which is how
             // `code_copy` reading a part of the value it was replacing
             // (`o = o.inner`, ticket 120) shows up. Ignored off glibc.
-            let output = Command::new(&exe_path)
+            let mut command = Command::new(&exe_path);
+            command
                 .env("CODE_CHECK_LEAKS", "1")
                 .env("MALLOC_PERTURB_", "165")
                 .env("MALLOC_CHECK_", "3")
-                .env("GLIBC_TUNABLES", "glibc.malloc.tcache_count=0")
-                .output()
-                .unwrap_or_else(|e| panic!("{name}: run compiled binary: {e}"));
+                .env("GLIBC_TUNABLES", "glibc.malloc.tcache_count=0");
+            // "Text file busy" is not about this program: a child another
+            // fixture's thread is starting holds the file it was linked
+            // into, still open for writing, between its fork and its exec.
+            let mut tries = 0;
+            let output = loop {
+                match command.output() {
+                    Err(e) if e.kind() == ErrorKind::ExecutableFileBusy && tries < 200 => {
+                        tries += 1;
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    ran => {
+                        break ran.unwrap_or_else(|e| panic!("{name}: run compiled binary: {e}"))
+                    }
+                }
+            };
 
             if output.status.code().is_none() {
                 failures.push(format!(

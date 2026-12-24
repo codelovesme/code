@@ -1,14 +1,13 @@
-| A declaration may carry a kind. Runtime values stay dynamic, but `code check`
-| validates the annotation whenever the assigned value is statically knowable.
-| The annotation is still optional, so it is only a contract where written.
+| A name may carry a label: what it may hold. The label is optional, and held
+| to where it is written.
 port ∈ Number = 8080
 assert port = 8080
 assert port ∈ Number
 
-| Wrong at runtime, because annotations do not coerce values. `code check`
-| reports this mismatch.
-mislabelled ∈ Number = "8080"
-assert mislabelled ∈ String
+| Of several types, where the first value alone would say one.
+address ∈ Number ∪ String = "8080"
+address = 8080
+assert address ∈ Number
 
 | Object fields take one too, and mean exactly what they mean without it.
 request = { url ∈ String = "https://example.com", retries ∈ Number = 3 }

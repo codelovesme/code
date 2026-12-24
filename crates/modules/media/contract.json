@@ -4,9 +4,9 @@
     {
       "name": "Record",
       "fields": [
-        {"wire_name": "until_silence_ms", "type": "Number"},
-        {"wire_name": "max_ms", "type": "Number"},
-        {"wire_name": "level_every_ms", "type": "Number"}
+        {"wire_name": "until_silence_ms", "type": "Number ∪ Null"},
+        {"wire_name": "max_ms", "type": "Number ∪ Null"},
+        {"wire_name": "level_every_ms", "type": "Number ∪ Null"}
       ],
       "result_class": "RecordResult",
       "result_fields": [
@@ -40,8 +40,8 @@
     {
       "name": "StartCamera",
       "fields": [
-        {"wire_name": "camera_id", "type": "String"},
-        {"wire_name": "facing", "type": "String"}
+        {"wire_name": "camera_id", "type": "String ∪ Null"},
+        {"wire_name": "facing", "type": "String ∪ Null"}
       ],
       "result_class": "StartCameraResult",
       "result_fields": [
@@ -51,8 +51,8 @@
     {
       "name": "SwitchCamera",
       "fields": [
-        {"wire_name": "camera_id", "type": "String"},
-        {"wire_name": "facing", "type": "String"}
+        {"wire_name": "camera_id", "type": "String ∪ Null"},
+        {"wire_name": "facing", "type": "String ∪ Null"}
       ],
       "result_class": "SwitchCameraResult",
       "result_fields": [
@@ -73,9 +73,9 @@
     {
       "name": "TakePhoto",
       "fields": [
-        {"wire_name": "max_side", "type": "Number"},
-        {"wire_name": "quality", "type": "Number"},
-        {"wire_name": "orientation", "type": "String"}
+        {"wire_name": "max_side", "type": "Number ∪ Null"},
+        {"wire_name": "quality", "type": "Number ∪ Null"},
+        {"wire_name": "orientation", "type": "String ∪ Null"}
       ],
       "result_class": "TakePhotoResult",
       "result_fields": [
@@ -86,7 +86,7 @@
       "name": "Play",
       "fields": [
         {"wire_name": "audio_base64", "type": "String"},
-        {"wire_name": "format", "type": "String"}
+        {"wire_name": "format", "type": "String ∪ Null"}
       ],
       "result_class": "PlayResult",
       "result_fields": [
@@ -96,9 +96,9 @@
     {
       "name": "Locate",
       "fields": [
-        {"wire_name": "precise", "type": "Boolean"},
-        {"wire_name": "timeout_ms", "type": "Number"},
-        {"wire_name": "max_age_ms", "type": "Number"}
+        {"wire_name": "precise", "type": "Boolean ∪ Null"},
+        {"wire_name": "timeout_ms", "type": "Number ∪ Null"},
+        {"wire_name": "max_age_ms", "type": "Number ∪ Null"}
       ],
       "result_class": "LocateResult",
       "result_fields": [
@@ -109,9 +109,9 @@
       "name": "Shrink",
       "fields": [
         {"wire_name": "image_base64", "type": "String"},
-        {"wire_name": "content_type", "type": "String"},
-        {"wire_name": "max_side", "type": "Number"},
-        {"wire_name": "quality", "type": "Number"},
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "max_side", "type": "Number ∪ Null"},
+        {"wire_name": "quality", "type": "Number ∪ Null"},
         {"wire_name": "ref", "type": "Any"}
       ],
       "result_class": "ShrinkResult",
