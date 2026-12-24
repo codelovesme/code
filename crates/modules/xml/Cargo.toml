@@ -14,4 +14,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 code-native = { path = "../../code-native" }
-quick-xml = "0.37"
+quick-xml = "0.41"

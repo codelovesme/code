@@ -13,6 +13,7 @@
 //! Stateless (`code_abi.h` item 12).
 
 use code_native::*;
+use quick_xml::escape::unescape;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 
@@ -73,10 +74,17 @@ fn read_tree(text: &str) -> Result<Element, String> {
     let mut open: Vec<Element> = Vec::new();
     let mut root: Option<Element> = None;
     let at = |reader: &Reader<&[u8]>| reader.buffer_position();
+    // The reader hands `a &lt; b` over as a text, an entity and a text. They
+    // are one text: whether it is only white space is asked of all of it.
+    let mut text = String::new();
     loop {
         let event = reader
             .read_event()
             .map_err(|e| format!("not well-formed XML at byte {}: {e}", at(&reader)))?;
+        if !matches!(event, Event::Text(_) | Event::GeneralRef(_)) {
+            add_text(&mut open, &text, at(&reader))?;
+            text.clear();
+        }
         match event {
             Event::Start(start) => open.push(element(&start)?),
             Event::Empty(start) => {
@@ -90,10 +98,13 @@ fn read_tree(text: &str) -> Result<Element, String> {
                 place(&mut open, &mut root, done, at(&reader))?;
             }
             Event::Text(bytes) => {
-                let decoded = bytes
-                    .unescape()
+                text.push_str(&String::from_utf8_lossy(&bytes));
+            }
+            Event::GeneralRef(name) => {
+                let entity = format!("&{};", String::from_utf8_lossy(&name));
+                let decoded = unescape(&entity)
                     .map_err(|e| format!("a bad entity at byte {}: {e}", at(&reader)))?;
-                add_text(&mut open, &decoded, at(&reader))?;
+                text.push_str(&decoded);
             }
             Event::CData(bytes) => {
                 let decoded = String::from_utf8_lossy(&bytes).into_owned();
@@ -116,8 +127,7 @@ fn element(start: &BytesStart) -> Result<Element, String> {
     for attr in start.attributes() {
         let attr = attr.map_err(|e| format!("a bad attribute in <{tag}>: {e}"))?;
         let name = String::from_utf8_lossy(attr.key.as_ref()).into_owned();
-        let value = attr
-            .unescape_value()
+        let value = unescape(&String::from_utf8_lossy(&attr.value))
             .map_err(|e| format!("a bad entity in <{tag}> {name}: {e}"))?
             .into_owned();
         attrs.push((name, value));
