@@ -17,7 +17,7 @@ async function waitFor(test, label) {
   throw Error(label);
 }
 try {
-  for (const file of ['index.html', 'learn.html', 'playground.html', 'docs.html', 'compare.html', 'modules.html', 'catalog.html', 'execution.html', 'memory.html', 'learn/quick-start.html', 'learn/first-program.html', 'learn/values.html', 'learn/messages.html', 'learn/small-program.html', 'learn/use-a-module.html', 'learn/errors.html', 'learn/tests.html', 'learn/service.html', 'learn/trace.html']) {
+  for (const file of ['index.html', 'learn.html', 'playground.html', 'docs.html', 'compare.html', 'showcase.html', 'modules.html', 'catalog.html', 'execution.html', 'memory.html', 'learn/quick-start.html', 'learn/first-program.html', 'learn/values.html', 'learn/messages.html', 'learn/small-program.html', 'learn/use-a-module.html', 'learn/errors.html', 'learn/tests.html', 'learn/service.html', 'learn/trace.html']) {
     await page.goto(url(file), { waitUntil: 'networkidle' });
     assert.equal(await page.locator('.site-nav a').count(), 5, file);
     for (const label of ['Learn', 'Playground', 'Docs', 'Comparison']) {
