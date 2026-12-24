@@ -68,6 +68,23 @@ fn a_labelled_variable_is_checked_at_every_assignment() {
 }
 
 #[test]
+fn a_union_and_a_set_of_values_are_held_to() {
+    let id = "type Id = Number ∪ String\nid ∈ Id = 7\nid = \"seven\"\n";
+    assert_eq!(said(id), []);
+    one(&format!("{id}id = true\n"), 4, "'id' expects Id");
+    one(&format!("{id}id = [1, 2]\n"), 4, "'id' expects Id");
+    let color = "type Color = \"red\" ∪ \"green\"\nc ∈ Color = \"red\"\nc = \"green\"\n";
+    assert_eq!(said(color), []);
+    one(&format!("{color}c = \"purple\"\n"), 4, "\"purple\"");
+    one(&format!("{color}c = 5\n"), 4, "'c' expects Color");
+    one(
+        &format!("{POINT}p = {{ name = \"ada\" }}\n"),
+        3,
+        "'p.name' is not in its label",
+    );
+}
+
+#[test]
 fn a_part_is_checked_against_its_own_label() {
     one(
         &format!("{POINT}p.y = \"two\"\n"),
