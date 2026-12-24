@@ -206,6 +206,10 @@ def main() -> None:
         # only console, so neither form belongs in this fixture gallery.
         if re.search(r"^\s*link\s", source, re.MULTILINE):
             continue
+        # A program on a page has no file: one that expects its own name in
+        # an error's place does not belong there either.
+        if path.name in source:
+            continue
         examples.append(
             {
                 "name": name,

@@ -309,3 +309,11 @@ jobs:
       - name: The npm package's smoke test
         working-directory: crates/code-wasm/npm
         run: node smoke-test.mjs
+      # Every example the playground shows, in this engine: a new fixture that
+      # cannot run on a page kept the site from deploying for a day.
+      - name: The playground's examples
+        run: |
+          mkdir -p dist/pkg
+          cp crates/code-wasm/npm/dist/* dist/pkg/
+          python3 site/build.py . dist
+          node site/check_examples.mjs dist
