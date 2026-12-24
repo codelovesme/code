@@ -34,6 +34,12 @@ shared-module = []
 # (`--features code-native/static-module`, as
 # `scripts/build-module-static.sh` does, ticket 141).
 static-module = []
+# A browser module that uses Rust's standard library. A browser module is
+# `no_std` by default, which keeps it small (about 25 KB against 245 KB), and
+# this crate then brings the panic handler every archive needs. The standard
+# library has one of its own, so a module that cannot do without it says so
+# here. The heap stays the runtime's either way. Nothing changes off wasm32.
+wasm-std = []
 
 [build-dependencies]
 cc = "1"
