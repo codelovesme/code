@@ -43,6 +43,8 @@ const CASES: &[(&str, &str)] = &[
     ("div_zero", "n = 0\nx = 1 / n\n"),
     ("compare_lt", "x = 1 < \"a\"\n"),
     ("compare_ge", "x = \"a\" ≥ 1\n"),
+    ("compare_texts_lt", "x = \"a\" < \"b\"\n"),
+    ("compare_texts_ge", "a = \"a\"\nx = a ≥ a\n"),
     ("negate", "x = 0 - 1\ny = -\"a\"\n"),
     ("not", "x = not 1\n"),
     ("and", "x = true and 1\n"),

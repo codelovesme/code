@@ -231,6 +231,7 @@
   /* tokens */
   .tok-c { color: var(--muted-2); font-style: italic; }
   .tok-s { color: var(--green); }
+  .tok-e { font-weight: 600; }
   .tok-n { color: var(--teal); }
   .tok-k { color: var(--violet); font-weight: 600; }
   .tok-b { color: var(--amber); }

@@ -24,6 +24,7 @@
 //! - `Contains` / `StartsWith` / `EndsWith` / `IndexOf` — literal search, optional ASCII folding
 //! - `Replace` — literal non-overlapping replacement
 //! - `Slice` — scalar-indexed, clamped range
+//! - `Compare` — which of two texts comes first
 //! - `Pad` — bounded scalar-width padding
 //!
 //! See README.md for fields, defaults and exact separator/index contracts.
@@ -126,6 +127,7 @@ mod handlers {
                 "Length" => length(out, particle),
                 "Characters" => characters(out, particle),
                 "Contains" | "StartsWith" | "EndsWith" | "IndexOf" => search(out, particle, class),
+                "Compare" => compare(out, particle),
                 "Replace" => replace(out, particle),
                 "Slice" => slice(out, particle),
                 "Pad" => pad(out, particle),
@@ -291,12 +293,7 @@ mod handlers {
     fn search(out: &mut CodeValue, particle: &CodeValue, class: &str) -> Result<(), String> {
         let value = require_string(particle, class)?;
         let needle = string_field(particle, class, "search")?;
-        let ignore_case = match find_field(particle, "ignore_case") {
-            None => false,
-            Some(v) => read_bool(v)
-                .ok_or_else(|| format!("{class} requires a boolean 'ignore_case' field"))?,
-        };
-        let (value, needle) = if ignore_case {
+        let (value, needle) = if ignores_case(particle, class)? {
             (Cow::Owned(fold(value)), Cow::Owned(fold(needle)))
         } else {
             (Cow::Borrowed(value), Cow::Borrowed(needle))
@@ -320,6 +317,30 @@ mod handlers {
             }
         }
         Ok(())
+    }
+
+    /// Which of two texts comes first, by Unicode scalar: the order `Sort` of
+    /// `arrays` puts texts in.
+    fn compare(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
+        let value = require_string(particle, "Compare")?;
+        let other = string_field(particle, "Compare", "other")?;
+        let order = if ignores_case(particle, "Compare")? {
+            fold(value).cmp(&fold(other))
+        } else {
+            value.cmp(other)
+        };
+        make_result(out, c"CompareResult", |slot| {
+            number(slot, f64::from(order as i8))
+        });
+        Ok(())
+    }
+
+    fn ignores_case(particle: &CodeValue, class: &str) -> Result<bool, String> {
+        match find_field(particle, "ignore_case") {
+            None => Ok(false),
+            Some(v) => read_bool(v)
+                .ok_or_else(|| format!("{class} requires a boolean 'ignore_case' field")),
+        }
     }
 
     /// One character for one character, each to its lower case (the first

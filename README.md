@@ -323,7 +323,10 @@ output modes, so neither accepts what the other rejects.
 ### Strings and interpolation
 
 `$name` inside a double-quoted string splices that variable in. Escapes are
-`\n`, `\t`, `\"`, `\\`, and `\$` for a literal dollar sign.
+`\n`, `\t`, `\r`, `\"`, `\\`, `\$` for a literal dollar sign, and `\u{…}` for any
+character by its code point, in one to six hex digits: `"\u{e9}"` is `"é"`, and
+`"\u{200b}"` is a space of no width that a reader can see is there. Only
+`\u{0}` is refused, since a text ends at its first zero.
 
 ```
 who = "ada"
@@ -760,6 +763,17 @@ i = 0
 loop
     i = i + 1
     if i = 5, break
+```
+
+To count from one number to another, ask `arrays` for the list and loop over
+that. There is no counter to keep, so there is none that `continue` can skip:
+
+```
+link "arrays"
+
+emit Range { until = 5 } to arrays get turns
+loop i over turns.value              | 0, 1, 2, 3, 4
+    if i = 2, continue
 ```
 
 **Accumulating** — there is no form for it, and that is the point. A loop's

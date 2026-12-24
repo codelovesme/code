@@ -573,7 +573,9 @@ assert where.value = false
 | The only loop form there is. What survives it is an ordinary binding
 | declared before it — a loop has no accumulator clause of its own.
 | A block is the indented run under its header, `{ }` means an object, and
-| `name = value` both assigns and declares; there is no `let`.
+| `name = value` both assigns and declares; there is no `let`. To count from
+| one number to another, loop over the list `Range` of the `arrays` module
+| makes.
 best = 0
 loop score over scores
     if score > best

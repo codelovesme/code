@@ -20,3 +20,13 @@ fn length_metadata_dispatch_agrees_across_backends() {
 fn strings_and_arrays_edge_cases_agree_across_backends() {
     utilities::fixture("arrays", "utility_edges.code");
 }
+
+#[test]
+fn a_range_agrees_across_backends() {
+    utilities::fixture("arrays", "arrays_range.code");
+}
+
+#[test]
+fn comparing_and_sorting_texts_agree_across_backends() {
+    utilities::fixture("arrays", "strings_compare_and_sort.code");
+}
