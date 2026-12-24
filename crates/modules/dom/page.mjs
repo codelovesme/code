@@ -958,9 +958,12 @@
         if (place) place.setAttribute("data-code-over", "");
         held.place = place;
       };
+      // What lies under the pointer, the carried thing itself aside: it is
+      // always on top, and what is inside it may well take the pointer.
       const placeAt = (e) => {
-        const under = typeof doc.elementFromPoint === "function" ? doc.elementFromPoint(e.clientX, e.clientY) : null;
-        return under && el.contains(under) ? wearing(under, "data-place", el) : null;
+        const under = typeof doc.elementsFromPoint === "function" ? doc.elementsFromPoint(e.clientX, e.clientY) : [];
+        const first = under.find((n) => !held.item.contains(n));
+        return first && el.contains(first) ? wearing(first, "data-place", el) : null;
       };
       const end = (back) => {
         const was = held;
@@ -969,7 +972,6 @@
           mark(null);
           el.removeAttribute("data-code-carrying");
           was.item.removeAttribute("data-code-dragging");
-          was.item.style.pointerEvents = "";
           was.item.style.transform = "";
           if (back) {
             was.item.style.transition = "transform .16s ease";
@@ -1025,8 +1027,6 @@
           el.setAttribute("data-code-carrying", "");
           held.item.setAttribute("data-code-dragging", "");
           held.item.style.transition = "";
-          // What lies under it is what is asked for.
-          held.item.style.pointerEvents = "none";
           if (typeof doc.addEventListener === "function") doc.addEventListener("keydown", escape, true);
           try {
             held.item.setPointerCapture(e.pointerId);

@@ -341,7 +341,8 @@ const keys = [];
 doc.addEventListener = (name, fn) => {{ keys.push(fn); }};
 doc.removeEventListener = (name, fn) => {{ keys.splice(keys.indexOf(fn), 1); }};
 let under = null;
-doc.elementFromPoint = () => under;
+// The carried card is always the first thing under the pointer.
+doc.elementsFromPoint = () => [card.children[0], card, under, board].filter(Boolean);
 El.prototype.contains = function (n) {{ while (n && n !== this) n = n.parentNode; return n === this; }};
 dom({{ _class: "Render", into: "body", tree: {{
   tag: "main", on: {{ carry: {{ _class: "Dropped", board: 1 }} }}, children: [
@@ -378,7 +379,7 @@ under = tomorrow;
 board.send("pointerup", {{ target: card, clientX: 300, clientY: 90 }});
 check("a carry did not send its two marks", fired, [{{ _class: "Dropped", board: 1, item: "7", place: "day:1" }}]);
 check("the click a carry's release made was a tap", board.send("click", {{ target: card }}).defaultPrevented, true);
-check("a carry left its marks", [board.hasAttribute("data-code-carrying"), card.hasAttribute("data-code-dragging"), tomorrow.hasAttribute("data-code-over"), card.style.transform, card.style.pointerEvents], [false, false, false, "", ""]);
+check("a carry left its marks", [board.hasAttribute("data-code-carrying"), card.hasAttribute("data-code-dragging"), tomorrow.hasAttribute("data-code-over"), card.style.transform], [false, false, false, ""]);
 check("a carry left a listener on the page", keys.length, 0);
 fired.length = 0;
 press();
