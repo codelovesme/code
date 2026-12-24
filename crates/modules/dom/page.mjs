@@ -973,6 +973,8 @@
         const was = held;
         if (!was) return;
         if (was.carrying) {
+          // The release makes a click, also of a carry given up before it.
+          suppressClick = true;
           mark(null);
           el.removeAttribute("data-code-carrying");
           was.item.removeAttribute("data-code-dragging");
@@ -1043,14 +1045,13 @@
       });
       el.addEventListener("pointercancel", () => end(true));
       el.addEventListener("pointerup", (e) => {
+        // That click comes right after this; a later one is a tap.
+        setTimeout(() => { suppressClick = false; }, 0);
         if (!held || e.pointerId !== held.id) return;
         if (!held.carrying) {
           end(false);
           return;
         }
-        // The release may make a click; it was a carry and not a tap.
-        suppressClick = true;
-        setTimeout(() => { suppressClick = false; }, 0);
         const place = placeAt(e);
         const item = held.item.getAttribute("data-carry");
         end(!place);
