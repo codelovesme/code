@@ -92,16 +92,26 @@ To install the editor extension, see [its README](editor/vscode/README.md).
 
 ### macOS and Windows
 
-macOS (Apple silicon) packages come with some releases. The newest is
-v2.38.0, so name it:
+Packages for macOS (Apple silicon) and Windows (x86_64, ARM64) come with every
+minor release; the small ones after it can be for Linux only. The newest is
+v2.41.1, so name it. On macOS:
 
 ```sh
-curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh && CDLVSM_CODE_VERSION=v2.38.0 ~/.local/bin/cdlvsm install code
+curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh && CDLVSM_CODE_VERSION=v2.41.1 ~/.local/bin/cdlvsm install code
 ```
 
-There is no Windows package yet. The
-[playground](https://codelovesme.github.io/code/playground.html) runs Code in
-any browser.
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.ps1 | iex
+$env:CDLVSM_CODE_VERSION = 'v2.41.1'
+& "$env:LOCALAPPDATA\cdlvsm\bin\cdlvsm.exe" install code
+```
+
+A new terminal then has `cdlvsm-code`. `code run` needs nothing else;
+`code build` links with Visual C++, so it needs the C++ build tools of Visual
+Studio. Every module is there for Windows except `pty` and `tty`, which are
+for Unix terminals.
 
 ### By hand
 

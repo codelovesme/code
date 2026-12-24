@@ -1,0 +1,31 @@
+| `_class` in a handler's field list is the particle's class, however the
+| particle reaches the handler. A compiled program gave the number 0 when the
+| emit wrote the particle out: its fields go to the handler with no particle
+| built, and the class was left behind.
+Echo { _class } =>
+    return Echoed { was = _class }
+
+Kind { _class as kind, n } =>
+    return Kinded { was = kind, n = n }
+
+Labelled { n, _class ∈ String, missing } =>
+    return Kinded { was = "$_class $missing", n = n }
+
+emit Echo to this get a
+assert a.was = "Echo"
+emit Echo { extra = 1 } to this get b
+assert b.was = "Echo"
+emit Kind { n = 1 } to this get c
+assert c = Kinded { was = "Kind", n = 1 }
+emit Labelled { n = 2 } to this get d
+assert d = Kinded { was = "Labelled null", n = 2 }
+
+| A particle built first.
+p = Kind { n = 3 }
+emit p to this get e
+assert e = Kinded { was = "Kind", n = 3 }
+
+| And the answer's class.
+emit Kind { n = 4 } to this get { _class, was }
+assert _class = "Kinded"
+assert was = "Kind"
