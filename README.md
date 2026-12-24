@@ -998,9 +998,7 @@ type Size = 1 ∪ 2 ∪ 3
   type like any other, `_class ∈ "Point"` being the set of one name. A label
   that names `_class` needs the value to have one; any other field left out
   is null, which fits. A capitalised name no `type` declares is the
-  particles of that class — what `r ∈ Exception` has always meant. The classes
-  the language makes itself (`Exception`, `Trace` and what `core` answers) are
-  names no `type` can take.
+  particles of that class — what `r ∈ Exception` has always meant.
 - **It is never a variable.** `3 ∈ xs` is refused: whether a list holds a value
   is `arrays`' `Contains`.
 

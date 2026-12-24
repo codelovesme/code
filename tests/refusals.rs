@@ -217,18 +217,6 @@ fn a_variable_after_in_is_refused_where_it_stands() {
             ":1:20",
             "'y' is not",
         ),
-        (
-            "exception",
-            "type Exception = Number\n",
-            ":1:6",
-            "'Exception' is the language's own",
-        ),
-        (
-            "trace",
-            "type Trace = Number\n",
-            ":1:6",
-            "'Trace' is the language's own",
-        ),
     ] {
         let dir = written(name, source);
         for args in [&["run", "main.code"][..], &["check", "main.code"][..]] {

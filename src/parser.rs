@@ -246,19 +246,6 @@ impl<'a> Parser<'a> {
             if ValueKind::parse(&name).is_some() || name == "Any" {
                 return Err(format!("'{name}' is one of the built-in types already"));
             }
-            if name == "Exception" {
-                return Err(
-                    "'Exception' is the language's own: `∈ Exception` asks whether something \
-                     failed. Give a narrower set of failures a name of its own, `type BadInput = \
-                     { _class ∈ \"Exception\", source ∈ \"validation\", … }`"
-                        .to_string(),
-                );
-            }
-            if LANGUAGE_CLASSES.contains(&name.as_str()) {
-                return Err(format!(
-                    "'{name}' is the language's own: `∈ {name}` asks for the particle it makes"
-                ));
-            }
             self.advance(); // `=`
             self.skip_newlines();
             let label = self.label()?;
@@ -1431,16 +1418,6 @@ fn reject_kind_as_class(name: &str) -> Result<(), String> {
     }
     Ok(())
 }
-
-/// The classes of the particles the language itself makes, beside
-/// `Exception`: a `type` of the same name would change what `∈` asks of them,
-/// in every file of the program.
-const LANGUAGE_CLASSES: &[&str] = &[
-    "LinkedResult",
-    "TimestampResult",
-    "TimezoneOffsetResult",
-    "Trace",
-];
 
 /// A variable where a type belongs: `3 ∈ xs`, or `x ∈ number`.
 fn not_a_type(name: &str) -> String {

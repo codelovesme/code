@@ -1,2 +1,0 @@
-| `r ∈ Exception` asks whether r is a failure, whatever a file declares.
-type Exception = { code ∈ Number }
