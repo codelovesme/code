@@ -13,7 +13,7 @@ runs:
     # Restored and saved apart, so a job that fails later still keeps the
     # two hours just spent.
     - id: cache
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: C:\llvm-17
         key: llvm-17.0.6-windows-${{ runner.arch }}-mt-1
@@ -51,7 +51,7 @@ runs:
         Get-ChildItem C:\llvm-17\bin -Filter *.exe | Where-Object { $_.Name -ne 'llvm-config.exe' } | Remove-Item
 
     - if: steps.cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: C:\llvm-17
         key: ${{ steps.cache.outputs.cache-primary-key }}
