@@ -1691,13 +1691,14 @@ impl Parser<'_> {
                             return Err(format!("expected a field name in a label, found {other}"))
                         }
                     };
-                    if !matches!(self.advance(), Token::In) {
-                        return Err(format!(
-                            "field '{name}' in a label needs one too — `{name} ∈ Number`; a \
-                             label says what is inside, to the last field"
-                        ));
-                    }
-                    let label = self.label()?;
+                    // With no label it may hold anything, as a handler's may.
+                    let label = match self.peek() {
+                        Token::In => {
+                            self.advance();
+                            self.label()?
+                        }
+                        _ => Label::Named("Any".to_string()),
+                    };
                     if fields.iter().any(|(existing, _)| *existing == name) {
                         return Err(format!("field '{name}' is listed twice in a label"));
                     }

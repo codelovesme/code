@@ -8,10 +8,27 @@ assert "" + 42 = "42"
 assert "half " + 2.5 = "half 2.5"
 assert "-" + -4 = "--4"
 
-| booleans and null render by name, same as inside "$…"
+| a boolean renders by name, same as inside "$…"
 assert "ok? " + true = "ok? true"
 assert false + " is off" = "false is off"
-assert "x" + null = "xnull"
+
+| null is no text to join: written out, it goes inside the text
+nothing = null
+assert "x$nothing" = "xnull"
+Join { left ∈ Any, right ∈ Any } =>
+    return Joined { value = left + right }
+emit Join { left = "x", right = null } to this get failed
+assert failed is Exception
+assert failed.message = "cannot apply '+' to a string and a null — ask whether it is null first, or write it inside the text: \"\$name\""
+emit Join { left = null, right = "x" } to this get turned
+assert turned is Exception
+text = "a"
+Grow { more ∈ Any } =>
+    text += more
+    return Grown
+emit Grow { more = null } to this get grown
+assert grown is Exception
+assert text = "a"
 
 | both sides can be non-literal, and += inherits the rule
 label = "count"

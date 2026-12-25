@@ -1579,12 +1579,16 @@ static void fail_operand(const char *requirement, const CodeValue *v) {
 static void fail_binary(const char *op, const CodeValue *a, const CodeValue *b) {
     char msg[192];
     /* `<`, `>`, `≤`, `≥` are for numbers, and the one who meant texts is told
-     * what orders those. Matches interpreter.rs's `apply_binop`. */
+     * what orders those; null and a text do not join, and the one who meant
+     * to write it out is told how. Matches interpreter.rs's `instead`. */
     int orders = *op == '<' || *op == '>' || (unsigned char)*op == 0xE2;
     snprintf(msg, sizeof msg, "cannot apply '%s' to %s %s and %s %s%s", op, article_for(a),
              type_name(a), article_for(b), type_name(b),
              orders && a->tag == CODE_STR && b->tag == CODE_STR
                  ? " — to order two texts, use Compare of the strings module"
+             : *op == '+' && ((a->tag == CODE_STR && b->tag == CODE_NULL)
+                              || (a->tag == CODE_NULL && b->tag == CODE_STR))
+                 ? " — ask whether it is null first, or write it inside the text: \"$name\""
                  : "");
     fail(msg);
 }
@@ -1880,6 +1884,23 @@ void code_slice_to_end(CodeValue *out, const CodeValue *value, const CodeValue *
  * match interpreter.rs's `index_operand`, message included. */
 static void missed_index(CodeValue *out, double n);
 
+/* Read at an index of another kind: null, for the same reason a missing field
+ * is, but null itself is no index: a position nobody set. */
+static void wrong_index(CodeValue *out, const CodeValue *of, const CodeValue *index) {
+    code_null(out);
+    if (index->tag != CODE_NULL) {
+        return;
+    }
+    if (of->tag == CODE_OBJECT) {
+        fail("cannot read an object field by a null — a field is named by a string");
+        return;
+    }
+    char msg[112];
+    snprintf(msg, sizeof msg, "cannot read an element of %s %s by a null — an index is a number",
+             article_for(of), type_name(of));
+    fail(msg);
+}
+
 void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
     if (arr->tag == CODE_ARRAY) {
         if (index->tag == CODE_NUMBER) {
@@ -1892,9 +1913,7 @@ void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
             missed_index(out, n);
             return;
         }
-        /* An index of another kind is null, for the same reason a missing
-         * field is. */
-        code_null(out);
+        wrong_index(out, arr, index);
         return;
     }
     if (arr->tag == CODE_OBJECT) {
@@ -1903,7 +1922,7 @@ void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
             code_copy(out, found);
             return;
         }
-        code_null(out);
+        wrong_index(out, arr, index);
         return;
     }
     if (arr->tag == CODE_STR) {
@@ -1928,7 +1947,7 @@ void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
             missed_index(out, n);
             return;
         }
-        code_null(out);
+        wrong_index(out, arr, index);
         return;
     }
     char msg[112];
@@ -2009,11 +2028,17 @@ const CodeValue *code_index_ref(CodeValue *scratch, const CodeValue *arr, const 
                 return slot_at(ITEMS(arr), i);
             }
             missed_index(scratch, n);
+        } else {
+            wrong_index(scratch, arr, index);
         }
         return &no_value;
     }
     if (arr->tag == CODE_OBJECT) {
-        const CodeValue *found = index->tag == CODE_STR ? own_field(arr, index->str) : NULL;
+        if (index->tag != CODE_STR) {
+            wrong_index(scratch, arr, index);
+            return &no_value;
+        }
+        const CodeValue *found = own_field(arr, index->str);
         return found ? found : &no_value;
     }
     code_index(scratch, arr, index); /* a character, or the error */
@@ -6388,9 +6413,10 @@ void code_add(CodeValue *out, const CodeValue *a, const CodeValue *b) {
      * operand is rendered exactly as `code_to_text` (string interpolation)
      * renders it. The array branch above already returned for every
      * string-and-array pairing, and string-and-object stays a type error —
-     * both container kinds are excluded here and fall through to
-     * `fail_binary`. Mirrors interpreter.rs's `Str`-on-either-side arms. */
+     * both container kinds are excluded here, and null with them, and fall
+     * through to `fail_binary`. Mirrors interpreter.rs's `Str`-on-either-side arms. */
     if ((a->tag == CODE_STR || b->tag == CODE_STR)
+        && a->tag != CODE_NULL && b->tag != CODE_NULL
         && a->tag != CODE_ARRAY && b->tag != CODE_ARRAY
         && a->tag != CODE_OBJECT && b->tag != CODE_OBJECT) {
         CodeValue ta = {0};
@@ -6472,7 +6498,7 @@ static CodeValue empty_of_kind(int tag) {
 /* One `+` of the chain, checked: `*kind` is the kind (a `CodeTag`) of
  * everything to its left (`first`: there is nothing to the left yet, and
  * `leaf` starts it).
- * Text and text, or text and a number, boolean or null, stay text with no
+ * Text and text, or text and a number or boolean, stay text with no
  * call; any other pair asks `code_add` itself, on empty stand-ins, so the
  * rules and the words are `code_add`'s own. */
 void code_join_check(int *kind, const CodeValue *leaf, int first) {
@@ -6481,8 +6507,8 @@ void code_join_check(int *kind, const CodeValue *leaf, int first) {
         return;
     }
     int a = *kind, b = (int)leaf->tag;
-    int scalar_a = a == CODE_NUMBER || a == CODE_BOOL || a == CODE_NULL;
-    int scalar_b = b == CODE_NUMBER || b == CODE_BOOL || b == CODE_NULL;
+    int scalar_a = a == CODE_NUMBER || a == CODE_BOOL;
+    int scalar_b = b == CODE_NUMBER || b == CODE_BOOL;
     if ((a == CODE_STR && (b == CODE_STR || scalar_b)) || (b == CODE_STR && scalar_a)) {
         *kind = CODE_STR;
         return;
@@ -6539,17 +6565,17 @@ static void join_build(CodeValue *out, const CodeValue *const *parts, const long
     finish_text(out, &t, 0);
 }
 
-/* A text, number, boolean or null: what joins a text and leaves a text. */
+/* A text, number or boolean: what joins a text and leaves a text. */
 static int texty(int tag) {
-    return tag == CODE_STR || tag == CODE_NUMBER || tag == CODE_BOOL || tag == CODE_NULL;
+    return tag == CODE_STR || tag == CODE_NUMBER || tag == CODE_BOOL;
 }
 
 /* The chain's value, every `+` already checked by `code_join_check`. Left to
  * right as `code_add` would go, but while the value so far is a text, each
- * text, number, boolean or null joining it is only noted. The text is built
+ * text, number or boolean joining it is only noted. The text is built
  * in one allocation when the chain ends, or when something else (a list)
- * joins it, which then goes through `code_add` as before. Numbers, booleans
- * and nulls are rendered as `code_add` renders them. */
+ * joins it, which then goes through `code_add` as before. Numbers and
+ * booleans are rendered as `code_add` renders them. */
 void code_join(CodeValue *out, const CodeValue *const *leaves, const long long *bytes,
                long long count) {
     CodeValue acc;
@@ -7585,26 +7611,12 @@ static const char *type_fault(const CodeValue *v, const CodeTypeNode *t, const c
     return said;
 }
 
-/* A handler's field list is the type of what it takes: whether `v`, given for
- * one of its labelled fields, is in the label. When it is not, `out` is the
- * handler's answer, an Exception, and its body does not run. `asks` is
- * `entry.rs`'s; must end it as interpreter.rs's `not_taken` does. */
-int code_handler_takes(CodeValue *out, const CodeValue *v, const CodeTypeNode *t,
-                       const char *handler, const char *asks) {
-    if (type_holds(v, t)) {
-        return 1;
-    }
+/* The answer of a taker that `asks` for a field in `t` and is given `v`. */
+static void refuse_part(CodeValue *out, const CodeValue *v, const CodeTypeNode *t,
+                        const char *handler, const char *asks, const char *field,
+                        size_t quoted) {
     static char *message = NULL;
     static size_t cap = 0;
-    /* `asks` is `handler 'Class' takes 'field' ∈ …`: past the third quote. */
-    const char *field = asks;
-    for (int quotes = 0; *field && quotes < 3; field++) {
-        quotes += *field == '\'';
-    }
-    size_t quoted = 0;
-    while (field[quoted] && field[quoted] != '\'') {
-        quoted++;
-    }
     const char *fault = v->tag == CODE_NULL ? NULL : type_fault(v, t, field, quoted);
     size_t need = strlen(asks) + (fault ? strlen(fault) : 0) + 64;
     message = grow(message, &cap, need, 1);
@@ -7616,20 +7628,11 @@ int code_handler_takes(CodeValue *out, const CodeValue *v, const CodeTypeNode *t
         snprintf(message, need, "%s, and the %s it is given is not one", asks, type_name(v));
     }
     code_refuse_handler(out, message, handler);
-    return 0;
 }
 
-/* A handler's list without `…` names every field there may be: whether `v`
- * has none but those of `t`. When it has, `out` is the handler's answer. The
- * words are `entry.rs`'s `takes_no`. */
-int code_handler_names(CodeValue *out, const CodeValue *v, const CodeTypeNode *t,
-                       const char *handler) {
-    static char *message = NULL;
-    static size_t cap = 0;
+/* The first field of the object `v` that `t` does not name, its class aside. */
+static const char *unnamed_field(const CodeValue *v, const CodeTypeNode *t) {
     int next = 0;
-    if (v->tag != CODE_OBJECT) {
-        return 1;
-    }
     for (long long i = 0; i < LEN(v); i++) {
         const char *key = KEYS(v)[i];
         /* Most often in the list's own order. */
@@ -7643,12 +7646,136 @@ int code_handler_names(CodeValue *out, const CodeValue *v, const CodeTypeNode *t
             next = named ? f + 1 : next;
         }
         if (!named) {
-            size_t need = strlen(handler) + strlen(key) + 64;
-            message = grow(message, &cap, need, 1);
-            snprintf(message, need, "handler '%s' takes no field '%s'", handler, key);
-            code_refuse_handler(out, message, handler);
+            return key;
+        }
+    }
+    return NULL;
+}
+
+/* The answer of a `taker`, `handler 'Class'`, that is given a `field` its list
+ * does not name: `entry.rs`'s `takes_no`. */
+static void refuse_field(CodeValue *out, const char *taker, const char *field,
+                         const char *handler) {
+    static char *message = NULL;
+    static size_t cap = 0;
+    size_t need = strlen(taker) + strlen(field) + 32;
+    message = grow(message, &cap, need, 1);
+    snprintf(message, need, "%s takes no field '%s'", taker, field);
+    code_refuse_handler(out, message, handler);
+}
+
+/* A handler's field list is the type of what it takes: whether `v`, given for
+ * one of its labelled fields, is in the label. When it is not, `out` is the
+ * handler's answer, an Exception, and its body does not run. `asks` is
+ * `entry.rs`'s; must end it as interpreter.rs's `not_taken` does. */
+int code_handler_takes(CodeValue *out, const CodeValue *v, const CodeTypeNode *t,
+                       const char *handler, const char *asks) {
+    if (type_holds(v, t)) {
+        return 1;
+    }
+    /* `asks` is `handler 'Class' takes 'field' ∈ …`: past the third quote. */
+    const char *field = asks;
+    for (int quotes = 0; *field && quotes < 3; field++) {
+        quotes += *field == '\'';
+    }
+    size_t quoted = 0;
+    while (field[quoted] && field[quoted] != '\'') {
+        quoted++;
+    }
+    refuse_part(out, v, t, handler, asks, field, quoted);
+    return 0;
+}
+
+/* What a failed `v` says of itself: the message of an Exception, or NULL. */
+static const char *failed_with(const CodeValue *v) {
+    if (!v || !code_is_particle(v, "Exception")) {
+        return NULL;
+    }
+    const CodeValue *message = find_field(v, "message");
+    return message && message->tag == CODE_STR ? message->str : NULL;
+}
+
+/* A label holds for what is given to a name, a part of one or a field too:
+ * whether `v` is in it. When it is not, that is this statement's error.
+ * `says` is `'place' expects …`, and `answer`, or NULL, is what a `get { … }`
+ * list is read from. The words are held.rs's `refusal`. */
+int code_held(const CodeValue *v, const CodeTypeNode *t, const char *says, const char *named,
+              const CodeValue *answer) {
+    if (type_holds(v, t)) {
+        return 1;
+    }
+    static char *message = NULL;
+    static size_t cap = 0;
+    const char *failed = failed_with(answer);
+    const char *how = failed ? "and the answer is an Exception: " : NULL;
+    if (!failed && (failed = failed_with(v)) != NULL) {
+        how = "and it is given an Exception: ";
+    }
+    if (!failed && v->tag != CODE_NULL && (failed = type_fault(v, t, named, strlen(named)))) {
+        how = "and ";
+    }
+    size_t need = strlen(says) + (failed ? strlen(failed) : 0) + 64;
+    message = grow(message, &cap, need, 1);
+    if (failed) {
+        snprintf(message, need, "%s, %s%s", says, how, failed);
+    } else if (v->tag == CODE_NULL) {
+        snprintf(message, need, "%s, and it is given null", says);
+    } else {
+        snprintf(message, need, "%s, and the %s it is given is not one", says, type_name(v));
+    }
+    fail(message);
+    return 0;
+}
+
+/* A handler's list without `…` names every field there may be: whether `v`
+ * has none but those of `t`. When it has, `out` is the handler's answer. */
+int code_handler_names(CodeValue *out, const CodeValue *v, const CodeTypeNode *t,
+                       const char *handler) {
+    static char *taker = NULL;
+    static size_t cap = 0;
+    const char *more = v->tag == CODE_OBJECT ? unnamed_field(v, t) : NULL;
+    if (!more) {
+        return 1;
+    }
+    size_t need = strlen(handler) + 16;
+    taker = grow(taker, &cap, need, 1);
+    snprintf(taker, need, "handler '%s'", handler);
+    refuse_field(out, taker, more, handler);
+    return 0;
+}
+
+/* What the module of an alias takes, by its contract, of a particle sent to
+ * it as it came: `table` has four pointers for each class, its name, the type
+ * of what it takes, what it says of each field it asks for, and its own name
+ * in a sentence. A class it does not list is the module's to answer. The
+ * words are `code_handler_takes`' and `code_handler_names`'. */
+int code_module_takes(CodeValue *out, const CodeValue *v, const void *const *table, int count) {
+    static const CodeValue absent = {.tag = CODE_NULL};
+    const CodeValue *class = v->tag == CODE_OBJECT ? find_field(v, "_class") : NULL;
+    if (!class || class->tag != CODE_STR) {
+        return 1;
+    }
+    for (int i = 0; i < count; i++, table += 4) {
+        if (strcmp(table[0], class->str) != 0) {
+            continue;
+        }
+        const CodeTypeNode *t = table[1];
+        const char *const *asks = table[2];
+        for (int f = 0; f < t->count; f++) {
+            const CodeValue *part = find_field(v, t->names[f]);
+            part = part ? part : &absent;
+            if (!type_holds(part, t->children[f])) {
+                refuse_part(out, part, t->children[f], class->str, asks[f], t->names[f],
+                            strlen(t->names[f]));
+                return 0;
+            }
+        }
+        const char *more = t->op == CODE_TYPE_FIELDS ? unnamed_field(v, t) : NULL;
+        if (more) {
+            refuse_field(out, table[3], more, class->str);
             return 0;
         }
+        return 1;
     }
     return 1;
 }

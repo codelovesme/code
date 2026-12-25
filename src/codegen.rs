@@ -344,6 +344,7 @@ pub(crate) fn compile_to_object_traced(
     })?;
 
     let ir_started = std::time::Instant::now();
+    let program = &*crate::held::looked_at(program);
     let context = Context::create();
     // Declared before `module` deliberately: locals drop in reverse, so this
     // puts the module's `Drop` *before* the builders'. `Module`'s `Drop`
@@ -878,6 +879,24 @@ pub(crate) fn compile_to_object_traced(
         i32_ty.fn_type(&[i8_ptr_ty.into(); 5], false),
         None,
     );
+    let fn_module_takes = module.add_function(
+        "code_module_takes",
+        i32_ty.fn_type(
+            &[
+                i8_ptr_ty.into(),
+                i8_ptr_ty.into(),
+                i8_ptr_ty.into(),
+                i32_ty.into(),
+            ],
+            false,
+        ),
+        None,
+    );
+    let fn_held = module.add_function(
+        "code_held",
+        i32_ty.fn_type(&[i8_ptr_ty.into(); 5], false),
+        None,
+    );
     let fn_handler_names = module.add_function(
         "code_handler_names",
         i32_ty.fn_type(&[i8_ptr_ty.into(); 4], false),
@@ -1158,6 +1177,8 @@ pub(crate) fn compile_to_object_traced(
         fn_class_hash,
         fn_is_type,
         fn_handler_takes,
+        fn_held,
+        fn_module_takes,
         fn_handler_names,
         entries: crate::entry::Entries::of(program),
         types: Default::default(),
@@ -1612,6 +1633,10 @@ struct Gen<'a, 'm> {
     fn_is_type: FunctionValue<'a>,
     /// Whether a value given for a handler's labelled field is in its label.
     fn_handler_takes: FunctionValue<'a>,
+    /// `code_held`: what is given to a place with a label (#215).
+    fn_held: FunctionValue<'a>,
+    /// `code_module_takes`: what a module is sent as it came.
+    fn_module_takes: FunctionValue<'a>,
     fn_handler_names: FunctionValue<'a>,
     /// What each handler's labels ask, and what emits are sure to give.
     entries: crate::entry::Entries,
@@ -2807,7 +2832,10 @@ impl<'a, 'm> Gen<'a, 'm> {
             self.builder.position_at_end(look);
             let node = self.type_node(label);
             let handler = self.global_str(class, "handlername")?;
-            let asks = self.global_str(&crate::entry::asks(class, field, label), "asks")?;
+            let asks = self.global_str(
+                &crate::entry::asks(&crate::entry::taker(None, class), field, label),
+                "asks",
+            )?;
             let takes = self
                 .builder
                 .build_call(
@@ -2865,7 +2893,10 @@ impl<'a, 'm> Gen<'a, 'm> {
             self.builder.position_at_end(taken);
         }
         let answered = if let More::Known(field) = more {
-            let message = self.global_str(&crate::entry::takes_no(class, field), "takesno")?;
+            let message = self.global_str(
+                &crate::entry::takes_no(&crate::entry::taker(None, class), field),
+                "takesno",
+            )?;
             let handler = self.global_str(class, "handlername")?;
             self.builder
                 .build_call(
@@ -4736,6 +4767,17 @@ impl<'a, 'm> Gen<'a, 'm> {
             None
         };
         let temp = self.alloc_temp("emit_result")?;
+        // What a module is sent as it is, its contract has a say in: refused,
+        // the answer is there and the module does not get it.
+        let takes = match (target, particle) {
+            (_, Expr::Object(_)) => None,
+            (EmitTarget::Module(alias), _) => self.entries.modules.get(alias).cloned(),
+            _ => None,
+        };
+        let answered = match takes {
+            Some(takes) => Some(self.gen_module_takes(temp, particle_ptr, &takes)?),
+            None => None,
+        };
         match target {
             EmitTarget::This => {
                 // No handler anywhere in the program is not an error — there
@@ -4876,6 +4918,12 @@ impl<'a, 'm> Gen<'a, 'm> {
                 }
             }
         }
+        if let Some(answered) = answered {
+            self.builder
+                .build_unconditional_branch(answered)
+                .map_err(|e| e.to_string())?;
+            self.builder.position_at_end(answered);
+        }
         if let Some(id) = trace_id {
             self.trace_call("code_trace_finish", &[id.into(), temp.into()], false)?;
         }
@@ -4883,6 +4931,62 @@ impl<'a, 'm> Gen<'a, 'm> {
             self.flow_call("code_flow_finish", &[id.into(), temp.into()], false)?;
         }
         self.bind_emit_result(temp, result)
+    }
+
+    /// Asks `code_module_takes` whether a module takes `particle`, and goes on
+    /// where it does. Where it does not, `out` has the answer, and the block
+    /// that comes after the module's is where it goes: the one returned.
+    fn gen_module_takes(
+        &mut self,
+        out: PointerValue<'a>,
+        particle: PointerValue<'a>,
+        takes: &[crate::entry::Taken],
+    ) -> Result<inkwell::basic_block::BasicBlock<'a>, String> {
+        let mut table = Vec::with_capacity(takes.len() * 4);
+        for taken in takes {
+            let label = match taken.open {
+                true => Label::Open(taken.fields.clone()),
+                false => Label::Fields(taken.fields.clone()),
+            };
+            let node = self.type_node(&label);
+            let asks = taken
+                .fields
+                .iter()
+                .map(|(field, label)| {
+                    self.global_str(&crate::entry::asks(&taken.taker, field, label), "asks")
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            table.push(self.global_str(&taken.class, "class")?);
+            table.push(node);
+            table.push(self.pointer_table(&asks));
+            table.push(self.global_str(&taken.taker, "taker")?);
+        }
+        let count = self.i32_ty.const_int(takes.len() as u64, false);
+        let table = self.pointer_table(&table);
+        let taken = self
+            .builder
+            .build_call(
+                self.fn_module_takes,
+                &[out.into(), particle.into(), table.into(), count.into()],
+                "taken",
+            )
+            .map_err(|e| e.to_string())?
+            .try_as_basic_value()
+            .left()
+            .expect("code_module_takes returns i32")
+            .into_int_value();
+        let taken = self
+            .builder
+            .build_int_compare(IntPredicate::NE, taken, self.i32_ty.const_zero(), "taken")
+            .map_err(|e| e.to_string())?;
+        let within = self.current_function();
+        let goes = self.context.append_basic_block(within, "taken");
+        let answered = self.context.append_basic_block(within, "answered");
+        self.builder
+            .build_conditional_branch(taken, goes, answered)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(goes);
+        Ok(answered)
     }
 
     /// The class of an `emit Class { … } to this` that can call its handler
@@ -5378,6 +5482,11 @@ impl<'a, 'm> Gen<'a, 'm> {
                         )
                         .map_err(|e| e.to_string())?;
                     self.check_failed()?;
+                    if let Some(label) = &entry.annotation {
+                        let says = crate::held::expects(&entry.field, label);
+                        let value = Val::Boxed(permanent);
+                        self.hold(value, label, &says, &entry.field, Some(temp))?;
+                    }
                     self.bind(&entry.name, permanent);
                 }
             }
@@ -6429,6 +6538,10 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
             Expr::Unary(UnOp::Not, operand) => self.gen_not(operand).map(Val::Bool),
             Expr::Is(operand, test) => self.gen_is(operand, test).map(Val::Bool),
+            Expr::Labelled(value, held) => {
+                let value = self.gen_val(value)?;
+                self.hold(value, &held.label, &held.says, &held.named, None)
+            }
             Expr::Ident(name) => {
                 let slot = self
                     .lookup(name)
@@ -6486,7 +6599,77 @@ impl<'a, 'm> Gen<'a, 'm> {
                 }
                 Ok(value)
             }
+            Expr::Labelled(value, held) => {
+                let value = self.gen_operand(value)?;
+                self.hold(value, &held.label, &held.says, &held.named, None)
+            }
             _ => self.gen_val(expr),
+        }
+    }
+
+    /// `value` once it is found to be in `label`; when it is not, that is
+    /// this statement's error (`code_held`). One of the six types is a look
+    /// at the tag.
+    fn hold(
+        &mut self,
+        value: Val<'a>,
+        label: &Label,
+        says: &str,
+        named: &str,
+        answer: Option<PointerValue<'a>>,
+    ) -> Result<Val<'a>, String> {
+        let kinds = crate::entry::Entries::kinds(label, &self.types);
+        let has = |kind| kinds.as_ref().is_some_and(|kinds| kinds.contains(&kind));
+        let value = self.settle(value)?;
+        match value {
+            Val::Num(_) if has(crate::ast::ValueKind::Number) => return Ok(value),
+            Val::Bool(_) if has(crate::ast::ValueKind::Boolean) => return Ok(value),
+            _ => {}
+        }
+        if matches!(self.types.resolve(label), Label::Named(any) if any == "Any") {
+            return Ok(value);
+        }
+        let ptr = self.box_val(value)?;
+        let within = self.current_function();
+        let look = self.context.append_basic_block(within, "look");
+        let holds = self.context.append_basic_block(within, "holds");
+        let mut is = self.context.bool_type().const_zero();
+        for kind in kinds.iter().flatten() {
+            let has = self.has_tag(ptr, kind.tag())?;
+            is = self
+                .builder
+                .build_or(is, has, "isheld")
+                .map_err(|e| e.to_string())?;
+        }
+        self.builder
+            .build_conditional_branch(is, holds, look)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(look);
+        let node = self.type_node(label);
+        let says = self.global_str(says, "says")?;
+        let named = self.global_str(named, "named")?;
+        let answer = answer.unwrap_or_else(|| self.i8_ptr_ty.const_null());
+        self.builder
+            .build_call(
+                self.fn_held,
+                &[
+                    ptr.into(),
+                    node.into(),
+                    says.into(),
+                    named.into(),
+                    answer.into(),
+                ],
+                "",
+            )
+            .map_err(|e| e.to_string())?;
+        self.check_failed()?;
+        self.builder
+            .build_unconditional_branch(holds)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(holds);
+        match kinds.as_deref() {
+            Some([crate::ast::ValueKind::Number]) => Ok(Val::Num(self.load_number(ptr)?)),
+            _ => Ok(Val::Boxed(ptr)),
         }
     }
 
@@ -8980,6 +9163,7 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// comment.
     fn gen_boxed(&mut self, expr: &Expr) -> Result<PointerValue<'a>, String> {
         match expr {
+            Expr::Labelled(..) => self.gen_expr(expr),
             // A constant value, built once when the program is compiled: a
             // literal's text is borrowed (`heap` 0), so nothing retains or
             // releases it, and every use reads the same read-only slot.

@@ -1573,6 +1573,7 @@ impl Infer<'_> {
                 self.scalar(ValueKind::Boolean)
             }
             Expr::Binary(left, op, right) => self.binary(left, *op, right),
+            Expr::Labelled(value, _) => self.expr(value),
         }
     }
 

@@ -10,12 +10,12 @@
 //! It proves types as `kinds.rs` proves numbers: a name has a type when
 //! everything it is ever given is in it, worked out together. Only what is
 //! checked when the program runs counts as a proof — a handler's own labels,
-//! literals, what an operator answers. The label on a variable is where the
-//! guess comes from and not a proof: what a module answered may be given to
-//! it, and that is only known to the run.
+//! literals, what an operator answers, and the label on a name, which
+//! `held.rs` has every value given to it looked at for.
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
+use std::rc::Rc;
 
 use crate::ast::{
     BinOp, EmitResult, EmitTarget, Expr, Field, FieldKey, Label, LabelValue, LoopOver, Program,
@@ -35,21 +35,102 @@ pub struct Entries {
     /// The particles that are sure to give all of them, and nothing the
     /// handler does not name.
     certain: HashSet<usize>,
+    /// What modules take of what is sent to them as it is, by alias.
+    pub modules: HashMap<String, Rc<Vec<Taken>>>,
 }
 
-/// What a handler that asks for `field ∈ label` and is not given it says, up
+/// Who takes a particle of `class`: this program's handler, or a module's.
+pub fn taker(module: Option<&str>, class: &str) -> String {
+    match module {
+        Some(module) => format!("'{class}' of module '{module}'"),
+        None => format!("handler '{class}'"),
+    }
+}
+
+/// What a `taker` that asks for `field ∈ label` and is not given it says, up
 /// to what it was given instead. Both backends end it: `, and the particle
 /// has none`, `, and the string it is given is not one`, or where inside it
 /// the first thing wrong is: `, and 'tree.left' is missing`.
-pub fn asks(class: &str, field: &str, label: &Label) -> String {
+pub fn asks(taker: &str, field: &str, label: &Label) -> String {
     let label = crate::ast::in_a_sentence(&label.spelling());
-    format!("handler '{class}' takes '{field}' ∈ {label}")
+    format!("{taker} takes '{field}' ∈ {label}")
 }
 
-/// What a handler whose list is closed says of a particle with a field it
+/// What a `taker` whose list is closed says of a particle with a field it
 /// does not name.
-pub fn takes_no(class: &str, field: &str) -> String {
-    format!("handler '{class}' takes no field '{field}'")
+pub fn takes_no(taker: &str, field: &str) -> String {
+    format!("{taker} takes no field '{field}'")
+}
+
+/// What a module takes for one class, by its contract.
+#[derive(Debug, Clone)]
+pub struct Taken {
+    pub class: String,
+    /// As `taker` says it.
+    pub taker: String,
+    /// Each field, and its label (`Any` for one with none).
+    pub fields: Vec<(String, Label)>,
+    pub open: bool,
+}
+
+/// What the module of this `contract` takes. A label this compiler cannot
+/// read asks nothing: the contract may be newer than it.
+fn taken(contract: &crate::diagnostics::ModuleContract) -> Vec<Taken> {
+    let any = || Label::Named("Any".to_string());
+    let handlers = contract.handlers.iter().flatten();
+    handlers
+        .map(|handler| Taken {
+            class: handler.name.clone(),
+            taker: taker(Some(&contract.name), &handler.name),
+            fields: handler
+                .fields
+                .iter()
+                .map(|field| {
+                    let label = field.type_name.as_deref();
+                    let label = label.and_then(|label| crate::parser::parse_label(label).ok());
+                    (field.wire_name.clone(), label.unwrap_or_else(any))
+                })
+                .collect(),
+            open: handler.other_fields,
+        })
+        .collect()
+}
+
+/// By alias, what each module takes that is sent a value from somewhere else
+/// as it is (`emit r.value to json`). A particle written out in its `emit` has
+/// the fields it is seen to have, which is `code check`'s to look at.
+fn module_takes(program: &Program) -> HashMap<String, Rc<Vec<Taken>>> {
+    fn sent_whole<'a>(statements: &'a [Stmt], aliases: &mut HashSet<&'a str>) {
+        for statement in statements {
+            match statement {
+                Stmt::Emit {
+                    particle,
+                    target: EmitTarget::Module(alias),
+                    ..
+                } if !matches!(particle, Expr::Object(_)) => {
+                    aliases.insert(alias);
+                }
+                Stmt::If { body, .. }
+                | Stmt::Loop { body, .. }
+                | Stmt::HandlerDef { body, .. }
+                | Stmt::Import { body, .. } => sent_whole(body, aliases),
+                _ => {}
+            }
+        }
+    }
+    let mut aliases = HashSet::new();
+    sent_whole(&program.statements, &mut aliases);
+    if aliases.is_empty() {
+        return HashMap::new();
+    }
+    let contracts = crate::diagnostics::contracts_of(program);
+    let links = crate::introspection::native_links(program);
+    links
+        .into_iter()
+        .filter(|(alias, _)| aliases.contains(alias.as_str()))
+        .filter_map(|(alias, path)| Some((alias, Rc::new(taken(contracts.get(&path)?)))))
+        .filter(|(_, taken)| !taken.is_empty())
+        .collect()
 }
 
 /// Whether a handler with these fields names `field`. A particle's class is
@@ -63,7 +144,10 @@ impl Entries {
         let types = Types::of(program);
         let mut handlers = HashMap::new();
         collect(&program.statements, &mut handlers);
-        let mut entries = Entries::default();
+        let mut entries = Entries {
+            modules: module_takes(program),
+            ..Entries::default()
+        };
         for (class, (fields, _)) in &handlers {
             let asked: Vec<(usize, Label)> = fields
                 .iter()
@@ -128,11 +212,14 @@ fn collect<'a>(statements: &'a [Stmt], handlers: &mut Handlers<'a>) {
 /// What gives a name its value.
 enum Gives<'a> {
     Value(&'a Expr),
+    /// This, looked at for the label its name has.
+    Held(&'a Expr, &'a Label),
     /// Each value of this list or object, in turn.
     Each(&'a Expr),
     /// Each key of it.
     Key(&'a Expr),
-    /// A handler's field with this label: looked at on the way in.
+    /// A handler's field with this label, or one of a `get` list: looked at
+    /// on the way in.
     Label(&'a Label),
     /// What this file's handler for the class answers.
     Answer(&'a str),
@@ -157,7 +244,7 @@ fn file<'a>(statements: &'a [Stmt], handlers: &Handlers<'a>, types: &Types, entr
             file(body, handlers, types, entries);
         }
     }
-    let proof = prove(statements, types, false);
+    let proof = prove(statements, types, false, None);
     let mut emits = Vec::new();
     sent(statements, 0, &mut emits);
     for statement in statements {
@@ -211,12 +298,19 @@ fn file<'a>(statements: &'a [Stmt], handlers: &Handlers<'a>, types: &Types, entr
 }
 
 /// What is known of the names in one file. With `written_only`, only what the
-/// file writes out counts, and no label.
-pub(crate) fn prove<'a>(statements: &'a [Stmt], types: &'a Types, written_only: bool) -> Proof<'a> {
+/// file writes out counts, and no label. `held` are the assignments whose
+/// value is looked at for a label, by its address, where the program does not
+/// say so itself yet (`Expr::Labelled`).
+pub(crate) fn prove<'a>(
+    statements: &'a [Stmt],
+    types: &'a Types,
+    written_only: bool,
+    held: Option<&HashMap<usize, &'a Label>>,
+) -> Proof<'a> {
     let mut functions = vec![Names::default()];
     // A name written in a handler is the file's own when the top level has
     // it, so those are gathered first.
-    walk(statements, 0, &HashSet::new(), &mut functions);
+    walk(statements, 0, &HashSet::new(), held, &mut functions);
     let top: HashSet<&str> = functions[0].given.keys().copied().collect();
     let mut handled = HashMap::new();
     for statement in statements {
@@ -241,7 +335,7 @@ pub(crate) fn prove<'a>(statements: &'a [Stmt], types: &'a Types, written_only: 
                 let given = functions[at].given.entry(&field.name).or_default();
                 given.push((at, gives));
             }
-            walk(body, at, &top, &mut functions);
+            walk(body, at, &top, held, &mut functions);
         }
     }
 
@@ -252,8 +346,26 @@ pub(crate) fn prove<'a>(statements: &'a [Stmt], types: &'a Types, written_only: 
         let labels = names.labels.iter();
         labels.map(move |(name, label)| ((at, *name), *label))
     });
+    let only = functions.iter().enumerate().flat_map(|(at, names)| {
+        names.given.iter().filter_map(move |(name, given)| {
+            let [(from, Gives::Value(value))] = given.as_slice() else {
+                return None;
+            };
+            let written = matches!(
+                value,
+                Expr::Object(_)
+                    | Expr::Array(_)
+                    | Expr::Number(_)
+                    | Expr::Str(_)
+                    | Expr::Bool(_)
+                    | Expr::Null
+            );
+            written.then_some(((at, *name), (*value, *from)))
+        })
+    });
     let mut proof = Proof {
         labels: labels.collect(),
+        only: only.collect(),
         types,
         written_only,
         handled,
@@ -422,6 +534,7 @@ fn walk<'a>(
     statements: &'a [Stmt],
     at: usize,
     top: &HashSet<&'a str>,
+    held: Option<&HashMap<usize, &'a Label>>,
     functions: &mut Vec<Names<'a>>,
 ) {
     for statement in statements {
@@ -440,7 +553,11 @@ fn walk<'a>(
                 annotation,
                 ..
             } => {
-                give(name, Gives::Value(value));
+                let address = value as *const Expr as usize;
+                match held.and_then(|held| held.get(&address)) {
+                    Some(label) => give(name, Gives::Held(value, label)),
+                    None => give(name, Gives::Value(value)),
+                }
                 if let Some(label) = annotation {
                     let of = if top.contains(name.as_str()) { 0 } else { at };
                     functions[of].labels.entry(name).or_insert(label);
@@ -458,9 +575,9 @@ fn walk<'a>(
                         give(key, Gives::Key(iterable));
                     }
                 }
-                walk(body, at, top, functions);
+                walk(body, at, top, held, functions);
             }
-            Stmt::If { body, .. } => walk(body, at, top, functions),
+            Stmt::If { body, .. } => walk(body, at, top, held, functions),
             Stmt::Emit {
                 particle,
                 target,
@@ -473,7 +590,10 @@ fn walk<'a>(
                 },
                 Some(EmitResult::Fields(fields)) => {
                     for field in fields {
-                        give(&field.name, Gives::Unknown);
+                        match &field.annotation {
+                            Some(label) => give(&field.name, Gives::Label(label)),
+                            None => give(&field.name, Gives::Unknown),
+                        }
                     }
                 }
                 None => {}
@@ -522,11 +642,25 @@ pub(crate) struct Proof<'a> {
     top: HashSet<&'a str>,
     /// The label written on a name, by the function it is in.
     labels: HashMap<(usize, &'a str), &'a Label>,
+    /// The names given one value and nothing else, by the function they are
+    /// in: a value written out, and the function it is written in.
+    only: HashMap<(usize, &'a str), (&'a Expr, usize)>,
 }
 
 impl Proof<'_> {
+    /// The value written out that is all `name` ever is.
+    pub(crate) fn only(&self, name: &str, from: usize) -> Option<(&Expr, usize)> {
+        let of = if self.top.contains(name) { 0 } else { from };
+        self.only.get(&(of, name)).copied()
+    }
+
     pub(crate) fn types(&self) -> &Types {
         self.types
+    }
+
+    /// The function this file's handler for `class` is.
+    pub(crate) fn function(&self, class: &str) -> usize {
+        self.handled[class]
     }
 
     /// The label written on `name`, as it is seen in the function `from`.
@@ -552,6 +686,8 @@ impl Proof<'_> {
     fn given(&self, gives: &Gives<'_>, from: usize) -> Option<Label> {
         match gives {
             Gives::Value(value) => self.type_of(value, from),
+            Gives::Held(value, _) if self.written_only => self.type_of(value, from),
+            Gives::Held(_, label) => Some((*label).clone()),
             // What came in is no more than its label says, and that is where to
             // say it.
             Gives::Label(_) if self.written_only => None,
@@ -573,6 +709,10 @@ impl Proof<'_> {
     fn gives(&self, gives: &Gives<'_>, label: &Label, from: usize) -> bool {
         match gives {
             Gives::Value(value) => self.fits(value, label, from),
+            Gives::Held(value, _) if self.written_only => self.fits(value, label, from),
+            Gives::Held(value, held) => {
+                self.within(held, label, 0) || self.fits(value, label, from)
+            }
             other => self
                 .given(other, from)
                 .is_some_and(|given| self.within(&given, label, 0)),
@@ -580,9 +720,12 @@ impl Proof<'_> {
     }
 
     /// Whether `value` is sure to be in `label`.
-    fn fits(&self, value: &Expr, label: &Label, from: usize) -> bool {
+    pub(crate) fn fits(&self, value: &Expr, label: &Label, from: usize) -> bool {
         match (value, self.types.resolve(label)) {
             (_, Label::Named(any)) if any == "Any" => true,
+            (Expr::Labelled(value, held), _) => {
+                self.within(&held.label, label, 0) || self.fits(value, label, from)
+            }
             (_, Label::Union(members)) if members.iter().any(|m| self.fits(value, m, from)) => true,
             (Expr::Object(literal), Label::Fields(fields) | Label::Open(fields)) => {
                 let written = |name: &str| {
@@ -622,7 +765,12 @@ impl Proof<'_> {
                             .and_then(|of| self.types.kind_of(&of))
                             .is_some_and(|kind| kind != ValueKind::Array)
                 };
-                (list(left) && (list(right) || one(right))) || (one(left) && list(right))
+                let either = |side: &Expr| match side {
+                    Expr::Labelled(_, held) => self.joins_on(&held.label, label, element),
+                    _ => false,
+                };
+                (list(left) && (list(right) || one(right) || either(right)))
+                    || (one(left) && list(right))
             }
             (
                 Expr::SetAt {
@@ -640,6 +788,19 @@ impl Proof<'_> {
             _ => self
                 .type_of(value, from)
                 .is_some_and(|given| self.within(&given, label, 0)),
+        }
+    }
+
+    /// Whether each of `more` is a list in `label`, or one `element` that is
+    /// no list: joined to a list in `label`, it stays in it.
+    fn joins_on(&self, more: &Label, label: &Label, element: &Label) -> bool {
+        match self.types.resolve(more) {
+            Label::Union(members) => members.iter().all(|m| self.joins_on(m, label, element)),
+            one => match self.types.kind_of(one) {
+                Some(ValueKind::Array) => self.within(one, label, 0),
+                Some(_) => self.within(one, element, 0),
+                None => false,
+            },
         }
     }
 
@@ -676,6 +837,10 @@ impl Proof<'_> {
     /// The type every value `value` can have here is in, where it is known.
     pub(crate) fn type_of(&self, value: &Expr, from: usize) -> Option<Label> {
         match value {
+            Expr::Labelled(value, held) => match self.type_of(value, from) {
+                Some(known) if self.within(&known, &held.label, 0) => Some(known),
+                _ => Some(held.label.clone()),
+            },
             Expr::Number(n) => Some(Label::Value(LabelValue::Number(*n))),
             Expr::Str(text) => Some(Label::Value(LabelValue::Str(text.clone()))),
             Expr::Bool(b) => Some(Label::Value(LabelValue::Bool(*b))),
@@ -733,6 +898,17 @@ impl Proof<'_> {
                 BinOp::Sub | BinOp::Mul | BinOp::Div => Some(kind(ValueKind::Number)),
                 BinOp::Add => {
                     let (l, r) = (self.type_of(left, from)?, self.type_of(right, from)?);
+                    // A text and any of the bare values are a text.
+                    let bare = |of: &Label| {
+                        let kinds = Entries::kinds(of, self.types);
+                        kinds.is_some_and(|kinds| {
+                            !kinds.contains(&ValueKind::Array)
+                                && !kinds.contains(&ValueKind::Object)
+                        })
+                    };
+                    if self.types.kind_of(&l) == Some(ValueKind::String) && bare(&r) {
+                        return Some(kind(ValueKind::String));
+                    }
                     match (self.types.kind_of(&l)?, self.types.kind_of(&r)?) {
                         (ValueKind::Number, ValueKind::Number) => Some(kind(ValueKind::Number)),
                         // One more element, or as many as the other has.
@@ -751,7 +927,7 @@ impl Proof<'_> {
     }
 
     /// Whether every value in `inner` is in `outer`.
-    fn within(&self, inner: &Label, outer: &Label, depth: usize) -> bool {
+    pub(crate) fn within(&self, inner: &Label, outer: &Label, depth: usize) -> bool {
         if inner == outer {
             return true;
         }
@@ -796,13 +972,13 @@ impl Proof<'_> {
     }
 }
 
-/// Whether `+` takes the two, null aside: numbers, two objects, a list and
-/// anything, a text and anything but an object.
+/// Whether `+` takes the two: numbers, two objects, a list and anything, a
+/// text and anything but an object or null.
 pub(crate) fn joins(left: ValueKind, right: ValueKind) -> bool {
     use ValueKind::{Array, Null, Number, Object, String as Text};
     match (left, right) {
-        (Array | Null, _) | (_, Array | Null) => true,
-        (Text, other) | (other, Text) => other != Object,
+        (Array, _) | (_, Array) => true,
+        (Text, other) | (other, Text) => !matches!(other, Object | Null),
         (Number, Number) | (Object, Object) => true,
         _ => false,
     }
@@ -858,10 +1034,15 @@ mod tests {
     }
 
     #[test]
-    fn a_label_on_a_variable_is_no_proof() {
-        assert!(!certain(
-            "Take { n ∈ Number } =>\n    return Ok\n\nemit Read to core get r\nn ∈ Number = \
-             r.n\nemit Take { n = n } to this\n"
-        ));
+    fn a_label_on_a_variable_is_a_proof_once_it_is_held_to() {
+        let source = "Take { n ∈ Number } =>\n    return Ok\n\nemit Read to core get r\nn ∈ \
+                      Number = r.n\nemit Take { n = n } to this\n";
+        assert!(!certain(source));
+        let program = crate::parser::parse(&crate::lexer::tokenize(source).unwrap()).unwrap();
+        let program = crate::held::looked_at(&program);
+        let entries = Entries::of(&program);
+        let mut emits = Vec::new();
+        sent(&program.statements, 0, &mut emits);
+        assert!(entries.certain(emits.last().expect("an emit").1));
     }
 }

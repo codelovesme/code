@@ -159,7 +159,7 @@ assert nums[0] = 10
 assert nums[1 - 1] = 10          | the index is an expression
 ```
 
-Three different rules, deliberately:
+Four different rules, deliberately:
 
 - **Wrong operand type is an error.** `.` requires an Object; `[]` requires
   an Array, an Object or a String. `5[0]` and `"abc".length` both fail loudly
@@ -168,6 +168,8 @@ Three different rules, deliberately:
 - **An absent member is null.** `obj.nope`, `obj["nope"]`, `nums[99]`, a
   non-Number index into an array, a non-Str key into an object — all null.
   The operand type was right; the lookup just found nothing.
+- **Null is not an index.** `nums[null]`, `"abc"[null]` and `obj[null]` are
+  errors: nothing was looked for, because the position was never set.
 - **A fraction is not an index.** `nums[1.5]` and `"abc"[1.5]` are errors, as
   setting `nums[1.5]` is. No element could ever have been there, and `/` gives
   a fraction whenever the numbers do not divide: `(low + high) / 2` needs
