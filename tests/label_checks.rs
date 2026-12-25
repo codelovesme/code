@@ -219,6 +219,36 @@ fn an_open_type_and_no_type_may_be_asked_for_anything() {
     }
 }
 
+/// A value that the question would catch does not reach the handler, so what
+/// is written under it never runs.
+#[test]
+fn a_question_that_a_label_has_answered_is_pointed_out() {
+    let door = |label: &str, asked: &str| {
+        format!("Door {{ token ∈ {label} }} =>\n    if {asked}, return Refused\n    return Heard\n")
+    };
+    one(&door("String", "token = null"), 2, "is never null here");
+    one(
+        &door("{ a ∈ Number }", "token ≠ null"),
+        2,
+        "never null here",
+    );
+    one(&door("String", "token ∉ String"), 2, "always a string here");
+    for (label, asked) in [
+        ("String ∪ Null", "token = null"),
+        ("String ∪ Null", "token ∈ String"),
+        ("String ∪ Number", "token ∈ String"),
+        ("Any", "token ∉ String"),
+        ("String", "token = \"\""),
+    ] {
+        let fine = door(label, asked);
+        assert_eq!(said(&fine), [], "{fine}");
+    }
+    assert_eq!(
+        said("Door { token } =>\n    if token = null, return Refused\n    return Heard\n"),
+        []
+    );
+}
+
 #[test]
 fn a_field_that_is_never_there_is_pointed_out() {
     one("o = { name = \"a\" }\nx = o.nmae\n", 2, "(try 'name')");
@@ -402,5 +432,57 @@ fn a_change_that_is_read_on_some_path_is_not_pointed_out() {
     assert_eq!(
         said("Grow { fish } =>\n    fish.x = 500\n    return Grown { fish = fish }\n"),
         []
+    );
+}
+
+const TAKE: &str = "Point { x ∈ Number, y ∈ Number } =>\n    return Got { x = x }\n\n";
+const MAKE: &str = "Make {} =>\n    return Point { x = 1 }\n\nemit Make {} to this get p\n";
+const PT: &str = "type Pt = { _class ∈ \"Point\", x ∈ Number, y ∈ Number }\n";
+
+#[test]
+fn a_field_a_value_never_has_is_missed_wherever_the_value_was_written() {
+    for (source, line, words) in [
+        (format!("{PT}{MAKE}q ∈ Pt = p\n"), 6, "'p.y' is missing"),
+        (format!("{TAKE}{MAKE}emit p to this get q\n"), 8, "'p' does not give it"),
+        (format!("{TAKE}{MAKE}q = p\nr = q\nemit r to this\n"), 10, "'r' does not give it"),
+        (format!("{TAKE}Go {{}} =>\n    p = Point {{ x = 1 }}\n    emit p to this\n    return Ok\n"), 6, "'p' does not give it"),
+        (format!("{PT}{MAKE}q ∈ Pt = Point {{ x = 1, y = 2 }}\nq = p\n"), 7, "'p.y' is missing"),
+        (format!("{PT}Draw {{ all ∈ Array of Pt }} =>\n    return Ok\n\n{MAKE}emit Draw {{ all = [p] }} to this\n"), 9, "'p.y' is missing"),
+        (format!("{TAKE}loop p over [Point {{ x = 1 }}, Point {{ x = 2 }}]\n    emit p to this\n"), 5, "'p' does not give it"),
+        (format!("{PT}Draw {{ at ∈ Pt }} =>\n    return Ok\n\n{MAKE}emit Draw {{ at = p }} to this\n"), 9, "'p.y' is missing"),
+        (format!("{PT}Draw {{ at ∈ Pt }} =>\n    return Ok\n\n{MAKE}d = Draw {{ at = p }}\nemit d to this\n"), 10, "'d.at.y' is missing"),
+        (format!("{PT}{MAKE}h ∈ {{ at ∈ Pt }} = {{ at = Point {{ x = 1, y = 2 }} }}\nh.at = p\n"), 7, "'p.y' is missing"),
+        (format!("{TAKE}Make {{ n }} =>\n    if n = 1, return Point {{ x = 1 }}\n    return Point {{ y = 1 }}\n\nemit Make {{ n = 1 }} to this get p\nemit p to this\n"), 9, "'p' does not give it"),
+        (format!("{PT}type Sq = {{ _class ∈ \"Square\", side ∈ Number }}\n{MAKE}q ∈ Sq ∪ Pt = p\n"), 7, "'p.y' is missing"),
+        (format!("{TAKE}p = Point {{ x = 1 }}\nemit p to this\n"), 5, "'p' does not give it"),
+    ] {
+        one(&source, line, words);
+    }
+}
+
+#[test]
+fn a_field_that_may_be_there_is_left_to_the_run() {
+    for source in [
+        format!("{PT}Draw {{ all ∈ Array of Pt }} =>\n    return Ok\n\nxs = []\nif 1 = 2, xs += Point {{ x = 1 }}\nemit Draw {{ all = xs }} to this\n"),
+        format!("{TAKE}p = Point {{ x = 1 }}\np.y = 2\nemit p to this\n"),
+        format!("{TAKE}p = Point {{ x = 1, y = 2 }}\nemit p to this\n"),
+        format!("type Bad = {{ _class ∈ \"Exception\", message ∈ String, … }}\n{PT}{MAKE}q ∈ Pt ∪ Bad = p\n"),
+        format!("{PT}Make {{ n }} =>\n    r = null\n    if n = 1, r = Point {{ x = 1 }}\n    return Holds {{ r = r }}\n\nemit Make {{ n = 2 }} to this get h\nq ∈ Pt ∪ Null = h.r\n"),
+        format!("{TAKE}p = Point {{ x = 1 }}\np = p + {{ y = 2 }}\nemit p to this\n"),
+        format!("{PT}p = null\nq ∈ Pt ∪ Null = p\n"),
+        format!("Take {{ o ∈ Object }} =>\n    return Ok\n\n{MAKE}emit Take {{ o = p }} to this\n"),
+        format!("{TAKE}Make {{ n }} =>\n    if n = 1, return Point {{ x = 1 }}\n    return Point {{ x = 1, y = 1 }}\n\nemit Make {{ n = 2 }} to this get p\nemit p to this\n"),
+        format!("Point {{ x ∈ Number, y ∈ Number ∪ Null }} =>\n    return Got {{ x = x }}\n\n{MAKE}emit p to this\n"),
+        format!("{TAKE}Make {{ n }} =>\n    if n = 1, return Point {{ x = 1 }}\n    return Other {{}}\n\nOther {{}} =>\n    return Ok\n\nemit Make {{ n = 2 }} to this get p\nemit p to this\n"),
+        format!("Point {{ x ∈ Number, y }} =>\n    return Got {{ x = x }}\n\n{MAKE}emit p to this\n"),
+    ] {
+        assert_eq!(said(&source), [], "{source}");
+    }
+    // An `if` that asks for the field is told that it is never there, and
+    // what is under it is not refused.
+    one(
+        &format!("{TAKE}{MAKE}if p.y ≠ null, emit p to this\n"),
+        8,
+        "never has a field 'y'",
     );
 }
