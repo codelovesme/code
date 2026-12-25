@@ -187,7 +187,7 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
         .iter()
         .map(|d| (d.span, d.origin.clone()))
         .collect();
-    let doubts = crate::doubts::found(program, contracts, &defs);
+    let doubts = crate::doubts::found(program, contracts, &known.handlers, &defs);
     diagnostics.extend(
         doubts
             .into_iter()
@@ -307,7 +307,7 @@ pub fn has_errors(diagnostics: &[Diagnostic]) -> bool {
 /// The program-wide `to this` table: each class's fields, and the origin of
 /// the file that declares them — a field's span is a place in that file, not
 /// in the caller's.
-type Handlers<'a> = HashMap<String, (&'a [Field], Option<&'a Origin>)>;
+pub(crate) type Handlers<'a> = HashMap<String, (&'a [Field], Option<&'a Origin>)>;
 
 /// What an emit is checked against.
 struct Known<'a> {
@@ -1267,14 +1267,7 @@ fn check_value_against_annotation(
     let actual_name = mismatch.actual;
     let message = match mismatch.how {
         How::Unnamed => unnamed_field(&at, &shown),
-        How::Missing => format!(
-            "{at} is missing, and its label says {shown} — give it, or {} where the label is \
-             for one that may be left out",
-            match expected.chars().count() {
-                0..=60 => format!("write `{expected} ∪ Null`"),
-                _ => "write `∪ Null` after it".to_string(),
-            }
-        ),
+        How::Missing => missing_part(&at, &expected),
         How::Wrong => {
             let way = way_out(&expected, &actual_name);
             format!("{at} expects {shown}, but the statically known value is {actual_name}{way}")
@@ -1311,6 +1304,19 @@ fn way_out(expected: &str, actual: &str) -> String {
         0..=60 => format!(" — if it may be that too, label it `{expected} ∪ {actual}`"),
         _ => format!(" — if it may be that too, add `∪ {actual}` to its label"),
     }
+}
+
+/// `at` is not there, and what should be is `expected`.
+pub(crate) fn missing_part(at: &str, expected: &str) -> String {
+    format!(
+        "{at} is missing, and its label says {} — give it, or {} where the label is for one \
+         that may be left out",
+        in_a_sentence(expected),
+        match expected.chars().count() {
+            0..=60 => format!("write `{expected} ∪ Null`"),
+            _ => "write `∪ Null` after it".to_string(),
+        }
+    )
 }
 
 fn unnamed_field(at: &str, expected: &str) -> String {
