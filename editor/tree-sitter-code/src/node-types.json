@@ -609,7 +609,7 @@
       },
       "type": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "type",
@@ -650,7 +650,7 @@
         "required": false,
         "types": [
           {
-            "type": "field_list",
+            "type": "handler_fields",
             "named": true
           }
         ]
@@ -665,6 +665,25 @@
           }
         ]
       }
+    }
+  },
+  {
+    "type": "handler_fields",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "field",
+          "named": true
+        },
+        {
+          "type": "more_fields",
+          "named": true
+        }
+      ]
     }
   },
   {

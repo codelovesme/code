@@ -7,7 +7,9 @@ link "native_modules/timer.so" as clock
 
 fired = []
 
-Tick { label, _delay_id as id } =>
+| What comes back is the particle as it was written, nothing added: a field
+| list without `…` would refuse it.
+Tick { label } =>
     fired += [label]
     return Ack {}
 

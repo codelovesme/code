@@ -151,7 +151,7 @@ link "native_modules/process.so" as p
 link "native_modules/strings.so" as s
 
 arrived = []
-HttpResponse { ok, _request_id as id } =>
+HttpResponse { ok, _request_id as id, … } =>
     arrived += [id]
     return Seen {}
 

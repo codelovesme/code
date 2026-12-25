@@ -30,6 +30,8 @@ enum Op {
     Set(usize, usize, Vec<usize>, usize),
     Unary(usize, UnOp, usize),
     Is(usize, usize, IsTest),
+    /// That this register holds what is in the label.
+    Held(usize, Rc<crate::ast::Held>),
     Binary(usize, BinOp, usize, usize),
     Short {
         dst: usize,
@@ -248,6 +250,11 @@ impl Expression {
                 Op::Set(dst, base, path, value)
             }
             Expr::Unary(op, value) => Op::Unary(dst, *op, self.value(value)),
+            Expr::Labelled(value, held) => {
+                let value = self.value(value);
+                self.ops.push(Op::Held(value, Rc::clone(held)));
+                return value;
+            }
             Expr::Is(value, test) => Op::Is(dst, self.value(value), test.clone()),
             Expr::Binary(lhs, op @ (BinOp::And | BinOp::Or), rhs) => {
                 let lhs = self.value(lhs);
@@ -433,6 +440,20 @@ impl Expression {
                         IsTest::Label(label) => state.types.contains(label, value),
                     };
                     (*dst, Cow::Owned(Value::Bool(answer)))
+                }
+                Op::Held(value, held) => {
+                    let value = read(*value, values);
+                    if !state.types.contains(&held.label, value) {
+                        return Err(crate::held::refusal(
+                            &held.says,
+                            &held.named,
+                            &held.label,
+                            value,
+                            None,
+                            &state.types,
+                        ));
+                    }
+                    continue;
                 }
                 Op::Binary(dst, op, lhs, rhs) => {
                     let lhs = read(*lhs, values);

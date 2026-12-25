@@ -76,18 +76,17 @@ assert kept.text = "é"
 plain = plain + plain[0]
 assert plain = "ééé"
 plain += true
-plain += null
 plain += -0
-assert plain = "ééétruenull-0"
+assert plain = "ééétrue-0"
 plain += ""
-assert plain = "ééétruenull-0"
+assert plain = "ééétrue-0"
 
 SnapshotText {} =>
     return TextSnapshot { value = plain }
 emit SnapshotText to this get snapshot
 plain += "!"
-assert snapshot.value = "ééétruenull-0"
-assert plain = "ééétruenull-0!"
+assert snapshot.value = "ééétrue-0"
+assert plain = "ééétrue-0!"
 
 | A right-hand error or invalid addition must leave the accumulator intact.
 FailTextRight {} =>
@@ -98,7 +97,7 @@ emit FailTextRight to this get right_failure
 assert right_failure is Exception
 emit FailTextObject to this get object_failure
 assert object_failure is Exception
-assert plain = "ééétruenull-0!"
+assert plain = "ééétrue-0!"
 
 | Generic fallback still prepends text to an array rather than rendering it.
 flexible ∈ Any = "prefix"

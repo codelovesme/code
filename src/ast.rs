@@ -377,6 +377,9 @@ pub enum Stmt {
     HandlerDef {
         class_name: String,
         fields: Vec<Field>,
+        /// `…` ends the list: a particle may carry more than it names. Without
+        /// it one that does is refused, as by an object label.
+        open: bool,
         body: Body,
     },
     /// `return <particle>` — ends a handler body early with that result.
@@ -764,6 +767,10 @@ pub enum NativeFormat {
         /// Whether it exports `<prefix>_code_module_inbound_reply` — the
         /// other half of speaking first: hearing what the program answered.
         has_reply: bool,
+        /// Whether it exports `<prefix>_code_module_set_inbound_to` and
+        /// `_inbound_reply_to`: it pushes with a number of its own beside the
+        /// particle, and hears the answer with it (`code_abi.h` item 15).
+        has_reply_to: bool,
         /// Whether it exports `<prefix>_code_module_instance_new` and
         /// `_instance_dispatch` (`code_abi.h` item 13): then every alias
         /// linking it gets an instance of its own (ticket 141).
@@ -884,7 +891,8 @@ pub enum Expr {
     /// A member that is merely *absent* is still null, though: `obj.nope`,
     /// `obj["nope"]` and `arr[99]` (and a non-`Number` key against an array,
     /// a non-`Str` key against an object, or a non-integer/negative array
-    /// index) evaluate to null rather than erroring — the operand *kind* is
+    /// index) evaluate to null rather than erroring (a null key is no key,
+    /// and an error: owner, 2026-12-25) — the operand *kind* is
     /// right, the lookup simply found nothing. That half is load-bearing —
     /// reading a name a module did not export goes through an alias object
     /// as a missing field, and `link_default_private.code` asserts it is
@@ -948,6 +956,22 @@ pub enum Expr {
     /// plain false, as with `=`. What stands on the right is a name or a
     /// label, never a variable.
     Is(Box<Expr>, IsTest),
+    /// A value looked at on its way to a place with a label. Not spellable:
+    /// `held.rs` puts it where a value is not proven to fit, in the program
+    /// the two backends run.
+    Labelled(Box<Expr>, std::rc::Rc<Held>),
+}
+
+/// What a value is held to on its way to a place with a label.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Held {
+    pub label: Label,
+    /// The one type all of `label` is of, when there is one.
+    pub kind: Option<ValueKind>,
+    /// What the place says it takes: `'p.x' expects Number`.
+    pub says: String,
+    /// The place: `p.x`.
+    pub named: String,
 }
 
 impl Expr {
@@ -963,9 +987,11 @@ impl Expr {
                 }
             }
             Expr::Array(items) | Expr::Interpolated(items) => items.iter().for_each(see),
-            Expr::Field(of, _) | Expr::LengthOf(of) | Expr::Unary(_, of) | Expr::Is(of, _) => {
-                see(of)
-            }
+            Expr::Field(of, _)
+            | Expr::LengthOf(of)
+            | Expr::Unary(_, of)
+            | Expr::Is(of, _)
+            | Expr::Labelled(of, _) => see(of),
             Expr::Index(left, right) | Expr::Binary(left, _, right) => {
                 see(left);
                 see(right);
@@ -1081,7 +1107,8 @@ impl ValueKind {
 ///   - A `Str` on *either* side (opposite a non-container) is string
 ///     concatenation: the other operand renders exactly as string
 ///     interpolation would render it, so `"n=" + 1` is `"n=1"`,
-///     `1 + "!"` is `"1!"`, `"x" + null` is `"xnull"`. `Str` opposite an
+///     `1 + "!"` is `"1!"`. Null is not text: `"x" + null` is an error
+///     (owner, 2026-12-25), and `"$x"` writes it out. `Str` opposite an
 ///     `Array` or `Object` is *not* this case — the array-element rule
 ///     below claims the array pairing, and `Str + Object` stays a type
 ///     error (an object has no bare form to splice). Restores what the old
