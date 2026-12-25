@@ -492,19 +492,17 @@ fn push_later_fields(
             b.release_all();
         }
         Err(message) => {
-            let mut b = SlotBuffer::new(5);
+            let mut b = SlotBuffer::new(4);
             borrowed_str(b.slot_mut(0), c"Exception");
             owned_str(b.slot_mut(1), "localai");
             owned_str(b.slot_mut(2), &message);
-            null(b.slot_mut(3));
-            number(b.slot_mut(4), id as f64);
+            number(b.slot_mut(3), id as f64);
             object(
                 &mut particle,
                 &[
                     c"_class",
                     c"source",
                     c"message",
-                    c"innerException",
                     c"_request_id",
                 ],
                 &mut b,

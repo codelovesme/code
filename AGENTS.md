@@ -777,20 +777,27 @@ a fixture (`rule_*`, `fail_rule_*`, `*type_closed*`). Where it is applied:
   follow *labels*, not the union-find: a labelled name, its parts, and a loop's
   variable over a labelled list. A copy under a name with no label is read as
   ever. `part_labels` answers for both reading and writing.
-- **A handler's field list** (#244) is an open type. Before the run:
-  `check_emit` and `check_missing` (`missing-field`, with a near name). At
+- **A handler's field list** (#244) is a type like any other: closed, unless
+  it ends with `…` (owner, 2026-12-25; it was open for a day). Before the run:
+  `check_emit` and `check_missing` (`missing-field`, with a near name),
+  `unnamed_by` for a field too many (`unknown-field`), and `too_much` in
+  `doubts.rs` for a value written elsewhere. At
   entry: `entry.rs` says what an emit is *sure* to give, from the handler's own
   labels, literals and operators; a variable's label alone is no proof, since
   `--no-check` runs a program that breaks it. What is not sure is asked, by
   `code_handler_takes` in the runtime and `not_taken` in the interpreter, with
-  the same words. A plain type is a look at the tag, in line.
+  the same words. A plain type is a look at the tag, in line. A field too many
+  is looked for last, by `code_handler_names`, and only where a whole particle
+  comes in. A `Trace` that names only some of its fields is an error of the
+  check, since nobody would hear of its refusal.
 - **Module contracts** mark what may be left out with `∪ Null`. The test for a
   field: does the module answer an error when it is not there? Then it is
   required; if it has a default, it is not.
 - **`--write-types` brings a program over** (`loosen.rs`): each report that is
   only about a null or a field left out carries the label that lacks it
-  (`Diagnostic::lacking`), the tool adds `∪ Null` there, and goes round until
-  nothing is added. Observed runs add what they saw. The applications needed
+  (`Diagnostic::lacking`), the tool adds `∪ Null` there, or a `…` to a handler
+  sent more than it names (`Place::Rest`), and goes round until nothing is
+  added. A near name is a slip and is left to a person. Observed runs add what they saw. The applications needed
   513 of them; what was left for a person was 102 places in 69 applications.
 
 ## Wasm handler stack (root-caused 2026-09-07)

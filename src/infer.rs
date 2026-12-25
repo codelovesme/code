@@ -299,6 +299,7 @@ fn check_file_into(
             class_name,
             fields,
             body,
+            ..
         } = statement
         {
             infer.handler(class_name, fields, body);
@@ -421,6 +422,7 @@ fn answered_classes(statements: &[Stmt]) -> BTreeMap<&str, Option<BTreeSet<Strin
             class_name,
             fields,
             body,
+            ..
         } = statement
         {
             let of = sources.entry(class_name).or_default();
@@ -1572,6 +1574,7 @@ impl Infer<'_> {
                 self.scalar(ValueKind::Boolean)
             }
             Expr::Binary(left, op, right) => self.binary(left, *op, right),
+            Expr::Labelled(value, _) => self.expr(value),
         }
     }
 

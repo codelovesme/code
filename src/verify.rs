@@ -419,6 +419,7 @@ impl Checker<'_> {
                 fields,
                 body,
                 class_name,
+                ..
             } => {
                 let outer = self.handler.replace(class_name.clone());
                 // The bound name, not the wire field: `{ current as pw }`
@@ -729,7 +730,8 @@ impl Checker<'_> {
             Expr::Field(value, _)
             | Expr::LengthOf(value)
             | Expr::Unary(_, value)
-            | Expr::Is(value, _) => self.expr(value, within),
+            | Expr::Is(value, _)
+            | Expr::Labelled(value, _) => self.expr(value, within),
             Expr::Slice { value, from, to } => {
                 self.expr(value, within);
                 self.expr(from, within);

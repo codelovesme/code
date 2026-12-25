@@ -33,6 +33,8 @@ impl std::fmt::Display for Binding {
 pub(super) struct Field {
     pub field: String,
     pub name: Binding,
+    /// What a `get { … }` list is held to; a handler's fields have `asked`.
+    pub label: Option<ast::Label>,
 }
 #[derive(Debug, Clone)]
 pub(super) enum EmitResult {
@@ -142,6 +144,7 @@ pub(super) enum Expr {
     Binary(Box<Expr>, BinOp, Box<Expr>),
     Unary(UnOp, Box<Expr>),
     Is(Box<Expr>, IsTest),
+    Labelled(Box<Expr>, Rc<ast::Held>),
 }
 #[derive(Debug, Clone)]
 pub(super) enum Stmt {
@@ -178,12 +181,15 @@ pub(super) enum Stmt {
         target: EmitTarget,
         result: Option<EmitResult>,
         certain: bool,
+        /// What a module sent something as it is takes.
+        takes: Option<Rc<Vec<crate::entry::Taken>>>,
     },
     Break,
     Continue,
     HandlerDef {
         class_name: String,
         fields: Vec<Field>,
+        open: bool,
         /// `Entries::asked` of this handler.
         asked: Rc<Vec<(usize, ast::Label)>>,
         body: Block,
@@ -270,6 +276,7 @@ impl Resolver {
             .map(|f| Field {
                 field: f.field.clone(),
                 name: self.bind(&f.name),
+                label: f.annotation.clone(),
             })
             .collect()
     }
@@ -415,6 +422,7 @@ impl Resolver {
             ast::Expr::Binary(a, op, b) => Expr::Binary(boxed(a), *op, boxed(b)),
             ast::Expr::Unary(op, e) => Expr::Unary(*op, boxed(e)),
             ast::Expr::Is(e, t) => Expr::Is(boxed(e), t.clone()),
+            ast::Expr::Labelled(e, held) => Expr::Labelled(boxed(e), Rc::clone(held)),
         }
     }
     fn block(
@@ -481,6 +489,7 @@ impl Resolver {
                 ast::Stmt::HandlerDef {
                     class_name,
                     fields,
+                    open,
                     body,
                 } => {
                     let globals = self.scopes[0].clone();
@@ -507,6 +516,7 @@ impl Resolver {
                     Stmt::HandlerDef {
                         class_name: class_name.clone(),
                         fields,
+                        open: *open,
                         asked: Rc::new(asked),
                         body,
                     }
@@ -576,6 +586,13 @@ impl Resolver {
                     // sure to be given what it asks (`entry.rs`).
                     let certain =
                         matches!(target, ast::EmitTarget::This) && self.entries.certain(particle);
+                    // What a module is sent as it is, its contract has a say in.
+                    let takes = match (target, particle) {
+                        (_, ast::Expr::Object(_)) => None,
+                        (ast::EmitTarget::Module(alias), _) => self.entries.modules.get(alias),
+                        _ => None,
+                    };
+                    let takes = takes.cloned();
                     let particle = self.expr(particle);
                     let target = match target {
                         ast::EmitTarget::Core => EmitTarget::Core,
@@ -592,6 +609,7 @@ impl Resolver {
                         target,
                         result,
                         certain,
+                        takes,
                     }
                 }
                 ast::Stmt::Return { value, .. } => Stmt::Return {
@@ -618,6 +636,7 @@ impl Resolver {
     }
 }
 pub(super) fn resolve(program: &ast::Program, watched: bool) -> Tree {
+    let program = &*crate::held::looked_at(program);
     let kinds = crate::kinds::of_program(program);
     let scalar = kinds.top.clone();
     let mut r = Resolver {

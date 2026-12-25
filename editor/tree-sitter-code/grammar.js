@@ -20,6 +20,28 @@ const listed = ($, item) =>
     ),
   );
 
+// The same, where `…` may come last or stand alone.
+const openly_listed = ($, item) =>
+  choice(
+    seq(
+      optional($._break),
+      optional(
+        seq(
+          item,
+          repeat(seq(choice($._break, seq(optional($._break), ",")), item)),
+          optional(
+            seq(
+              choice($._break, seq(optional($._break), ",")),
+              $.more_fields,
+            ),
+          ),
+          optional($._break),
+        ),
+      ),
+    ),
+    seq(optional($._break), $.more_fields, optional($._break)),
+  );
+
 const LETTER = "\\p{L}\\p{Nl}_";
 const NAME = `[${LETTER}][${LETTER}\\p{N}]*`;
 
@@ -90,7 +112,7 @@ module.exports = grammar({
     handler_definition: ($) =>
       seq(
         field("name", $.class_name),
-        optional(field("fields", $.field_list)),
+        optional(field("fields", $.handler_fields)),
         "=>",
         choice(
           field("body", $.block),
@@ -220,8 +242,11 @@ module.exports = grammar({
     this: (_) => "this",
     base: (_) => "base",
 
-    // The fields a handler takes, or an `emit` reads out of its answer.
+    // The fields an `emit` reads out of its answer.
     field_list: ($) => seq("{", listed($, $.field), "}"),
+
+    // The fields a handler takes; `…` at the end lets in others.
+    handler_fields: ($) => seq("{", openly_listed($, $.field), "}"),
 
     field: ($) =>
       seq(
@@ -410,43 +435,15 @@ module.exports = grammar({
     parenthesized_type: ($) =>
       seq("(", optional($._break), $.type, optional($._break), ")"),
 
-    object_type: ($) =>
-      seq(
-        "{",
-        choice(
-          seq(
-            optional($._break),
-            optional(
-              seq(
-                $.field_type,
-                repeat(
-                  seq(
-                    choice($._break, seq(optional($._break), ",")),
-                    $.field_type,
-                  ),
-                ),
-                optional(
-                  seq(
-                    choice($._break, seq(optional($._break), ",")),
-                    $.more_fields,
-                  ),
-                ),
-                optional($._break),
-              ),
-            ),
-          ),
-          seq(optional($._break), $.more_fields, optional($._break)),
-        ),
-        "}",
-      ),
+    object_type: ($) => seq("{", openly_listed($, $.field_type), "}"),
 
     more_fields: (_) => "…",
 
     field_type: ($) =>
       seq(
         field("name", choice($._field_name, alias($._plain_string, $.string))),
-        "∈",
-        field("type", $.type),
+        // With no type it may hold anything.
+        optional(seq("∈", field("type", $.type))),
       ),
 
     // ---- words and values ----

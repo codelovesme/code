@@ -1,0 +1,41 @@
+| Null is not an index: a position nobody set is a mistake, not a place where
+| nothing is (owner, 2026-12-25). A place that could be there and is not still
+| reads as null.
+
+At { of ∈ Any, key ∈ Any } =>
+    return Found { value = of[key] }
+
+xs = [10, 20]
+emit At { of = xs, key = null } to this get list
+assert list is Exception
+assert list.message = "cannot read an element of an array by a null — an index is a number"
+emit At { of = "çay", key = null } to this get text
+assert text is Exception
+assert text.message = "cannot read an element of a string by a null — an index is a number"
+emit At { of = { a = 1 }, key = null } to this get object
+assert object is Exception
+assert object.message = "cannot read an object field by a null — a field is named by a string"
+
+emit At { of = xs, key = 9 } to this get past
+assert past.value = null
+emit At { of = xs, key = -1 } to this get below
+assert below.value = null
+emit At { of = xs, key = "0" } to this get named
+assert named.value = null
+emit At { of = { a = 1 }, key = "b" } to this get absent
+assert absent.value = null
+emit At { of = { a = 1 }, key = 3 } to this get numbered
+assert numbered.value = null
+
+| The same in a loop, where the list is read in line.
+Sum { of ∈ Array of Number, skip ∈ Boolean } =>
+    total = 0
+    loop i, x over of
+        at = null
+        if not skip, at = i
+        total += of[at]
+    return Total { value = total }
+emit Sum { of = xs, skip = false } to this get whole
+assert whole.value = 30
+emit Sum { of = xs, skip = true } to this get lost
+assert lost is Exception

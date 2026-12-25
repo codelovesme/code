@@ -342,6 +342,8 @@ struct EnteredFile {
 #[derive(Debug)]
 struct HandlerBody {
     fields: Vec<Field>,
+    /// A particle may carry more than `fields` names.
+    open: bool,
     /// The labels looked at on the way in, by their field's position.
     asked: Rc<Vec<(usize, crate::ast::Label)>>,
     body: Block,
@@ -624,7 +626,7 @@ impl Environment {
     pub fn link_inbound(
         &self,
         name: &str,
-        drain: Rc<dyn Fn() -> Vec<Value>>,
+        drain: InboundDrain,
         reply: InboundReply,
         serving: Rc<dyn Fn() -> bool>,
     ) -> usize {
@@ -650,7 +652,7 @@ impl Environment {
             *slot = InboundSource {
                 name: Rc::from(""),
                 drain: Rc::new(Vec::new),
-                reply: Rc::new(|_, _| {}),
+                reply: Rc::new(|_, _, _| {}),
                 serving: Rc::new(|| false),
             };
         }
@@ -822,15 +824,15 @@ fn drain_inbound(env: &Environment) -> Result<usize, String> {
         // Kept per source rather than pooled: the answer has to go back to
         // the module that asked, and once the particles are in one list
         // there is nothing left to say which module that was.
-        let mut queued: Vec<(usize, Value)> = Vec::new();
+        let mut queued: Vec<(usize, u64, Value)> = Vec::new();
         for (i, source) in sources.iter().enumerate() {
-            queued.extend((source.drain)().into_iter().map(|v| (i, v)));
+            queued.extend((source.drain)().into_iter().map(|(to, v)| (i, to, v)));
         }
         if queued.is_empty() {
             return Ok(handled);
         }
         handled += queued.len();
-        for (source, particle) in queued {
+        for (source, to, particle) in queued {
             // A pushed class the program has no handler for is *dropped*,
             // not an error — decided 2026-08-28, when `net` gained
             // `Log`/`Exception`. A module speaks first on its own
@@ -863,7 +865,7 @@ fn drain_inbound(env: &Environment) -> Result<usize, String> {
             } else {
                 Value::Null
             };
-            (sources[source].reply)(&particle, &answer);
+            (sources[source].reply)(to, &particle, &answer);
         }
     }
 }
@@ -1018,7 +1020,7 @@ struct InboundSource {
     /// The alias it was linked under — where a trace says a pushed particle
     /// came from.
     name: Rc<str>,
-    drain: Rc<dyn Fn() -> Vec<Value>>,
+    drain: InboundDrain,
     reply: InboundReply,
     /// `code_module_serving` behind a closure, so this stays free of any
     /// `native-modules`-only type — the same reason `drain` and `reply` are
@@ -1027,8 +1029,12 @@ struct InboundSource {
 }
 
 /// Hands one module the answer to a particle it pushed — the pushed particle
-/// and the handler's return value, which is null when nothing handled it.
-pub type InboundReply = Rc<dyn Fn(&Value, &Value)>;
+/// and the handler's return value, which is null when nothing handled it,
+/// after the number the module pushed it under (0 for none).
+pub type InboundReply = Rc<dyn Fn(u64, &Value, &Value)>;
+
+/// Takes what one module has pushed so far, each with that number.
+pub type InboundDrain = Rc<dyn Fn() -> Vec<(u64, Value)>>;
 
 /// Collects every `Stmt::HandlerDef` into `env.handlers` before a single
 /// statement runs. Hoisting is what lets a handler emit to one defined later
@@ -1053,6 +1059,7 @@ fn register_handlers(
             Stmt::HandlerDef {
                 class_name,
                 fields,
+                open,
                 asked,
                 body,
             } => {
@@ -1063,6 +1070,7 @@ fn register_handlers(
                 }
                 let handler = Rc::new(HandlerBody {
                     fields: fields.clone(),
+                    open: *open,
                     asked: Rc::clone(asked),
                     body: body.clone(),
                     defining_depth: depth,
@@ -1368,7 +1376,7 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
                     env.link_inbound(
                         alias,
                         Rc::new(move || inbound.take()),
-                        Rc::new(move |particle, answer| module.reply(particle, answer)),
+                        Rc::new(move |to, particle, answer| module.reply(to, particle, answer)),
                         Rc::new(move || asking.serving()),
                     );
                     Ok(Flow::Normal)
@@ -1454,7 +1462,7 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
                     env.link_inbound(
                         alias,
                         Rc::new(move || queue.take()),
-                        Rc::new(move |particle, answer| replying.reply(particle, answer)),
+                        Rc::new(move |to, particle, answer| replying.reply(to, particle, answer)),
                         Rc::new(move || serving.serving()),
                     )
                 });
@@ -1583,7 +1591,7 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
                 return Ok(Flow::Normal);
             }
             if matches!(&left, Value::Str(_))
-                && !matches!(&right, Value::Array(_) | Value::Object(_))
+                && !matches!(&right, Value::Array(_) | Value::Object(_) | Value::Null)
             {
                 // Release only our temporary read. Any real aliases (including
                 // right itself) continue to force a copy before the write.
@@ -1727,6 +1735,7 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
             target,
             result,
             certain,
+            takes,
         } => {
             let value = eval(particle, env)?;
             // Asked once, here, before the target is even looked at: whether
@@ -1770,7 +1779,13 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
                     .as_mut()
                     .and_then(|flows| flows.begin(&target_name, &value, top.then_some("this")))
             };
-            let output = emit_to(target, &value, env, *certain);
+            let refused = takes
+                .as_deref()
+                .and_then(|takes| module_refuses(takes, &value, env));
+            let output = match refused {
+                Some(answer) => Ok(answer),
+                None => emit_to(target, &value, env, *certain),
+            };
             // A call into a program this one holds: what it did inside is
             // part of this interaction, under this step.
             // Collected even when this call was not recorded (the `Trace`
@@ -1821,6 +1836,21 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
                                 ))
                             }
                         };
+                        if let Some(label) = &entry.label {
+                            let st = env.st();
+                            if !st.types.contains(label, &bound) {
+                                let says = crate::held::expects(&entry.field, label);
+                                let answer = Some(&output);
+                                return Err(crate::held::refusal(
+                                    &says,
+                                    &entry.field,
+                                    label,
+                                    &bound,
+                                    answer,
+                                    &st.types,
+                                ));
+                            }
+                        }
                         env.set(&entry.name, bound);
                     }
                 }
@@ -2162,28 +2192,31 @@ fn resolve_handler(
     table.get(class.as_ref()).cloned()
 }
 
-/// The first labelled field of `handler` that `particle` lacks or gives
-/// something else, said as `runtime.c`'s `code_handler_takes` says it.
-fn not_taken(
+/// The first labelled field that `taker` asks for and `particle` lacks or gives
+/// something else, or the first one it carries that is not `named` where the
+/// list is not open, said as `runtime.c`'s `code_handler_takes`,
+/// `code_handler_names` and `code_module_takes` say it.
+fn not_taken<'a>(
     particle: &Value,
-    handler: &HandlerBody,
-    class: &str,
-    env: &Environment,
+    taker: &str,
+    mut asked: impl Iterator<Item = (&'a str, &'a crate::ast::Label)>,
+    open: bool,
+    named: impl Fn(&str) -> bool,
+    types: &crate::types::Types,
 ) -> Option<String> {
     let Value::Object(given) = particle else {
         return None;
     };
-    handler.asked.iter().find_map(|(at, label)| {
-        let field = &handler.fields[*at].field;
+    let lacking = asked.find_map(|(field, label)| {
         let value = match given.iter().find(|(key, _)| key == field) {
             Some((_, value)) => value,
             None => &Value::Null,
         };
-        if env.st().types.contains(label, value) {
+        if types.contains(label, value) {
             return None;
         }
-        let asks = crate::entry::asks(class, field, label);
-        Some(match (value, env.st().types.fault(field, label, value)) {
+        let asks = crate::entry::asks(taker, field, label);
+        Some(match (value, types.fault(field, label, value)) {
             (Value::Null, _) => format!("{asks}, and the particle has none"),
             (_, Some(fault)) => format!("{asks}, and {fault}"),
             (_, None) => format!(
@@ -2191,7 +2224,34 @@ fn not_taken(
                 type_name(value)
             ),
         })
+    });
+    lacking.or_else(|| {
+        let (key, _) = given
+            .iter()
+            .find(|(key, _)| !open && key != "_class" && !named(key))?;
+        Some(crate::entry::takes_no(taker, key))
     })
+}
+
+/// What a module answers a particle that is not what its contract says it
+/// takes: it does not get it. A class the contract does not list is the
+/// module's to answer.
+fn module_refuses(
+    takes: &[crate::entry::Taken],
+    particle: &Value,
+    env: &Environment,
+) -> Option<Value> {
+    let class = class_of(particle);
+    let taken = takes.iter().find(|taken| taken.class == class)?;
+    let message = not_taken(
+        particle,
+        &taken.taker,
+        taken.fields.iter().map(|(field, label)| (&**field, label)),
+        taken.open,
+        |key| taken.fields.iter().any(|(field, _)| field == key),
+        &env.st().types,
+    )?;
+    Some(exception(message, None, Some(class)))
 }
 
 /// Runs a resolved handler — the back half of `dispatch_handler` and the
@@ -2212,7 +2272,16 @@ fn run_handler(
     // A handler's field list is the type of what it takes: a particle that is
     // not in it does not reach the body (#244).
     if !certain {
-        if let Some(message) = not_taken(particle, &handler, class, env) {
+        let asked = handler.asked.iter();
+        let message = not_taken(
+            particle,
+            &crate::entry::taker(None, class),
+            asked.map(|(at, label)| (&*handler.fields[*at].field, label)),
+            handler.open,
+            |key| handler.fields.iter().any(|field| field.field == key),
+            &env.st().types,
+        );
+        if let Some(message) = message {
             return Ok(exception(message, None, Some(class)));
         }
     }
@@ -2361,6 +2430,13 @@ fn index_operand<'a>(value: &'a Value, index: &Value) -> Result<Cow<'a, Value>, 
             "cannot read that element — an index is a whole number, and {n} is not one (round it \
              with Floor, Ceil or Round of the math module)"
         )),
+        (Value::Array(_) | Value::Str(_), Value::Null) => Err(format!(
+            "cannot read an element of {} by a null — an index is a number",
+            a_type_name(value)
+        )),
+        (Value::Object(_), Value::Null) => {
+            Err("cannot read an object field by a null — a field is named by a string".to_string())
+        }
         (Value::Array(_) | Value::Object(_) | Value::Str(_), _) => Ok(Cow::Owned(Value::Null)),
         (v, _) => Err(format!(
             "cannot index {} — '[]' requires an array, an object or a string",
@@ -2823,14 +2899,14 @@ fn apply_binop(op: BinOp, l: &Value, r: &Value) -> Result<Value, String> {
         // A string on either side makes `+` string concatenation: the other
         // operand is rendered exactly as string interpolation would render
         // it (`"n=" + 1` is `"n=1"`, `"ok? " + true` is `"ok? true"`,
-        // `"x" + null` is `"xnull"`). The array arms above have already
-        // claimed every string-and-array pairing, and string-and-object
-        // stays a type error — an object has no bare form to splice — so the
-        // guard on each arm excludes both container kinds.
-        (BinOp::Add, Str(a), b) if !matches!(b, Array(_) | Object(_)) => {
+        // but null, which is no text to put in one). The array arms above
+        // have already claimed every string-and-array pairing, and
+        // string-and-object stays a type error — an object has no bare form
+        // to splice — so the guard on each arm excludes both container kinds.
+        (BinOp::Add, Str(a), b) if !matches!(b, Array(_) | Object(_) | Null) => {
             Some(Str(format!("{a}{b}").into()))
         }
-        (BinOp::Add, a, Str(b)) if !matches!(a, Array(_) | Object(_)) => {
+        (BinOp::Add, a, Str(b)) if !matches!(a, Array(_) | Object(_) | Null) => {
             Some(Str(format!("{a}{b}").into()))
         }
         // Two objects merge, the way two arrays concatenate. Arrays have no
@@ -2872,22 +2948,26 @@ fn apply_binop(op: BinOp, l: &Value, r: &Value) -> Result<Value, String> {
     // these values" for the very same program. Both now say the same thing,
     // and `tests/message_parity.rs` keeps it that way.
     result.ok_or_else(|| {
-        let texts = matches!((l, r), (Value::Str(_), Value::Str(_)));
         format!(
             "cannot apply '{}' to {} and {}{}",
             op.symbol(),
             a_type_name(l),
             a_type_name(r),
-            ordering_hint(op, texts)
+            instead(op, kind_of(l), kind_of(r))
         )
     })
 }
 
-/// What to do instead, for `<` and the like between two texts.
-pub(crate) fn ordering_hint(op: BinOp, texts: bool) -> &'static str {
-    match op {
-        BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge if texts => {
+/// What to do instead: for `<` and the like between two texts, and for null
+/// joined to a text.
+pub(crate) fn instead(op: BinOp, left: ValueKind, right: ValueKind) -> &'static str {
+    use ValueKind::{Null, String as Text};
+    match (op, left, right) {
+        (BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge, Text, Text) => {
             " — to order two texts, use Compare of the strings module"
+        }
+        (BinOp::Add, Text, Null) | (BinOp::Add, Null, Text) => {
+            " — ask whether it is null first, or write it inside the text: \"$name\""
         }
         _ => "",
     }

@@ -67,10 +67,10 @@ fn a_contradicted_label_is_refused_before_it_runs() {
 
     for round in 0..2 {
         let unchecked = code(&dir, &["run", "--no-check"]);
-        assert!(
-            unchecked.status.success(),
-            "--no-check must run it: {}",
-            String::from_utf8_lossy(&unchecked.stderr)
+        // Not looked at first, it runs, and is held to its label there.
+        assert_eq!(
+            String::from_utf8_lossy(&unchecked.stderr).lines().next(),
+            Some("error: 'port' expects Number, and the string it is given is not one")
         );
         for args in [&["run"][..], &["run", "--interpret"]] {
             let refused = code(&dir, args);

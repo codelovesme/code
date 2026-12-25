@@ -31,7 +31,7 @@ emit SetWill { topic = "boiler/mode", payload = "heat", retain = true } to bus g
 assert will is WillSet
 assert will.ok
 
-Spoke { topic, payload } =>
+Spoke { topic, payload, retained } =>
     return Ack {}
 
 emit Subscribe { topic = "code/#" } to bus get no_then

@@ -85,7 +85,7 @@ Module { app, name, particle } =>
 Loaded { app } =>
     emit Print { value = "loaded $app" } to out
 
-Exception { source, message } =>
+Exception { source, message, … } =>
     emit Print { value = "heard from $source: $message" } to out
 
 Open { app, url, into } =>
@@ -762,7 +762,7 @@ link "net_client.a" as net
 link "timer.a" as clock
 read_answer = false
 continued = false
-Reply {} =>
+Reply { … } =>
     emit Delay { ms = 1, then = Later {} } to clock get d
     read_answer = d.value > 0
     emit Continue {} to this
@@ -828,7 +828,7 @@ fn browser_clients_keep_configuration_per_linked_alias() {
 link "net_client.a" as auth
 link "net_client.a" as ping
 replies = 0
-Reply {} =>  replies = replies + 1
+Reply { … } =>  replies = replies + 1
 Status {} =>  return StatusResult { replies = replies }
 emit Send { particle = Ping {} } to auth get unconfigured
 assert unconfigured is Exception

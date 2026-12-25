@@ -37,6 +37,27 @@ emit Upper { value = "abc" } to text get u
 emit Print { value = "$f.value $u.value" } to term
 "#;
 
+const PASSED_ON: &str = r#"
+link "strings" as text
+link "console.so" as term
+
+Pass { what ∈ Any } =>
+    emit what to text get r
+    if r is Exception, return Said { value = r.message }
+    if r = null, return Said { value = "null" }
+    return Said { value = r.value }
+
+loop what over [
+    Upper { value = "abc" }
+    Upper { value = "abc", more = 1 }
+    Upper {}
+    Upper { value = 5 }
+    Nobody { value = 5 }
+]
+    emit Pass { what = what } to this get said
+    emit Print { value = said.value } to term
+"#;
+
 fn code(project: &Path, registry: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_code"))
         .args(args)
@@ -139,6 +160,38 @@ fn one_source_links_static_or_dynamic_by_build() {
     assert_eq!(linked_in, "3 ABC\n");
     assert_eq!(opened, linked_in);
     assert_eq!(interpreted, linked_in);
+
+    // What is passed on as it came is held to the module's contract, however
+    // the module is reached.
+    fs::write(project.join("pass.code"), PASSED_ON).unwrap();
+    let mut said = vec![ok(
+        code(&project, &registry, &["run", "--interpret", "pass.code"]),
+        "interpret what is passed on",
+    )];
+    for link in ["static", "dynamic"] {
+        ok(
+            code(
+                &project,
+                &registry,
+                &["build", "pass.code", "--link", link, "-o", "pass"],
+            ),
+            link,
+        );
+        said.push(ok(
+            Command::new(project.join("pass")).output().unwrap(),
+            "run what is passed on",
+        ));
+    }
+    for said in said {
+        assert_eq!(
+            said,
+            "ABC\n\
+             'Upper' of module 'strings' takes no field 'more'\n\
+             'Upper' of module 'strings' takes 'value' ∈ String, and the particle has none\n\
+             'Upper' of module 'strings' takes 'value' ∈ String, and the number it is given is not one\n\
+             null\n"
+        );
+    }
 
     // Linked in by a file the program links, not by the program itself.
     fs::write(
