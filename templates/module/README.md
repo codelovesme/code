@@ -81,6 +81,8 @@ code install https://github.com/YOUR-NAME/code-module-greet/releases/download/v1
 ```
 
 There is nothing central to register with, and nothing to ask permission for.
+To have it install by name, `code install greet`, and shown in the module
+catalog, [list it in the community index](https://github.com/codelovesme/code/blob/main/community/README.md).
 
 ## Renaming
 

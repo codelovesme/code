@@ -230,3 +230,37 @@ fn what_was_typed_for_a_symbol_is_written_as_it() {
         }
     }
 }
+
+/// However many brackets a line opens, what follows is one step in.
+#[test]
+fn brackets_opened_on_one_line_are_one_step_in() {
+    let src = "\
+emit Render { tree = { tag = \"ul\", children = [
+    { tag = \"li\", children = [
+        | a comment is one step in too
+        \"one\"
+    ] }
+    { tag = \"li\" }
+] } } to page
+rows = [{
+    a = 1
+}, {
+    a = [
+        1
+    ], b = 2
+    c = 3
+}]
+apart = {
+    list = [
+        1
+    ]
+    then = 2
+}
+";
+    assert_eq!(code::format::format(src).expect("formats"), src);
+    let flat: String = src
+        .lines()
+        .map(|line| line.trim_start().to_string() + "\n")
+        .collect();
+    assert_eq!(code::format::format(&flat).expect("formats"), src);
+}

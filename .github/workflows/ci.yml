@@ -78,6 +78,13 @@ jobs:
       - name: Every source file says whose it is
         run: python3 scripts/notices.py --check
 
+      # A module somebody else publishes, by name: only what this change adds is
+      # fetched, so a release that went away stops nobody else's change.
+      - name: The community modules
+        run: |
+          git fetch --quiet --depth=1 origin main
+          python3 scripts/community.py check --against FETCH_HEAD
+
       # pages.yml runs them too, but only once the change is on `main`.
       - name: The site's routes, links and promised addresses
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s site -p 'test_*.py'
@@ -345,6 +352,9 @@ jobs:
       # Every example the playground shows, in this engine: a new fixture that
       # cannot run on a page kept the site from deploying for a day.
       - name: The playground's examples
+        env:
+          # Not the newest release's: while one is going out it is not there yet.
+          MODULE_INDEX: site/test-modules-index.json
         run: |
           mkdir -p dist/pkg
           cp crates/code-wasm/npm/dist/* dist/pkg/

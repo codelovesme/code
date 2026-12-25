@@ -312,7 +312,10 @@ provider, no database, no object store, no Google, no `git`, no model
 server: state lives in memory for the life of the process. Link one in place
 of the real module to run an app with zero credentials.
 `code install <name>` fetches one into `./.code/modules/`, pinned by sha256
-in `./.code/lock.json`; `--global` puts it in `~/.code/modules/` instead. An
+in `./.code/lock.json`; `--global` puts it in `~/.code/modules/` instead. A
+name that is no first-party module's is looked up in the
+[community index](../../community/README.md), a reviewed list of modules other
+people publish; any module installs by the URL of its manifest. An
 installed module is linked by name — `link "console.so" as term` — and the
 lockfile maps that to the platform asset it pinned; `link` also resolves
 against a fixed chain — the script's own directory, then the nearest

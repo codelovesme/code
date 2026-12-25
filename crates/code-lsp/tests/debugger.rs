@@ -308,7 +308,7 @@ fn it_stops_steps_and_shows() {
     editor.go("continue");
     assert_eq!(editor.end(), 0);
     assert_eq!(editor.printed, "hi Ada 3\n");
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -344,7 +344,7 @@ fn any_value_can_be_asked_for() {
     let parts = editor.parts(&list);
     assert_eq!(parts[2]["name"], "2");
     assert_eq!(editor.parts(&parts[2])[0]["value"], "0");
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -377,7 +377,7 @@ fn it_stops_where_a_program_fails() {
     );
     editor.go("continue");
     assert_eq!(editor.end(), 1);
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// A program that waits runs on, and stops when a timer reaches a handler;
@@ -413,5 +413,5 @@ fn it_stops_a_program_that_waits() {
     assert_eq!(editor.after("stepIn"), "step part.code:1 main.code:3");
     assert_eq!(editor.after("stepIn"), "step main.code:6");
     drop(editor);
-    std::fs::remove_dir_all(dir).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
 }

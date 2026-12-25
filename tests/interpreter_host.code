@@ -49,9 +49,30 @@ assert asked = before
 emit Load { source = "Measure {} =>\n    emit Length { value = [1] } to arrays get size\n    return Measured { size = size.value }\n" } to plasmid get alone
 assert alone is Exception
 
-| A hosted program still cannot link anything itself.
-emit Load { source = "link \"anything.so\" as x\n", host = true } to plasmid get linking
-assert linking is Exception
+| A program that links by name links what its base offers under that name,
+| under an alias of its own, and the base is asked the same way.
+linked = "link \"arrays\" as lists\n\nMeasure { items } =>\n    emit Length { value = items } to lists get size\n    return Measured { size = size.value }\n"
+emit Load { source = linked, name = "linker", host = true } to plasmid get linker
+assert linker is Loaded
+emit Send { id = linker.id, particle = Measure { items = [1, 2] } } to plasmid get by_link
+assert by_link.size = 2
+emit Status { id = linker.id } to plasmid get reached
+assert reached.modules = ["arrays"]
+emit Check { source = "link \"secrets\" as s\n", name = "linker", host = true } to plasmid get checked
+assert not checked.ok
+assert checked.missing = ["secrets"]
+emit Unload { id = linker.id } to plasmid get _
+
+| It has no files: a path or a library's name is refused.
+loop path over ["anything.so", "./other", "folder/other", ".."]
+    emit Load { source = "link \"$path\" as x\n", host = true } to plasmid get linking
+    assert linking is Exception
+    assert linking.stage = "source"
+
+| What `code run` refuses before running, `Load` refuses too.
+emit Load { source = "Point = { x = 1 }\ny = Point.z\n" } to plasmid get proven
+assert proven is Exception
+assert proven.stage = "source"
 
 | What is loaded says which base modules each one reaches.
 emit Loaded {} to plasmid get listing

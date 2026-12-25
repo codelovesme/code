@@ -276,7 +276,11 @@ fn handle_highlight(out: &mut CodeValue, particle: &CodeValue) {
     answer(out, &highlight(source, from, to));
 }
 
-#[no_mangle]
+#[cfg_attr(not(target_arch = "wasm32"), export_name = "code_module_abi_version")]
+#[cfg_attr(
+    target_arch = "wasm32",
+    export_name = "syntax_code_module_abi_version"
+)]
 pub extern "C" fn code_module_abi_version() -> u32 {
     CODE_ABI_VERSION
 }
@@ -285,7 +289,8 @@ pub extern "C" fn code_module_abi_version() -> u32 {
 ///
 /// Both pointers must be valid for the duration of the call and laid out
 /// per `code_abi.h` — the host guarantees this on every dispatch.
-#[no_mangle]
+#[cfg_attr(not(target_arch = "wasm32"), export_name = "code_module_dispatch")]
+#[cfg_attr(target_arch = "wasm32", export_name = "syntax_code_module_dispatch")]
 pub unsafe extern "C" fn code_module_dispatch(out: *mut CodeValue, particle: *const CodeValue) {
     let particle = &*particle;
     guarded(&mut *out, "syntax", |out| match read_field_str(particle, "_class") {

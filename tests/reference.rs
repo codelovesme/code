@@ -132,10 +132,10 @@ fn wrong(example: &Example, dir: &Path) -> Option<String> {
     if interpreted.status.success() != succeeds {
         return Some(format!("interpreted: {}", said(&interpreted)));
     }
-    let built = code(dir, &["build", "main.code", "-o", "program"]);
+    let program = format!("program{}", std::env::consts::EXE_SUFFIX);
+    let built = code(dir, &["build", "main.code", "-o", &program]);
     let ran = built.status.success().then(|| {
-        let program = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
-        let mut program = Command::new(program);
+        let mut program = Command::new(dir.join(&program));
         program.current_dir(dir).stdin(Stdio::null());
         program.env("CODE_CHECK_LEAKS", "1").output().unwrap()
     });

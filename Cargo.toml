@@ -35,6 +35,11 @@ install = ["dep:serde", "dep:serde_json"]
 # `code repl` (src/repl.rs). A library for the line being typed — moving in it,
 # the ones before it — because what a terminal offers by itself is backspace.
 repl = ["native-modules", "dep:rustyline"]
+# Where a wasm32 build reads the clock. A package driven from JavaScript
+# (crates/code-wasm) asks JavaScript itself, through wasm-bindgen. Without
+# this, the interpreter is inside a program `code build --target wasm` made
+# (the `interpreter` module), and asks the page the way that program does.
+js-clock = ["dep:js-sys"]
 
 [dependencies]
 inkwell = { version = "0.4", default-features = false, features = ["llvm17-0", "target-x86", "target-aarch64", "target-webassembly"], optional = true }
@@ -75,4 +80,4 @@ sha2 = "0.10"
 cc = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-js-sys = "0.3"
+js-sys = { version = "0.3", optional = true }

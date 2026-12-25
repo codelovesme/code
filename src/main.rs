@@ -358,14 +358,16 @@ usage: code install <name-or-url> [--global] [--platform <platform>]
        code list
 
 A first-party module installs by name, from this binary's own release — one
-tag carries the CLI and every module at one version. Anything else installs
-by the URL of its manifest. Bytes land in ./.code/modules and are pinned by
-sha256 in ./.code/lock.json — `--global` puts them in ~/.code/modules and
-records the same lock entry.
+tag carries the CLI and every module at one version. A community module, one
+somebody else publishes, installs by the name it has in the community index,
+and any module by the URL of its manifest. Bytes land in ./.code/modules and
+are pinned by sha256 in ./.code/lock.json — `--global` puts them in
+~/.code/modules and records the same lock entry.
 
 Without a name, `install` fetches every module the lock names, as it names
 them: what a fresh clone of a project needs. `upgrade` brings them to the
-release this `code` is of, which is what they need after a new one.
+release this `code` is of, which is what they need after a new one, and
+community modules to the version the index has.
 
 `--platform` names the target the module is for, defaulting to this machine.
 `--platform wasm32` fetches the archive a browser build links in, which is
@@ -1988,6 +1990,9 @@ fn cmd_install(mut args: Vec<String>) -> ExitCode {
                 installed.name, installed.version, installed.sha256
             );
             println!("  {}", installed.path.display());
+            if let Some(source) = &installed.community {
+                println!("  a community module, from {source}");
+            }
             // The bytes land under modules/<name>/<version>/ keeping their
             // platform-suffixed release asset name, but `link` can name the
             // module itself — the resolver maps `<name>.so` back to the

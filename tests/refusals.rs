@@ -22,7 +22,11 @@ fn text(bytes: &[u8]) -> String {
 
 /// A program written to a directory of its own.
 fn written(name: &str, source: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("code-refusals-{}-{name}", std::process::id()));
+    // Numbered, because tests run at once and two may choose one name.
+    static WRITTEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let nth = WRITTEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir =
+        std::env::temp_dir().join(format!("code-refusals-{}-{nth}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("main.code"), source).unwrap();
     dir
