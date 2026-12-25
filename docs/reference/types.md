@@ -88,6 +88,26 @@ list and a part of an object that is handed on whole. `if n ≠ null` answers fo
 what is under it, `if n = null, return …` for all that follows, and
 `if n = null, n = 0` puts a value there.
 
+Where null would be a mistake and not a case, say that it is not there:
+
+```code
+type Person = { name ∈ String, address ∈ String ∪ Null }
+
+Label { person ∈ Person } =>
+    assert person.address ≠ null
+    address ∈ String = person.address       | a String from here on
+    return Answer { value = person.name + ", " + address }
+
+emit Label { person = { name = "Ada", address = "Delft" } } to this get label
+assert label.value = "Ada, Delft"
+emit Label { person = { name = "Alan", address = null } } to this get refused
+assert refused is Exception
+```
+
+An `assert` that does not hold ends the handler with an `Exception`, like any
+other failure. It answers for the rest of the body, until the name is given
+another value that may be null.
+
 ## Data types
 
 One rule says what a name may be given, and every case is that rule applied:

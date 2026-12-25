@@ -347,7 +347,7 @@ impl<'a> Walk<'_, 'a> {
         let label = in_a_sentence(&label.spelling());
         let message = format!(
             "'{name}' ∈ {label} may be null here, and {needs} — ask first: \
-             `if {name} = null, …`"
+             `if {name} = null, …`, or `assert {name} ≠ null` where it never is"
         );
         let span = at.place.map(|place| {
             let sign = match sign {

@@ -607,6 +607,23 @@ fn a_value_that_may_be_null_is_asked_about_first() {
             8,
             "'p.y' ∈ Number ∪ Null may be null here, and 'm.y' expects Number",
         ),
+        // An assert answers for what follows it, until the name is given anew.
+        (
+            "assert n ≠ null\n    n = xs[0]\n    n = null\n    x = n + 1",
+            10,
+            "'n'",
+        ),
+        (
+            "m ∈ Number = n\n    assert n ≠ null",
+            7,
+            "`assert n ≠ null`",
+        ),
+        ("if k, assert n ≠ null\n    m ∈ Number = n", 8, "'n'"),
+        (
+            "assert p ≠ null\n    m ∈ Number = p.y",
+            8,
+            "'p.y' ∈ Number ∪ Null",
+        ),
         // Told once: past the first, it was no null.
         ("x = n + 1\n    x = n + 2", 7, "'n'"),
     ] {
@@ -622,6 +639,14 @@ fn a_value_that_may_be_null_is_asked_about_first() {
         "if n = 3, x = n + 1",
         "if n = null, n = 0\n    x = n + 1",
         "assert n ≠ null\n    x = n + 1",
+        "assert n ≠ null\n    m ∈ Number = n",
+        "assert n ≠ null\n    n = 2\n    m ∈ Number = n",
+        "assert n ≠ null and s ≠ null\n    m ∈ Number = n\n    x = \"a\" + s",
+        "assert n ≠ null\n    emit Put { m = n } to this",
+        "assert n ≠ null\n    m ∈ Array of Number = [n]",
+        "assert p ≠ null\n    assert p.y ≠ null\n    m ∈ Number = p.y",
+        "assert p ≠ null and p.y ≠ null\n    m ∈ { x ∈ Number, y ∈ Number } = p",
+        "loop x over ns\n        assert x ≠ null\n        m ∈ Number = x",
         "n = 1\n    x = n + 1",
         "if b = true, x = 1",
         "x = \"a$s\"",
