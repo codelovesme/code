@@ -1,25 +1,34 @@
 // Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! What `code check` finds by following values through a file, beside what
 //! labels and contracts say: an operation that cannot succeed (#216), which is
-//! an error, and three doubts, which never refuse a program. Those are a field
+//! an error, and four doubts, which never refuse a program. Those are a field
 //! that is not there (#198), a class that nothing has, one letter away from
-//! one that something does (#224), and a change to a copy nobody reads (#200).
-//! All three are allowed and do nothing, or answer null or false, which is how
-//! the slip stays unseen.
+//! one that something does (#224), a change to a copy nobody reads (#200), and
+//! a question that a handler's own label has answered. All four are allowed
+//! and do nothing, or answer null or false, which is how the slip stays unseen.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::ast::{
-    BinOp, EmitResult, EmitTarget, Expr, FieldKey, IsTest, Label, LabelValue, LoopOver, Program,
-    Span, Stmt, UnOp, ValueKind,
+    in_a_sentence, BinOp, EmitResult, EmitTarget, Expr, FieldKey, IsTest, Label, LabelValue,
+    LoopOver, Program, Span, Stmt, UnOp, ValueKind,
 };
-use crate::diagnostics::{closest_name, read_span, spelled, Contracts, Diagnostic, Severity};
-use crate::entry::{joins, own_class, prove, Proof};
+use crate::diagnostics::{
+    closest_name, missing_part, read_span, spelled, Contracts, Diagnostic, Handlers, Lacking,
+    ModuleContract, Place, Severity,
+};
+use crate::entry::{joins, own_class, prove, Entries, Proof};
+use crate::lacks::{class_of, lacks as lacking, member_lacks, members, Lack};
 use crate::lexer::Token;
 use crate::span::Origin;
 use crate::types::Types;
 
-pub fn found(program: &Program, contracts: Option<&Contracts>, types: &Types) -> Vec<Diagnostic> {
+pub(crate) fn found(
+    program: &Program,
+    contracts: Option<&Contracts>,
+    handlers: &Handlers<'_>,
+    types: &Types,
+) -> Vec<Diagnostic> {
     let mut classes = Classes::default();
     classes.had("Exception");
     let taken = contracts
@@ -39,23 +48,46 @@ pub fn found(program: &Program, contracts: Option<&Contracts>, types: &Types) ->
     file(
         (&program.statements, &program.starts),
         program.origin.as_ref(),
-        &classes,
-        types,
+        &Around {
+            classes: &classes,
+            contracts,
+            handlers,
+            types,
+        },
         &mut found,
     );
     found
 }
 
+/// What the whole program has.
+struct Around<'a> {
+    classes: &'a Classes,
+    contracts: Option<&'a Contracts>,
+    handlers: &'a Handlers<'a>,
+    types: &'a Types,
+}
+
 fn file(
     (statements, starts): (&[Stmt], &[u32]),
     origin: Option<&Origin>,
-    classes: &Classes,
-    types: &Types,
+    around: &Around<'_>,
     found: &mut Vec<Diagnostic>,
 ) {
+    let types = around.types;
+    let mut tested = BTreeSet::new();
+    conditions(statements, &mut tested);
+    let natives = statements.iter().filter_map(|statement| match statement {
+        Stmt::ImportNative { alias, path, .. } => Some((alias.as_str(), path.as_str())),
+        _ => None,
+    });
     let look = Look {
         origin,
-        classes,
+        classes: around.classes,
+        contracts: around.contracts,
+        handlers: around.handlers,
+        natives: natives.collect(),
+        tested,
+        types,
         written: prove(statements, types, true),
         proven: prove(statements, types, false),
     };
@@ -81,11 +113,14 @@ fn file(
                         over: None,
                         depth: 0,
                     });
+                    if let Some(label) = &field.annotation {
+                        at.labels.push((&field.name, label));
+                    }
                 }
                 look.body((body, &body.starts), &at, found);
             }
             Stmt::Import { body, origin, .. } => {
-                file((body, &body.starts), Some(origin), classes, types, found)
+                file((body, &body.starts), Some(origin), around, found)
             }
             _ => {}
         }
@@ -221,6 +256,14 @@ fn is_slip(name: &str, known: &str) -> bool {
 struct Look<'a> {
     origin: Option<&'a Origin>,
     classes: &'a Classes,
+    contracts: Option<&'a Contracts>,
+    handlers: &'a Handlers<'a>,
+    /// The native modules the file links, by alias.
+    natives: HashMap<&'a str, &'a str>,
+    /// The fields an `if` of the file reads: `p.y`. What is under it, or
+    /// after it, may never run for want of one.
+    tested: BTreeSet<String>,
+    types: &'a Types,
     /// What is known from what the file writes out, and from labels too.
     written: Proof<'a>,
     proven: Proof<'a>,
@@ -246,6 +289,8 @@ struct At<'a> {
     /// that is known.
     place: Option<Span>,
     copies: Vec<Held<'a>>,
+    /// The handler's fields that have a label.
+    labels: Vec<(&'a str, &'a Label)>,
     /// The statements that may run after this one, from the outermost body in.
     after: Vec<&'a [Stmt]>,
     /// The names whose type the program asks about around here. What is done
@@ -272,6 +317,7 @@ impl<'a> Look<'a> {
             at.after.push(&statements[i + 1..]);
             statement.each_expr(&mut |expr| asked_about(expr, &mut at.asked));
             statement.each_expr(&mut |expr| self.expr(expr, &at, found));
+            self.left_out(statement, &at, found);
             match statement {
                 Stmt::If { condition, body } => {
                     self.boolean(condition, "if requires a boolean", &at, found);
@@ -367,6 +413,7 @@ impl<'a> Look<'a> {
             Expr::Is(_, IsTest::Class(name)) => self.class(name, at, found),
             _ => {}
         }
+        found.extend(self.answered(expr, at));
         if let Some((message, sign)) = self.fails(expr, at) {
             found.push(self.impossible(message, Some(sign), at));
         }
@@ -516,6 +563,48 @@ impl<'a> Look<'a> {
         self.doubt("absent-field", message, Some(name), near, span, at)
     }
 
+    /// A question about a field that the field's own label answers. A value
+    /// it would catch does not reach the handler: whoever sent it is told, and
+    /// what is written under the question never runs.
+    fn answered(&self, expr: &Expr, at: &At<'_>) -> Option<Diagnostic> {
+        let label = |of: &Expr| match of {
+            Expr::Ident(name) => at.labels.iter().find(|(field, _)| field == name).copied(),
+            _ => None,
+        };
+        let (name, message) = match expr {
+            Expr::Binary(l, BinOp::Eq | BinOp::Ne, r) => {
+                let of = match (&**l, &**r) {
+                    (of, Expr::Null) | (Expr::Null, of) => of,
+                    _ => return None,
+                };
+                let (name, label) = label(of)?;
+                if self.types.admits_null(label) {
+                    return None;
+                }
+                let label = in_a_sentence(&label.spelling());
+                let message = format!(
+                    "'{name}' ∈ {label} is never null here — write `∪ Null` in its label if it \
+                     may be left out"
+                );
+                (name, message)
+            }
+            Expr::Is(of, IsTest::Kind(kind)) => {
+                let (name, label) = label(of)?;
+                if Entries::kinds(label, self.types)? != [*kind] {
+                    return None;
+                }
+                let message = format!(
+                    "'{name}' is always {} here, by its label — label it `Any` if the handler \
+                     is to look for itself",
+                    a(*kind)
+                );
+                (name, message)
+            }
+            _ => return None,
+        };
+        Some(self.doubt("answered-question", message, Some(name), None, at.place, at))
+    }
+
     fn class(&self, name: &str, at: &At<'_>, found: &mut Vec<Diagnostic>) {
         if self.classes.had.contains(name) || self.classes.asked.contains(name) {
             return;
@@ -565,6 +654,186 @@ impl<'a> Look<'a> {
         found.push(self.doubt("unread-change", message, None, None, at.place, at));
     }
 
+    /// A labelled field that what is sent, or given to a labelled name, never
+    /// has, where it is not written out right there.
+    fn left_out(&self, statement: &Stmt, at: &At<'_>, found: &mut Vec<Diagnostic>) {
+        match statement {
+            Stmt::Emit {
+                particle, target, ..
+            } => self.sent(particle, target, at, found),
+            Stmt::Assign {
+                name,
+                value,
+                annotation,
+                ..
+            } => {
+                let Some(label) = self.written.label(name, at.function) else {
+                    return;
+                };
+                let lacks = match (own_part(name, value), value) {
+                    (Some(path), Expr::SetAt { value, .. }) => match self.written.part(label, path)
+                    {
+                        Some(label) => lacking(value, &label, &self.written, at.function),
+                        None => return,
+                    },
+                    _ => lacking(value, label, &self.written, at.function),
+                };
+                for lack in self.untested(lacks) {
+                    let expected = lack.label.spelling();
+                    let what = format!("field '{}{}'", lack.of, lack.path);
+                    let message = missing_part(&what, &expected);
+                    // The label itself, only where it is written in this
+                    // statement: of another one the place is not known.
+                    let here = annotation.as_ref().map(|_| Place::Here);
+                    let steps = lack.steps;
+                    let lacking = lack.place.or(here).map(|place| Lacking { place, steps });
+                    found.push(Diagnostic {
+                        severity: Severity::Error,
+                        expected: Some(expected),
+                        lacking,
+                        ..self.doubt("type-mismatch", message, Some(name), None, at.place, at)
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Those that no `if` asks about first.
+    fn untested(&self, lacks: Vec<Lack>) -> impl Iterator<Item = Lack> + '_ {
+        let known = |lack: &Lack| self.tested.contains(&format!("{}{}", lack.of, lack.path));
+        lacks.into_iter().filter(move |lack| !known(lack))
+    }
+
+    /// Whichever of the things `particle` can be is sent, its handler does
+    /// not get what it asks for: said of the first.
+    fn sent(&self, particle: &Expr, target: &EmitTarget, at: &At<'_>, found: &mut Vec<Diagnostic>) {
+        let Some(given) = self.written.type_of(particle, at.function) else {
+            return;
+        };
+        let mut first: Option<(&str, Vec<Lack>)> = None;
+        for member in members(&given) {
+            let Some((class, label)) =
+                class_of(member).and_then(|class| Some((class, self.takes(class, target)?)))
+            else {
+                return;
+            };
+            let lacks = match particle {
+                Expr::Object(_) => lacking(particle, &label, &self.written, at.function),
+                _ => member_lacks(particle, member, &label, self.types),
+            };
+            if lacks.is_empty() {
+                return;
+            }
+            first.get_or_insert((class, lacks));
+        }
+        let Some((class, lacks)) = first else {
+            return;
+        };
+        let (taker, alias) = match target {
+            EmitTarget::Module(alias) => {
+                let name = self
+                    .contract(alias)
+                    .map_or(alias, |contract| &contract.name);
+                (format!("'{class}' of module '{name}'"), alias.as_str())
+            }
+            _ => (format!("handler '{class}'"), "this"),
+        };
+        for lack in self.untested(lacks) {
+            let expected = lack.label.spelling();
+            let whole = !matches!(particle, Expr::Object(_)) && lack.path[1..] == lack.field;
+            let mut message = if whole {
+                let shown = in_a_sentence(&expected);
+                let label = match expected.chars().count() {
+                    0..=60 => format!("label it `{expected} ∪ Null`"),
+                    _ => "add `∪ Null` to its label".to_string(),
+                };
+                format!(
+                    "{taker} takes '{}' ∈ {shown}, and '{}' does not give it — give it, or {label} \
+                     there if it may be left out",
+                    lack.field, lack.of
+                )
+            } else {
+                missing_part(&format!("field '{}{}'", lack.of, lack.path), &expected)
+            };
+            let mut declared_at = None;
+            let mut lacking = None;
+            if alias == "this" {
+                if let Some((fields, origin)) = self.handlers.get(class) {
+                    let field = fields.iter().find(|field| field.field == lack.field);
+                    declared_at = field.and_then(|field| field.span.zip(origin.cloned()));
+                }
+                lacking = Some(match lack.place {
+                    Some(place) => Lacking {
+                        place,
+                        steps: lack.steps,
+                    },
+                    None => Lacking {
+                        place: Place::Field(class.to_string(), lack.field.clone()),
+                        steps: lack.steps[1..].to_vec(),
+                    },
+                });
+            } else {
+                // The module's label is not the program's to widen.
+                let said = message.split(" — ").next().unwrap_or_default();
+                message = match whole {
+                    true => said.to_string(),
+                    false => format!("{taker}: {said}"),
+                };
+            }
+            found.push(Diagnostic {
+                severity: Severity::Error,
+                particle: Some(class.to_string()),
+                target: Some(alias.to_string()),
+                expected: Some(expected),
+                declared_at,
+                lacking,
+                ..self.doubt(
+                    if whole {
+                        "missing-field"
+                    } else {
+                        "type-mismatch"
+                    },
+                    message,
+                    Some(&lack.field),
+                    None,
+                    at.place,
+                    at,
+                )
+            });
+        }
+    }
+
+    fn contract(&self, alias: &str) -> Option<&ModuleContract> {
+        self.contracts?.get(*self.natives.get(alias)?)
+    }
+
+    /// What the handler for `class` at `target` asks of a particle: open, as
+    /// one may carry more.
+    fn takes(&self, class: &str, target: &EmitTarget) -> Option<Label> {
+        let fields = match target {
+            EmitTarget::This => {
+                let (fields, _) = self.handlers.get(class)?;
+                let labelled = fields.iter().filter_map(|field| {
+                    let label = field.annotation.clone()?;
+                    Some((field.field.clone(), label))
+                });
+                labelled.collect()
+            }
+            EmitTarget::Module(alias) => {
+                let handlers = self.contract(alias)?.handlers.as_ref()?;
+                let handler = handlers.iter().find(|handler| handler.name == class)?;
+                let labelled = handler.fields.iter().filter_map(|field| {
+                    let label = crate::parser::parse_label(field.type_name.as_deref()?).ok()?;
+                    Some((field.wire_name.clone(), label))
+                });
+                labelled.collect()
+            }
+            _ => return None,
+        };
+        Some(Label::Open(fields))
+    }
+
     fn doubt(
         &self,
         code: &'static str,
@@ -610,6 +879,26 @@ fn a(kind: ValueKind) -> String {
         _ => "a",
     };
     format!("{article} {name}")
+}
+
+/// Every part of a value that the `if`s in `body` read, as it is written.
+fn conditions(body: &[Stmt], parts: &mut BTreeSet<String>) {
+    fn read(expr: &Expr, parts: &mut BTreeSet<String>) {
+        if let Expr::Field(..) | Expr::Index(..) = expr {
+            parts.insert(spelled(expr));
+        }
+        expr.each_part(&mut |part| read(part, parts));
+    }
+    for statement in body {
+        match statement {
+            Stmt::If { condition, body } => {
+                read(condition, parts);
+                conditions(body, parts);
+            }
+            Stmt::Loop { body, .. } | Stmt::HandlerDef { body, .. } => conditions(body, parts),
+            _ => {}
+        }
+    }
 }
 
 /// The names `expr` asks the type or class of.

@@ -964,6 +964,39 @@ fn test_runs_fixtures_on_the_fail_prefix_convention() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A fixture that links one file of a program lacks the handlers of the rest,
+/// which that file may tell. Its own emits, and the program's, are checked.
+#[test]
+fn test_lets_a_fixture_link_a_part_of_the_program() {
+    let dir = temp_dir("test-part");
+    fs::create_dir_all(dir.join("tests")).unwrap();
+    let part =
+        "Save { n ∈ Number } =>\n    emit Note { n = n } to this\n    return Saved { n = n }\n";
+    fs::write(dir.join("part.code"), part).unwrap();
+    let fixture =
+        "link \"../part.code\"\nemit Save { n = 2 } to this get done\nassert done.n = 2\n";
+    fs::write(dir.join("tests/save.code"), fixture).unwrap();
+    fs::write(dir.join("main.code"), "link \"part.code\"\n").unwrap();
+
+    let out = code(&dir, &["test"]);
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "got:\n{said}");
+
+    let out = code(&dir, &["run"]);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success() && said.contains("'Note'"), "{said}");
+
+    fs::write(
+        dir.join("tests/save.code"),
+        format!("{fixture}emit Note {{ n = 1 }} to this\n"),
+    )
+    .unwrap();
+    let out = code(&dir, &["test"]);
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(!out.status.success() && said.contains("'Note'"), "{said}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// Named paths are taken as given, and a project with no `tests/` is told
 /// that rather than silently passing.
 #[test]

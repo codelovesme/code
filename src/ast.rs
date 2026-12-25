@@ -432,7 +432,7 @@ pub struct Field {
 /// What a `∈` label says a value is (ticket 122): what a handler's field
 /// list promises about what arrives, to the last leaf, and what a variable's
 /// label promises about what it holds.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub enum Label {
     /// One of the six types, `Any`, `Particle`, a `type`'s name, or a
     /// particle class: `Number`, `Color`, `Point`. A capitalised name no
@@ -460,6 +460,17 @@ pub enum LabelValue {
     Str(String),
     Number(f64),
     Bool(bool),
+}
+
+impl std::hash::Hash for LabelValue {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        match self {
+            LabelValue::Str(text) => text.hash(state),
+            // -0 and 0 are equal.
+            LabelValue::Number(n) => (n + 0.0).to_bits().hash(state),
+            LabelValue::Bool(b) => b.hash(state),
+        }
+    }
 }
 
 impl LabelValue {
