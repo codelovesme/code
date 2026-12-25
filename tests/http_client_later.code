@@ -8,7 +8,7 @@ link "native_modules/http_client.so" as http
 
 arrived = []
 
-HttpResponse { ok, status, _request_id as id } =>
+HttpResponse { ok, status, body, _request_id as id } =>
     arrived += [{ ok = ok, status = status, id = id }]
     return Seen {}
 

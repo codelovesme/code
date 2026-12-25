@@ -428,6 +428,12 @@ type SetInboundFn = unsafe extern "C" fn(*mut c_void, EmitFn);
 /// modules do not export it.
 type InboundReplyFn = unsafe extern "C" fn(*const CodeValueFfi, *const CodeValueFfi);
 
+/// `code_module_set_inbound_to` and `code_module_inbound_reply_to`: a push
+/// with a number beside it, and its answer with the same one (`code_abi.h`
+/// item 15).
+type SetInboundToFn = unsafe extern "C" fn(*mut c_void, EmitToFn);
+type InboundReplyToFn = unsafe extern "C" fn(u64, *const CodeValueFfi, *const CodeValueFfi);
+
 /// `code_module_serving` — non-zero while the module still expects to speak.
 type ServingFn = unsafe extern "C" fn() -> std::ffi::c_int;
 /// `code_module_release` — see `code_abi.h` item 9. Optional, and only a
@@ -439,6 +445,8 @@ type ModuleReleaseFn = unsafe extern "C" fn();
 /// `CodeEmitFn`. Handed across as a pointer because a `.so` has its own copy
 /// of the runtime, so a direct call would reach the wrong queue.
 type EmitFn = unsafe extern "C" fn(*mut c_void, *const CodeValueFfi);
+/// `CodeEmitToFn`: the same with a number of the module's own.
+type EmitToFn = unsafe extern "C" fn(*mut c_void, *const CodeValueFfi, u64);
 
 /// What `queue` actually points at on the host side. Boxed and leaked for the
 /// module's lifetime: the module keeps the raw pointer, and a `.so` is never
@@ -458,7 +466,8 @@ type EmitFn = unsafe extern "C" fn(*mut c_void, *const CodeValueFfi);
 /// happens-before that hand-off needs.
 #[derive(Default)]
 pub struct InboundQueue {
-    pending: Mutex<VecDeque<Value>>,
+    /// Each particle with the number it was pushed under, 0 for none.
+    pending: Mutex<VecDeque<(u64, Value)>>,
     /// The environment to wake after a push. Attached at link time rather
     /// than at construction, because the queue is handed to the module before
     /// there is an environment to belong to — and it is per environment, so a
@@ -476,7 +485,7 @@ impl InboundQueue {
     /// Takes everything queued so far, leaving the queue empty. Draining
     /// rather than peeking so a handler that causes more pushes has them
     /// picked up by the next round rather than this one.
-    pub fn take(&self) -> Vec<Value> {
+    pub fn take(&self) -> Vec<(u64, Value)> {
         self.lock().drain(..).collect()
     }
 
@@ -484,20 +493,20 @@ impl InboundQueue {
     /// holding this lock is `ffi_to_value` on a malformed value, and a
     /// half-pushed particle leaves the `VecDeque` itself intact — refusing
     /// every later push would turn one bad particle into a dead program.
-    fn lock(&self) -> std::sync::MutexGuard<'_, VecDeque<Value>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, VecDeque<(u64, Value)>> {
         self.pending.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Bounded, dropping the *oldest* past capacity — byte-for-byte the
     /// policy `runtime.c`'s ring follows, so both output modes lose exactly
     /// the same particles when a module outruns the program.
-    fn push(&self, value: Value) {
+    fn push(&self, to: u64, value: Value) {
         {
             let mut pending = self.lock();
             if pending.len() == CODE_INBOUND_CAPACITY {
                 pending.pop_front();
             }
-            pending.push_back(value);
+            pending.push_back((to, value));
         }
         // After the queue lock is released, never while holding it: the
         // waiter wakes into `take`, and waking it inside this critical
@@ -517,12 +526,17 @@ impl InboundQueue {
 /// immediately — `ffi_to_value` does that — so the module is free to release
 /// its own copy the moment this returns.
 unsafe extern "C" fn push_inbound(queue: *mut c_void, value: *const CodeValueFfi) {
+    unsafe { push_inbound_to(queue, value, 0) }
+}
+
+/// The `EmitToFn`: [`push_inbound`] with a number of the module's own.
+unsafe extern "C" fn push_inbound_to(queue: *mut c_void, value: *const CodeValueFfi, to: u64) {
     if queue.is_null() || value.is_null() {
         return;
     }
     let queue = unsafe { &*(queue as *const InboundQueue) };
     let value = unsafe { ffi_to_value(&*value) };
-    queue.push(value);
+    queue.push(to, value);
 }
 
 /// Loads `path` as an object of its own, distinct from every other load of
@@ -827,13 +841,22 @@ impl NativeModule {
                     (Some((made, _)), Ok(set_own)) => set_own(made, queue, push_inbound),
                     _ => set(queue, push_inbound),
                 }
+                if let Ok(set_to) = lib.get::<SetInboundToFn>(b"code_module_set_inbound_to") {
+                    set_to(queue, push_inbound_to);
+                }
                 has_inbound = true;
             }
         }
 
         // Optional and additive: only a module that pushes *questions* wants
         // the answer. Looked up once here rather than per reply.
-        let has_reply = unsafe { lib.get::<InboundReplyFn>(b"code_module_inbound_reply") }.is_ok();
+        let has_reply = unsafe {
+            lib.get::<InboundReplyFn>(b"code_module_inbound_reply")
+                .is_ok()
+                || lib
+                    .get::<InboundReplyToFn>(b"code_module_inbound_reply_to")
+                    .is_ok()
+        };
 
         // Optional in the same way, and resolved once: a module that never
         // holds the program open simply doesn't export it.
@@ -962,10 +985,13 @@ impl NativeModule {
     /// pushed — `result` is null when nothing handled it. A no-op for a
     /// module that exports no `code_module_inbound_reply`.
     ///
+    /// `to` is the number it was pushed under (`code_abi.h` item 15), which a
+    /// module that asked for numbers is told instead.
+    ///
     /// Both values are built into a fresh arena and freed when it drops: the
     /// module reads what it needs during the call and copies it out, which is
     /// the same boundary rule `dispatch` follows in the other direction.
-    pub fn reply(&self, particle: &Value, result: &Value) {
+    pub fn reply(&self, to: u64, particle: &Value, result: &Value) {
         if !self.has_reply {
             return;
         }
@@ -973,6 +999,13 @@ impl NativeModule {
         let particle_ffi = arena.build(particle);
         let result_ffi = arena.build(result);
         unsafe {
+            if let Ok(reply) = self
+                .lib
+                .get::<InboundReplyToFn>(b"code_module_inbound_reply_to")
+            {
+                reply(to, &particle_ffi, &result_ffi);
+                return;
+            }
             let Ok(reply) = self.lib.get::<InboundReplyFn>(b"code_module_inbound_reply") else {
                 return;
             };

@@ -13,8 +13,8 @@ use crate::ast::{
     LoopOver, Program, Span, Stmt, UnOp, ValueKind,
 };
 use crate::diagnostics::{
-    closest_name, missing_part, read_span, spelled, Contracts, Diagnostic, Handlers, Lacking,
-    ModuleContract, Place, Severity,
+    closest_name, missing_part, read_span, spelled, unnamed_by, Contracts, Diagnostic, Handlers,
+    Lacking, ModuleContract, Place, Severity,
 };
 use crate::entry::{joins, own_class, prove, Entries, Proof};
 use crate::lacks::{class_of, lacks as lacking, member_lacks, members, Lack};
@@ -99,6 +99,7 @@ fn file(
                 class_name,
                 fields,
                 body,
+                ..
             } => {
                 function += 1;
                 let mut at = At {
@@ -185,6 +186,7 @@ fn gather(statements: &[Stmt], classes: &mut Classes) {
                 class_name,
                 body,
                 fields,
+                ..
             } => {
                 classes.asked.insert(class_name.clone());
                 let labels = fields.iter().filter_map(|field| field.annotation.as_ref());
@@ -659,7 +661,10 @@ impl<'a> Look<'a> {
         match statement {
             Stmt::Emit {
                 particle, target, ..
-            } => self.sent(particle, target, at, found),
+            } => {
+                self.sent(particle, target, at, found);
+                self.too_much(particle, target, at, found);
+            }
             Stmt::Assign {
                 name,
                 value,
@@ -758,7 +763,7 @@ impl<'a> Look<'a> {
             let mut declared_at = None;
             let mut lacking = None;
             if alias == "this" {
-                if let Some((fields, origin)) = self.handlers.get(class) {
+                if let Some((fields, origin, _)) = self.handlers.get(class) {
                     let field = fields.iter().find(|field| field.field == lack.field);
                     declared_at = field.and_then(|field| field.span.zip(origin.cloned()));
                 }
@@ -807,30 +812,84 @@ impl<'a> Look<'a> {
         self.contracts?.get(*self.natives.get(alias)?)
     }
 
-    /// What the handler for `class` at `target` asks of a particle: open, as
-    /// one may carry more.
+    /// The type of what the handler for `class` at `target` takes. A field
+    /// with no label may hold anything.
     fn takes(&self, class: &str, target: &EmitTarget) -> Option<Label> {
-        let fields = match target {
+        let any = || Label::Named("Any".to_string());
+        let (fields, open) = match target {
             EmitTarget::This => {
-                let (fields, _) = self.handlers.get(class)?;
-                let labelled = fields.iter().filter_map(|field| {
-                    let label = field.annotation.clone()?;
-                    Some((field.field.clone(), label))
+                let (fields, _, open) = self.handlers.get(class)?;
+                let each = fields.iter().map(|field| {
+                    let label = field.annotation.clone().unwrap_or_else(any);
+                    (field.field.clone(), label)
                 });
-                labelled.collect()
+                (each.collect(), *open)
             }
             EmitTarget::Module(alias) => {
                 let handlers = self.contract(alias)?.handlers.as_ref()?;
                 let handler = handlers.iter().find(|handler| handler.name == class)?;
-                let labelled = handler.fields.iter().filter_map(|field| {
-                    let label = crate::parser::parse_label(field.type_name.as_deref()?).ok()?;
-                    Some((field.wire_name.clone(), label))
+                let each = handler.fields.iter().map(|field| {
+                    let label = field.type_name.as_deref();
+                    let label = label.and_then(|label| crate::parser::parse_label(label).ok());
+                    (field.wire_name.clone(), label.unwrap_or_else(any))
                 });
-                labelled.collect()
+                (each.collect(), handler.other_fields)
             }
             _ => return None,
         };
-        Some(Label::Open(fields))
+        Some(match open {
+            true => Label::Open(fields),
+            false => Label::Fields(fields),
+        })
+    }
+
+    /// What is sent carries a field its handler does not name, whichever of
+    /// the things it can be it is: said of the first. One written out in the
+    /// emit is `diagnostics.rs`'s.
+    fn too_much(
+        &self,
+        particle: &Expr,
+        target: &EmitTarget,
+        at: &At<'_>,
+        found: &mut Vec<Diagnostic>,
+    ) {
+        if matches!(particle, Expr::Object(_)) {
+            return;
+        }
+        let Some(given) = self.written.type_of(particle, at.function) else {
+            return;
+        };
+        let mut first = None;
+        for member in members(&given) {
+            let Some(class) = class_of(member) else {
+                return;
+            };
+            let (Label::Fields(has), Some(Label::Fields(asked))) =
+                (member, self.takes(class, target))
+            else {
+                return;
+            };
+            let named = |name: &str| name == "_class" || asked.iter().any(|(one, _)| one == name);
+            let Some((more, _)) = has.iter().find(|(name, _)| !named(name)) else {
+                return;
+            };
+            first.get_or_insert((class, more.as_str(), asked));
+        }
+        let Some((class, more, asked)) = first else {
+            return;
+        };
+        let module = match target {
+            EmitTarget::Module(alias) => {
+                let contract = self.contract(alias);
+                Some((alias.as_str(), contract.map_or(alias.as_str(), |c| &c.name)))
+            }
+            _ => None,
+        };
+        let names = asked.iter().map(|(name, _)| name.as_str()).collect();
+        found.push(Diagnostic {
+            handler: at.handler.map(str::to_owned),
+            ..unnamed_by(module, class, more, names, at.place, self.origin)
+        });
     }
 
     fn doubt(

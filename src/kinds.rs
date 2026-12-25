@@ -213,6 +213,7 @@ impl<'p> Function<'p> {
                     class_name,
                     fields,
                     body,
+                    ..
                 } => {
                     let mut handler = Function::default();
                     for field in fields {

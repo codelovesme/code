@@ -4,7 +4,7 @@ link "native_modules/test_events.so" as ev
 
 traces = []
 
-Trace { root, steps } =>
+Trace { root, steps, … } =>
     traces += [root]
 
 Tick { value } =>

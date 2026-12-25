@@ -127,8 +127,6 @@ mod machine {
         i32::from(with_pending(|p| !p.is_empty()))
     }
 
-    const DELAY_ID_FIELD: &str = "_delay_id";
-
     declare_inbound!();
     declare_inbound_reply!(answered);
 
@@ -158,7 +156,9 @@ mod machine {
                 buf.release_all();
             }
             CodeTag::Object => {
-                let entries: Vec<(String, CodeValue)> = object_entries(v).map(|(k, x)| (k.to_string(), own(x))).collect();
+                let entries: Vec<(String, CodeValue)> = object_entries(v)
+                    .map(|(k, x)| (k.to_string(), own(x)))
+                    .collect();
                 let keys: Vec<&str> = entries.iter().map(|(k, _)| k.as_str()).collect();
                 let mut buf = SlotBuffer::new(keys.len());
                 for (i, (_, x)) in entries.iter().enumerate() {
@@ -176,9 +176,9 @@ mod machine {
     }
 
     /// `then` as the particle to push: a class name becomes `{ _class }`, an
-    /// object is taken whole; either way `_delay_id` is added so a handler
-    /// can tell which delay it is answering.
-    fn particle_from_then(then: &CodeValue, id: u64) -> Option<CodeValue> {
+    /// object is taken whole. Nothing is added to it: the handler gets what
+    /// the program wrote.
+    fn particle_from_then(then: &CodeValue) -> Option<CodeValue> {
         let mut entries: Vec<(String, CodeValue)> = Vec::new();
         if let Some(class) = read_str(then) {
             if class.is_empty() {
@@ -190,9 +190,6 @@ mod machine {
         } else if then.tag == CodeTag::Object {
             let mut has_class = false;
             for (k, v) in object_entries(then) {
-                if k == DELAY_ID_FIELD {
-                    continue;
-                }
                 if k == "_class" {
                     has_class = true;
                 }
@@ -207,13 +204,11 @@ mod machine {
         } else {
             return None;
         }
-        let mut keys: Vec<&str> = entries.iter().map(|(k, _)| k.as_str()).collect();
-        keys.push(DELAY_ID_FIELD);
+        let keys: Vec<&str> = entries.iter().map(|(k, _)| k.as_str()).collect();
         let mut buf = SlotBuffer::new(keys.len());
         for (i, (_, v)) in entries.iter().enumerate() {
             copy(buf.slot_mut(i as i64), v);
         }
-        number(buf.slot_mut(entries.len() as i64), id as f64);
         let mut particle = CodeValue::zeroed();
         object_dyn(&mut particle, &keys, &mut buf);
         buf.release_all();
@@ -227,15 +222,23 @@ mod machine {
         let ms = match read_field_number(particle, "ms") {
             Some(ms) if ms >= 0.0 => ms,
             _ => {
-                exception(out, "timer", "Delay needs `ms`, a number of milliseconds, zero or more");
+                exception(
+                    out,
+                    "timer",
+                    "Delay needs `ms`, a number of milliseconds, zero or more",
+                );
                 return;
             }
         };
         let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
-        let then = match find_field(particle, "then").and_then(|t| particle_from_then(t, id)) {
+        let then = match find_field(particle, "then").and_then(particle_from_then) {
             Some(p) => p,
             None => {
-                exception(out, "timer", "Delay needs `then`: a class name, or a particle with `_class`");
+                exception(
+                    out,
+                    "timer",
+                    "Delay needs `then`: a class name, or a particle with `_class`",
+                );
                 return;
             }
         };
@@ -244,7 +247,14 @@ mod machine {
         // two finds it; the thread's own removal at the end is what frees a
         // fired delay, and `Cancel` takes the entry for a cancelled one.
         with_pending(|p| {
-            p.insert(id, Pending { flag: Arc::clone(&pending), thread: None, fired: false });
+            p.insert(
+                id,
+                Pending {
+                    flag: Arc::clone(&pending),
+                    thread: None,
+                    fired: false,
+                },
+            );
         });
         // The particle crosses to the thread whole and is released there
         // after the push; `CodeValue` is `Send` for exactly this.
@@ -312,7 +322,11 @@ mod machine {
                     _ => p.remove(&id),
                 });
                 match taken {
-                    Some(Pending { flag, thread: handle, .. }) => {
+                    Some(Pending {
+                        flag,
+                        thread: handle,
+                        ..
+                    }) => {
                         let (cancelled, wake) = &*flag;
                         *cancelled.lock().unwrap_or_else(|e| e.into_inner()) = true;
                         wake.notify_all();

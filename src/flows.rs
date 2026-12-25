@@ -20,6 +20,9 @@ use crate::value::Value;
 /// the particle it is given.
 pub const HANDLER: &str = "Trace";
 
+/// What a `Trace` carries: what `Flows` writes below, and `runtime.c` too.
+pub const TRACE_FIELDS: [&str; 6] = ["root", "started", "ms", "ok", "steps", "dropped"];
+
 /// How many steps one interaction keeps. Past it they are counted, not kept,
 /// so a runaway loop cannot turn one trace into the whole of memory.
 pub const MOST_STEPS: usize = 500;

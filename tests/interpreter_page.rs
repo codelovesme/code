@@ -22,11 +22,11 @@ link "syntax.a" as syntax
 
 printed = []
 
-Offer { name } =>
+Offer { app, name } =>
     if name = "console", return Offered {}
     return Refused {}
 
-Module { particle } =>
+Module { app, name, particle } =>
     printed += [particle.value]
     return PrintResult { value = 1 }
 

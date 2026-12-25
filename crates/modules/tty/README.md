@@ -9,7 +9,7 @@ link "tty.so" as tty
 
 emit Start {} to tty get size        | StartResult { cols, rows }
 
-Key { name, text } =>
+Key { name, text, … } =>
   if name = "ctrl+q", emit Stop {} to tty get _
   emit Draw { rows = [[{ text = "you pressed $name", style = "status" }]] } to tty
 ```

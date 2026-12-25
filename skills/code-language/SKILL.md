@@ -152,6 +152,9 @@ assert r.message = "division by zero"
   then use it.
 - A labelled field must be given and be of that type. One that may be left out
   says `∈ String ∪ Null`. An unlabelled field takes anything.
+- A field the list does not name is refused, unless the list ends with `…`:
+  `Request { path, … } =>`. Write the `…` where a module sends the particle: it
+  carries more than one program reads.
 - `Name { field as other } =>` renames a field for the body.
 - A body sees the names of its own file that are above it, and may change them.
   It never sees the caller's names.
@@ -224,7 +227,7 @@ A server:
 ```code waits
 link "http_server.so" as server
 
-Request { method, path } =>
+Request { method, path, … } =>
     if path = "/health", return Response { status = 200, body = "ok" }
     return Response { status = 404, body = "nothing at $path" }
 

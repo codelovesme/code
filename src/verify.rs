@@ -418,6 +418,7 @@ impl Checker<'_> {
                 fields,
                 body,
                 class_name,
+                ..
             } => {
                 let outer = self.handler.replace(class_name.clone());
                 // The bound name, not the wire field: `{ current as pw }`

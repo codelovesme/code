@@ -486,3 +486,61 @@ fn a_field_that_may_be_there_is_left_to_the_run() {
         "never has a field 'y'",
     );
 }
+
+#[test]
+fn a_field_a_handler_does_not_name_is_refused() {
+    let more = "takes no field 'z' — add it to the handler's fields, or end them with `…`";
+    for (source, line, words) in [
+        (
+            format!("{TAKE}emit Point {{ x = 1, y = 2, z = 3 }} to this\n"),
+            4,
+            more,
+        ),
+        (
+            format!("{TAKE}p = Point {{ x = 1, y = 2, z = 3 }}\nemit p to this\n"),
+            5,
+            more,
+        ),
+        (
+            "Go {} =>\n    return Ok\n\nemit Go { z = 1 } to this\n".to_string(),
+            4,
+            more,
+        ),
+        (
+            "Go =>\n    return Ok\n\nemit Go { z = 1 } to this\n".to_string(),
+            4,
+            more,
+        ),
+        (
+            "Say { value } =>\n    return Ok\n\nemit Say { vlaue = 1 } to this\n".to_string(),
+            4,
+            "(try 'value')",
+        ),
+        // Once, as the field that is missing.
+        (
+            "Say { value ∈ Number } =>\n    return Ok\n\nemit Say { vlaue = 1 } to this\n"
+                .to_string(),
+            4,
+            "the emit gives 'vlaue'",
+        ),
+        (
+            "Trace { ms } =>\n    return Ok\n".to_string(),
+            1,
+            "is given 'root' too",
+        ),
+    ] {
+        one(&source, line, words);
+    }
+}
+
+#[test]
+fn an_open_handler_and_a_field_that_may_not_be_there_are_let_through() {
+    for source in [
+        "Go { x, … } =>\n    return Ok\n\nemit Go { x = 1, z = 1 } to this\n".to_string(),
+        "Go { … } =>\n    return Ok\n\np = Go { z = 1 }\nemit p to this\n".to_string(),
+        "Trace { ms, … } =>\n    return Ok\n".to_string(),
+        format!("{TAKE}Make {{ n }} =>\n    if n = 1, return Point {{ x = 1, y = 1, z = 1 }}\n    return Point {{ x = 1, y = 1 }}\n\nemit Make {{ n = 2 }} to this get p\nemit p to this\n"),
+    ] {
+        assert_eq!(said(&source), [], "{source}");
+    }
+}

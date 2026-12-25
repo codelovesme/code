@@ -307,7 +307,9 @@ pub fn has_errors(diagnostics: &[Diagnostic]) -> bool {
 /// The program-wide `to this` table: each class's fields, and the origin of
 /// the file that declares them — a field's span is a place in that file, not
 /// in the caller's.
-pub(crate) type Handlers<'a> = HashMap<String, (&'a [Field], Option<&'a Origin>)>;
+/// Each handler's fields, the file they are written in, and whether the list
+/// is open.
+pub(crate) type Handlers<'a> = HashMap<String, (&'a [Field], Option<&'a Origin>, bool)>;
 
 /// What an emit is checked against.
 struct Known<'a> {
@@ -330,11 +332,14 @@ fn collect_handlers<'a>(
     for statement in statements {
         match statement {
             Stmt::HandlerDef {
-                class_name, fields, ..
+                class_name,
+                fields,
+                open,
+                ..
             } => {
                 handlers
                     .entry(class_name.clone())
-                    .or_insert((fields.as_slice(), origin));
+                    .or_insert((fields.as_slice(), origin, *open));
             }
             Stmt::Import {
                 body,
@@ -437,8 +442,30 @@ fn check_statements<'a>(
             Stmt::HandlerDef {
                 class_name,
                 fields,
+                open,
                 body,
             } => {
+                // What `core` sends it is known, and nobody hears of a
+                // `Trace` that is refused.
+                let given = crate::flows::TRACE_FIELDS.iter();
+                let more = given.filter(|name| !crate::entry::names(fields, name));
+                if let Some(more) = more.take(1).find(|_| class_name == "Trace" && !open) {
+                    let names = fields.iter().map(|field| field.field.as_str()).collect();
+                    let at = fields.first().and_then(|field| field.span);
+                    let found = unnamed_by(None, class_name, more, names, at, origin);
+                    diagnostics.push(Diagnostic {
+                        message: format!(
+                            "handler 'Trace' is given '{more}' too — end its fields with `…`, or \
+                             name it"
+                        ),
+                        suggestion: None,
+                        lacking: Some(Lacking {
+                            place: Place::Rest(class_name.clone()),
+                            steps: Vec::new(),
+                        }),
+                        ..found
+                    });
+                }
                 let mut inside = Names {
                     types: names.file_types.clone(),
                     labels: names.file.clone(),
@@ -913,11 +940,18 @@ fn check_module_emit(
         if name == "_class" {
             continue;
         }
-        // A field the contract does not name is not looked at by the module,
-        // and may be there for whoever else is sent the same. A label this
-        // compiler cannot read says nothing: the contract may be a newer
-        // one's.
+        // A label this compiler cannot read says nothing: the contract may be
+        // a newer one's.
         let asked = handler.fields.iter().find(|field| field.wire_name == name);
+        if asked.is_none() && !handler.other_fields {
+            let names = handler.fields.iter().map(|field| field.wire_name.as_str());
+            let at = field_span(context.origin, span, name);
+            let to = Some((alias, module.as_str()));
+            found.push(Diagnostic {
+                handler: current_handler.map(str::to_owned),
+                ..unnamed_by(to, class_name, name, names.collect(), at, context.origin)
+            });
+        }
         let label = asked.and_then(|field| field.type_name.as_deref());
         if let Some(Ok(label)) = label.map(crate::parser::parse_label) {
             labelled.push((label, value, name));
@@ -1014,7 +1048,7 @@ fn check_emit(
     let Some(class_name) = static_particle_class(particle) else {
         return;
     };
-    let Some(&(fields, declared_in)) = handlers.get(class_name) else {
+    let Some(&(fields, declared_in, open)) = handlers.get(class_name) else {
         let suggestion = closest_name(class_name, handlers.keys().map(String::as_str));
         context.diagnostics.push(Diagnostic {
             code: "unknown-handler",
@@ -1053,8 +1087,15 @@ fn check_emit(
             continue;
         }
         let Some(field) = declared.get(field_name) else {
-            // The handler's type is open: a particle may carry more than it
-            // names, for another that is sent the same.
+            if !open {
+                let names = fields.iter().map(|field| field.field.as_str()).collect();
+                let at = field_span(context.origin, span, field_name);
+                let found = unnamed_by(None, class_name, field_name, names, at, context.origin);
+                context.diagnostics.push(Diagnostic {
+                    handler: current_handler.map(str::to_owned),
+                    ..found
+                });
+            }
             continue;
         };
         if let Some(annotation) = &field.annotation {
@@ -1146,6 +1187,17 @@ fn check_missing<'a>(
                 }
             ),
         };
+        // Said here, with the name that was meant.
+        context.diagnostics.retain(|other| {
+            other.code != "unknown-field"
+                || other.particle.as_deref() != Some(class_name)
+                || other
+                    .span
+                    .zip(span)
+                    .is_none_or(|(at, emit)| at.start < emit.start || at.end > emit.end)
+                || other.origin.as_ref().map(|o| &o.file) != context.origin.map(|o| &o.file)
+                || other.field != suggestion
+        });
         context.diagnostics.push(Diagnostic {
             code: "missing-field",
             severity: Severity::Error,
@@ -1319,6 +1371,55 @@ pub(crate) fn missing_part(at: &str, expected: &str) -> String {
     )
 }
 
+/// `field`, given to a handler that names every field it takes and not this
+/// one. `module` is its alias and its name, where it is a module's handler.
+pub(crate) fn unnamed_by(
+    module: Option<(&str, &str)>,
+    class_name: &str,
+    field: &str,
+    names: Vec<&str>,
+    span: Option<Span>,
+    origin: Option<&Origin>,
+) -> Diagnostic {
+    let suggestion = closest_name(field, names.iter().copied());
+    let taker = match module {
+        Some((_, module)) => {
+            format!("'{class_name}' of module '{module}' takes no field '{field}'")
+        }
+        None => crate::entry::takes_no(class_name, field),
+    };
+    let hint = match (&suggestion, module) {
+        (Some(near), _) => format!(" (try '{near}')"),
+        (None, None) => {
+            " — add it to the handler's fields, or end them with `…` if there may be more"
+                .to_string()
+        }
+        // A module's fields are not the program's to add to.
+        (None, Some(_)) if names.is_empty() => String::new(),
+        (None, Some(_)) => format!(" (it takes {})", names.join(", ")),
+    };
+    let opens = module.is_none() && suggestion.is_none();
+    Diagnostic {
+        code: "unknown-field",
+        severity: Severity::Error,
+        message: format!("{taker}{hint}"),
+        handler: None,
+        particle: Some(class_name.to_owned()),
+        target: Some(module.map_or("this", |(alias, _)| alias).to_string()),
+        field: Some(field.to_owned()),
+        expected: Some(names.join(", ")),
+        actual: Some(field.to_owned()),
+        suggestion,
+        span,
+        origin: origin.cloned(),
+        declared_at: None,
+        lacking: opens.then(|| Lacking {
+            place: Place::Rest(class_name.to_owned()),
+            steps: Vec::new(),
+        }),
+    }
+}
+
 fn unnamed_field(at: &str, expected: &str) -> String {
     format!(
         "{at} is not in its label {expected} — a label names every field: add it there, or end \
@@ -1342,6 +1443,8 @@ pub enum Place {
     Field(String, String),
     /// Beside the value that was checked: an assignment's label.
     Here,
+    /// The end of this handler's fields, where a `…` is wanting.
+    Rest(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -1954,7 +2057,7 @@ mod tests {
         let source =
             "Grade { score ∈ Number } =>\n    return Ack {}\n\nemit Grade { score = \"bad\", by = 1 } to this\nemit Grade { scoer = 1 } to this\n";
         let diagnostics = check_handlers(&parse(source));
-        assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
+        assert_eq!(diagnostics.len(), 3, "{diagnostics:?}");
         assert_eq!(diagnostics[0].code, "type-mismatch");
         // With no text to look for the field in, all of the emit.
         let place = |emit: &str| {
@@ -1968,12 +2071,13 @@ mod tests {
             diagnostics[0].span,
             place("emit Grade { score = \"bad\", by = 1 } to this")
         );
-        // A field too many is nobody's mistake; one missing may be the other
-        // one's name.
-        assert_eq!(diagnostics[1].code, "missing-field");
-        assert_eq!(diagnostics[1].suggestion.as_deref(), Some("scoer"));
+        assert_eq!(diagnostics[1].code, "unknown-field");
+        assert_eq!(diagnostics[1].field.as_deref(), Some("by"));
+        // One missing and one too many, nearly the same: one slip, said once.
+        assert_eq!(diagnostics[2].code, "missing-field");
+        assert_eq!(diagnostics[2].suggestion.as_deref(), Some("scoer"));
         assert_eq!(
-            diagnostics[1].span,
+            diagnostics[2].span,
             place("emit Grade { scoer = 1 } to this")
         );
     }
@@ -1989,7 +2093,7 @@ mod tests {
         for source in [
             "Grade { score } =>\n    return Ack {}\n\nemit Grade {} to this\n",
             "Grade { score ∈ Number ∪ Null } =>\n    return Ack {}\n\nemit Grade {} to this\n",
-            "Grade { score ∈ Number } =>\n    return Ack {}\n\nemit Grade { score = 1, by = 2 } to this\n",
+            "Grade { score ∈ Number, … } =>\n    return Ack {}\n\nemit Grade { score = 1, by = 2 } to this\n",
         ] {
             let diagnostics = check_handlers(&parse(source));
             assert!(diagnostics.is_empty(), "{diagnostics:?}");
@@ -2058,6 +2162,7 @@ if n = 5
                 ("who = 5".to_string(), who.clone()),
                 ("who = n".to_string(), who.clone()),
                 ("times = { who = \"}\" }".to_string(), times),
+                ("whom = \"é\"".to_string(), None),
                 ("who = [\n            1\n        ]".to_string(), who),
             ]
         );

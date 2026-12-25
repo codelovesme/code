@@ -12,8 +12,8 @@ link "indexeddb.a" as kept
 emit Put { key = "keepsake:ada:media:m1", value = { type = "image/jpeg", data = photo } } to kept get asked
 | asked.ok, asked.id — the answer is later:
 
-DbStored { id, key } => …            | kept: safe through a reload
-DbFailed { id, key, reason, full } => …   | not kept — `full` when out of space
+DbStored { id, key, … } => …            | kept: safe through a reload
+DbFailed { id, key, reason, full, … } => …   | not kept — `full` when out of space
 ```
 
 ## The handlers

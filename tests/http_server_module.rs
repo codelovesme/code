@@ -169,7 +169,7 @@ fn a_handlers_return_value_is_the_http_response() {
     // answer to a request never reaches the program at all.
     let program = r#"link "http_server.so" as srv
 
-Request { method, path, query, body } =>
+Request { method, path, query, body, … } =>
     if path = "/echo"
         return Response { status = 201, body = body }
     if path = "/query"
@@ -206,12 +206,41 @@ loop, assert true
 }
 
 #[test]
+fn a_late_answer_does_not_reach_the_next_caller() {
+    // The first request outlives its timeout and its caller is told 504. What
+    // the handler then answers belongs to nobody: it used to be handed to
+    // whoever was waiting by then, somebody else's answer with a 200 on it.
+    let program = r#"link "http_server.so" as srv
+
+Request { path, … } =>
+    if path = "/slow"
+        emit Timestamp to core get start
+        loop
+            emit Timestamp to core get now
+            if now.value - start.value ≥ 4
+                break
+    return Response { body = "for $path" }
+
+emit Config { port = PORT, response_timeout_seconds = 2.5 } to srv
+emit Listen {} to srv
+"#;
+    serving("late", program, |port, _pid| {
+        assert_eq!(status_of(&request(port, "GET", "/slow", "")), 504);
+        for path in ["/one", "/two"] {
+            let r = request(port, "GET", path, "");
+            assert_eq!(status_of(&r), 200);
+            assert_eq!(body_of(&r), format!("for {path}"));
+        }
+    });
+}
+
+#[test]
 fn request_headers_reach_the_handler_by_lowercased_name() {
     // A gateway pattern: read a bearer token off the request and answer
     // differently for it. Header names are lowercased; a repeat is joined.
     let program = r#"link "http_server.so" as srv
 
-Request { method, path, headers } =>
+Request { method, path, headers, … } =>
     if path = "/whoami"
         if headers.authorization = "Bearer let-me-in"
             return Response { status = 200, body = "welcome" }
@@ -284,7 +313,7 @@ loop, assert true
 fn a_handler_that_fails_is_a_500_that_does_not_say_why() {
     let program = r#"link "http_server.so" as srv
 
-Request { path } =>
+Request { path, … } =>
     if path = "/fails"
         x = 1 / 0
         return Response { status = 200, body = "never reached" }
@@ -343,7 +372,7 @@ fn config_is_frozen_once_listening() {
     // request is made.
     let program = r#"link "http_server.so" as srv
 
-Request { method, path } =>
+Request { method, path, … } =>
     return Response { status = 200, body = "up" }
 
 emit Config { port = PORT } to srv get c
@@ -376,7 +405,7 @@ loop, assert true
 fn a_program_with_no_loop_keeps_serving_while_the_module_does() {
     let program = r#"link "http_server.so" as srv
 
-Request { method, path, query, body } =>
+Request { method, path, query, body, … } =>
     return Response { status = 200, body = "pong" }
 
 emit Config { port = PORT } to srv get c
@@ -412,7 +441,7 @@ assert l.ok
 fn stop_ends_the_program_by_itself() {
     let program = r#"link "http_server.so" as srv
 
-Request { method, path, query, body } =>
+Request { method, path, query, body, … } =>
     if path = "/quit"
         emit Stop { } to srv get s
         assert s.ok
@@ -506,7 +535,7 @@ fn a_body_base64_answer_is_sent_as_its_bytes() {
     // not base64 is the program's mistake, answered 500 and logged.
     let program = r#"link "http_server.so" as srv
 
-Request { path } =>
+Request { path, … } =>
     if path = "/bad"
         return Response { body_base64 = "not base64!" }
     return Response { content_type = "audio/wav", body_base64 = "UklGRgAAAf/+LWVuZA==" }

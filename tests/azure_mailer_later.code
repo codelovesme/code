@@ -10,7 +10,7 @@ emit Config {
 assert c.ok
 
 arrived = []
-Exception { source, _request_id as id } =>
+Exception { source, message, _request_id as id } =>
     arrived += [{ source = source, id = id }]
     return Seen {}
 

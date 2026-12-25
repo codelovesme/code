@@ -313,7 +313,13 @@ impl<'a> Parser<'a> {
             let result = if matches!(self.peek(), Token::Get) {
                 self.advance();
                 if matches!(self.peek(), Token::LBrace) {
-                    Some(EmitResult::Fields(self.field_list()?))
+                    let (fields, open) = self.field_list()?;
+                    if open {
+                        return Err("'…' has no place after 'get': the answer's other fields \
+                                    are left where they are"
+                            .to_string());
+                    }
+                    Some(EmitResult::Fields(fields))
                 } else {
                     match self.advance() {
                         // `get _`: the answer is not wanted — exactly no
@@ -452,10 +458,10 @@ impl<'a> Parser<'a> {
                          dispatch is one program-wide table, not something a block adds to"
                     ));
                 }
-                let fields = if matches!(self.peek(), Token::LBrace) {
+                let (fields, open) = if matches!(self.peek(), Token::LBrace) {
                     self.field_list()?
                 } else {
-                    Vec::new()
+                    (Vec::new(), false)
                 };
                 match self.advance() {
                     Token::Arrow => {}
@@ -475,6 +481,7 @@ impl<'a> Parser<'a> {
                 return Ok(Stmt::HandlerDef {
                     class_name,
                     fields,
+                    open,
                     body,
                 });
             }
@@ -684,7 +691,9 @@ impl<'a> Parser<'a> {
     /// these are the names being declared, not the strings being looked up,
     /// and every other binding form in the language (`let`, `loop`'s
     /// variables, `get`) declares with a bare name too.
-    fn field_list(&mut self) -> Result<Vec<Field>, String> {
+    ///
+    /// Whether it ends with `…` comes with the names: other fields too.
+    fn field_list(&mut self) -> Result<(Vec<Field>, bool), String> {
         match self.advance() {
             Token::LBrace => {}
             other => {
@@ -697,10 +706,20 @@ impl<'a> Parser<'a> {
         self.skip_newlines();
         if matches!(self.peek(), Token::RBrace) {
             self.advance();
-            return Ok(fields);
+            return Ok((fields, false));
         }
         loop {
             self.skip_newlines();
+            if matches!(self.peek(), Token::Ellipsis) {
+                self.advance();
+                self.skip_newlines();
+                return match self.advance() {
+                    Token::RBrace => Ok((fields, true)),
+                    other => Err(format!(
+                        "'…' is the last thing in a field list — expected '}}', found {other}"
+                    )),
+                };
+            }
             let field_start = self.pos;
             let field = match self.advance() {
                 Token::Ident(field) => field,
@@ -741,7 +760,7 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
-        Ok(fields)
+        Ok((fields, false))
     }
 
     /// A block's body: the indented run of lines under its header, or one
