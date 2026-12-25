@@ -148,6 +148,27 @@ def module_index() -> bytes:
     return data
 
 
+def community_modules(repo_root: Path) -> list[dict]:
+    """The modules other people publish, in the shape the catalog draws."""
+    listed = json.loads((repo_root / "community/modules.json").read_text())["modules"]
+    return [
+        {
+            "name": name,
+            "version": entry["version"],
+            "description": entry["description"],
+            "handlers": entry["handlers"],
+            "setup": None,
+            "platforms": entry["platforms"],
+            "runs": "both" if len(entry["platforms"]) > 1 and "wasm32" in entry["platforms"]
+                    else "browser" if "wasm32" in entry["platforms"] else "machine",
+            "test_double": False,
+            "readme": "",
+            "community": entry["manifest"].split("/releases/")[0],
+        }
+        for name, entry in listed.items()
+    ]
+
+
 def module_pages(repo_root: Path, index: dict) -> dict:
     """What each module of the release takes and answers, as `code doc` says it.
 
@@ -435,6 +456,7 @@ def main() -> None:
     )
     for item in omitted:
         print(f"Browser {version} omits {item['name']}: {item['reason']}")
+    index["modules"] = index["modules"] + community_modules(repo_root)
     (dist_dir / "modules-index.json").write_text(json.dumps(index, indent=1) + "\n")
     # For an agent: the language in one file, and where that file is.
     shutil.copyfile(repo_root / "skills/code-language/SKILL.md", dist_dir / "agents.md")

@@ -268,7 +268,8 @@ and this crate makes the runtime's heap its global allocator
 `Vec` a module builds lives in the one heap the page's values use. It also
 brings the panic handler; a panic ends the page's program, as there is no
 unwinding to catch (`guarded` just runs its body there). Inbound emissions
-and asking the base are machine-only. One module source then serves both
+are machine-only; asking the base (`ask_base`) works in both, and needs no
+`declare_base!` in a page. One module source then serves both
 places — export under the plain names on a machine and the prefixed ones in
 a page:
 
@@ -281,6 +282,12 @@ pub unsafe extern "C" fn code_module_dispatch(out: *mut CodeValue, particle: *co
 ```
 
 `math`, `strings`, `arrays` and `json` in the main repo are built this way.
+
+A module that cannot do without Rust's standard library turns on `wasm-std`
+beside `static-module` for its browser build. This crate then leaves out its
+own panic handler, which the standard library already has; the heap stays the
+runtime's. It costs tens of kilobytes in the page, so `no_std` stays the
+default. `interpreter` and `syntax` are built that way.
 
 `json_parse` and `json_text` are the runtime's JSON reader and writer (strict,
 at most 512 levels deep; `_class` left out and pretty-printing on request),

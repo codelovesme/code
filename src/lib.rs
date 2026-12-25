@@ -29,6 +29,8 @@ pub mod loosen;
 pub mod module_install;
 #[cfg(feature = "native-modules")]
 pub mod native;
+#[cfg(target_arch = "wasm32")]
+mod page_clock;
 pub mod parser;
 pub mod paths;
 #[cfg(feature = "repl")]

@@ -346,7 +346,7 @@ class SiteBuild(unittest.TestCase):
                 shutil.copyfile(fixture, repo / 'tests' / fixture.name)
             shutil.copytree(ROOT / 'docs/reference', repo / 'docs/reference')
             shutil.copytree(ROOT / 'skills', repo / 'skills')
-            for filename in ['.github/workflows/pages.yml', 'editor/vscode/src/symbols.js', COMPARISON['comparison'], COMPARISON['history']]:
+            for filename in ['.github/workflows/pages.yml', 'community/modules.json', 'editor/vscode/src/symbols.js', COMPARISON['comparison'], COMPARISON['history']]:
                 destination = repo / filename
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / filename, destination)
@@ -386,6 +386,17 @@ class SiteBuild(unittest.TestCase):
             self.assertFalse((dist / 'lesson-examples/first-program/start.sh').exists())
             self.assertFalse((dist / 'learn/first-program.html').exists())
 
+    def test_a_community_module_is_listed_as_one(self):
+        import build
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / 'community').mkdir()
+            entry = {'version': '1.0.0', 'description': 'Greets.', 'handlers': ['Greet'], 'platforms': ['linux-x86_64'],
+                     'manifest': 'https://github.com/someone/code-module-greet/releases/download/v1.0.0/greet.json', 'sha256': '0' * 64}
+            (Path(root) / 'community/modules.json').write_text(json.dumps({'modules': {'greet': entry}}))
+            listed, = build.community_modules(Path(root))
+        self.assertEqual((listed['name'], listed['runs'], listed['community']),
+                         ('greet', 'machine', 'https://github.com/someone/code-module-greet'))
+
     def test_module_catalog_is_built_from_the_release_index(self):
         catalog = (self.dist / 'catalog.html').read_text()
         self.assertIn('<script type="module" src="catalog.mjs"></script>', catalog)
@@ -393,6 +404,7 @@ class SiteBuild(unittest.TestCase):
         self.assertTrue((self.dist / 'catalog.mjs').exists())
         self.assertEqual(json.loads((self.dist / 'modules-index.json').read_text()),
                          json.loads((ROOT / 'site/test-modules-index.json').read_text()))
+        self.assertIn('data-filter="community"', catalog)
         self.assertIn('href="catalog.html"', (self.dist / 'modules.html').read_text())
         self.assertIn('href="catalog.html"', (self.dist / 'docs.html').read_text())
 

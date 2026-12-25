@@ -174,7 +174,8 @@ a name of your own.
 
 Publishing needs nothing central: tag the repo, CI attaches the artifact and
 its `module.json` to a GitHub Release, and a consumer runs `code install
-<url>`. See the [template's README](../../templates/module/README.md) for the whole
+<url>`. [Listed in the community index](../../community/README.md), it installs
+by name and the site's catalog shows it. See the [template's README](../../templates/module/README.md) for the whole
 flow and for what to keep when you replace the handler — `guarded`, null for
 a class you do not handle, and failures returned as values are the three
 rules that make a module unable to break someone else's program.

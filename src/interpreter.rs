@@ -2647,8 +2647,7 @@ fn a_type_name(v: &Value) -> String {
 /// through the engine the page loads (`site/check_examples.mjs` does now).
 ///
 /// The browser has a clock and hands it over through the same `Date.now()`
-/// every other page uses; `js-sys` is a wasm-only dependency, so a native
-/// build is untouched by this.
+/// every other page uses — see `page_clock`.
 #[cfg(not(target_arch = "wasm32"))]
 fn unix_seconds() -> f64 {
     std::time::SystemTime::now()
@@ -2726,7 +2725,7 @@ fn tz_offset_minutes() -> f64 {
 /// backend here.
 #[cfg(target_arch = "wasm32")]
 fn tz_offset_minutes() -> f64 {
-    -js_sys::Date::new_0().get_timezone_offset()
+    crate::page_clock::tz_offset_minutes()
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2734,7 +2733,7 @@ fn unix_seconds() -> f64 {
     // Milliseconds, and fractional across the epoch boundary the same way
     // `as_secs` truncates — floor, so the two backends agree on which second
     // it is rather than differing by rounding.
-    (js_sys::Date::now() / 1000.0).floor()
+    (crate::page_clock::now_ms() / 1000.0).floor()
 }
 
 /// Which of the six kinds a value is — what `is` compares against, and the

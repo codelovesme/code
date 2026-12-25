@@ -8,12 +8,13 @@
 //!   and put through every check a file gets before it runs — handler
 //!   cycles, undefined names — and its top-level statements are executed.
 //!   Any of that failing is an `Exception { message }`: the source is bad,
-//!   and this is where it is said. A `link` inside the source is refused: a
-//!   program loaded here links nothing.
+//!   and this is where it is said. A `link` inside the source is refused
+//!   unless the program is hosted (below).
 //!
 //!   With `host = true` the program may `emit … to <name>` its base's
-//!   modules without linking them (`code_abi.h` item 14). Every name it
-//!   emits to is asked of the base first, as a hosted guest's link is:
+//!   modules without linking them (`code_abi.h` item 14), or link one by its
+//!   bare name under an alias (`link "console" as out`). Every name it
+//!   reaches is asked of the base first, as a hosted guest's link is:
 //!   `Offer { app, name }`, answered `Offered` — and a name not offered
 //!   refuses the whole program before any of it runs. Each emit then
 //!   reaches the base as `Module { app, name, particle }`, nested, and its
@@ -46,24 +47,25 @@
 //! A linked module the base made itself, from text, while running. It has
 //! its own handlers and its own top level, it sees nothing of the base's,
 //! and it is talked to with particles — the standing a `.so` has, without
-//! the file. What it cannot do is reach back: it links no modules, so the
-//! world it knows is what each particle brings it. That is the point for
+//! the file. What it cannot do is reach back: unless its base hosts it, it
+//! links no modules, so the world it knows is what each particle brings it. That is the point for
 //! rules, plugins, and anything else a person may write into a running
 //! program: the base decides what goes in and what to do with what comes
 //! out.
 //!
 //! # Where it works
 //!
-//! A machine. The page has the interpreter already (`crates/code-wasm`).
+//! A machine, and a page: the same handlers, linked into the page's program
+//! as an archive that carries the interpreter.
 //!
 //! `code_release` needs no code here — `code-native` links the vendored
 //! `runtime.c` into the cdylib and re-exports it.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 
-use code::ast::NativeFormat;
+use code::ast::{NativeFormat, Stmt};
 use code::interpreter::{ask_program, prepare, Environment, ModuleDispatch};
 use code::loader::{self, ModuleResolver, NoModules, ResolvedModule};
 use code::value::Value;
@@ -220,9 +222,15 @@ impl From<&str> for Refusal {
 }
 
 // Asked by a host that can be this module's base (`code_abi.h` item 14).
+// A page's module shares its program's runtime and needs no handing over.
+#[cfg(not(target_arch = "wasm32"))]
 declare_base!();
 
-#[no_mangle]
+#[cfg_attr(not(target_arch = "wasm32"), export_name = "code_module_abi_version")]
+#[cfg_attr(
+    target_arch = "wasm32",
+    export_name = "interpreter_code_module_abi_version"
+)]
 pub extern "C" fn code_module_abi_version() -> u32 {
     CODE_ABI_VERSION
 }
@@ -231,7 +239,11 @@ pub extern "C" fn code_module_abi_version() -> u32 {
 ///
 /// Both pointers must be valid for the duration of the call and laid out
 /// per `code_abi.h` — the host guarantees this on every dispatch.
-#[no_mangle]
+#[cfg_attr(not(target_arch = "wasm32"), export_name = "code_module_dispatch")]
+#[cfg_attr(
+    target_arch = "wasm32",
+    export_name = "interpreter_code_module_dispatch"
+)]
 pub unsafe extern "C" fn code_module_dispatch(out: *mut CodeValue, particle: *const CodeValue) {
     let particle = &*particle;
     guarded(&mut *out, "interpreter", |out| {
@@ -313,28 +325,52 @@ fn examine(req: &Request) -> Result<Checked, Refusal> {
     };
     if !req.hosted {
         let program = loader::load(&identity, &alone).map_err(|m| Refusal::new("source", m))?;
-        code::verify::verify_defined(&program).map_err(|m| Refusal::new("source", m))?;
+        code::diagnostics::refuse_errors(&program).map_err(|m| Refusal::new("source", m))?;
         return Ok(Checked {
             program,
             modules: Vec::new(),
             missing: Vec::new(),
         });
     }
-    // What it emits to, read off the source before anything runs, and
-    // every one of those asked of the base.
-    let first = loader::load(&identity, &alone).map_err(|m| Refusal::new("source", m))?;
-    let modules = code::introspection::module_targets(&first);
+    // What it reaches, read off the source before anything runs, and every
+    // one of those asked of the base: the names it links, and the names it
+    // emits to without linking them.
+    let named = Named {
+        alone,
+        links: RefCell::new(Vec::new()),
+    };
+    let first = loader::load(&identity, &named).map_err(|m| Refusal::new("source", m))?;
+    let links = named.links.into_inner();
+    let aliases: Vec<&str> = first
+        .statements
+        .iter()
+        .filter_map(|s| match s {
+            Stmt::ImportNative { alias, .. } => Some(alias.as_str()),
+            _ => None,
+        })
+        .collect();
+    let unlinked: Vec<String> = code::introspection::module_targets(&first)
+        .into_iter()
+        .filter(|m| !aliases.contains(&m.as_str()))
+        .collect();
+    let modules: Vec<String> = links
+        .iter()
+        .chain(&unlinked)
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
     let app = app_name(&req.name);
     let missing: Vec<String> = modules
         .iter()
         .filter(|m| !offered(app, m))
         .cloned()
         .collect();
-    // An entry of its own that links each of them under its own name,
-    // then the program as a file of its own — so its handlers and its
+    // An entry of its own that links each one the source did not, under its
+    // own name, then the program as a file of its own — so its handlers and its
     // line numbers are the source's, as a gene's are.
     let mut entry = String::new();
-    for m in &modules {
+    for m in &unlinked {
         entry.push_str(&format!("link \"{m}\" as {m}\n"));
     }
     entry.push_str(&format!("link \"{identity}\"\n"));
@@ -345,7 +381,7 @@ fn examine(req: &Request) -> Result<Checked, Refusal> {
         modules: modules.clone(),
     };
     let program = loader::load("<base>", &furnished).map_err(|m| Refusal::new("source", m))?;
-    code::verify::verify_defined(&program).map_err(|m| Refusal::new("source", m))?;
+    code::diagnostics::refuse_errors(&program).map_err(|m| Refusal::new("source", m))?;
     Ok(Checked {
         program,
         modules,
@@ -839,6 +875,48 @@ fn cut(text: &str, at_most: usize) -> String {
     format!("{}…", &text[..end])
 }
 
+/// Whether a `link` inside a hosted program can mean a module of its base: a
+/// bare name does (`link "console" as out`), anything that looks like a file
+/// or a folder does not. A program loaded here has no files.
+fn base_name(module_ref: &str) -> bool {
+    !module_ref.is_empty()
+        && module_ref
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// The first reading of a hosted source: every bare name it links resolves,
+/// and is noted, so the base can be asked about each before anything runs.
+struct Named {
+    alone: NoModules,
+    links: RefCell<Vec<String>>,
+}
+
+impl ModuleResolver for Named {
+    fn resolve_entry(&self, entry: &str) -> Result<ResolvedModule, String> {
+        self.alone.resolve_entry(entry)
+    }
+
+    fn resolve(&self, _from: &str, module_ref: &str) -> Result<ResolvedModule, String> {
+        if !base_name(module_ref) {
+            return Err(not_a_file(module_ref));
+        }
+        self.links.borrow_mut().push(module_ref.to_string());
+        Ok(ResolvedModule::Native {
+            identity: module_ref.to_string(),
+            path: module_ref.to_string(),
+            format: NativeFormat::JsBridge,
+        })
+    }
+}
+
+fn not_a_file(module_ref: &str) -> String {
+    format!(
+        "cannot link '{module_ref}': a program loaded here has no files — it links what its base \
+         offers, by name (link \"console\" as out)"
+    )
+}
+
 /// The module story of a hosted program: its entry links each furnished
 /// name (answered by the base, through `provide_module`) and then the
 /// program's own source; anything else is refused, as for every program
@@ -872,9 +950,7 @@ impl ModuleResolver for Furnished {
                 format: NativeFormat::JsBridge,
             });
         }
-        Err(format!(
-            "cannot link '{module_ref}': a program loaded here links nothing"
-        ))
+        Err(not_a_file(module_ref))
     }
 }
 

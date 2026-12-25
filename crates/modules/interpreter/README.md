@@ -103,8 +103,8 @@ A linked module the base made itself, from text, while running. It has its
 own handlers and its own top level, sees nothing of the base's, and is
 talked to with particles — the standing a `.so` has, without the file.
 
-What it cannot do is reach back. A `link` inside the source is refused at
-`Load`: a loaded program links nothing, so the world it knows is what each
+What it cannot do is reach back. Without `host`, a `link` inside the source
+is refused at `Load`: the program links nothing, so the world it knows is what each
 particle brings it. That is the point for rules, plugins and anything else
 a person may write into a running program: the base decides what goes in
 and what to do with what comes out, and a loaded program can neither touch
@@ -146,17 +146,29 @@ The base answers the same two questions a hosted guest asks its host
   none).
 
 So the base decides exactly what its programs may reach and can refuse,
-log or reshape any call. A hosted program still cannot `link`, and
-without `host` nothing changes: the program reaches nothing.
+log or reshape any call.
+
+A program may also link such a module, by its bare name and under an alias of
+its own: `link "console" as out` asks the base for `console`, with the same
+`Offer`, and `emit … to out` reaches it. So a program written to run by itself
+runs here unchanged, as long as the base offers what it links. It has no files:
+`link "console.so"` or a path is refused at `Load`.
+
+Without `host` nothing changes: the program reaches nothing.
 
 Two loaded programs are two worlds. One cannot see the other's top level,
 and unloading one leaves the rest as they were.
 
 ## Where it works
 
-A machine — a `.so` linked by an interpreted or a compiled base alike. The
-page has the interpreter already (`crates/code-wasm`), so there is no wasm
-build of this module.
+A machine — a `.so` linked by an interpreted or a compiled base alike — and a
+page, as an archive linked into the program `code build --target wasm` makes.
+A page gets the same handlers and the same answers. It adds about 330 KB to the
+download, compressed: the interpreter itself, and the part of Rust's standard
+library it needs.
+
+A page that is not a Code program runs one with
+[`code-wasm`](../../code-wasm/npm/README.md) instead.
 
 Everything runs on the thread that dispatches into the module; a handler
 that never returns holds the base, as any linked module's would.
