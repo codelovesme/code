@@ -226,7 +226,12 @@ pub(crate) fn prove<'a>(statements: &'a [Stmt], types: &'a Types, written_only: 
     // Everything is guessed to be of the type it starts with, and what is
     // given something else is dropped, until nothing is: what is left holds
     // together, and the first value of each was in its type.
+    let labels = functions.iter().enumerate().flat_map(|(at, names)| {
+        let labels = names.labels.iter();
+        labels.map(move |(name, label)| ((at, *name), *label))
+    });
     let mut proof = Proof {
+        labels: labels.collect(),
         types,
         written_only,
         handled,
@@ -253,7 +258,7 @@ pub(crate) fn prove<'a>(statements: &'a [Stmt], types: &'a Types, written_only: 
                     let given: Vec<Label> = names.given[name]
                         .iter()
                         .filter_map(|(from, gives)| proof.given(gives, *from))
-                        .map(|label| widened(&label))
+                        .map(|label| widened(&label, written_only))
                         .collect();
                     if given.is_empty() {
                         continue;
@@ -300,10 +305,15 @@ fn size(label: &Label) -> usize {
 }
 
 /// The type a name given a `label` is guessed to keep: a written value
-/// stands for its kind (`i = 0` counts on).
-fn widened(label: &Label) -> Label {
+/// stands for its kind (`i = 0` counts on). A particle's class stays the one
+/// it is where `classes` are asked for.
+fn widened(label: &Label, classes: bool) -> Label {
+    let widened = |label: &Label| widened(label, classes);
     let fields = |fields: &[(String, Label)]| {
-        let widen = |(name, label): &(String, Label)| (name.clone(), widened(label));
+        let widen = |(name, label): &(String, Label)| match label {
+            Label::Value(_) if classes && name == "_class" => (name.clone(), label.clone()),
+            _ => (name.clone(), widened(label)),
+        };
         fields.iter().map(widen).collect()
     };
     match label {
@@ -367,7 +377,7 @@ fn union(members: Vec<Label>) -> Label {
 const ANSWER: &str = "the answer";
 
 /// What a failed emit answers instead: `core`'s Exception.
-fn exception() -> Label {
+pub(crate) fn exception() -> Label {
     let any = |name: &str| (name.to_string(), Label::Named("Any".to_string()));
     let fields = crate::diagnostics::EXCEPTION_FIELDS.iter().copied();
     Label::Fields(std::iter::once("_class").chain(fields).map(any).collect())
@@ -488,9 +498,21 @@ pub(crate) struct Proof<'a> {
     handled: HashMap<&'a str, usize>,
     known: Known,
     top: HashSet<&'a str>,
+    /// The label written on a name, by the function it is in.
+    labels: HashMap<(usize, &'a str), &'a Label>,
 }
 
 impl Proof<'_> {
+    pub(crate) fn types(&self) -> &Types {
+        self.types
+    }
+
+    /// The label written on `name`, as it is seen in the function `from`.
+    pub(crate) fn label(&self, name: &str, from: usize) -> Option<&Label> {
+        let of = if self.top.contains(name) { 0 } else { from };
+        self.labels.get(&(of, name)).copied()
+    }
+
     fn name(&self, name: &str, from: usize) -> Option<&Label> {
         let of = if self.top.contains(name) { 0 } else { from };
         self.known.get(&(of, name.to_string()))
@@ -601,7 +623,7 @@ impl Proof<'_> {
 
     /// The label of the part of a `label` that `path` leads to, where writing
     /// it keeps the whole in `label`.
-    fn part(&self, label: &Label, path: &[Expr]) -> Option<Label> {
+    pub(crate) fn part(&self, label: &Label, path: &[Expr]) -> Option<Label> {
         let mut at = label.clone();
         for key in path {
             at = match (self.types.resolve(&at), key) {

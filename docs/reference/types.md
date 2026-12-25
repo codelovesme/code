@@ -171,7 +171,22 @@ Find { key } =>
 also checks statically known local emits against the handler's field list: a
 field of another type, at the field in the emit, and a labelled one that is
 left out. Both say where the label is (`declared_at`), which may be in another
-file. A label never coerces a value, and on a variable it adds nothing at run
+file. The value need not be written there: one that this file builds is
+followed to where a label asks more of it than it has.
+
+```code fails
+Point { x ∈ Number, y ∈ Number } =>
+    return Ok
+
+Make {} =>
+    return Point { x = 1 }    | fine: a label is about what a handler takes
+
+emit Make {} to this get p
+emit p to this                | 'Point' takes 'y', and 'p' does not give it
+```
+
+Only what is certain is refused: when the value may have the field — another
+`return` gives it, or an `if` asks first — the run looks. A label never coerces a value, and on a variable it adds nothing at run
 time. A particle that is not known before the run is asked where it enters the
 [handler](handlers.md).
 
