@@ -17,8 +17,11 @@
   const VALUED = new Set(["input", "select", "textarea"]);
   function eventValue(el) {
     const tag = String(el.tagName || "").toLowerCase();
-    if (VALUED.has(tag)) return String(el.value ?? "");
-    if (el.hasAttribute && el.hasAttribute("value")) return String(el.getAttribute("value"));
+    // A tick box holds "on" when nothing was written for it, which says nothing:
+    // whether it is ticked is `checked`.
+    const written = !!el.hasAttribute && el.hasAttribute("value");
+    if (VALUED.has(tag) && (written || !eventState(el))) return String(el.value ?? "");
+    if (written) return String(el.getAttribute("value"));
     return null;
   }
 

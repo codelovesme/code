@@ -547,10 +547,14 @@ void code_base_ask(CodeValue *out, const CodeValue *particle);
  *
  * Not `code_module_set_inbound`, which is for a module speaking on its own
  * initiative into a program running a loop. This is the host calling in,
- * already inside a call. */
+ * already inside a call.
+ *
+ * Answers zero, or, when the program's handler did not take the particle, how
+ * much of the buffer says why: the program never saw it, so the host is the
+ * one to tell. A runtime before 3.0 answers nothing. */
 char *code_event_text(void);
 long long code_event_text_capacity(void);
-void code_event_fire(long long len);
+long long code_event_fire(long long len);
 /* The same, for a host that needs the answer: the handler's own particle is
  * written back over the buffer as JSON and its length returned, zero when
  * nothing answered. An event is told; this is asked, and the caller cannot

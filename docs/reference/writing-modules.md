@@ -71,6 +71,11 @@ Since 2026-08-28 the outbound direction gives the same answer — `emit` with no
 matching handler is null — so the two agree rather than contrast. The cost, accepted deliberately: a module pushing a
 *mistyped* class now goes unnoticed.
 
+**A pushed particle the handler does not take is said on stderr.** Nobody asked
+for it, so its refusal has no reader: `warning: handler 'Tick' takes no field
+'id'; what was sent is lost`. The program goes on. In a page the console says it,
+for an event of the page's as well.
+
 The queue is bounded at 256 per module, dropping the oldest — a module that
 outruns the program costs bounded memory.
 

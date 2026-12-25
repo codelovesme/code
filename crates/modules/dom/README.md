@@ -157,7 +157,8 @@ what an application wanted to know.
 
 A **tick box** says whether it is ticked, as `checked`, and a `<details>` whose
 `toggle` is listened to says whether it is `open`: neither is what the element
-holds.
+holds. A tick box or a radio button sends a `value` too when one was written on
+it.
 
 **Keys a node takes for itself.** A key event tells the program and the browser
 does what it always does with the key. `keys` is for the ones that should do
