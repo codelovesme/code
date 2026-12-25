@@ -15,6 +15,7 @@
 //! it, and that is only known to the run.
 
 use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasher, RandomState};
 
 use crate::ast::{
     BinOp, EmitResult, EmitTarget, Expr, Field, FieldKey, Label, LabelValue, LoopOver, Program,
@@ -316,10 +317,17 @@ fn widened(label: &Label) -> Label {
     }
 }
 
+/// So many labels are looked through faster than they are hashed.
+const FEW: usize = 16;
+
 /// All of `members` as one type: each once, and one list of what several
 /// lists hold.
 fn union(members: Vec<Label>) -> Label {
     let mut each: Vec<Label> = Vec::new();
+    // Where in `each` a label of this hash is, once there are more than a few:
+    // a list written out with a thousand rows may have as many members.
+    let mut places: HashMap<u64, Vec<usize>> = HashMap::new();
+    let hasher = RandomState::new();
     let mut elements: Option<Vec<Label>> = None;
     let mut left: Vec<Label> = members;
     left.reverse();
@@ -327,8 +335,23 @@ fn union(members: Vec<Label>) -> Label {
         match member {
             Label::Union(parts) => left.extend(parts.into_iter().rev()),
             Label::ArrayOf(element) => elements.get_or_insert_with(Vec::new).push(*element),
-            one if each.contains(&one) => {}
-            one => each.push(one),
+            one if each.len() < FEW => {
+                if !each.contains(&one) {
+                    each.push(one);
+                }
+            }
+            one => {
+                if places.is_empty() {
+                    for (at, one) in each.iter().enumerate() {
+                        places.entry(hasher.hash_one(one)).or_default().push(at);
+                    }
+                }
+                let there = places.entry(hasher.hash_one(&one)).or_default();
+                if !there.iter().any(|at| each[*at] == one) {
+                    there.push(each.len());
+                    each.push(one);
+                }
+            }
         }
     }
     if let Some(elements) = elements {
