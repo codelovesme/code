@@ -4526,10 +4526,24 @@ void code_say_not_taken(const CodeValue *particle, const CodeValue *answer) {
     }
 }
 
-/* An answer no name was given to (`emit` without `get`), when it is a
- * failure. */
-void code_say_dropped(const CodeValue *answer) {
-    if (answer->tag != CODE_OBJECT || !code_is_particle(answer, "Exception")) {
+/* Whether `answer` cannot be an Exception, told without a search: every emit
+ * without `get` asks, and the class is nearly always the first key. */
+static int surely_no_failure(const CodeValue *answer) {
+    if (answer->tag != CODE_OBJECT || LEN(answer) == 0) {
+        return 1;
+    }
+    const char *key = KEYS(answer)[0];
+    if (key[0] != '_' || key[1] != 'c' || key[2] != 'l' || key[3] != 'a' || key[4] != 's'
+        || key[5] != 's' || key[6] != 0) {
+        return 0;
+    }
+    const CodeValue *class_val = slot_at(ITEMS(answer), 0);
+    return class_val->tag != CODE_STR || class_val->str[0] != 'E';
+}
+
+/* Apart from the question, which then needs no room of its own. */
+static __attribute__((noinline)) void say_failure(const CodeValue *answer) {
+    if (!code_is_particle(answer, "Exception")) {
         return;
     }
     const CodeValue *message = find_field(answer, "message");
@@ -4544,6 +4558,14 @@ void code_say_dropped(const CodeValue *answer) {
     say(where && where->tag == CODE_STR ? where->str : "",
         message && message->tag == CODE_STR ? message->str : "a failure without a message",
         "nobody took the answer");
+}
+
+/* An answer no name was given to (`emit` without `get`), when it is a
+ * failure. */
+void code_say_dropped(const CodeValue *answer) {
+    if (!surely_no_failure(answer)) {
+        say_failure(answer);
+    }
 }
 
 /* The answer to something sent from outside, which hears none. */
