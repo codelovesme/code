@@ -20,6 +20,7 @@ on:
     paths:
       - "site/**"
       - "tests/*.code"
+      - "community/modules.json"
       - ".github/workflows/pages.yml"
   workflow_dispatch: {}
 

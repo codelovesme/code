@@ -26,6 +26,7 @@ const el = (tag, attrs = {}, ...children) => {
 };
 
 const where = (m) => {
+  if (m.community) return "Community";
   if (m.test_double) return "Test double";
   if (m.runs === "browser") return "Browser";
   if (m.runs === "both") return "Machine and browser";
@@ -134,7 +135,8 @@ const showDetail = (m) => {
     m.runs === "both" ? el("p", { class: "catalog-note" }, "On a machine install as below; for a browser build add ", el("code", {}, "--platform wasm32"), " and link the ", el("code", {}, ".a"), ".") : null,
     el("dl", { class: "catalog-facts" },
       el("dt", {}, "Version"), el("dd", {}, m.version),
-      el("dt", {}, "Runs"), el("dd", {}, where(m)),
+      m.community ? [el("dt", {}, "Published by"), el("dd", {}, m.community.split("/")[3] + ", not by the Code project")] : null,
+      el("dt", {}, "Runs"), el("dd", {}, where({ ...m, community: null })),
       el("dt", {}, "Platforms"), el("dd", {}, m.platforms.join(", ")),
       m.setup ? [el("dt", {}, "First send"), el("dd", {}, el("code", {}, m.setup))] : null,
     ),
@@ -146,9 +148,11 @@ const showDetail = (m) => {
     m.page ? el("p", {}, el("a", { href: m.page }, "What each takes and answers →")) : null,
     m.readme ? [el("h3", {}, "README"), markdown(m.readme.replace(/^#[^\n]*\n/, ""))] : null,
     el("p", { class: "catalog-source" },
-      el("a", { href: `https://github.com/codelovesme/code/tree/v${m.version}/crates/modules/${m.name}` }, "Source on GitHub"),
-      " · ",
-      el("a", { href: `https://github.com/codelovesme/code/releases/tag/v${m.version}` }, `Release v${m.version}`),
+      m.community ? el("a", { href: m.community }, "Its repository on GitHub") : [
+        el("a", { href: `https://github.com/codelovesme/code/tree/v${m.version}/crates/modules/${m.name}` }, "Source on GitHub"),
+        " · ",
+        el("a", { href: `https://github.com/codelovesme/code/releases/tag/v${m.version}` }, `Release v${m.version}`),
+      ],
     ),
   ].flat().filter(Boolean));
   for (const item of list.querySelectorAll("button")) item.setAttribute("aria-current", item.dataset.name === m.name ? "true" : "false");
@@ -161,6 +165,7 @@ const matches = (m, words) => {
   if (filter === "machine" && m.test_double) return false;
   if (filter === "browser" && m.runs === "machine") return false;
   if (filter === "test" && !m.test_double) return false;
+  if (filter === "community" && !m.community) return false;
   const hay = (m.name + " " + m.description + " " + m.handlers.join(" ")).toLowerCase();
   return words.every((w) => hay.includes(w));
 };
@@ -179,10 +184,15 @@ const draw = () => {
       ),
     ),
   );
+  const all = index.modules.some((m) => m.community)
+    ? `modules: Code v${index.version} and the community's`
+    : `modules in Code v${index.version}`;
   count.textContent = shown.length === index.modules.length
-    ? `${shown.length} modules in Code v${index.version}`
-    : `${shown.length} of ${index.modules.length} modules in Code v${index.version}`;
-  if (shown.length === 0) list.append(el("li", { class: "catalog-empty" }, "No module matches. Try a handler name, like Send or Parse."));
+    ? `${shown.length} ${all}`
+    : `${shown.length} of ${index.modules.length} ${all}`;
+  if (shown.length === 0) list.append(el("li", { class: "catalog-empty" }, filter === "community" && words.length === 0
+    ? ["None listed yet. ", el("a", { href: "https://github.com/codelovesme/code/blob/main/community/README.md" }, "List yours"), "."]
+    : "No module matches. Try a handler name, like Send or Parse."));
 };
 
 query.addEventListener("input", draw);
