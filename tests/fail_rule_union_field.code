@@ -1,0 +1,6 @@
+| A field that no member of the union has.
+type Shape = Circle ∪ Square
+type Circle = { _class ∈ "Circle", r ∈ Number }
+type Square = { _class ∈ "Square", side ∈ Number }
+shape ∈ Shape = Circle { r = 1 }
+radius = shape.radius

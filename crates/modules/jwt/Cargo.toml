@@ -26,5 +26,5 @@ serde_json = "1"
 # EdDSA (Ed25519), for the half of this module where signing and verifying
 # are different powers. Pure Rust, 32-byte keys, no RSA parameters to choose
 # wrongly — RS256 would be the same property at several times the weight.
-ed25519-dalek = { version = "2", features = ["rand_core"] }
-rand_core = { version = "0.6", features = ["getrandom"] }
+ed25519-dalek = "3"
+getrandom = "0.3"

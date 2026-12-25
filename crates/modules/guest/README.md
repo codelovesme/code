@@ -144,10 +144,10 @@ rather than delivered to whatever takes its name next.
 **A browser.** On a machine every handler answers an `Exception` saying so:
 running another application on a machine is what *linking* one does — see
 `code_abi.h`'s hosting section and
-[`link` while the program runs](../../../README.md#linking-while-the-program-runs)
+[`link` while the program runs](../../../docs/reference/hosting.md)
 — and this is not that. The module is still linkable there, so one
 application can be built both ways and ask
-[`Linked`](../../../README.md#linked) which it is.
+[`Linked`](../../../docs/reference/hosting.md#linked) which it is.
 
 For wasm it is built as an archive linked into the program:
 

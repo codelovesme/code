@@ -33,8 +33,7 @@ on:
         default: ""
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -51,7 +50,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       ADD_TO: ${{ inputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - id: plan
         run: |
           set -euo pipefail
@@ -107,17 +106,19 @@ jobs:
     steps:
       # The files as committed, "\n" at each line's end (see ci.yml).
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Static C library (Windows)
         if: runner.os == 'Windows'
         run: echo "RUSTFLAGS=-C target-feature=+crt-static" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates/modules/${{ matrix.module }}
       - name: Compile
         run: scripts/build-module.sh "${{ matrix.module }}" dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: module-${{ matrix.module }}-${{ matrix.platform }}
           path: dist/*-${{ matrix.platform }}.so
@@ -128,6 +129,11 @@ jobs:
   # secondary rate limit), and the site's catalog is rebuilt.
   publish:
     name: Add to the release
+    permissions:
+      contents: write
+      actions: write # `gh workflow run pages.yml`: the site's catalog
+      id-token: write # both to sign
+      attestations: write
     needs: [plan, build]
     if: ${{ !cancelled() && needs.plan.result == 'success' && (github.event_name == 'push' || inputs.version != '') }}
     # macOS and Windows both add to the same `<module>.json` files, each
@@ -139,10 +145,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: src
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: built
           pattern: module-*
@@ -169,6 +175,13 @@ jobs:
           python3 src/scripts/module-index.py dist src > modules-index.json
           python3 -m json.tool modules-index.json >/dev/null
           mv modules-index.json dist/
+      # Which run and commit they came out of, signed by GitHub (release.yml
+      # does the same for `code`).
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.so
+            dist/*.json
       - name: Attach to the release
         run: |
           set -euo pipefail

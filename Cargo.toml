@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/code-wasm", "crates/code-native", "crates/code-lsp", "crates/code-launcher"]
+members = [".", "crates/code-wasm", "crates/code-native", "crates/code-lsp", "crates/code-launcher", "editor/tree-sitter-code"]
 
 [package]
 name = "code"
@@ -17,7 +17,7 @@ name = "code"
 path = "src/main.rs"
 
 [features]
-default = ["llvm", "native-modules", "install"]
+default = ["llvm", "native-modules", "install", "repl"]
 # The LLVM backend (codegen.rs, `code build`). Off for targets with no native
 # LLVM toolchain — currently just wasm32-unknown-unknown (crates/code-wasm),
 # which only ever needs the interpreter.
@@ -32,6 +32,14 @@ native-modules = ["dep:libloading"]
 # for wasm32-unknown-unknown — the browser host has no filesystem story at
 # all (`NoModules`) and must not carry serde in the bundle.
 install = ["dep:serde", "dep:serde_json"]
+# `code repl` (src/repl.rs). A library for the line being typed — moving in it,
+# the ones before it — because what a terminal offers by itself is backspace.
+repl = ["native-modules", "dep:rustyline"]
+# Where a wasm32 build reads the clock. A package driven from JavaScript
+# (crates/code-wasm) asks JavaScript itself, through wasm-bindgen. Without
+# this, the interpreter is inside a program `code build --target wasm` made
+# (the `interpreter` module), and asks the page the way that program does.
+js-clock = ["dep:js-sys"]
 
 [dependencies]
 inkwell = { version = "0.4", default-features = false, features = ["llvm17-0", "target-x86", "target-aarch64", "target-webassembly"], optional = true }
@@ -45,6 +53,7 @@ libloading = { version = "0.8", optional = true }
 libc = "0.2"
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
+rustyline = { version = "19", default-features = false, optional = true }
 wasmparser = { version = "0.239", optional = true }
 
 # Test-only, and for exactly one test: `tests/azure_mailer_module.rs`
@@ -71,4 +80,4 @@ sha2 = "0.10"
 cc = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-js-sys = "0.3"
+js-sys = { version = "0.3", optional = true }

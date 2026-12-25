@@ -141,12 +141,15 @@ mod handlers {
         let name = read_field_str(p, "_class").unwrap_or("");
         if ![
             "Length", "Contains", "IndexOf", "Reverse", "Slice", "Unique", "Sort", "Sum", "Min",
-            "Max",
+            "Max", "Range",
         ]
         .contains(&name)
         {
             null(out);
             return Ok(());
+        }
+        if name == "Range" {
+            return range(out, p);
         }
         let value = find_field(p, "value")
             .filter(|v| v.tag == CodeTag::Array)
@@ -226,6 +229,45 @@ mod handlers {
                 });
             }
         }
+        Ok(())
+    }
+
+    /// The longest list `Range` makes: 16 MB of it.
+    const LONGEST_RANGE: u64 = 1_000_000;
+
+    /// The numbers a counting loop walks: `from`, and on by `step`, for as
+    /// long as they are before `until`.
+    fn range(out: &mut CodeValue, p: &CodeValue) -> Result<(), String> {
+        let whole = |field: &str, default: Option<i64>| match (find_field(p, field), default) {
+            (None, Some(n)) => Ok(n),
+            (value, _) => value
+                .and_then(read_safe_integer)
+                .ok_or_else(|| format!("Range requires a whole number '{field}' field")),
+        };
+        let (from, until) = (whole("from", Some(0))?, whole("until", None)?);
+        let step = whole("step", Some(1))?;
+        if step == 0 {
+            return Err(
+                "Range requires a 'step' that is not 0 — it would never reach 'until'".into(),
+            );
+        }
+        // Both ends are within 2^53, so neither this nor an element overflows.
+        let far = if step > 0 { until - from } else { from - until };
+        let count = (far.max(0) as u64).div_ceil(step.unsigned_abs());
+        if count > LONGEST_RANGE {
+            return Err(format!(
+                "Range makes at most {LONGEST_RANGE} numbers, and this is {count} — count that \
+                 far with a loop and a variable"
+            ));
+        }
+        let mut slots = SlotBuffer::new(count as usize);
+        for i in 0..count as i64 {
+            number(slots.slot_mut(i), (from + i * step) as f64);
+        }
+        make_result(out, c"RangeResult", |slot| {
+            array(slot, &mut slots);
+            slots.release_all();
+        });
         Ok(())
     }
 

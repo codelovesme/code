@@ -13,10 +13,13 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
+import reference
 from performance import render as render_performance
 from lessons import load_plan, outline, render_lesson, lesson_assets
 
@@ -144,6 +147,59 @@ def module_index() -> bytes:
     return data
 
 
+def community_modules(repo_root: Path) -> list[dict]:
+    """The modules other people publish, in the shape the catalog draws."""
+    listed = json.loads((repo_root / "community/modules.json").read_text())["modules"]
+    return [
+        {
+            "name": name,
+            "version": entry["version"],
+            "description": entry["description"],
+            "handlers": entry["handlers"],
+            "setup": None,
+            "platforms": entry["platforms"],
+            "runs": "both" if len(entry["platforms"]) > 1 and "wasm32" in entry["platforms"]
+                    else "browser" if "wasm32" in entry["platforms"] else "machine",
+            "test_double": False,
+            "readme": "",
+            "community": entry["manifest"].split("/releases/")[0],
+        }
+        for name, entry in listed.items()
+    ]
+
+
+def module_pages(repo_root: Path, index: dict) -> dict:
+    """What each module of the release takes and answers, as `code doc` says it.
+
+    CODE_CLI names the `code` to ask. Without one there are no such pages, and
+    the catalog links none. A module's contract is the release's own: read
+    from its tag, not from this checkout, which may be ahead of it.
+    """
+    cli = os.environ.get("CODE_CLI")
+    if not cli:
+        return {}
+    tag = f"v{index['version']}"
+    git = ["git", "-C", str(repo_root)]
+    if subprocess.run([*git, "rev-parse", "-q", "--verify", f"refs/tags/{tag}"], capture_output=True).returncode:
+        subprocess.run([*git, "fetch", "-q", "--depth", "1", "origin", f"refs/tags/{tag}:refs/tags/{tag}"], check=True)
+    pages = {}
+    with tempfile.TemporaryDirectory() as scratch:
+        for module in index["modules"]:
+            name = module["name"]
+            contract = subprocess.run(
+                [*git, "show", f"{tag}:crates/modules/{name}/contract.json"], check=True, capture_output=True,
+            ).stdout
+            manifest = Path(scratch) / f"{name}.json"
+            manifest.write_text(json.dumps({
+                "name": name, "version": module["version"], "abi_version": 2, "setup": module["setup"],
+                "platforms": {}, "capabilities": json.loads(contract),
+            }))
+            pages[name] = subprocess.run(
+                [cli, "doc", str(manifest), "--fragment", "-o", "-"], check=True, capture_output=True, text=True,
+            ).stdout
+    return pages
+
+
 SITE = "https://codelovesme.github.io/code/"
 
 
@@ -238,11 +294,14 @@ def main() -> None:
 
     dist_dir.mkdir(parents=True, exist_ok=True)
     by_name = {example["name"]: example for example in examples}
-    previews = [
+    demos = [
         {**by_name[demo["name"]], **demo}
         for demo in json.loads((site_dir / "demos.json").read_text())
     ]
+    # One marked "home" is the home page's own; the playground features the rest.
+    previews = [demo for demo in demos if not demo.get("home")]
     home = previews[0]
+    failure = next(demo for demo in demos if demo["name"] == "failure_home")
     memory = next(preview for preview in previews if preview["name"] == "value_snapshot")
     layout = (site_dir / "layout.html").read_text()
     navigation = (site_dir / "navigation.html").read_text()
@@ -250,7 +309,7 @@ def main() -> None:
     pages = {
         "index": (
             "home", "Code — built for reuse, compiled for performance",
-            "Compose programs with reusable modules. Use the interpreter, compile to native code, or target WebAssembly.",
+            "A small language made to be read. Compose programs from modules that answer messages. Use the interpreter, compile to native code, or target WebAssembly.",
         ),
         "learn": (
             "learn", "Learn Code — start with a working program",
@@ -293,6 +352,19 @@ def main() -> None:
     lesson_pages = {lesson['route'][:-5]: lesson for lesson in plan if lesson['ready']}
     for name, lesson in lesson_pages.items():
         pages[name] = ('learn', f'Learn Code — {lesson["title"]}', lesson['goal'])
+    index = json.loads(module_index())
+    module_docs = module_pages(repo_root, index)
+    for module in index["modules"]:
+        if module["name"] in module_docs:
+            module["page"] = f"modules/{module['name']}.html"
+            pages[f"modules/{module['name']}"] = (
+                "docs", f"{module['name']} — a module for Code",
+                f"Every handler of the {module['name']} module, the fields it takes and what it answers. {module['description']}".strip(),
+            )
+    groups = reference.listed(repo_root)
+    for _, listed in groups:
+        for name, label, what in listed:
+            pages[f"reference/{name}"] = ("docs", f"{label} — the Code reference", what[0].upper() + what[1:].replace("`", ""))
     lesson_examples = []
     assets = lesson_assets(site_dir, home["code"], plan)
     for filename, (page, title, description) in pages.items():
@@ -301,6 +373,16 @@ def main() -> None:
         if filename in lesson_pages:
             content, variants = render_lesson(site_dir, plan, lesson_pages[filename], previews, assets, by_name)
             lesson_examples.extend(variants)
+        elif filename.startswith("reference/"):
+            content = reference.page(repo_root, filename.removeprefix("reference/"), groups)
+        elif filename.startswith("modules/"):
+            name = filename.removeprefix("modules/")
+            content = (
+                '<header class="page-intro">\n  <p class="breadcrumb"><a href="__ROOT__docs.html">Docs</a> / '
+                '<a href="__ROOT__modules.html">Modules</a> / '
+                f'<a href="__ROOT__catalog.html#{name}">Catalog</a> / {name}</p>\n</header>\n'
+                f'<section class="module-section module-doc">\n{module_docs[name]}</section>\n'
+            )
         else:
             content = (site_dir / f"{filename}.html").read_text()
         output = layout.replace("__CONTENT__", content)
@@ -332,6 +414,9 @@ def main() -> None:
             "__EXAMPLE_COUNT__": str(len(examples)),
             "__HOME_CODE__": html.escape(home["code"].strip()),
             "__HOME_OUTPUT__": html.escape(home["output"]),
+            "__FAILURE_CODE__": reference.coloured(failure["code"].strip()),
+            "__FAILURE_OUTPUT__": html.escape(failure["output"]),
+            "__MODULE_COUNT__": str(len(index["modules"])),
             "__MEMORY_CODE__": html.escape(memory["code"].strip()),
             "__MEMORY_OUTPUT__": html.escape(memory["output"]),
         }
@@ -342,6 +427,8 @@ def main() -> None:
                 f"__MODULE_{name}__": html.escape((site_dir / "module-examples" / path).read_text().strip())
                 for name, path in MODULE_SNIPPETS.items()
             })
+        if filename == "docs":
+            replacements["__REFERENCE__"] = reference.overview(groups)
         replacements['__LEARNING_PATH__'] = outline(plan, include_starter=False)
         replacements['__ROOT__'] = '../' * len(Path(filename).parent.parts)
         for placeholder, value in replacements.items():
@@ -368,7 +455,17 @@ def main() -> None:
     )
     for item in omitted:
         print(f"Browser {version} omits {item['name']}: {item['reason']}")
-    (dist_dir / "modules-index.json").write_bytes(module_index())
+    index["modules"] = index["modules"] + community_modules(repo_root)
+    (dist_dir / "modules-index.json").write_text(json.dumps(index, indent=1) + "\n")
+    # For an agent: the language in one file, and where that file is.
+    shutil.copyfile(repo_root / "skills/code-language/SKILL.md", dist_dir / "agents.md")
+    (dist_dir / "llms.txt").write_text(
+        "# Code\n\n> A small programming language made to be read: programs are handlers that answer messages.\n\n"
+        f"- [The language in one file]({SITE}agents.md): enough to write correct programs\n"
+        + "".join(f"- [{label}]({SITE}reference/{name}.html): {what}\n" for _, pages in groups for name, label, what in pages)
+    )
+    # The characters a keyboard lacks: the editor extension's own file.
+    shutil.copyfile(repo_root / "editor/vscode/src/symbols.js", dist_dir / "symbols.js")
     for name in ["site.css", "navigation.css", "navigation.js", "playground.mjs", "lesson.mjs", "catalog.mjs"]:
         shutil.copyfile(site_dir / name, dist_dir / name)
     for asset in sorted(site_dir.glob("*.png")):

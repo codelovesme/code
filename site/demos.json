@@ -22,5 +22,12 @@
     "title": "Handle a returned failure",
     "description": "Check an Exception returned by a handler and print its message.",
     "output": "Choose a non-zero divisor."
+  },
+  {
+    "name": "failure_home",
+    "home": true,
+    "title": "A failure is an answer",
+    "description": "A division by zero, answered as an Exception.",
+    "output": "division by zero"
   }
 ]

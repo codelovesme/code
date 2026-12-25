@@ -41,6 +41,26 @@ pub struct Program {
     pub type_names: Vec<TypeName>,
 }
 
+impl Program {
+    /// Every `ImportNative`, in the order they run: the entry file's and
+    /// those of the files it links, as deep as they go. A module's name is
+    /// one of the whole program's (`verify.rs` refuses it twice).
+    pub fn native_links(&self) -> Vec<&Stmt> {
+        fn gather<'a>(statements: &'a [Stmt], found: &mut Vec<&'a Stmt>) {
+            for stmt in statements {
+                match stmt {
+                    Stmt::ImportNative { .. } => found.push(stmt),
+                    Stmt::Import { body, .. } => gather(body, found),
+                    _ => {}
+                }
+            }
+        }
+        let mut found = Vec::new();
+        gather(&self.statements, &mut found);
+        found
+    }
+}
+
 /// A name written where a type belongs: after `∈`, in a label or inside one.
 /// Whether it is a type is the whole program's to say (`verify.rs`), and the
 /// tree does not keep where a label is written.
@@ -453,21 +473,7 @@ impl LabelValue {
 
     fn spelling(&self) -> String {
         match self {
-            LabelValue::Str(text) => {
-                let mut quoted = String::from("\"");
-                for c in text.chars() {
-                    match c {
-                        '"' => quoted.push_str("\\\""),
-                        '\\' => quoted.push_str("\\\\"),
-                        '$' => quoted.push_str("\\$"),
-                        '\n' => quoted.push_str("\\n"),
-                        '\t' => quoted.push_str("\\t"),
-                        other => quoted.push(other),
-                    }
-                }
-                quoted.push('"');
-                quoted
-            }
+            LabelValue::Str(text) => written(text),
             LabelValue::Number(n) => crate::value::Value::Number(*n).to_string(),
             LabelValue::Bool(b) => b.to_string(),
         }
@@ -646,14 +652,24 @@ pub fn field_name(name: &str) -> String {
     if bare {
         return name.to_string();
     }
+    written(name)
+}
+
+/// `text` as a string literal: a character that would not be seen in the
+/// source is spelled out.
+pub(crate) fn written(text: &str) -> String {
     let mut quoted = String::from("\"");
-    for c in name.chars() {
+    for c in text.chars() {
         match c {
             '"' => quoted.push_str("\\\""),
             '\\' => quoted.push_str("\\\\"),
             '$' => quoted.push_str("\\$"),
             '\n' => quoted.push_str("\\n"),
             '\t' => quoted.push_str("\\t"),
+            '\r' => quoted.push_str("\\r"),
+            other if other.is_control() => {
+                quoted.push_str(&format!("\\u{{{:x}}}", other as u32));
+            }
             other => quoted.push(other),
         }
     }
@@ -990,11 +1006,11 @@ pub enum IsTest {
 }
 
 /// The six kinds a value can be — exactly JSON's, which is a commitment
-/// rather than a coincidence (see the README).
+/// rather than a coincidence (see docs/reference/values.md).
 ///
 /// Named as the error messages already name them, so the language has one
 /// vocabulary for a kind rather than two: what `is` tests, what a type
-/// mismatch reports, and what the README lists are the same six words.
+/// mismatch reports, and what the reference lists are the same six words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ValueKind {
     Number,

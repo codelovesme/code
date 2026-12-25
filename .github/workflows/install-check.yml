@@ -1,6 +1,6 @@
 # The path a new user takes, on each platform Code is released for
-# (ticket 383): the README's first steps as they are written there, then its
-# opening example run and built. Against
+# (ticket 383): the first steps as docs/reference/install.md has them, then a
+# program with two modules, run and built. Against
 # the published release, so it runs once a tag's release and modules are
 # both out: by hand (`gh workflow run install-check.yml -f platform=…`), or
 # after the module workflow of a tag finishes — Linux after a version's
@@ -53,14 +53,16 @@ jobs:
         runner: ${{ fromJSON(needs.which.outputs.platform == 'macos' && '["macos-latest"]' || '["ubuntu-latest","ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            docs/reference
 
-      # What a reader copies from the README, from the README, on a machine
+      # What a reader copies from the page, from the page, on a machine
       # whose `code` is Visual Studio Code's and which has not been told
       # about ~/.local/bin.
-      - name: The README's first steps
+      - name: The first steps
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/editor" "$RUNNER_TEMP/first"
@@ -79,7 +81,7 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           cdlvsm install code --link
           code --version
-      - name: A new project, its modules, the README's first example
+      - name: A new project, its modules, a first program
         run: |
           set -euo pipefail
           mkdir demo && cd demo
@@ -106,6 +108,148 @@ jobs:
           built="$(./build/demo)"
           echo "$built"
           test "$built" = "ada won 3 rounds"
+
+  # Whoever has the release before, and a project made with it: the steps of
+  # docs/reference/versions.md bring both to the new one. `code upgrade` came
+  # with 3.0.0, so there is nothing to follow before that.
+  upgrade:
+    name: From the release before
+    needs: which
+    if: needs.which.outputs.platform == 'linux'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: |
+            scripts
+            docs/reference
+      - name: Which releases
+        id: releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mapfile -t tags < <(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+            --jq '.[] | select(.draft or .prerelease | not) | .tag_name' \
+            | grep -xE 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -rV)
+          new="${tags[0]}" old="${tags[1]:-}"
+          echo "from ${old:-nothing} to $new"
+          if [[ -z "$old" || "${new#v}" == [12].* ]]; then
+            echo "::notice::no two releases to move between with these steps"
+            old=
+          fi
+          { echo "old=$old"; echo "new=$new"; } >> "$GITHUB_OUTPUT"
+      - name: A project made with the release before
+        if: steps.releases.outputs.old != ''
+        run: |
+          set -euo pipefail
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh
+          CDLVSM_CODE_VERSION="${{ steps.releases.outputs.old }}" cdlvsm install code
+          cdlvsm-code --version | grep -F "Code ${{ steps.releases.outputs.old }}"
+          cdlvsm-code init my-project
+          cd my-project
+          cdlvsm-code install console
+          cdlvsm-code install math
+          mkdir tests
+          cat > main.code <<'CODE'
+          link "math.so" as math
+          link "console.so" as term
+          emit Floor { value = 3.7 } to math get floor
+          emit Print { value = "floor $floor.value" } to term
+          CODE
+          printf 'assert 1 + 1 = 2\n' > tests/adds.code
+          test "$(cdlvsm-code run)" = "floor 3"
+      - name: Moved to the new one
+        if: steps.releases.outputs.old != ''
+        run: |
+          set -euo pipefail
+          bash -euo pipefail -c "$(scripts/first-steps.sh upgrade)"
+          cdlvsm-code --version | grep -F "Code ${{ steps.releases.outputs.new }} (language "
+          cd my-project
+          test "$(grep -cF "\"version\": \"$(sed 's/^v//' <<< "${{ steps.releases.outputs.new }}")\"" .code/lock.json)" = 2
+          test "$(cdlvsm-code run)" = "floor 3"
+          test "$(./build/my-project)" = "floor 3"
+
+  # A repository that has nothing but a program, a test and setup/action.yml.
+  action:
+    name: The setup action on ${{ matrix.runner }}
+    needs: which
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(needs.which.outputs.platform == 'macos' && '["macos-latest"]' || needs.which.outputs.platform == 'windows' && '["windows-latest","windows-11-arm"]' || '["ubuntu-latest","ubuntu-24.04-arm"]') }}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: code
+          sparse-checkout: setup
+      - id: code
+        uses: ./code/setup
+        with:
+          version: latest
+      - name: A project, with a module, as it is in its repository
+        run: |
+          set -euo pipefail
+          code init demo
+          cd demo
+          code install math
+          rm -r .code/modules
+          cat > main.code <<'CODE'
+          link "math.so" as math
+          emit Floor { value = 3.7 } to math get floor
+          assert floor.value = 3
+          CODE
+          mkdir tests
+          printf 'assert 1 + 1 = 2\n' > tests/adds.code
+      # Installing what a lock names came with 3.0.0.
+      - name: The action, for that project
+        if: ${{ !startsWith(steps.code.outputs.version, 'v2.') }}
+        uses: ./code/setup
+        with:
+          version: latest
+          project: demo
+      - name: It tests and builds
+        if: ${{ !startsWith(steps.code.outputs.version, 'v2.') }}
+        working-directory: demo
+        run: |
+          set -euo pipefail
+          code test
+          code run
+          code build --release
+          ./build/demo
+
+  # Pulled as anyone would, without signing in.
+  image:
+    name: The container image runs the README's program
+    needs: which
+    if: needs.which.outputs.platform == 'linux'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: README.md
+      - name: Its first program
+        run: |
+          set -euo pipefail
+          block() { sed -n "/^\`\`\`$1\$/,/^\`\`\`\$/p" README.md | sed '/^```$/q' | sed '/^```/d'; }
+          block code > main.code
+          block text > expected
+          docker run --rm -v "$PWD:/from:ro" ghcr.io/codelovesme/code bash -euc '
+            code init hello
+            cd hello
+            code install console
+            cp /from/main.code .
+            code run > run
+            code build --release
+            ./build/hello > built
+            cmp run built
+            diff /from/expected run'
 
   # Windows, the way a Windows user takes it: PowerShell, cdlvsm's
   # install.ps1, and the `code.cmd` shim `--link` writes. Its directory goes
@@ -134,7 +278,7 @@ jobs:
           $env:Path = "$bin;$env:Path"
           cdlvsm install code --link
           code --version
-      - name: A new project, its modules, the README's first example
+      - name: A new project, its modules, a first program
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true

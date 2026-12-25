@@ -114,6 +114,36 @@ pub struct Layouts {
     /// object, a text, a boolean. A hint for which path to try first;
     /// codegen still checks.
     pub not_numbers: std::collections::HashSet<usize>,
+    /// Every name of the file with what it holds, when that is asked for.
+    names: Option<Vec<NameKind>>,
+}
+
+/// What one name of a file holds, as the inference sees it: for an editor.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NameKind {
+    /// The handler it is in, counted from the top of the file.
+    pub handler: Option<usize>,
+    pub name: String,
+    /// With `UNKNOWN` where the file shows nothing.
+    pub label: Label,
+}
+
+/// Every name `statements` gives, in the order they are given: the top level
+/// first, then handler by handler. Of one file, linked or not.
+pub fn name_kinds(program: &Program, types: &Types) -> Vec<NameKind> {
+    let mut layouts = Layouts {
+        names: Some(Vec::new()),
+        ..Layouts::default()
+    };
+    check_file_into(
+        &program.statements,
+        program.origin.as_ref(),
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut layouts,
+        types,
+    );
+    layouts.names.unwrap_or_default()
 }
 
 pub fn field_layouts(program: &Program) -> Layouts {
@@ -201,6 +231,8 @@ fn check_file_into(
         field_sites: Vec::new(),
         part_sites: Vec::new(),
         read_sites: Vec::new(),
+        handlers: 0,
+        names: Vec::new(),
     };
     for statement in statements {
         if let Stmt::HandlerDef { class_name, .. } = statement {
@@ -271,6 +303,18 @@ fn check_file_into(
                     label,
                 });
             }
+        }
+    }
+    if infer.layouts.names.is_some() {
+        for (handler, name, var) in std::mem::take(&mut infer.names) {
+            let label = infer.label_of(var, &mut Vec::new());
+            let label = label.unwrap_or_else(|| Label::Named(UNKNOWN.to_string()));
+            let kind = NameKind {
+                handler,
+                name,
+                label,
+            };
+            infer.layouts.names.as_mut().expect("asked for").push(kind);
         }
     }
     // Each read's layout: the first shape built into its object's kind that
@@ -463,6 +507,20 @@ fn bound_to<'a>(body: &'a [Stmt], name: &str, found: &mut Vec<Source<'a>>) {
     });
 }
 
+/// The label of what has any of these: the one, or their union.
+fn one_of(labels: Vec<Label>) -> Label {
+    let mut different: Vec<Label> = Vec::new();
+    for label in labels {
+        if !different.contains(&label) {
+            different.push(label);
+        }
+    }
+    match different.len() {
+        1 => different.remove(0),
+        _ => Label::Union(different),
+    }
+}
+
 /// The names in a label that is only written texts: `"Circle" ∪ "Square"`.
 fn classes_in(label: &Label) -> Option<BTreeSet<String>> {
     match label {
@@ -579,6 +637,10 @@ struct Infer<'a> {
     part_sites: Vec<((usize, usize), Var, String)>,
     /// Every `.field` and `[index]` read: its address and what it reads.
     read_sites: Vec<(usize, Var)>,
+    /// How many handlers have been walked, the one being walked included.
+    handlers: usize,
+    /// Every name given, when `Layouts::names` is asked for.
+    names: Vec<(Option<usize>, String, Var)>,
 }
 
 impl Infer<'_> {
@@ -1038,17 +1100,10 @@ impl Infer<'_> {
             }
             Label::Value(value) => self.scalar(value.kind()),
             // One type throughout (`"red" ∪ "green"`, two object labels):
-            // the members as one; several types: `Any`, until a value's
-            // type is something the compiler keeps per value.
+            // what its members have between them; several types: `Any`, until
+            // a value's type is something the compiler keeps per value.
             Label::Union(members) => match self.defs.kind_of(label) {
-                Some(_) => {
-                    let var = self.said(&members[0], on);
-                    for member in &members[1..] {
-                        let other = self.said(member, on);
-                        self.unify(var, other, "a member of a union");
-                    }
-                    var
-                }
+                Some(kind) => self.union_of(kind, label, members, on),
                 None => {
                     let kinds: Option<Vec<ValueKind>> =
                         members.iter().map(|m| self.defs.kind_of(m)).collect();
@@ -1072,6 +1127,78 @@ impl Infer<'_> {
                 }
             },
         }
+    }
+
+    /// A union whose members are all of one type. Its members stay the types
+    /// they are: `Circle ∪ Square` has the fields of both, and a field both
+    /// have is what either says it is.
+    fn union_of(&mut self, kind: ValueKind, label: &Label, members: &[Label], on: &Said) -> Var {
+        let name = label.to_string();
+        if let Some(&var) = self.type_vars.get(&name) {
+            return var;
+        }
+        let var = self.fresh(Shape::Unknown);
+        self.type_vars.insert(name, var);
+        let mut parts = Vec::new();
+        let shape = match kind {
+            _ if !self.parts_of(members, &mut parts, &mut BTreeSet::new()) => Shape::Any,
+            ValueKind::Array => {
+                let elements = parts.iter().filter_map(|part| match part {
+                    Label::ArrayOf(element) => Some((**element).clone()),
+                    _ => None,
+                });
+                let element = one_of(elements.collect());
+                Shape::Array(self.said(&element, on))
+            }
+            ValueKind::Object => {
+                let mut fields: BTreeMap<String, Vec<Label>> = BTreeMap::new();
+                for part in &parts {
+                    let (Label::Fields(named) | Label::Open(named)) = part else {
+                        // A map beside a record: nothing is known of a field.
+                        self.shapes[var] = Shape::Any;
+                        return var;
+                    };
+                    self.open[var] |= matches!(part, Label::Open(_));
+                    for (name, field) in named {
+                        fields.entry(name.clone()).or_default().push(field.clone());
+                    }
+                }
+                let fields = fields
+                    .into_iter()
+                    .map(|(name, labels)| (name, one_of(labels)))
+                    .collect();
+                let merged = self.said(&Label::Fields(fields), on);
+                self.shape(merged)
+            }
+            scalar => Shape::Scalar(scalar),
+        };
+        self.shapes[var] = shape;
+        var
+    }
+
+    /// The labels a union comes to once its members' names are followed, or
+    /// false when one of them says nothing of its parts (`Object`, `Array`).
+    fn parts_of(
+        &self,
+        members: &[Label],
+        parts: &mut Vec<Label>,
+        seen: &mut BTreeSet<String>,
+    ) -> bool {
+        members.iter().all(|member| match member {
+            Label::Union(members) => self.parts_of(members, parts, seen),
+            Label::Named(name) => match self.defs.get(name) {
+                Some(_) if !seen.insert(name.clone()) => true,
+                Some(def) => self.parts_of(std::slice::from_ref(def), parts, seen),
+                None => !matches!(
+                    ValueKind::parse(name),
+                    Some(ValueKind::Object | ValueKind::Array)
+                ),
+            },
+            _ => {
+                parts.push(member.clone());
+                true
+            }
+        })
     }
 
     /// The label that says what `var` holds, to the last field. A part
@@ -1128,6 +1255,10 @@ impl Infer<'_> {
     }
 
     fn bind(&mut self, name: &str, var: Var) {
+        if self.layouts.names.is_some() {
+            let handler = self.handler.is_some().then(|| self.handlers - 1);
+            self.names.push((handler, name.to_string(), var));
+        }
         self.scopes
             .last_mut()
             .expect("a scope")
@@ -1145,6 +1276,7 @@ impl Infer<'_> {
 
     fn handler(&mut self, class_name: &str, fields: &[Field], body: &[Stmt]) {
         self.handler = Some(class_name.to_string());
+        self.handlers += 1;
         let class = self.input(class_name);
         self.scopes.push(HashMap::new());
         for field in fields {
@@ -1916,6 +2048,28 @@ mod tests {
             "emit Read { key = \"a\" } to core get r\nemit Read { key = \"b\" } to core get r\nx = r.value\nx = 5\nx = \"s\"\n"
         )
         .is_empty());
+    }
+
+    #[test]
+    fn every_name_is_given_with_what_it_holds() {
+        let source = "n = 1\nxs = []\nGo { p, by ∈ Number as step } =>\n    q = { a = p, b = \"t\" }\n    xs = xs + [step]\n";
+        let program = crate::parser::parse(&crate::lexer::tokenize(source).unwrap()).unwrap();
+        let names: Vec<_> = name_kinds(&program, &Types::of(&program))
+            .into_iter()
+            .map(|kind| (kind.handler, kind.name, kind.label.spelling()))
+            .collect();
+        let given =
+            |handler, name: &str, label: &str| (handler, name.to_string(), label.to_string());
+        assert_eq!(
+            names,
+            [
+                given(None, "n", "Number"),
+                given(None, "xs", "Array of Number"),
+                given(Some(0), "p", "_"),
+                given(Some(0), "step", "Number"),
+                given(Some(0), "q", "{ a ∈ _, b ∈ String }"),
+            ]
+        );
     }
 
     #[test]

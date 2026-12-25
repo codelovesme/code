@@ -38,7 +38,7 @@ def main():
                    CODE_CACHE_DIR=str(root / 'cache'))
         result = subprocess.run(['sh', str(script)], cwd=root, env=env,
                                 text=True, capture_output=True, check=True)
-        version = re.search(r'^Code v(\d+\.\d+\.\d+)$', result.stdout, re.M)
+        version = re.search(r'^Code v(\d+\.\d+\.\d+)(?: \(language \d+\.\d+\))?$', result.stdout, re.M)
         if not version or result.stdout.splitlines().count('hello, world') != 3:
             raise AssertionError(result.stdout)
         version = version[1]

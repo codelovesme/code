@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
@@ -15,6 +15,7 @@ mod expression;
 mod numeric;
 #[path = "interpreter_tree.rs"]
 mod tree;
+use crate::debug::{Debugging, Emitted};
 #[cfg(feature = "native-modules")]
 use crate::native::NativeModule;
 use crate::value::Value;
@@ -101,6 +102,12 @@ fn address_row(value: &Value) -> Result<usize, String> {
     };
     match fields.iter().find(|(k, _)| k == MODULE_FIELD) {
         Some((_, Value::Number(n))) if *n >= 0.0 && n.fract() == 0.0 => Ok(*n as usize),
+        // What `link "file" as name` binds (`runtime.c` says the same).
+        None if fields.is_empty() => Err(
+            "expected a module address (from a 'link' inside a handler), found an empty object \
+             — a linked .code file's handlers are this program's own: send to `this`"
+                .to_string(),
+        ),
         _ => Err(
             "expected a module address (from a 'link' inside a handler), found an \
              ordinary object"
@@ -120,6 +127,29 @@ struct Scope {
     blocks: Vec<tree::Names>,
 }
 impl Scope {
+    /// What this scope holds, in a scope of `layout`: a name keeps its value
+    /// wherever the layout has put it, and one the layout does not know is
+    /// kept too.
+    fn laid_out(self, layout: &Layout) -> Self {
+        let mut scope = Scope::new(layout);
+        for (name, slot) in self.names.iter() {
+            let new_slot = match scope.names.get(name) {
+                Some(slot) => *slot,
+                None => {
+                    let slot = scope.values.len();
+                    Rc::make_mut(&mut scope.names).insert(name.clone(), slot);
+                    scope.values.push(None);
+                    slot
+                }
+            };
+            if let Some(value) = self.read(*slot) {
+                let number = scope.number_slots.get(&new_slot).copied();
+                scope.set(new_slot, number, value);
+            }
+        }
+        scope
+    }
+
     fn new(layout: &Layout) -> Self {
         Self {
             values: vec![None; layout.size],
@@ -136,6 +166,15 @@ impl Scope {
             .chain(std::iter::once(&self.names))
             .find_map(|names| names.get(name))
             .and_then(|i| self.read(*i))
+    }
+    /// The names that hold something now, in the order of their slots.
+    fn held(&self) -> Vec<(String, Value)> {
+        let names = std::iter::once(&self.names).chain(&self.blocks);
+        let mut slots: Vec<_> = names.flat_map(|names| names.iter()).collect();
+        slots.sort_by_key(|(_, slot)| **slot);
+        slots.dedup_by_key(|(_, slot)| **slot);
+        let held = |(name, slot): (&String, &usize)| Some((name.clone(), self.read(*slot)?));
+        slots.into_iter().filter_map(held).collect()
     }
     fn read(&self, slot: usize) -> Option<Value> {
         self.values[slot].clone().or_else(|| {
@@ -282,6 +321,9 @@ type Place = (Rc<crate::span::Source>, u32);
 /// panic with a message rather than a corrupted heap.
 pub struct Environment {
     state: RefCell<State>,
+    /// Who is asked before each statement, when the program is debugged.
+    /// Beside the state, so that a program nobody watches pays a look.
+    debugging: OnceCell<Debugging>,
 }
 
 /// What `enter_file` put aside, for `leave_file` to restore.
@@ -332,6 +374,7 @@ impl Default for Environment {
     fn default() -> Self {
         Environment {
             state: RefCell::new(State::default()),
+            debugging: OnceCell::new(),
         }
     }
 }
@@ -399,6 +442,33 @@ impl Environment {
     /// one take exactly the same path through dispatch.
     pub fn record_trace(&self, recorder: Rc<crate::trace::Recorder>) {
         self.st_mut().tracer = Some(recorder);
+    }
+
+    /// Has `watcher` asked before each statement. Said before the program is
+    /// run: it is compiled for it.
+    pub fn debug(&self, watcher: Box<dyn crate::debug::Watcher>) {
+        let _ = self.debugging.set(Debugging::new(watcher));
+    }
+
+    /// The names of the handler that is running that hold something; none
+    /// between handlers, where a name is the file's.
+    pub(crate) fn own_names(&self) -> Vec<(String, Value)> {
+        let st = self.st();
+        let own = st.scopes.iter().skip(1);
+        own.flat_map(Scope::held).collect()
+    }
+
+    /// And those of a file.
+    pub(crate) fn file_names(&self, file: usize) -> Vec<(String, Value)> {
+        let st = self.st();
+        match (file == st.current_file, st.scopes.first()) {
+            (true, Some(scope)) => scope.held(),
+            _ => st
+                .file_scopes
+                .get(file)
+                .map(Scope::held)
+                .unwrap_or_default(),
+        }
     }
 
     /// The value bound to `name`, innermost scope first. A clone rather
@@ -867,6 +937,12 @@ impl Wakeup {
         self.arrived.notify_all();
     }
 
+    /// Sleep until something is pushed, or for a second, for a host that waits
+    /// for something else as well and signals when it comes.
+    pub fn rest(&self) {
+        self.wait(SERVING_RECHECK);
+    }
+
     /// Sleep until something is pushed, or until it is time to re-ask who is
     /// still serving. Consumes the count whole: the drain that follows hands
     /// over everything queued in one pass, so one wait answers every push
@@ -1040,7 +1116,16 @@ pub fn run(program: &Program) -> Result<Environment, String> {
 /// question. `run_with` boxes the environment for that reason; a caller
 /// that keeps one itself must keep it where it is.
 pub fn prepare(program: &Program, env: &Environment) -> Result<(), String> {
-    env.st_mut().types = crate::types::Types::of(program);
+    go_on(program, 0, env).map_err(|(_, message)| message)
+}
+
+/// `prepare`, for a program whose first `done` statements this environment
+/// has run already: only those after them run, and what every file's names
+/// hold stays. A session (`repl.rs`) grows its program this way.
+///
+/// An error comes with how many statements of the program have run.
+pub fn go_on(program: &Program, done: usize, env: &Environment) -> Result<(), (usize, String)> {
+    let before = |message| (done, message);
     // The same pre-run check `code build` has always run (`verify.rs`, which
     // is where it moved out of `codegen.rs` on 2026-08-28 so both backends
     // could share it). Interpreting used to find an undefined name only on
@@ -1050,39 +1135,38 @@ pub fn prepare(program: &Program, env: &Environment) -> Result<(), String> {
     // interpreted program running to completion while `code build` refused it
     // outright — the two modes disagreeing about which programs fail, which is
     // the one thing they may not do.
-    crate::verify::verify_defined(program)?;
-    let resolved = tree::resolve(program);
+    crate::verify::verify_defined(program).map_err(before)?;
+    env.st_mut().types = crate::types::Types::of(program);
+    let debugging = env.debugging.get();
+    let resolved = tree::resolve(program, debugging.is_some());
     {
         let mut st = env.st_mut();
         let old = std::mem::take(&mut st.scopes[0]);
-        let mut root = Scope::new(&resolved.files[0]);
-        for (name, slot) in old.names.iter() {
-            let new_slot = match root.names.get(name) {
-                Some(slot) => *slot,
-                None => {
-                    let slot = root.values.len();
-                    Rc::make_mut(&mut root.names).insert(name.clone(), slot);
-                    root.values.push(None);
-                    slot
-                }
-            };
-            if let Some(value) = old.read(*slot) {
-                let number = root.number_slots.get(&new_slot).copied();
-                root.set(new_slot, number, value);
-            }
-        }
-        st.scopes[0] = root;
-        st.file_scopes = resolved.files.iter().map(Scope::new).collect();
+        st.scopes[0] = old.laid_out(&resolved.files[0]);
+        // Files are numbered as they are linked, so those linked before keep
+        // their number.
+        let mut old = std::mem::take(&mut st.file_scopes).into_iter();
+        let files = resolved.files.iter();
+        st.file_scopes = files
+            .map(|layout| old.next().unwrap_or_default().laid_out(layout))
+            .collect();
+        st.handlers.clear();
+        st.handler_tables.clear();
     }
-    register_handlers(&resolved.body, env, 0, 0)?;
+    register_handlers(&resolved.body, env, 0, 0).map_err(before)?;
     // A program that answers `Trace` is given one after each interaction;
     // one that does not records nothing. Decided once, here, because the
     // handlers are all known by now and never change while it runs.
-    if env.st().handlers.contains_key(crate::flows::HANDLER) {
+    if !env.st().handlers.contains_key(crate::flows::HANDLER) {
+        env.st_mut().flows = None;
+    } else if env.st().flows.is_none() {
         env.st_mut().flows = Some(crate::flows::Flows::new());
     }
 
-    for (i, stmt) in resolved.body.iter().enumerate() {
+    if let Some(debugging) = debugging {
+        debugging.enter(None, None, 0, env);
+    }
+    for (i, stmt) in resolved.body.iter().enumerate().skip(done) {
         // Can only ever be `Flow::Normal` out here: the parser rejects a
         // `break` that isn't inside a loop, so nothing can propagate one up
         // to the top level.
@@ -1091,20 +1175,41 @@ pub fn prepare(program: &Program, env: &Environment) -> Result<(), String> {
         // position. Every error site below stays a plain `String`. One nested
         // in an `if`, a `loop` or a linked file has already left its own
         // statement in `State::failed`; anything else is this statement's.
+        if let (Some(debugging), Some(at), Some(source)) = (
+            debugging,
+            resolved.body.starts.get(i),
+            &resolved.body.source,
+        ) {
+            if !matches!(stmt, Stmt::HandlerDef { .. } | Stmt::TypeDef) {
+                let source = Rc::clone(source);
+                debugging.before(crate::debug::Place { source, at: *at }, env);
+            }
+        }
         exec(stmt, env)
+            .inspect_err(|message| {
+                if let Some(debugging) = debugging {
+                    debugging.failed(message, env);
+                }
+            })
             .and_then(|_| drain_inbound(env))
             .map_err(|msg| {
                 env.failed_at(
                     resolved.body.source.as_ref(),
                     resolved.body.starts.get(i).copied(),
                 );
-                match env.st_mut().failed.take() {
+                let message = match env.st_mut().failed.take() {
                     Some((source, at)) => format!("{msg}\n{}", source.block(at)),
                     None => msg,
-                }
+                };
+                (i, message)
             })?;
     }
     Ok(())
+}
+
+/// The last a program does: whatever it linked as it ran is released.
+pub fn close(env: &Environment) {
+    env.unlink_all();
 }
 
 /// Like `run`, but against a caller-supplied `Environment` rather than
@@ -1395,8 +1500,15 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
             // body sit one level further out in the module graph. Restored
             // on every path — the body may fail.
             let depth = env.st().module_depth + 1;
+            let debugging = env.debugging.get();
+            if let Some(debugging) = debugging {
+                debugging.enter(None, None, *file, env);
+            }
             let entered = env.enter_file(*file, depth);
             let result = exec_body(body, env);
+            if let Some(debugging) = debugging {
+                debugging.leave();
+            }
             // Kept rather than dropped: the file's handlers are still to
             // run, and this is the world they run in.
             env.leave_file(entered);
@@ -1676,6 +1788,13 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
                 finish_flow(env, opened, ok)?;
             }
             let output = output?;
+            if let Some(debugging) = env.debugging.get() {
+                debugging.emitted(Emitted {
+                    to: trace_target(target),
+                    particle: value,
+                    answer: output.clone(),
+                });
+            }
             if let Some((recorder, sequence)) = traced {
                 recorder.finish(sequence, &output);
             }
@@ -1712,6 +1831,12 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
         Stmt::Continue => Ok(Flow::Continue),
         // A name for a set of values: `code check`'s, nothing to run.
         Stmt::TypeDef => Ok(Flow::Normal),
+        Stmt::Pause(place) => {
+            if let Some(debugging) = env.debugging.get() {
+                debugging.before(place.clone(), env);
+            }
+            Ok(Flow::Normal)
+        }
         // Already collected by `register_handlers` before execution began —
         // reaching the definition in statement order does nothing.
         Stmt::HandlerDef { .. } => Ok(Flow::Normal),
@@ -2129,6 +2254,10 @@ fn run_handler(
     // else, whoever emitted to it and from wherever. The depth counter
     // steps aside for the same reason: a `to base` inside the body must
     // mean this handler's own parent, not the caller's.
+    let debugging = env.debugging.get();
+    if let Some(debugging) = debugging {
+        debugging.enter(Some(class), Some(particle), handler.file, env);
+    }
     let entered = env.enter_file(handler.file, handler.defining_depth);
 
     // A listed field the particle doesn't carry is null — the same answer
@@ -2147,6 +2276,12 @@ fn run_handler(
 
     env.st_mut().scopes.push(seeded);
     let flow = exec_body(&handler.body, env);
+    if let Some(debugging) = debugging {
+        if let Err(message) = &flow {
+            debugging.failed(message, env);
+        }
+        debugging.leave();
+    }
     env.pop_scope();
     let result = match flow {
         // No `return` at all: the result is null. Handlers that exist for
@@ -2511,8 +2646,7 @@ fn a_type_name(v: &Value) -> String {
 /// through the engine the page loads (`site/check_examples.mjs` does now).
 ///
 /// The browser has a clock and hands it over through the same `Date.now()`
-/// every other page uses; `js-sys` is a wasm-only dependency, so a native
-/// build is untouched by this.
+/// every other page uses — see `page_clock`.
 #[cfg(not(target_arch = "wasm32"))]
 fn unix_seconds() -> f64 {
     std::time::SystemTime::now()
@@ -2590,7 +2724,7 @@ fn tz_offset_minutes() -> f64 {
 /// backend here.
 #[cfg(target_arch = "wasm32")]
 fn tz_offset_minutes() -> f64 {
-    -js_sys::Date::new_0().get_timezone_offset()
+    crate::page_clock::tz_offset_minutes()
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2598,7 +2732,7 @@ fn unix_seconds() -> f64 {
     // Milliseconds, and fractional across the epoch boundary the same way
     // `as_secs` truncates — floor, so the two backends agree on which second
     // it is rather than differing by rounding.
-    (js_sys::Date::now() / 1000.0).floor()
+    (crate::page_clock::now_ms() / 1000.0).floor()
 }
 
 /// Which of the six kinds a value is — what `is` compares against, and the
@@ -2737,13 +2871,25 @@ fn apply_binop(op: BinOp, l: &Value, r: &Value) -> Result<Value, String> {
     // these values" for the very same program. Both now say the same thing,
     // and `tests/message_parity.rs` keeps it that way.
     result.ok_or_else(|| {
+        let texts = matches!((l, r), (Value::Str(_), Value::Str(_)));
         format!(
-            "cannot apply '{}' to {} and {}",
+            "cannot apply '{}' to {} and {}{}",
             op.symbol(),
             a_type_name(l),
-            a_type_name(r)
+            a_type_name(r),
+            ordering_hint(op, texts)
         )
     })
+}
+
+/// What to do instead, for `<` and the like between two texts.
+pub(crate) fn ordering_hint(op: BinOp, texts: bool) -> &'static str {
+    match op {
+        BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge if texts => {
+            " — to order two texts, use Compare of the strings module"
+        }
+        _ => "",
+    }
 }
 
 #[cfg(test)]

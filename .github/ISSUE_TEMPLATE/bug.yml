@@ -22,7 +22,7 @@ body:
     attributes:
       label: Version
       description: What `cdlvsm-code --version` prints.
-      placeholder: Code v2.40.1
+      placeholder: Code v3.0.0 (language 1.0)
     validations:
       required: true
   - type: dropdown

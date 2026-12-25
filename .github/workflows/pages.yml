@@ -15,7 +15,9 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "editor/vscode/src/symbols.js"
       - "tests/*.code"
+      - "community/modules.json"
       - ".github/workflows/pages.yml"
   workflow_dispatch: {}
 
@@ -41,9 +43,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
 
@@ -76,7 +78,14 @@ jobs:
       - name: Check site routes and generated links
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s site -p 'test_*.py'
 
+      # The pages of the modules are `code doc`'s own, from this checkout: no
+      # LLVM and no module is needed to read a manifest.
+      - name: Build code doc
+        run: cargo build --release --no-default-features --features install --bin code
+
       - name: Assemble site
+        env:
+          CODE_CLI: target/release/code
         run: |
           set -euo pipefail
           rm -rf dist
@@ -90,7 +99,7 @@ jobs:
       - name: Every example runs in the pinned engine
         run: node site/check_examples.mjs dist
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: dist
 
@@ -109,4 +118,4 @@ jobs:
           exit 1
 
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

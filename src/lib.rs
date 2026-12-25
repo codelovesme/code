@@ -1,10 +1,18 @@
 #[cfg(feature = "llvm")]
 mod alias;
+/// What a program means, apart from which build this is: it moves only in a
+/// commit that changes the language. The first number says a program that ran
+/// may no longer, the second that something was added. `scripts/promise.py`
+/// holds the tree to it (docs/reference/versions.md).
+pub const LANGUAGE_VERSION: &str = "1.0";
+
 pub mod ast;
 pub mod cache;
 #[cfg(feature = "llvm")]
 pub mod codegen;
+pub mod debug;
 pub mod diagnostics;
+pub mod doc;
 mod doubts;
 pub mod entry;
 pub mod flows;
@@ -20,15 +28,21 @@ pub mod loosen;
 pub mod module_install;
 #[cfg(feature = "native-modules")]
 pub mod native;
+#[cfg(target_arch = "wasm32")]
+mod page_clock;
 pub mod parser;
 pub mod paths;
+#[cfg(feature = "repl")]
+pub mod repl;
 #[cfg(feature = "llvm")]
 mod run_cache;
 #[cfg(feature = "llvm")]
 mod run_inputs;
+pub mod session;
 pub mod span;
 #[cfg(feature = "llvm")]
 mod split;
+pub mod symbols;
 pub mod timings;
 pub mod trace;
 pub mod types;
@@ -627,7 +641,7 @@ mod compile {
             // `<prefix>_code_module_dispatch` pull the archive member in.
             let mut static_modules: Vec<&str> = Vec::new();
             let mut prefixes: Vec<(&str, &str)> = Vec::new();
-            for stmt in &program.statements {
+            for stmt in program.native_links() {
                 if let Stmt::ImportNative {
                     path,
                     alias,

@@ -566,7 +566,7 @@ impl<'a> Parser<'a> {
                 // and `<=` are answered in `lexer.rs` and `comparison`.
                 if let Some(hint) = absent_construct(&name) {
                     self.err_pos = name_pos;
-                    return Err(hint.to_string());
+                    return Err(hint);
                 }
                 return Err(format!(
                     "expected '=' or '+=' after '{name}', found {other}"
@@ -753,7 +753,7 @@ impl<'a> Parser<'a> {
     /// after it, so they take a comma — the same comma that separates two
     /// statements written on one line. That is what keeps the guard run
     /// writable, and with no `else` in the language a run of guards *is* the
-    /// multi-way conditional (see the README).
+    /// multi-way conditional (see docs/reference/control-flow.md).
     fn block(&mut self, after_arrow: bool) -> Result<Body, String> {
         let same_line = if matches!(self.peek(), Token::Comma) {
             self.advance();
@@ -857,18 +857,20 @@ impl<'a> Parser<'a> {
             Token::Dedent if self.block_depth > 0 => Ok(()),
             // `else` lands here rather than at the start of a statement,
             // because the dedent it follows has already closed the `if` body.
-            // Worth naming for the same reason the others are: the README
+            // Worth naming for the same reason the others are: the reference
             // says to write a second `if`, and nothing at the point of the
             // mistake said so.
             Token::Ident(name) if name == "else" => {
-                let msg = "there is no `else` — write a second `if`, or fall through to what \
-                     follows the first"
-                    .to_string();
+                let msg = absent_construct(name).unwrap_or_default();
                 self.err_here();
                 Err(msg)
             }
             other => {
-                let msg = format!("expected end of statement, found {other}");
+                let mut msg = format!("expected end of statement, found {other}");
+                if matches!(other, Token::Ident(word) if word == "in") {
+                    let how = crate::symbols::how("\\in", '∈');
+                    msg = format!("{msg} — {how}");
+                }
                 self.err_here();
                 Err(msg)
             }
@@ -1236,11 +1238,17 @@ impl<'a> Parser<'a> {
                 // its own operator and the `=` is left stranded here. Worth
                 // naming explicitly: every program written before the
                 // operators changed hits exactly this.
-                Token::Equals => Err(
-                    "expected an expression, found '='. The comparison operators are \
-                     '=' '≠' '<' '>' '≤' '≥' — '==', '<=' and '>=' are not operators"
-                        .to_string(),
-                ),
+                Token::Equals => {
+                    let how = match self.tokens.get(self.pos.wrapping_sub(2)) {
+                        Some(Token::Lt) => crate::symbols::how("<=", '≤'),
+                        Some(Token::Gt) => crate::symbols::how(">=", '≥'),
+                        _ => "equality is one '='".to_string(),
+                    };
+                    Err(format!(
+                        "expected an expression, found '='. The comparison operators are '=' '≠' \
+                         '<' '>' '≤' '≥' — {how}"
+                    ))
+                }
                 other => Err(format!("expected an expression, found {other}")),
             },
         }
@@ -1371,60 +1379,83 @@ fn refuse_repeated_field(fields: &[(FieldKey, Expr)]) -> Result<(), String> {
 /// The message for a word that names a construct this language does not
 /// have, or `None` for an ordinary identifier.
 ///
-/// These are the absences `README.md` lists under "What the language
-/// deliberately does not have" — argued for there, and until now answered at
+/// These are the absences `docs/reference/left-out.md` lists under "What the
+/// language deliberately does not have" — argued for there, and until now answered at
 /// the point of use by a message about a missing `=`. Someone who reads the
-/// README start to finish is well served; someone who scaffolds a project and
+/// reference start to finish is well served; someone who scaffolds a project and
 /// starts typing was told they mistyped an assignment.
 ///
 /// A list of English words in a parser is a real if small ugliness. It is the
 /// same one `!`'s error already accepted, for the same reason: these are not
 /// hypothetical strings, they are what people type first.
-fn absent_construct(name: &str) -> Option<&'static str> {
-    match name {
-        "fn" | "func" | "fun" | "def" | "function" | "lambda" => Some(
+fn absent_construct(name: &str) -> Option<String> {
+    let (hint, section) = match name {
+        "fn" | "func" | "fun" | "def" | "function" | "lambda" => (
             "there are no functions — a handler answers a particle, and is the only \
              call-like thing here:\n  Name { field } =>\n      return Result { ... }\n\
              reached with `emit Name { field = x } to this get r`",
+            "a-function",
         ),
         // `else` reads as a statement now that a block is an indented run
         // rather than something a `}` closes, so it arrives here with the
         // rest of them instead of at the end of the `if` it followed.
-        "else" => Some(
+        "else" => (
             "there is no `else` — write a second `if`, or fall through to what follows \
              the first",
+            "if-and-else",
         ),
         // Both removed 2026-09-09. `let` went with the shadowing rule that
         // made it necessary; `export` went after a survey of both
         // repositories found no program that read another's exported name.
-        "let" | "var" | "const" => Some(
+        "let" | "var" | "const" => (
             "there is no `let` — `name = value` both assigns and declares, and cannot \
              be ambiguous because nothing may shadow a name already in scope",
+            "smaller-things",
         ),
-        "export" => Some(
+        "export" => (
             "there is no `export` — a module answers particles, and its names are its \
              own. Reach it with `emit ... to this`, or through the handlers it defines",
+            "import",
         ),
-        "while" => Some("there is no `while` — a bare `loop` with `break` is the unbounded loop"),
-        "for" | "foreach" => {
-            Some("there is no `for` — `loop item over container` iterates an Array or an Object")
-        }
-        "class" | "struct" | "interface" | "enum" => Some(
+        "while" => (
+            "there is no `while` — a bare `loop` with `break` is the unbounded loop",
+            "while",
+        ),
+        "for" | "foreach" => (
+            "there is no `for` — `loop item over container` iterates an Array or an Object",
+            "for-over-a-list-or-an-object",
+        ),
+        "try" | "catch" | "except" => (
+            "there is no `try` — a handler that fails answers an `Exception`, and the \
+             program goes on:\n  emit Name { ... } to this get r\n  \
+             if r is Exception, ...",
+            "try-and-catch",
+        ),
+        "class" | "struct" | "interface" | "enum" => (
             "there are no class declarations — a particle is an Object with a `_class` \
              field, written `Name { field = value }`; a data type is named with \
              `type Name = <label>`",
+            "a-function",
         ),
-        "import" | "require" | "use" | "include" => {
-            Some("there is no `import` — `link \"module.so\" as name` is how a module is reached")
-        }
-        "print" | "println" | "echo" | "puts" => Some(
+        "import" | "require" | "use" | "include" => (
+            "there is no `import` — `link \"module.so\" as name` is how a module is reached",
+            "import",
+        ),
+        "print" | "println" | "echo" | "puts" => (
             "there is no print statement — writing output is a module's job:\n  \
              code install console\n  link \"console.so\" as term\n  \
              emit Print { value = \"hello\" } to term",
+            "print",
         ),
-        _ => None,
-    }
+        _ => return None,
+    };
+    Some(format!("{hint}\nsee {FROM_ANOTHER_LANGUAGE}#{section}"))
 }
+
+/// The page that shows each familiar form beside its Code:
+/// `docs/reference/from-another-language.md`.
+const FROM_ANOTHER_LANGUAGE: &str =
+    "https://codelovesme.github.io/code/reference/from-another-language.html";
 
 /// An uppercase-first name is a particle wherever it is read, so binding one
 /// would create a name nothing could ever name back. Refused at each binder

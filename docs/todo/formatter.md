@@ -42,8 +42,7 @@ pretty-printer would silently destroy:
 
 The first row settles it on its own. Every fixture in `tests/` opens with a
 `--` block explaining what it proves, and those comments are most of the
-language's documentation right now (see
-[no-language-documentation.md](no-language-documentation.md)). A formatter
+language's documentation right now. A formatter
 that eats them is not shippable, and teaching the AST to carry comments is
 exactly the "heavy and dependent everywhere" change the owner ruled out for
 spans (see [runtime-error-locations.md](runtime-error-locations.md)).

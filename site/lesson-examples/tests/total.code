@@ -1,0 +1,12 @@
+link "../prices"
+
+emit Total { items = [{ count = 2, price = 5 }, { count = 1, price = 2 }] } to this get cart
+assert cart is Sum
+assert cart.value = 12
+
+emit Total { items = [] } to this get empty
+assert empty.value = 0
+
+emit Total { items = [{ count = -1, price = 5 }] } to this get wrong
+assert wrong is Exception
+assert wrong.message = "Count must be zero or more."

@@ -4,7 +4,7 @@ Guidance for AI agents (Codex, Claude Code, anything else) working in this
 repository. Read this before touching anything; it is the accumulated cost of
 several long sessions, and most of it is not derivable from the source.
 
-`README.md` documents the language. This file documents *working on* it.
+`docs/reference/` documents the language. This file documents *working on* it.
 
 ---
 
@@ -130,7 +130,7 @@ to that) ·
 `crates/modules/<name>/README.md` · `crates/modules/<name>/contract.json`
 (every handler, its fields and its answer: what `code check` holds programs
 to; the fixture run watches the module against it, `tests/support/contracts.rs`) ·
-`README.md` (2 spots) ·
+`docs/reference/modules.md` (its table; `tests/reference.rs` holds it to that) ·
 `docs/todo/community-modules.md` · `.github/workflows/ci.yml` services if it
 needs one · `tests/<name>_module.rs` integration test.
 
@@ -160,7 +160,11 @@ needs one · `tests/<name>_module.rs` integration test.
   `push_token`, and `crates/code-lsp/src/tokens.rs`. The VS Code extension's
   `language-configuration.json` indents after a block header too, so its
   `increaseIndentPattern` is a fifth place — it has to know that `if x, …` on
-  one line opens nothing.
+  one line opens nothing. `crates/code-lsp/src/index.rs` is a sixth: it reads
+  statements and bodies off the tokens itself, because an editor asks in the
+  middle of a line, when there is no tree. New syntax that gives a name or
+  opens a body goes there too (`real_programs_are_read_whole` holds it to
+  every fixture).
 - **`length` inside an index, and `xs[from, to]`** (2026-09-10). `length` is
   not a reserved word — it is a field name in a dozen module contracts
   (`RandomCode { length = 12 }`), and taking the token would have broken all
@@ -342,7 +346,7 @@ destinations even when one is reconfigured.
 
 A bare `loop { }` pins a core (measured, both modes) because the host drain
 returns instantly when nothing is queued. **Do NOT "fix" this in the runtime.**
-`README.md` states as a design position that *waiting is the module's job, never
+`docs/reference/writing-modules.md` states as a design position that *waiting is the module's job, never
 the runtime's*. A runtime backoff was added once and had to be reverted.
 `Listen` joining its accept thread does not work either — measured: CPU 0% but
 every request 504s, because the program parks inside `code_module_dispatch` and
@@ -755,7 +759,7 @@ bug in the analysis.
 
 ## The one rule (v3: #243, with #199, #241, #242, #244)
 
-The rule and its table are at the head of README's *Data types*; each row has
+The rule and its table are at the head of *Data types* in `docs/reference/types.md`; each row has
 a fixture (`rule_*`, `fail_rule_*`, `*type_closed*`). Where it is applied:
 
 - **What a type holds** is one question asked in three places, which have to
@@ -848,7 +852,8 @@ The LLVM-linked full CLI costs about 28 MiB even for `--version`. Therefore the
 release ships an independent `code-launcher` crate as `code`, with the original
 full CLI renamed `code-driver` beside it. Both use the same cache validator;
 the frontend has no LLVM or language-crate dependency. Keep the two release
-files together. In the checkout, the binaries are `target/{debug,release}/code`
+files together. The archive also holds `code-lsp`, for editors that do not
+bring their own. In the checkout, the binaries are `target/{debug,release}/code`
 (full CLI) and `code-launcher` (fast frontend). Existing test/embedding paths
 keep working; benchmark the frontend to measure the shipped warm path.
 `crates/code-launcher/tests/cli.rs` exercises the installed two-file layout.
@@ -969,8 +974,18 @@ A tag triggers `release.yml`, `publish-modules.yml`, `publish-crates-native.yml`
 (every module crate + code-wasm + code-native + npm + `editor/vscode/package.json`)
 to the same version. **Bump with `scripts/bump-version.py X.Y.Z`** — about a
 hundred files, our own `Cargo.lock` entries included and third-party crates
-that share the number left alone; it refuses a major without `--major` and
-runs `one_version` after.
+that share the number left alone; it refuses a major without `--major`, says
+which part of the number has to move since the last release and refuses a
+smaller one, writes the outline of `docs/releases/X.Y.Z.md`, and runs
+`one_version` after. The release opens with that file, whose first line is
+`Language: 1.0, unchanged` or what was added; `release.yml` stops without it.
+
+**Two version numbers, and a promise** (`docs/reference/versions.md`, #148).
+`LANGUAGE_VERSION` in `src/lib.rs` moves only in a commit that changes the
+language. From 3.0.0 on, `scripts/promise.py` (CI, every change) compares the
+tree with the last release: a fixture is added and never edited, except one
+named in `tests/corrected-fixtures.txt` with its reason; a module, a handler or
+a command goes away only when the release's first number moves.
 
 **Every module is released at every tag, but only changed ones are compiled.**
 `publish-modules.yml`'s `plan` job fingerprints each module
@@ -1017,6 +1032,14 @@ once CI passes, its author has agreed to `CLA.md`, and the owner has approved it
 An agent working with the owner's credentials pushes as the owner, so nothing
 stops it: take the pull request road anyway unless the owner says otherwise.
 
+### What we build from
+
+`.github/workflows/dependencies.yml` runs daily and on every change. It fails
+when a lock file holds a package with a published advisory (update it with
+`cargo update -p <package>` in that workspace) and when a workflow names an
+outside step by tag or branch instead of by its commit
+(`scripts/pinned_steps.py`). `.github/dependabot.yml` sends the updates.
+
 ### Two agents at once
 
 Codex and Claude Code may be working these repos simultaneously. To stay out of
@@ -1029,7 +1052,7 @@ each other's way:
   clean and pushed, so a conflict means the other agent is mid-flight.
 - Prefer many small pushed commits over one long-running dirty tree. A dirty
   tree is invisible to the other agent; a pushed commit is not.
-- If you must touch a shared file (`README.md`, `runtime.c`, the lexer), do it
+- If you must touch a shared file (`docs/reference/`, `runtime.c`, the lexer), do it
   in its own commit, push immediately, and say so.
 - `crates/modules/*` are naturally separable — two agents on two different
   modules will not collide.

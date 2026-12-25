@@ -29,6 +29,18 @@
 use crate::lexer::{self, Token};
 use crate::span::Located;
 
+/// `format`, for a file as somebody typed it: `!=` and the others a keyboard
+/// has are written as the characters they stand for (`symbols.rs`).
+pub fn format_typed(src: &str) -> Result<String, Located> {
+    match crate::symbols::written(src) {
+        None => format(src),
+        Some((text, from)) => format(&text).map_err(|e| Located {
+            at: e.at.and_then(|at| from.get(at as usize).copied()),
+            ..e
+        }),
+    }
+}
+
 /// Lays `src` out canonically. Fails only where the file could not be read
 /// completely: a lex error, or a parse error.
 ///
@@ -48,6 +60,7 @@ pub fn format(src: &str) -> Result<String, Located> {
         line_depth: 0,
         depth: 0,
         comment_depth: 0,
+        open: Vec::new(),
         prev: None,
     };
 
@@ -61,7 +74,10 @@ pub fn format(src: &str) -> Result<String, Located> {
             // text; the gap before `Eof` was already walked by the previous
             // iteration.
             Token::Eof => break,
-            Token::Newline => f.finish_line(),
+            Token::Newline => {
+                f.line_ends();
+                f.finish_line();
+            }
             // A block's body is one level deeper, exactly as a bracket's
             // contents are — the same counter, because the two never
             // overlap: the lexer only counts indentation outside brackets.
@@ -74,6 +90,9 @@ pub fn format(src: &str) -> Result<String, Located> {
         }
         let gap_start = lexed.ends[i] as usize;
         let gap_end = lexed.starts.get(i + 1).copied().unwrap_or(0) as usize;
+        if gap_start < gap_end && chars[gap_start..gap_end].contains(&'\n') {
+            f.line_ends();
+        }
         // A comment on its own line belongs to the code line after it, and
         // the lexer's `Indent`/`Dedent` for that line arrive *after* the gap
         // the comment sits in. Count them ahead, so a comment before a
@@ -130,7 +149,23 @@ struct Formatter<'a> {
     /// line is indented to. Differs from `depth` exactly when the line after
     /// the comment opens or closes a block.
     comment_depth: usize,
+    /// The brackets that are open, outermost first.
+    open: Vec<Open>,
     prev: Option<Token>,
+}
+
+/// A bracket that is open. However many a line opens, what follows it is one
+/// step in, so only the innermost of them counts for a step:
+///
+/// ```text
+/// emit Render { tree = { children = [
+///     "one step in"
+/// ] } } to page
+/// ```
+struct Open {
+    /// Which line it is on, by how many were finished before it.
+    line: usize,
+    steps_in: bool,
 }
 
 impl Formatter<'_> {
@@ -142,7 +177,7 @@ impl Formatter<'_> {
         let closer = matches!(token, Token::RBrace | Token::RBracket | Token::RParen);
         // Before choosing the indent: a line *beginning* with a closer sits at
         // the depth of whatever it closes, not one deeper.
-        if closer {
+        if closer && self.open.pop().is_some_and(|open| open.steps_in) {
             self.depth = self.depth.saturating_sub(1);
         }
         if self.line.is_empty() {
@@ -152,9 +187,26 @@ impl Formatter<'_> {
         }
         self.line.push_str(&self.text(start, end));
         if matches!(token, Token::LBrace | Token::LBracket | Token::LParen) {
-            self.depth += 1;
+            let line = self.lines.len();
+            match self.open.last_mut() {
+                Some(outer) if outer.line == line && outer.steps_in => outer.steps_in = false,
+                _ => self.depth += 1,
+            }
+            self.open.push(Open {
+                line,
+                steps_in: true,
+            });
         }
         self.prev = Some(token.clone());
+    }
+
+    /// More of a bracket comes on the next line. When the one that stepped in
+    /// for it is closed, it steps in itself.
+    fn line_ends(&mut self) {
+        if let Some(open) = self.open.last_mut().filter(|open| !open.steps_in) {
+            open.steps_in = true;
+            self.depth += 1;
+        }
     }
 
     /// One space between tokens, with the exceptions the corpus already

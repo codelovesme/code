@@ -40,7 +40,7 @@ def main():
                 assert result.stdout.strip() == expected, result.stdout
             return result
 
-        run(['--version'], root, 'Code v2.41.1')
+        assert run(['--version'], root).stdout.split(' (')[0].strip() == 'Code v2.41.1'
         run(['init', 'hello'], root)
         project = root / 'hello'
         run(['install', 'console'], project)

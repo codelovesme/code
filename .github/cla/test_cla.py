@@ -2,6 +2,7 @@ import base64
 import json
 import pathlib
 import unittest
+import urllib.parse
 
 import cla
 
@@ -29,7 +30,8 @@ class GitHub:
                 raise RuntimeError("409: signatures.json does not match s1")
             self.signatures = json.loads(base64.b64decode(body["content"]))
         elif "/pulls?" in path:
-            assert path.endswith(f"&head={self.pull['user']['login']}%3Afix"), path
+            who = urllib.parse.quote(self.pull["user"]["login"])
+            assert path.endswith(f"&head={who}%3Afix"), path
             return [self.pull]
         elif "/pulls/" in path:
             return self.pull
@@ -103,6 +105,14 @@ class Agreement(unittest.TestCase):
         hub = GitHub(OWNER)
         self.assertEqual(hub.pushed(), "owner")
         self.assertEqual((hub.statuses, hub.comments), (["success"], []))
+
+    def test_dependabot_is_not_blocked_but_its_name_alone_is_not_enough(self):
+        hub = GitHub({"login": "dependabot[bot]", "id": 49699333})
+        self.assertEqual(hub.pushed(), "dependabot")
+        self.assertEqual((hub.statuses, hub.comments), (["success"], []))
+        hub = GitHub({"login": "dependabot[bot]", "id": 4})
+        hub.pushed()
+        self.assertEqual(hub.statuses, ["failure"])
 
     def test_the_agreement_shows_the_sentence_and_version_checked_here(self):
         text = (pathlib.Path(__file__).parents[2] / "CLA.md").read_text()

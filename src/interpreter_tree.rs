@@ -191,6 +191,9 @@ pub(super) enum Stmt {
         value: Expr,
     },
     TypeDef,
+    /// Asks the debugger, before the statement that starts here. Only in a
+    /// program that is watched.
+    Pause(crate::debug::Place),
 }
 
 pub(super) type Names = Rc<HashMap<String, usize>>;
@@ -613,7 +616,7 @@ impl Resolver {
         }
     }
 }
-pub(super) fn resolve(program: &ast::Program) -> Tree {
+pub(super) fn resolve(program: &ast::Program, watched: bool) -> Tree {
     let kinds = crate::kinds::of_program(program);
     let scalar = kinds.top.clone();
     let mut r = Resolver {
@@ -640,7 +643,7 @@ pub(super) fn resolve(program: &ast::Program) -> Tree {
         starts: program.starts.clone(),
         source: r.source.clone(),
     };
-    super::bytecode::lower(&mut body);
+    super::bytecode::lower(&mut body, watched);
     Tree {
         body,
         files: r.files,
@@ -660,7 +663,7 @@ mod measurements {
         let mut samples = Vec::new();
         for _ in 0..11 {
             let start = std::time::Instant::now();
-            let lowered = super::resolve(&program);
+            let lowered = super::resolve(&program, false);
             samples.push(start.elapsed().as_secs_f64() * 1000.0);
             std::hint::black_box(&lowered);
         }

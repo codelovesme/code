@@ -897,7 +897,7 @@ pub(crate) fn compile_to_object_traced(
     // signature). See `docs/todo/native-module-linking.md`.
     let mut static_native_fns: HashMap<String, StaticModuleFns> = HashMap::new();
     let mut static_prefix_fns: HashMap<String, StaticModuleFns> = HashMap::new();
-    for stmt in &program.statements {
+    for stmt in program.native_links() {
         if let Stmt::ImportNative {
             alias,
             format:
@@ -9480,7 +9480,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
             // A module with no handler at all answers null to everything —
             // the same answer a consumer gets when nothing matches, which is
-            // not an error (see the README's handler rules).
+            // not an error (see docs/reference/handlers.md).
             None => {
                 self.builder
                     .build_call(self.fn_null, &[out.into()], "")

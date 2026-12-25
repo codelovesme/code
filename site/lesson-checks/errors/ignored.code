@@ -1,0 +1,7 @@
+link "console" as out
+Divide { a, b } =>
+    return Result { value = a / b }
+emit Divide { a = 1, b = 0 } to this get answer
+emit Print { value = "before" } to out
+emit Print { value = answer.value + 1 } to out
+emit Print { value = "after" } to out

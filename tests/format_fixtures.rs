@@ -206,3 +206,60 @@ C =>
     let drifted = src.replace("\n| between", "\n    | between");
     assert_eq!(code::format::format(&drifted).expect("formats"), src);
 }
+
+/// A file typed on a keyboard without the symbols comes out with them, and one
+/// that has them already is laid out as ever.
+#[test]
+fn what_was_typed_for_a_symbol_is_written_as_it() {
+    let typed = "a=1\nif a != 2 and a <= 3\n  x \\in Number \\union Null = a == 1 | a != b\n";
+    let wanted = "a = 1\nif a ≠ 2 and a ≤ 3\n    x ∈ Number ∪ Null = a = 1  | a != b\n";
+    assert_eq!(code::format::format_typed(typed).unwrap(), wanted);
+    assert_eq!(code::format::format_typed(wanted).unwrap(), wanted);
+    // An error is where it was written.
+    let wrong = code::format::format_typed("a = 1 != 2 )\n").unwrap_err();
+    assert_eq!(wrong.at, Some(11), "{}", wrong.msg);
+    for path in fixtures() {
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        let src = std::fs::read_to_string(&path).unwrap();
+        if !name.starts_with("fail_") {
+            assert!(
+                code::symbols::written(&src).is_none(),
+                "{name} has a typed form"
+            );
+        }
+    }
+}
+
+/// However many brackets a line opens, what follows is one step in.
+#[test]
+fn brackets_opened_on_one_line_are_one_step_in() {
+    let src = "\
+emit Render { tree = { tag = \"ul\", children = [
+    { tag = \"li\", children = [
+        | a comment is one step in too
+        \"one\"
+    ] }
+    { tag = \"li\" }
+] } } to page
+rows = [{
+    a = 1
+}, {
+    a = [
+        1
+    ], b = 2
+    c = 3
+}]
+apart = {
+    list = [
+        1
+    ]
+    then = 2
+}
+";
+    assert_eq!(code::format::format(src).expect("formats"), src);
+    let flat: String = src
+        .lines()
+        .map(|line| line.trim_start().to_string() + "\n")
+        .collect();
+    assert_eq!(code::format::format(&flat).expect("formats"), src);
+}

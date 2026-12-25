@@ -5,9 +5,11 @@
 
 One `code-lsp` is started and handed crash.py's damaged programs one after
 another as edits to a single open document; after each it is asked for
-semantic tokens and formatting. Every request must be answered: a server
+semantic tokens, formatting and the outline, and at a few places for what may
+be written, what is there, where else it is and what a rename changes. Every
+request must be answered: a server
 that dies takes the editor's checking with it for the rest of the session."""
-import json, queue, subprocess, sys, threading
+import json, queue, random, subprocess, sys, threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -64,8 +66,19 @@ for seed in range(start, start + count):
     text = broken_program(seed)
     send({"jsonrpc": "2.0", "method": "textDocument/didChange",
           "params": {"textDocument": {"uri": uri, "version": seed + 2}, "contentChanges": [{"text": text}]}})
-    for method, extra in [("textDocument/semanticTokens/full", {}),
-                          ("textDocument/formatting", {"options": {"tabSize": 4, "insertSpaces": True}})]:
+    asked = [("textDocument/semanticTokens/full", {}),
+             ("textDocument/formatting", {"options": {"tabSize": 4, "insertSpaces": True}}),
+             ("textDocument/documentSymbol", {})]
+    lines = text.split("\n")
+    place = random.Random(seed)
+    for _ in range(3):
+        line = place.randrange(len(lines))
+        at = {"position": {"line": line, "character": place.randrange(len(lines[line]) + 2)}}
+        asked += [("textDocument/completion", at), ("textDocument/hover", at), ("textDocument/definition", at),
+                  ("textDocument/references", {**at, "context": {"includeDeclaration": True}}),
+                  ("textDocument/prepareRename", at), ("textDocument/rename", {**at, "newName": "other"}),
+                  ("textDocument/rename", {**at, "newName": "Other"})]
+    for method, extra in asked:
         request += 1
         send({"jsonrpc": "2.0", "id": request, "method": method, "params": {"textDocument": {"uri": uri}, **extra}})
         if answer(request) is None:

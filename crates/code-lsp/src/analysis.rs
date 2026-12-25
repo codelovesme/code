@@ -9,6 +9,7 @@ use code::loader::{FilesystemResolver, ModuleResolver, ResolvedModule};
 use tower_lsp::lsp_types::{Diagnostic, Url};
 
 use crate::diagnostics;
+use crate::index::Index;
 
 #[derive(Clone)]
 pub struct Document {
@@ -107,29 +108,26 @@ impl<'a> Resolver<'a> {
 
     // The shared loader stops at the first broken dependency. Still discover
     // later source links for project membership, so an open sibling is not
-    // mistaken for an independent program with missing handlers.
-    fn discover_sources(&self) {
+    // mistaken for an independent program with missing handlers. The links are
+    // read off the text, so a file with an unfinished line still has them.
+    fn discover_sources(&self) -> HashMap<String, Index> {
         let mut pending: Vec<_> = self.sources.borrow().clone().into_iter().collect();
-        let mut seen = HashSet::new();
+        let mut seen: HashMap<String, Index> = HashMap::new();
         while let Some((name, text)) = pending.pop() {
-            if !seen.insert(name.clone()) {
+            if seen.contains_key(&name) {
                 continue;
             }
-            let Ok(program) =
-                code::lexer::tokenize(&text).and_then(|lexed| code::parser::parse(&lexed))
-            else {
-                continue;
-            };
-            for stmt in program.statements {
-                if let Stmt::Link { path, .. } = stmt {
-                    if let Ok(ResolvedModule::Source { identity, text }) =
-                        self.resolve(&name, &path)
-                    {
-                        pending.push((identity, text));
-                    }
+            let index = Index::of(&text);
+            for link in &index.links {
+                if let Ok(ResolvedModule::Source { identity, text }) =
+                    self.resolve(&name, &link.path.name)
+                {
+                    pending.push((identity, text));
                 }
             }
+            seen.insert(name, index);
         }
+        seen
     }
 
     fn link_error(&self, from: &str, reference: &str, message: &str) {
@@ -201,15 +199,17 @@ impl ModuleResolver for Resolver<'_> {
                 return self.source(name, None);
             }
         }
-        // Dynamic policy never invokes `nm`. The shared loader supplies its
-        // normal source search path, including project/global module roots.
+        // The shared loader's own search for a source file, project and global
+        // module roots included. A native module is not looked for: finding
+        // one checks its bytes against the lockfile, on every key pressed.
+        if let Some(file) = FilesystemResolver::source_file(base, reference) {
+            return self.source(identity(&file), None);
+        }
+        if extension.is_none() && !reference.contains(['/', '\\']) {
+            return native();
+        }
         match FilesystemResolver.resolve(from, reference) {
-            Ok(ResolvedModule::Source {
-                identity: name,
-                text,
-            }) => self.source(name, Some(text)),
-            Ok(ResolvedModule::Native { .. }) => native(),
-            Err(_) if extension.is_none() && !reference.contains(['/', '\\']) => native(),
+            Ok(_) => native(),
             Err(error) => {
                 self.link_error(from, reference, &error);
                 Err(error)
@@ -267,10 +267,9 @@ fn load<'a>(entry: &str, documents: &'a HashMap<Url, Document>) -> Loaded<'a> {
     Loaded { program, resolver }
 }
 
-/// Analyze complete programs that actually reach an open file. Prefer a
-/// containing main.code / open entry over treating its imported file as an
-/// independent program (which would invent unknown-handler errors).
-pub fn analyze(documents: &HashMap<Url, Document>) -> Report {
+/// The files a program may start at: each open one, and the nearest
+/// `main.code` above it.
+fn entries(documents: &HashMap<Url, Document>) -> Vec<String> {
     let mut entries: HashSet<String> = documents.keys().map(document_identity).collect();
     for uri in documents.keys() {
         if let Ok(path) = uri.to_file_path() {
@@ -287,6 +286,62 @@ pub fn analyze(documents: &HashMap<Url, Document>) -> Report {
     }
     let mut entries: Vec<_> = entries.into_iter().collect();
     entries.sort();
+    entries
+}
+
+/// One file of a project.
+pub struct File {
+    pub uri: Url,
+    pub index: Index,
+}
+
+/// The files of the program an open file belongs to, by name, and which of
+/// them it is. The largest program that reaches it, as for `analyze`.
+pub fn project(documents: &HashMap<Url, Document>, uri: &Url) -> Option<(Vec<File>, usize)> {
+    documents.get(uri)?;
+    let name = document_identity(uri);
+    let (resolver, mut files) = entries(documents)
+        .iter()
+        .filter_map(|entry| {
+            let resolver = Resolver::new(documents);
+            resolver.resolve_entry(entry).ok()?;
+            let files = resolver.discover_sources();
+            files.contains_key(&name).then_some((resolver, files))
+        })
+        .max_by_key(|(_, files)| files.len())?;
+    let mut names: Vec<_> = files.keys().cloned().collect();
+    names.sort();
+    let files: Vec<_> = names
+        .into_iter()
+        .filter_map(|name| {
+            let index = files.remove(&name)?;
+            Some((
+                name.clone(),
+                File {
+                    uri: resolver.uri(&name)?,
+                    index,
+                },
+            ))
+        })
+        .collect();
+    let current = files.iter().position(|(file, _)| *file == name)?;
+    Some((files.into_iter().map(|(_, file)| file).collect(), current))
+}
+
+/// The source file a link written in `from` reaches.
+pub fn linked_file(from: &Url, reference: &str) -> Option<Url> {
+    let from = from.to_file_path().ok()?;
+    let base = from.parent()?;
+    let file =
+        FilesystemResolver::source_file(base, reference).unwrap_or_else(|| base.join(reference));
+    Url::from_file_path(identity(&file)).ok()
+}
+
+/// Analyze complete programs that actually reach an open file. Prefer a
+/// containing main.code / open entry over treating its imported file as an
+/// independent program (which would invent unknown-handler errors).
+pub fn analyze(documents: &HashMap<Url, Document>) -> Report {
+    let entries = entries(documents);
     let loaded: Vec<_> = entries.iter().map(|entry| load(entry, documents)).collect();
     let mut chosen = HashSet::new();
     for uri in documents.keys() {

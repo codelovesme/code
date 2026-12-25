@@ -2,7 +2,7 @@
   "name": "code-language",
   "displayName": "Code Language",
   "homepage": "https://codelovesme.github.io/code/",
-  "description": "Syntax coloring, diagnostics and formatting for codelovesme code, the Code programming language (.code files) — driven by the code-lsp server built from the very code release you have.",
+  "description": "Syntax coloring, diagnostics, completion, navigation, rename, formatting and debugging for codelovesme code, the Code programming language (.code files) — driven by the code-lsp server built from the very code release you have.",
   "publisher": "codelovesme",
   "version": "2.41.2",
   "license": "GPL-3.0-or-later",
@@ -16,9 +16,10 @@
   "categories": [
     "Programming Languages",
     "Formatters",
-    "Linters"
+    "Linters",
+    "Debuggers"
   ],
-  "activationEvents": [],
+  "activationEvents": ["onDebugResolve:code", "onDebugDynamicConfigurations:code"],
   "main": "./out/extension.js",
   "contributes": {
     "languages": [
@@ -38,6 +39,59 @@
         "path": "./syntaxes/code.tmLanguage.json"
       }
     ],
+    "breakpoints": [{ "language": "code" }],
+    "debuggers": [
+      {
+        "type": "code",
+        "label": "Code",
+        "languages": ["code"],
+        "configurationAttributes": {
+          "launch": {
+            "required": ["program"],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The .code file to run, or a project's directory (its main.code).",
+                "default": "${workspaceFolder}/main.code"
+              },
+              "args": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "The program's own words, as after `--` of `code run`.",
+                "default": []
+              },
+              "cwd": {
+                "type": "string",
+                "description": "The directory it runs in: the program's own, unless given."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": { "type": "string" },
+                "description": "What to add to its environment.",
+                "default": {}
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Stop at the first statement.",
+                "default": false
+              }
+            }
+          }
+        },
+        "configurationSnippets": [
+          {
+            "label": "Code: a program",
+            "description": "Run main.code and stop at its breakpoints",
+            "body": {
+              "type": "code",
+              "request": "launch",
+              "name": "main.code",
+              "program": "^\"\\${workspaceFolder}/main.code\""
+            }
+          }
+        ]
+      }
+    ],
     "configuration": {
       "title": "Code Language",
       "properties": {
@@ -45,6 +99,11 @@
           "type": "string",
           "default": "",
           "markdownDescription": "Path to a `code-lsp` binary to serve `.code` files. Leave empty to use the server compiled from this repository and shipped inside the extension, which always matches the `code` version in this extension's description. As a last resort the extension looks for `code-lsp` on `PATH` and says so in a warning, because a server from another vintage would answer about a different language than the one these documents describe."
+        },
+        "codelanguage.symbols": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Write the language's own characters as they are typed: `!=` becomes `≠`, `<=` `≤`, `>=` `≥`, `==` `=`, `...` `…`, `\\in` `∈`, `\\notin` `∉` and `\\union` `∪`. Undo gives back what was typed."
         },
         "codelanguage.trace.server": {
           "type": "string",
@@ -63,10 +122,15 @@
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
   },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "^11.0.22"
+    }
+  },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.85.0",
-    "@vscode/vsce": "^3.2.0",
+    "@vscode/vsce": "^4.1.1",
     "typescript": "^5.5.0"
   }
 }

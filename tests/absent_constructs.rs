@@ -96,6 +96,30 @@ fn print_import_and_type_declarations_are_answered_too() {
     );
 }
 
+/// Each names the page that shows the familiar form beside its Code, at the
+/// part about that form.
+#[test]
+fn each_points_at_its_part_of_the_guide() {
+    let guide = include_str!("../docs/reference/from-another-language.md");
+    let headings = guide.lines().filter_map(|line| line.strip_prefix("## "));
+    let parts: Vec<String> = headings
+        .map(|heading| {
+            let plain = heading.to_lowercase().replace(['`', ','], "");
+            plain.replace(' ', "-")
+        })
+        .collect();
+    for word in [
+        "function", "else", "let", "export", "while", "for", "try", "class", "import", "print",
+    ] {
+        let err = error_from(&format!("{word} thing\n"));
+        let (_, part) = err
+            .split_once("/reference/from-another-language.html#")
+            .unwrap_or_else(|| panic!("`{word}` names no page:\n{err}"));
+        let part = part.lines().next().unwrap();
+        assert!(parts.iter().any(|p| p == part), "no such part: {part}");
+    }
+}
+
 /// The message points at the word that was typed, not at whatever followed
 /// it. `advance` moves `err_pos` past the name before the `=` is demanded,
 /// so this is the one thing about these errors that is easy to regress

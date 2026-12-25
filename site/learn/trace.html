@@ -1,0 +1,21 @@
+<section aria-labelledby="trace-record">
+  <h2 id="trace-record">1. Record a run.</h2>
+  <p>Everything a program does goes through <code>emit</code>, so everything it did can be written down. Go on in the <code>prices</code> project; the program to record prints, so it needs one more module.</p>
+  __PROJECT_SETUP__
+  __PROJECT_RECORD__
+  <p>The program ran as usual. The recording has each message, in order, with its answer:</p>
+  __PROJECT_LOOK__
+  <p>No line of the program was changed for this, and nothing had to be printed.</p>
+</section>
+<section aria-labelledby="trace-replay">
+  <h2 id="trace-replay">2. Change the program, and ask again.</h2>
+  <p><code>code replay</code> sends the recorded messages to the program as it is now, and compares the answers. Say everyone gets ten percent off.</p>
+  __PROJECT_REPLAY__
+  <p>One answer has moved: <code>12</code> is now <code>10.8</code>. If you meant that, correct the test from <a href="__ROOT__learn/tests.html">lesson 7</a>, which fails now too. If you did not, you have found it before anyone else. The message to the module is not compared, because a module reaches outside the program.</p>
+</section>
+<section aria-labelledby="trace-next">
+  <h2 id="trace-next">You have the whole of it.</h2>
+  <p>A program with modules, tests, a service, and a way to see what it did. To stop inside a program instead, step through it with <a href="__ROOT__reference/command.html">the debugger</a>.</p>
+  <div class="section-links"><a href="__ROOT__catalog.html">All modules →</a><a href="__ROOT__docs.html#language-reference">Language reference →</a><a href="https://github.com/codelovesme/code/discussions">Ask a question ↗</a></div>
+  <p><a href="__ROOT__learn.html">Return to the full learning path →</a></p>
+</section>

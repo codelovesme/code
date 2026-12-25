@@ -75,8 +75,8 @@
         "output": "2 apples\n3 milk",
         "edits": [
           {
-            "find": "\u2265 2",
-            "replace": "\u2265 3",
+            "find": "≥ 2",
+            "replace": "≥ 3",
             "output": "3 milk"
           }
         ]
@@ -219,6 +219,232 @@
     },
     "downloads": {
       "cart/receipt.code": "learn_cart_final"
+    }
+  },
+  {
+    "id": "use-a-module",
+    "route": "learn/use-a-module.html",
+    "source": "learn/use-a-module.html",
+    "ready": true,
+    "title": "Use a module",
+    "goal": "Install modules and send them particles.",
+    "outcome": "Sort a list with three published modules.",
+    "project": {
+      "name": "list",
+      "steps": [
+        {
+          "id": "setup",
+          "run": "use-a-module/project.sh",
+          "title": "A new project with three modules"
+        },
+        {
+          "id": "sort",
+          "files": {
+            "main.code": "use-a-module/main.code"
+          },
+          "run": "use-a-module/run.sh",
+          "output": "apples\nbread\nmilk"
+        },
+        {
+          "id": "typo",
+          "edit": {
+            "file": "main.code",
+            "find": "emit Sort {",
+            "replace": "emit Sorted {"
+          },
+          "run": "use-a-module/run.sh",
+          "output": "error: module 'arrays' has no handler named 'Sorted' (try 'Sort') [unknown-handler]\n --> main.code:6:1\n  |\n6 | emit Sorted { value = items.value } to arrays get sorted\n  | ^",
+          "fails": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "errors",
+    "route": "learn/errors.html",
+    "source": "learn/errors.html",
+    "ready": true,
+    "title": "When something fails",
+    "goal": "Test for a failure, pass it on, and refuse a wrong value.",
+    "outcome": "Handle three kinds of failure without stopping.",
+    "steps": [
+      {
+        "id": "runtime",
+        "example": "learn_errors_runtime",
+        "title": "A failure is an answer",
+        "output": "average: 6\nstill running",
+        "edits": [
+          {
+            "find": "[4, 8]",
+            "replace": "[]",
+            "output": "no average: division by zero\nstill running"
+          }
+        ]
+      },
+      {
+        "id": "pass",
+        "example": "learn_errors_pass_on",
+        "title": "Pass it on in your own words",
+        "output": "each gets 3\nshare: Nobody to share with.\neach gets 4"
+      },
+      {
+        "id": "types",
+        "example": "learn_errors_types",
+        "title": "Say what you take",
+        "output": "6\nrefused: handler 'Double' takes 'value' ∈ Number, and the string it is given is not one"
+      },
+      {
+        "id": "solution",
+        "example": "learn_errors_solution",
+        "title": "Exercise solution",
+        "output": "6\nGive at least one number.\n5"
+      }
+    ],
+    "checks": [
+      {
+        "id": "ignored",
+        "source": "errors/ignored.code",
+        "output": "before",
+        "error_prefix": "error: cannot apply '+' to a null and a number"
+      }
+    ]
+  },
+  {
+    "id": "tests",
+    "route": "learn/tests.html",
+    "source": "learn/tests.html",
+    "ready": true,
+    "title": "Test your program",
+    "goal": "Write down what should hold, and what must be refused.",
+    "outcome": "Break a program and see the test catch it.",
+    "project": {
+      "name": "prices",
+      "steps": [
+        {
+          "id": "setup",
+          "run": "tests/project.sh",
+          "title": "A new project"
+        },
+        {
+          "id": "pass",
+          "files": {
+            "prices.code": "tests/prices.code",
+            "tests/total.code": "tests/total.code"
+          },
+          "run": "tests/run.sh",
+          "output": "ok    tests/total.code\n\n1 passed, 0 failed"
+        },
+        {
+          "id": "broken",
+          "edit": {
+            "file": "prices.code",
+            "find": "item.count * item.price",
+            "replace": "item.count + item.price"
+          },
+          "run": "tests/run.sh",
+          "fails": true,
+          "output": "FAIL  tests/total.code\n      interpreted:\n        error: assertion failed\n         --> tests/total.code:5:1\n          |\n        5 | assert cart.value = 12\n          | ^\n      compiled:\n        error: assertion failed\n         --> tests/total.code:5:1\n          |\n        5 | assert cart.value = 12\n          | ^\n\n0 passed, 1 failed"
+        },
+        {
+          "id": "refused",
+          "files": {
+            "tests/fail_text_price.code": "tests/fail_text_price.code"
+          },
+          "run": "tests/run.sh",
+          "output": "ok    tests/fail_text_price.code\nok    tests/total.code\n\n2 passed, 0 failed"
+        },
+        {
+          "id": "why",
+          "run": "tests/why.sh",
+          "fails": true,
+          "output": "error: field 'items[0].price' expects Number, but the statically known value is String — if it may be that too, label it `Number ∪ String` [type-mismatch]\n --> tests/fail_text_price.code:3:14\n  |\n3 | emit Total { items = [{ count = 2, price = \"5\" }] } to this get cart\n  |              ^"
+        }
+      ]
+    }
+  },
+  {
+    "id": "service",
+    "route": "learn/service.html",
+    "source": "learn/service.html",
+    "ready": true,
+    "title": "Answer requests",
+    "goal": "Serve your program over HTTP and build it into one file.",
+    "outcome": "A native program that answers curl.",
+    "project": {
+      "name": "prices",
+      "steps": [
+        {
+          "id": "setup",
+          "run": "service/project.sh",
+          "title": "Two more modules, in the same project"
+        },
+        {
+          "id": "request",
+          "files": {
+            "service.code": "service/service.code",
+            "tests/service.code": "service/test.code"
+          },
+          "run": "service/test.sh",
+          "output": "ok    tests/fail_text_price.code\nok    tests/service.code\nok    tests/total.code\n\n3 passed, 0 failed"
+        },
+        {
+          "id": "serve",
+          "files": {
+            "main.code": "service/main.code"
+          },
+          "run": "service/start.sh",
+          "title": "Build it and start it",
+          "keep": true
+        },
+        {
+          "id": "ask",
+          "run": "service/ask.sh",
+          "output": "{\"total\":12}\nCount must be zero or more.\nhandler 'Total' takes 'items' ∈ Array of Item, and 'items[0].price' holds a string"
+        }
+      ]
+    }
+  },
+  {
+    "id": "trace",
+    "route": "learn/trace.html",
+    "source": "learn/trace.html",
+    "ready": true,
+    "title": "See what a program did",
+    "goal": "Record every message of a run, and ask them again after a change.",
+    "outcome": "Find the answers a change has moved.",
+    "project": {
+      "name": "prices",
+      "steps": [
+        {
+          "id": "setup",
+          "run": "trace/project.sh",
+          "title": "In the prices project"
+        },
+        {
+          "id": "record",
+          "files": {
+            "receipt.code": "trace/receipt.code"
+          },
+          "run": "trace/record.sh",
+          "output": "total: 12"
+        },
+        {
+          "id": "look",
+          "run": "trace/look.sh",
+          "output": "{\n  \"schema_version\": 1,\n  \"entry\": \"receipt.code\",\n  \"events\": [\n    {\n      \"sequence\": 0,\n      \"depth\": 0,\n      \"target\": \"this\",\n      \"particle_class\": \"Total\",\n      \"particle\": {\"_class\":\"Total\",\"items\":[{\"count\":2,\"price\":5},{\"count\":1,\"price\":2}]},\n      \"answer\": {\"_class\":\"Sum\",\"value\":12}\n    },\n    {\n      \"sequence\": 1,\n      \"depth\": 0,\n      \"target\": \"module:out\",\n      \"particle_class\": \"Print\",\n      \"particle\": {\"_class\":\"Print\",\"value\":\"total: 12\"},\n      \"answer\": {\"_class\":\"PrintResult\",\"value\":9}\n    }\n  ]\n}"
+        },
+        {
+          "id": "replay",
+          "edit": {
+            "file": "prices.code",
+            "find": "return Sum { value = sum }",
+            "replace": "return Sum { value = sum * 0.9 }"
+          },
+          "run": "trace/replay.sh",
+          "fails": true,
+          "output": "total: 10.8\n{\n  \"schema_version\": 1,\n  \"entry\": \"receipt.code\",\n  \"replayed\": 1,\n  \"matched\": 0,\n  \"mismatched\": 1,\n  \"skipped\": 1,\n  \"cases\": [\n    {\n      \"sequence\": 0,\n      \"target\": \"this\",\n      \"particle_class\": \"Total\",\n      \"status\": \"mismatch\",\n      \"expected\": {\"_class\":\"Sum\",\"value\":12},\n      \"actual\": {\"_class\":\"Sum\",\"value\":10.8},\n      \"reason\": null\n    },\n    {\n      \"sequence\": 1,\n      \"target\": \"module:out\",\n      \"particle_class\": \"Print\",\n      \"status\": \"skipped\",\n      \"expected\": {\"_class\":\"PrintResult\",\"value\":9},\n      \"actual\": null,\n      \"reason\": \"'module:out' is not this program's own handler table\"\n    }\n  ]\n}"
+        }
+      ]
     }
   }
 ]

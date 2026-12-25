@@ -1,0 +1,9 @@
+link "console" as out
+Double { value ∈ Number } =>
+    return Result { value = value * 2 }
+loop value over [3, "three"]
+    emit Double { value = value } to this get answer
+    if answer is Exception
+        emit Print { value = "refused: $answer.message" } to out
+        continue
+    emit Print { value = answer.value } to out

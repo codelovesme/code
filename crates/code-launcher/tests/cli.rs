@@ -61,9 +61,11 @@ fn the_bundle_delegates_other_commands_and_checks_a_run() {
     let dir = bundle("commands");
     let version = run(&dir, &["--version"]);
     assert!(version.status.success());
-    assert_eq!(
-        String::from_utf8(version.stdout).unwrap(),
-        format!("Code v{}\n", env!("CARGO_PKG_VERSION"))
+    let said = String::from_utf8(version.stdout).unwrap();
+    let release = format!("Code v{} (language ", env!("CARGO_PKG_VERSION"));
+    assert!(
+        said.starts_with(&release) && said.ends_with(")\n"),
+        "{said}"
     );
     fs::write(
         dir.join("main.code"),

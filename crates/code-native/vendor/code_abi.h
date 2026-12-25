@@ -620,7 +620,7 @@ _Noreturn void code_runtime_error(const char *message);
  *   statement. Neither was ever called by a module.
  * - `code_field`, `code_index` (2026-08-28) — these looked module-facing,
  *   and the language needs them to fail: `"abc".length` is an error, which
- *   the README states as a rule. A module needs the opposite, a total
+ *   the reference states as a rule. A module needs the opposite, a total
  *   accessor, and one function cannot be both. Modules read fields by
  *   walking `keys`/`items`, which are right there in `CodeValue`;
  *   `code-native` does exactly that in `find_field`/`field`/`index`, in

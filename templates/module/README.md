@@ -79,6 +79,8 @@ code install https://github.com/YOUR-NAME/code-module-greet/releases/download/v1
 ```
 
 There is nothing central to register with, and nothing to ask permission for.
+To have it install by name, `code install greet`, and shown in the module
+catalog, [list it in the community index](https://github.com/codelovesme/code/blob/main/community/README.md).
 
 ## Renaming
 
@@ -89,7 +91,7 @@ manifest step).
 
 ## Reading
 
-- [The language README](https://github.com/codelovesme/code#readme) — the
+- [The language README](https://github.com/codelovesme/code/blob/main/docs/reference/README.md) — the
   particle model, `emit`, and the error rules the points above come from.
 - [`code_abi.h`](https://github.com/codelovesme/code/blob/main/src/code_abi.h)
   — the contract every module implements, and the authority when this README

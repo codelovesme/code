@@ -6,6 +6,7 @@ from statistics import median
 import importlib.util
 import os
 import posixpath
+import re
 import shutil
 import sys
 from html.parser import HTMLParser
@@ -17,7 +18,12 @@ from unittest import mock
 from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import reference
+
 ROOT = Path(__file__).resolve().parents[1]
+# A page for each file of the reference.
+REFERENCE = {f'reference/{path.stem}.html' for path in (ROOT / 'docs/reference').glob('*.md')} - {'reference/README.html'}
 COMPARISON = json.loads((ROOT / 'site/comparison-data.json').read_text())
 
 
@@ -57,6 +63,7 @@ class SiteBuild(unittest.TestCase):
         cls.dist = Path(cls.temp.name)
         cls.environment = dict(os.environ)
         cls.environment.pop('PLAYGROUND_CODE_WASM_VERSION', None)
+        cls.environment.pop('CODE_CLI', None)
         # The catalog's index, from a fixture rather than the newest release:
         # these tests must not depend on the network.
         cls.environment['MODULE_INDEX'] = str(ROOT / 'site/test-modules-index.json')
@@ -69,14 +76,14 @@ class SiteBuild(unittest.TestCase):
         cls.temp.cleanup()
 
     def test_direct_pages_share_working_navigation(self):
-        self.assertEqual(set(self.pages), {'index.html', 'learn.html', 'playground.html', 'docs.html', 'compare.html', 'modules.html', 'catalog.html', 'execution.html', 'memory.html', 'learn/quick-start.html', 'learn/first-program.html', 'learn/values.html', 'learn/messages.html', 'learn/small-program.html'})
+        self.assertEqual(set(self.pages), {'index.html', 'learn.html', 'playground.html', 'docs.html', 'compare.html', 'modules.html', 'catalog.html', 'execution.html', 'memory.html', 'learn/quick-start.html', 'learn/first-program.html', 'learn/values.html', 'learn/messages.html', 'learn/small-program.html', 'learn/use-a-module.html', 'learn/errors.html', 'learn/tests.html', 'learn/service.html', 'learn/trace.html'} | REFERENCE)
         expected = ['index.html', 'learn.html', 'playground.html', 'docs.html', 'compare.html']
         for name, page in self.pages.items():
-            prefix = '../' if name.startswith('learn/') else ''
+            prefix = '../' if '/' in name else ''
             self.assertEqual(page.navigation, [prefix + href if not href.startswith('https:') else href for href in expected], name)
             self.assertEqual(len(page.ids), len(set(page.ids)), name)
             self.assertIn('main', page.ids)
-            current = 'learn.html' if name.startswith('learn/') else ('docs.html' if name in ('modules.html', 'catalog.html', 'execution.html', 'memory.html') else name)
+            current = 'learn.html' if name.startswith('learn/') else ('docs.html' if name in REFERENCE or name in ('modules.html', 'catalog.html', 'execution.html', 'memory.html') else name)
             self.assertEqual(page.current, [prefix + current], name)
 
     def test_local_links_and_assets_exist_at_github_pages_subpath(self):
@@ -90,6 +97,51 @@ class SiteBuild(unittest.TestCase):
                 self.assertTrue((self.dist / target).is_file(), (name, link))
                 if url.fragment and target in self.pages:
                     self.assertIn(unquote(url.fragment), self.pages[target].ids, (name, link))
+
+    def test_the_repository_s_own_links_lead_somewhere(self):
+        """Every link from one of its files to another, and to a part of it."""
+        def prose(path):
+            return re.sub(r'^ *```.*?^ *```', '', path.read_text(), flags=re.S | re.M)
+
+        def parts(path):
+            return {reference.slug(heading) for heading in re.findall(r'^#+ (.+)$', prose(path), re.M)}
+
+        own = 'https://github.com/codelovesme/code/blob/main/'
+        broken = []
+        files = subprocess.run(['git', 'ls-files', '--cached', '--others', '--exclude-standard'], cwd=ROOT, text=True,
+                               capture_output=True, check=True).stdout.splitlines()
+        for name in files:
+            if name.startswith('benchmarks/') or not (ROOT / name).is_file() or not name.endswith(('.md', '.html', '.yml')):
+                continue
+            text = prose(ROOT / name) if name.endswith('.md') else (ROOT / name).read_text()
+            self.assertNotRegex(text, r'github\.com/codelovesme/code(/blob/[^/ ]+/README\.md)?#', name)
+            links = re.findall(re.escape(own) + r'[^\s)"\']+', text)
+            if name.endswith('.md'):
+                links += [link for link in re.findall(r'\]\(([^)\s]+)\)', re.sub(r'(`+)[^`]+\1', '`', text))]
+            for link in links:
+                path, _, part = link.removeprefix(own).partition('#')
+                if ':' in path:
+                    continue
+                base = ROOT if link.startswith(own) else (ROOT / name).parent
+                there = (base / unquote(path)).resolve() if path else ROOT / name
+                if not there.exists() or part and there.suffix == '.md' and part not in parts(there):
+                    broken.append((name, link))
+        self.assertEqual(broken, [])
+
+    def test_the_reference_draws_what_it_knows(self):
+        def draw(text):
+            return [shape for _, shape in reference.blocks(text.splitlines())]
+
+        self.assertEqual(draw('a `|` and `` `b` ``, **bold `*`**, *so*, 2 * 3 * 4 < 5'), [
+            '<p>a <code>|</code> and <code>`b`</code>, <strong>bold <code>*</code></strong>, <em>so</em>, 2 * 3 * 4 &lt; 5</p>'])
+        self.assertEqual(draw('[a `b`](values.md#equality) and [c](../../src/ast.rs)'), [
+            '<p><a href="values.html#equality">a <code>b</code></a> and '
+            '<a href="https://github.com/codelovesme/code/blob/main/src/ast.rs">c</a></p>'])
+        self.assertIn('<td><code>a|b</code></td>', draw('| x | y |\n|---|---|\n| `a\\|b` | z |')[0])
+        self.assertEqual(draw('- one\n  more\n- two'), ['<ul>\n<li>one\nmore</li>\n<li>two</li>\n</ul>'])
+        for unknown in ('> quoted', '    indented', '![picture](x.png)', '<b>'):
+            with self.assertRaises(ValueError):
+                draw(unknown)
 
     def test_crawler_metadata_and_share_image(self):
         class Head(HTMLParser):
@@ -149,7 +201,9 @@ class SiteBuild(unittest.TestCase):
     def test_the_site_has_one_address(self):
         named = subprocess.run(['git', 'grep', '-hoiE', r'https?://[a-z0-9.-]*github\.io[^ )"\'`<>;]*', '--', ':!benchmarks'],
                                cwd=ROOT, text=True, capture_output=True, check=True).stdout.split()
-        for link in named:
+        # What the tree-sitter grammar's files name as their format is not ours.
+        ours = [link for link in named if not link.startswith('https://tree-sitter.github.io/')]
+        for link in ours:
             self.assertTrue(link.startswith('https://codelovesme.github.io/code'), link)
 
     def test_reference_and_gallery_are_not_rendered_on_homepage(self):
@@ -289,7 +343,9 @@ class SiteBuild(unittest.TestCase):
             (repo / 'tests').mkdir()
             for fixture in (ROOT / 'tests').glob('*.code'):
                 shutil.copyfile(fixture, repo / 'tests' / fixture.name)
-            for filename in ['.github/workflows/pages.yml', COMPARISON['comparison'], COMPARISON['history']]:
+            shutil.copytree(ROOT / 'docs/reference', repo / 'docs/reference')
+            shutil.copytree(ROOT / 'skills', repo / 'skills')
+            for filename in ['.github/workflows/pages.yml', 'community/modules.json', 'editor/vscode/src/symbols.js', COMPARISON['comparison'], COMPARISON['history']]:
                 destination = repo / filename
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / filename, destination)
@@ -329,15 +385,58 @@ class SiteBuild(unittest.TestCase):
             self.assertFalse((dist / 'lesson-examples/first-program/start.sh').exists())
             self.assertFalse((dist / 'learn/first-program.html').exists())
 
+    def test_a_community_module_is_listed_as_one(self):
+        import build
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / 'community').mkdir()
+            entry = {'version': '1.0.0', 'description': 'Greets.', 'handlers': ['Greet'], 'platforms': ['linux-x86_64'],
+                     'manifest': 'https://github.com/someone/code-module-greet/releases/download/v1.0.0/greet.json', 'sha256': '0' * 64}
+            (Path(root) / 'community/modules.json').write_text(json.dumps({'modules': {'greet': entry}}))
+            listed, = build.community_modules(Path(root))
+        self.assertEqual((listed['name'], listed['runs'], listed['community']),
+                         ('greet', 'machine', 'https://github.com/someone/code-module-greet'))
+
     def test_module_catalog_is_built_from_the_release_index(self):
         catalog = (self.dist / 'catalog.html').read_text()
         self.assertIn('<script type="module" src="catalog.mjs"></script>', catalog)
         self.assertIn('id="catalog-list"', catalog)
         self.assertTrue((self.dist / 'catalog.mjs').exists())
-        self.assertEqual((self.dist / 'modules-index.json').read_bytes(),
-                         (ROOT / 'site/test-modules-index.json').read_bytes())
+        self.assertEqual(json.loads((self.dist / 'modules-index.json').read_text()),
+                         json.loads((ROOT / 'site/test-modules-index.json').read_text()))
+        self.assertIn('data-filter="community"', catalog)
         self.assertIn('href="catalog.html"', (self.dist / 'modules.html').read_text())
         self.assertIn('href="catalog.html"', (self.dist / 'docs.html').read_text())
+
+    def test_a_module_has_the_page_its_release_describes(self):
+        """The contract is read from the release's tag, not from this checkout."""
+        spec = importlib.util.spec_from_file_location('site_build', ROOT / 'site/build.py')
+        with mock.patch.object(sys, 'path', [str(ROOT / 'site'), *sys.path]):
+            build = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(build)
+        with tempfile.TemporaryDirectory(prefix='code-site-modules-') as temp:
+            repo = Path(temp)
+            contract = repo / 'crates/modules/box/contract.json'
+            contract.parent.mkdir(parents=True)
+            git = ['git', '-C', temp, '-c', 'user.name=t', '-c', 'user.email=t@example.com']
+            subprocess.run([*git, 'init', '-q'], check=True)
+            for handler, tag in (('Put', 'v9.9.9'), ('Ahead', None)):
+                contract.write_text(json.dumps({'schema_version': 1, 'handler_contracts': [{'name': handler, 'fields': []}]}))
+                subprocess.run([*git, 'add', 'crates'], check=True)
+                subprocess.run([*git, 'commit', '-qm', handler], check=True)
+                if tag:
+                    subprocess.run([*git, 'tag', tag], check=True)
+            # Stands in for `code doc`: prints the manifest it was handed.
+            cli = repo / 'cli'
+            cli.write_text('#!/bin/sh\ncat "$2"\n')
+            cli.chmod(0o755)
+            index = {'version': '9.9.9', 'modules': [{'name': 'box', 'version': '9.9.9', 'setup': None}]}
+            with mock.patch.dict(os.environ, {'CODE_CLI': str(cli)}):
+                pages = build.module_pages(repo, index)
+            self.assertIn('"Put"', pages['box'])
+            self.assertNotIn('"Ahead"', pages['box'])
+            with mock.patch.dict(os.environ):
+                os.environ.pop('CODE_CLI', None)
+                self.assertEqual(build.module_pages(repo, index), {})
 
     def test_rebuilding_is_deterministic(self):
         before = {str(p.relative_to(self.dist)): p.read_bytes() for p in self.dist.rglob('*') if p.is_file()}

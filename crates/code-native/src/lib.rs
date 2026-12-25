@@ -69,7 +69,7 @@
 // In a browser a module is linked into the page's program as a `no_std`
 // archive: `core` and `alloc`, with the runtime's heap as its allocator
 // (`wasm_heap` below). On a machine it has the standard library as before.
-#![cfg_attr(target_arch = "wasm32", no_std)]
+#![cfg_attr(all(target_arch = "wasm32", not(feature = "wasm-std")), no_std)]
 
 extern crate alloc;
 
@@ -452,7 +452,7 @@ pub fn retain(v: &CodeValue) {
 ///
 /// Total is where this differs from the language, and deliberately. `.code`
 /// source treats a non-Object operand as an *error* (`"abc".length` fails,
-/// which the README states as a rule), and `runtime.c` still has a
+/// which the reference states as a rule), and `runtime.c` still has a
 /// `code_field` that does exactly that — for the compiler. It is not in
 /// `code_abi.h`, and this no longer calls it.
 ///
@@ -757,6 +757,22 @@ mod inbound;
 #[cfg(not(target_arch = "wasm32"))]
 pub use inbound::*;
 
+/// Ask the program this module is linked into (`code_abi.h` item 14), as on
+/// a machine: `particle` goes to its handlers, nested, and `read` sees their
+/// answer, null when no handler takes it. A page's modules and its program
+/// share one runtime, so there is always a base, and nothing to declare.
+#[cfg(target_arch = "wasm32")]
+pub fn ask_base<R>(particle: &CodeValue, read: impl FnOnce(&CodeValue) -> R) -> Option<R> {
+    extern "C" {
+        fn code_base_ask(out: *mut CodeValue, particle: *const CodeValue);
+    }
+    let mut answer = CodeValue::zeroed();
+    unsafe { code_base_ask(&mut answer, particle) };
+    let kept = read(&answer);
+    release(&mut answer);
+    Some(kept)
+}
+
 // ===========================================================================
 // Failing without ending the program.
 // ===========================================================================
@@ -900,6 +916,8 @@ mod wasm_heap {
     static HEAP: RuntimeHeap = RuntimeHeap;
 
     /// A panic ends the page's program, as the runtime's own failures do.
+    /// The standard library brings this itself (`wasm-std`).
+    #[cfg(not(feature = "wasm-std"))]
     #[panic_handler]
     fn panic(_: &core::panic::PanicInfo) -> ! {
         core::arch::wasm32::unreachable()

@@ -1578,8 +1578,14 @@ static void fail_operand(const char *requirement, const CodeValue *v) {
 
 static void fail_binary(const char *op, const CodeValue *a, const CodeValue *b) {
     char msg[192];
-    snprintf(msg, sizeof msg, "cannot apply '%s' to %s %s and %s %s", op, article_for(a),
-             type_name(a), article_for(b), type_name(b));
+    /* `<`, `>`, `≤`, `≥` are for numbers, and the one who meant texts is told
+     * what orders those. Matches interpreter.rs's `apply_binop`. */
+    int orders = *op == '<' || *op == '>' || (unsigned char)*op == 0xE2;
+    snprintf(msg, sizeof msg, "cannot apply '%s' to %s %s and %s %s%s", op, article_for(a),
+             type_name(a), article_for(b), type_name(b),
+             orders && a->tag == CODE_STR && b->tag == CODE_STR
+                 ? " — to order two texts, use Compare of the strings module"
+                 : "");
     fail(msg);
 }
 
@@ -2331,6 +2337,11 @@ typedef struct {
     int closed;
 } NativeHandle;
 
+/* The interpreter's words for it, `src/native.rs`. */
+#define CODE_OTHER_RELEASE \
+    "native module '%s' is of another release of Code (ABI version %u, this one's is %u) — " \
+    "`code upgrade` brings a project's modules to the release it is run with"
+
 /* Shared by both native-module paths (`.so` here, `.a` in codegen's direct
  * calls — see `code_static_vars_object` below): aborts with a consistent
  * message if `version` (whatever a module's `code_module_abi_version`
@@ -2339,9 +2350,9 @@ typedef struct {
  * `.a`). */
 void code_static_module_check(uint32_t version, const char *what) {
     if (version != CODE_ABI_VERSION) {
-        char msg[256];
-        snprintf(msg, sizeof msg, "native module '%s' has ABI version %u (expected %u)", what,
-                 (unsigned)version, (unsigned)CODE_ABI_VERSION);
+        char msg[512];
+        snprintf(msg, sizeof msg, CODE_OTHER_RELEASE, what, (unsigned)version,
+                 (unsigned)CODE_ABI_VERSION);
         code_runtime_error(msg);
     }
 }
@@ -2663,8 +2674,8 @@ static NativeHandle *open_native(const char *path, char *err, size_t errlen) {
     }
     uint32_t version = version_fn();
     if (version != CODE_ABI_VERSION) {
-        snprintf(err, errlen, "native module '%s' has ABI version %u (expected %u)", path,
-                 (unsigned)version, (unsigned)CODE_ABI_VERSION);
+        snprintf(err, errlen, CODE_OTHER_RELEASE, path, (unsigned)version,
+                 (unsigned)CODE_ABI_VERSION);
         dlclose(handle);
         return NULL;
     }
@@ -3340,6 +3351,12 @@ static long long runtime_module_cap = 0;
 static long long module_row(const CodeValue *address) {
     if (address->tag != CODE_OBJECT) {
         fail("expected a module address (from a 'link' inside a handler)");
+        return -1;
+    }
+    if (code_list_len(address) == 0) {
+        /* What `link "file" as name` binds (`interpreter.rs` says the same). */
+        fail("expected a module address (from a 'link' inside a handler), found an empty object "
+             "— a linked .code file's handlers are this program's own: send to `this`");
         return -1;
     }
     const CodeValue *row = find_field(address, CODE_MODULE_FIELD);

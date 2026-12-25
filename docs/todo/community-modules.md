@@ -5,6 +5,13 @@ we publish ourselves (per host — native artifacts and browser npm
 packages), and how third parties publish theirs. Direction decided with
 the owner 2026-08-23; the phases below are the implementation order.
 
+**The community index is built** (`community/`, `scripts/community.py`): a
+reviewed list in this repository, one entry a module, each pinning the hash of
+the manifest, and through it every file. There is no signing beside it: a
+signature would say the bytes are the author's, and the hash already says they
+are the ones that were listed. What is below about an index still to come is
+the plan it came from.
+
 ## Tiers — decided
 
 Three tiers, distinguished by *where the bytes live*:

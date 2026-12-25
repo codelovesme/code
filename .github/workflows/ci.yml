@@ -13,6 +13,9 @@ on:
     branches: [main]
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -48,7 +51,7 @@ jobs:
       AZURE_BLOB_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;"
       AZURE_BLOB_CONTAINER: codetest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Build logs and a finished session's notes were once committed. The
       # logs under benchmarks/ are evidence, and no pattern names them.
@@ -63,6 +66,21 @@ jobs:
 
       - name: The contributor agreement check
         run: python3 -m unittest discover -s .github/cla -p 'test_*.py'
+
+      # scripts/promise.py and scripts/pinned_steps.py, on made-up trees; then
+      # this one. docs/reference/versions.md: within one first number, no fixture is
+      # edited, and no module, handler or command goes away.
+      - name: Nothing that breaks a program goes unsaid
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_*.py'
+          python3 scripts/promise.py --fetch
+
+      # A module somebody else publishes, by name: only what this change adds is
+      # fetched, so a release that went away stops nobody else's change.
+      - name: The community modules
+        run: |
+          git fetch --quiet --depth=1 origin main
+          python3 scripts/community.py check --against FETCH_HEAD
 
       # pages.yml runs them too, but only once the change is on `main`.
       - name: The site's routes, links and promised addresses
@@ -122,10 +140,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y llvm-17 llvm-17-dev libpolly-17-dev
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Formatting check
         run: cargo fmt --all --check
@@ -136,6 +155,15 @@ jobs:
       # and skipped rather than failing it (see `cmd_format`).
       - name: Code formatting check
         run: cargo run --quiet -- format --check tests/
+
+      # An editor builds the parser that is checked in, so it has to be the
+      # one `grammar.js` makes.
+      - name: The tree-sitter parser is the grammar's
+        working-directory: editor/tree-sitter-code
+        run: |
+          npx --yes tree-sitter-cli@0.27.3 generate
+          git diff --exit-code -- src
+          test -z "$(git status --porcelain -- src)"
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -159,7 +187,7 @@ jobs:
         runner: ${{ fromJSON((github.event_name == 'workflow_dispatch' || endsWith(github.ref_name, '-macos')) && '["ubuntu-24.04-arm","macos-latest"]' || '["ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Install LLVM 17 (Linux)
         if: runner.os == 'Linux'
@@ -182,10 +210,11 @@ jobs:
           echo "$RUNNER_TEMP/clang" >> "$GITHUB_PATH"
           echo "LIBRARY_PATH=$(brew --prefix)/lib" >> "$GITHUB_ENV"
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           components: clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -220,9 +249,11 @@ jobs:
       # would check them out with "\r\n", which the shell scripts and the
       # tests comparing text against them do not expect.
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Toolchain
         run: |
@@ -238,7 +269,7 @@ jobs:
             (cd "crates/modules/$m" && cargo build --release)
           done
 
-      - name: README example, interpreted
+      - name: A first program, interpreted
         run: |
           mkdir demo
           cp crates/modules/arrays/target/release/arrays.dll demo/arrays.so
@@ -266,7 +297,7 @@ jobs:
       - name: Build code
         run: cargo build -p code
 
-      - name: README example, built
+      - name: A first program, built
         run: |
           cd demo
           ../target/debug/code.exe build main.code
@@ -289,11 +320,17 @@ jobs:
     name: code-wasm builds for wasm32 (playground)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: The Zed extension builds
+        run: |
+          rustup target add wasm32-wasip2
+          cargo build --locked --manifest-path editor/zed/Cargo.toml --target wasm32-wasip2
 
       - name: Assert code-wasm pulls in no LLVM (must stay interpreter-only)
         run: |
@@ -312,6 +349,9 @@ jobs:
       # Every example the playground shows, in this engine: a new fixture that
       # cannot run on a page kept the site from deploying for a day.
       - name: The playground's examples
+        env:
+          # Not the newest release's: while one is going out it is not there yet.
+          MODULE_INDEX: site/test-modules-index.json
         run: |
           mkdir -p dist/pkg
           cp crates/code-wasm/npm/dist/* dist/pkg/

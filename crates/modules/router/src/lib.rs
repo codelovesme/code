@@ -64,7 +64,7 @@
 //!
 //! **A browser.** On a machine every handler answers an `Exception` saying
 //! so. The module is still linkable there, so one application can be built
-//! both ways and ask [`Linked`](../../../README.md#linked) which it is.
+//! both ways and ask [`Linked`](../../../docs/reference/hosting.md#linked) which it is.
 //!
 //! For wasm it is built as an archive linked into the program:
 //!
@@ -75,8 +75,8 @@
 //! # What the page has to supply
 //!
 //! A half that answers this module's particles, in
-//! [`web/host.mjs`](../../../web/README.md) — which `code build --target
-//! wasm` writes beside the module it built, holding the halves of exactly
+//! `page.mjs`. `code build --target wasm` writes a `host.mjs` beside the
+//! module it built, holding the halves of exactly
 //! the modules the program linked.
 //!
 //! Nothing crosses as a pointer or a length: the particle goes over as JSON

@@ -10,7 +10,7 @@ and vulnerabilities in a [private report](SECURITY.md). The
 
 Open an issue first for anything that changes the language, a module's handlers
 or the command line. Code leaves many things out on purpose
-([what the language deliberately does not have](README.md#what-the-language-deliberately-does-not-have)),
+([what the language deliberately does not have](docs/reference/left-out.md)),
 and it is better to find that out before the work than after it. A bug fix, a
 test or a correction to the documentation needs no issue.
 
