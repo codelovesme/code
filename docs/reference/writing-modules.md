@@ -50,7 +50,17 @@ emit Listen { } to srv get l
 
 Nothing new is written on this side — a pushed particle is answered exactly
 as any other, by returning one. A module that wants the answer exports
-`code_module_inbound_reply`; most do not, and hear nothing. **A pushed class the program has no handler for is dropped**, not an
+`code_module_inbound_reply`; most do not, and hear nothing.
+
+A module adds nothing of its own bookkeeping to a particle: a handler's
+fields are closed, and what it did not ask for would be refused. A module that
+has to know *which* push is being answered, such as a server with several
+callers waiting, pushes with a number beside the particle
+(`emit_inbound_to(number, &particle)`) and hears the answer with that number
+(`declare_inbound_reply_to!`, `code_abi.h` item 15). The program never sees
+it.
+
+**A pushed class the program has no handler for is dropped**, not an
 error: the module chose to speak, so a message nobody asked to hear is not a
 mistake by the program. That is what lets a module report a problem without
 every program that links it having to care — `http_client` pushes `Exception` and
@@ -119,8 +129,13 @@ and two of them are common vocabulary:
 
 ```text
 Log       { source, level, message }    | level: Info | Warn | Error | Debug
-Exception { source, message, innerException }
+Exception { source, message }
 ```
+
+Push them with these fields and no empty ones: a program's handler that names
+both would refuse a third. A module may add what its README names, such as
+`_request_id` on the outcome of something asked for earlier, so one handler
+that hears several modules ends its list with `…`.
 
 `Exception` is the same particle a failed frame returns (see
 [Errors](errors.md)) — pushing one and returning one are the same vocabulary,

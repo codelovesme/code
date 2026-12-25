@@ -129,8 +129,10 @@ cannot start any sooner, and would let one slow client's request overtake
 another's in the bounded inbound ring.
 
 That is also why the pending request is a single slot rather than a map:
-when an answer arrives there is exactly one request it can belong to. No
-correlation, no id, nothing for the program to carry.
+there is at most one caller waiting. The request is still pushed with a
+number beside it (`code_abi.h` item 15), because a caller that was told 504
+leaves an answer behind: that one goes to nobody, never to whoever is waiting
+by then. The program carries nothing.
 
 **A program cannot call its own server.** `emit Get … to http` blocks inside
 `http_client`, and the drain that would deliver the `Request` only runs

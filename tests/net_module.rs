@@ -130,7 +130,7 @@ fn a_particle_crosses_the_wire_and_a_handler_chain_answers_it() {
             format!(
                 r#"link "net_server.so" as net
 
-Ping {{ value }} =>
+Ping {{ value, app }} =>
     return Pong {{ value = value + 1 }}
 Destination {{ app }} =>
     return Arrived {{ app = app }}
@@ -273,10 +273,10 @@ fn the_server_idles_at_nothing_and_stop_ends_it_over_the_wire() {
             format!(
                 r#"link "net_server.so" as net
 
-Ping {{ }} =>
+Ping {{ app }} =>
     return Pong {{ }}
 
-Quit {{ }} =>
+Quit {{ app }} =>
     emit Stop {{ }} to net get s
     assert s.ok
     return Bye {{ }}
@@ -373,8 +373,8 @@ assert r is Bye
 /// request id — while dispatch into the program stays serial, because the host
 /// drains on one thread and a handler may not re-enter another. So the socket
 /// does not block and the answers still come back to the right senders. That
-/// correlation is why the module carries `_request_id` rather than
-/// `http_server`'s single pending slot.
+/// is what the number beside each push is for (`code_abi.h` item 15); the
+/// handler's closed field list says it never reaches the program.
 #[test]
 fn several_senders_at_once_are_each_answered() {
     let dir = workspace("concurrent");
@@ -386,7 +386,7 @@ fn several_senders_at_once_are_each_answered() {
         format!(
             r#"link "net_server.so" as net
 
-Echo {{ n }} =>
+Echo {{ n, app }} =>
     return Echoed {{ n = n }}
 
 emit Config {{ port = {port} }} to net get c
@@ -478,7 +478,7 @@ fn a_stalled_connection_cannot_hold_the_program_open() {
         format!(
             r#"link "net_server.so" as net
 
-Quit {{ }} =>
+Quit {{ app }} =>
     emit Stop {{ }} to net get s
     assert s.ok
     return Bye {{ }}
@@ -597,7 +597,7 @@ Impulse {{ token, app, particle, … }} =>
     emit Impulse {{ token = token, particle = particle }} to target get answer
     return answer
 
-Hold {{ }} =>
+Hold {{ app }} =>
     link "./held.so" as opened
     held = opened
     return Held {{ }}

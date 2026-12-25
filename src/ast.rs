@@ -767,6 +767,10 @@ pub enum NativeFormat {
         /// Whether it exports `<prefix>_code_module_inbound_reply` — the
         /// other half of speaking first: hearing what the program answered.
         has_reply: bool,
+        /// Whether it exports `<prefix>_code_module_set_inbound_to` and
+        /// `_inbound_reply_to`: it pushes with a number of its own beside the
+        /// particle, and hears the answer with it (`code_abi.h` item 15).
+        has_reply_to: bool,
         /// Whether it exports `<prefix>_code_module_instance_new` and
         /// `_instance_dispatch` (`code_abi.h` item 13): then every alias
         /// linking it gets an instance of its own (ticket 141).

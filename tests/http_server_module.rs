@@ -206,6 +206,35 @@ loop, assert true
 }
 
 #[test]
+fn a_late_answer_does_not_reach_the_next_caller() {
+    // The first request outlives its timeout and its caller is told 504. What
+    // the handler then answers belongs to nobody: it used to be handed to
+    // whoever was waiting by then, somebody else's answer with a 200 on it.
+    let program = r#"link "http_server.so" as srv
+
+Request { path, … } =>
+    if path = "/slow"
+        emit Timestamp to core get start
+        loop
+            emit Timestamp to core get now
+            if now.value - start.value ≥ 4
+                break
+    return Response { body = "for $path" }
+
+emit Config { port = PORT, response_timeout_seconds = 2.5 } to srv
+emit Listen {} to srv
+"#;
+    serving("late", program, |port, _pid| {
+        assert_eq!(status_of(&request(port, "GET", "/slow", "")), 504);
+        for path in ["/one", "/two"] {
+            let r = request(port, "GET", path, "");
+            assert_eq!(status_of(&r), 200);
+            assert_eq!(body_of(&r), format!("for {path}"));
+        }
+    });
+}
+
+#[test]
 fn request_headers_reach_the_handler_by_lowercased_name() {
     // A gateway pattern: read a bearer token off the request and answer
     // differently for it. Header names are lowercased; a repeat is joined.

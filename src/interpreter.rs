@@ -625,7 +625,7 @@ impl Environment {
     pub fn link_inbound(
         &self,
         name: &str,
-        drain: Rc<dyn Fn() -> Vec<Value>>,
+        drain: InboundDrain,
         reply: InboundReply,
         serving: Rc<dyn Fn() -> bool>,
     ) -> usize {
@@ -651,7 +651,7 @@ impl Environment {
             *slot = InboundSource {
                 name: Rc::from(""),
                 drain: Rc::new(Vec::new),
-                reply: Rc::new(|_, _| {}),
+                reply: Rc::new(|_, _, _| {}),
                 serving: Rc::new(|| false),
             };
         }
@@ -823,15 +823,15 @@ fn drain_inbound(env: &Environment) -> Result<usize, String> {
         // Kept per source rather than pooled: the answer has to go back to
         // the module that asked, and once the particles are in one list
         // there is nothing left to say which module that was.
-        let mut queued: Vec<(usize, Value)> = Vec::new();
+        let mut queued: Vec<(usize, u64, Value)> = Vec::new();
         for (i, source) in sources.iter().enumerate() {
-            queued.extend((source.drain)().into_iter().map(|v| (i, v)));
+            queued.extend((source.drain)().into_iter().map(|(to, v)| (i, to, v)));
         }
         if queued.is_empty() {
             return Ok(handled);
         }
         handled += queued.len();
-        for (source, particle) in queued {
+        for (source, to, particle) in queued {
             // A pushed class the program has no handler for is *dropped*,
             // not an error — decided 2026-08-28, when `net` gained
             // `Log`/`Exception`. A module speaks first on its own
@@ -864,7 +864,7 @@ fn drain_inbound(env: &Environment) -> Result<usize, String> {
             } else {
                 Value::Null
             };
-            (sources[source].reply)(&particle, &answer);
+            (sources[source].reply)(to, &particle, &answer);
         }
     }
 }
@@ -1019,7 +1019,7 @@ struct InboundSource {
     /// The alias it was linked under — where a trace says a pushed particle
     /// came from.
     name: Rc<str>,
-    drain: Rc<dyn Fn() -> Vec<Value>>,
+    drain: InboundDrain,
     reply: InboundReply,
     /// `code_module_serving` behind a closure, so this stays free of any
     /// `native-modules`-only type — the same reason `drain` and `reply` are
@@ -1028,8 +1028,12 @@ struct InboundSource {
 }
 
 /// Hands one module the answer to a particle it pushed — the pushed particle
-/// and the handler's return value, which is null when nothing handled it.
-pub type InboundReply = Rc<dyn Fn(&Value, &Value)>;
+/// and the handler's return value, which is null when nothing handled it,
+/// after the number the module pushed it under (0 for none).
+pub type InboundReply = Rc<dyn Fn(u64, &Value, &Value)>;
+
+/// Takes what one module has pushed so far, each with that number.
+pub type InboundDrain = Rc<dyn Fn() -> Vec<(u64, Value)>>;
 
 /// Collects every `Stmt::HandlerDef` into `env.handlers` before a single
 /// statement runs. Hoisting is what lets a handler emit to one defined later
@@ -1371,7 +1375,7 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
                     env.link_inbound(
                         alias,
                         Rc::new(move || inbound.take()),
-                        Rc::new(move |particle, answer| module.reply(particle, answer)),
+                        Rc::new(move |to, particle, answer| module.reply(to, particle, answer)),
                         Rc::new(move || asking.serving()),
                     );
                     Ok(Flow::Normal)
@@ -1457,7 +1461,7 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
                     env.link_inbound(
                         alias,
                         Rc::new(move || queue.take()),
-                        Rc::new(move |particle, answer| replying.reply(particle, answer)),
+                        Rc::new(move |to, particle, answer| replying.reply(to, particle, answer)),
                         Rc::new(move || serving.serving()),
                     )
                 });

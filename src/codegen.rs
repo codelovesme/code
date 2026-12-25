@@ -261,6 +261,9 @@ struct StaticModuleFns<'a> {
     /// `<prefix>_code_module_inbound_reply`, when the archive exports it —
     /// hearing what the program answered to what it pushed.
     inbound_reply: Option<FunctionValue<'a>>,
+    /// `<prefix>_code_module_set_inbound_to` and `_inbound_reply_to`, when
+    /// the archive pushes with numbers of its own (`code_abi.h` item 15).
+    numbered: Option<(FunctionValue<'a>, FunctionValue<'a>)>,
     /// `<prefix>_code_module_instance_new` and `_instance_dispatch`, when
     /// the archive offers an instance per alias (`code_abi.h` item 13).
     instances: Option<(FunctionValue<'a>, FunctionValue<'a>)>,
@@ -694,6 +697,16 @@ pub(crate) fn compile_to_object_traced(
         void_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
         None,
     );
+    let fn_emit_inbound_to = module.add_function(
+        "code_emit_inbound_to",
+        void_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into(), i64_ty.into()], false),
+        None,
+    );
+    let fn_inbound_answering = module.add_function(
+        "code_inbound_answering",
+        i64_ty.fn_type(&[i8_ptr_ty.into()], false),
+        None,
+    );
     let fn_static_module_check = module.add_function(
         "code_static_module_check",
         void_ty.fn_type(&[i32_ty.into(), i8_ptr_ty.into()], false),
@@ -930,6 +943,7 @@ pub(crate) fn compile_to_object_traced(
                     has_vars,
                     has_inbound,
                     has_reply,
+                    has_reply_to,
                     has_instances,
                     has_instance_inbound,
                     has_serving,
@@ -977,6 +991,21 @@ pub(crate) fn compile_to_object_traced(
                     None,
                 )
             });
+            let numbered = has_reply_to.then(|| {
+                (
+                    module.add_function(
+                        &format!("{prefix}_code_module_set_inbound_to"),
+                        void_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
+                        None,
+                    ),
+                    module.add_function(
+                        &format!("{prefix}_code_module_inbound_reply_to"),
+                        void_ty
+                            .fn_type(&[i64_ty.into(), i8_ptr_ty.into(), i8_ptr_ty.into()], false),
+                        None,
+                    ),
+                )
+            });
             // `code_abi.h` item 13: an instance per alias, so two aliases of
             // one archive keep their own settings (ticket 141).
             let instances = has_instances.then(|| {
@@ -1022,6 +1051,7 @@ pub(crate) fn compile_to_object_traced(
                 vars,
                 set_inbound,
                 inbound_reply,
+                numbered,
                 instances,
                 instance_set_inbound,
                 serving,
@@ -1196,6 +1226,8 @@ pub(crate) fn compile_to_object_traced(
         fn_native_serving,
         fn_host_park,
         fn_native_reply,
+        fn_emit_inbound_to,
+        fn_inbound_answering,
         fn_str_text,
         fn_abort_failure,
         fn_take_failure,
@@ -1809,6 +1841,10 @@ struct Gen<'a, 'm> {
     /// `runtime.c`'s `code_native_reply` — hands a `.so` the answer to a
     /// particle it pushed. A `.a`'s reply is called directly instead.
     fn_native_reply: FunctionValue<'a>,
+    /// `code_emit_inbound_to`, handed to an archive by address, and
+    /// `code_inbound_answering`: `code_abi.h` item 15.
+    fn_emit_inbound_to: FunctionValue<'a>,
+    fn_inbound_answering: FunctionValue<'a>,
     /// The generated `_code_drain_inbound`, called after every top-level
     /// statement. Declared up front (the calls are emitted as statements are
     /// generated) and defined last, once every module global exists.
@@ -2052,6 +2088,16 @@ struct HandlerFrame<'a> {
 /// `code_native_dispatch`; a `.a` (`NativeFormat::Static`) is linked
 /// straight into this binary, so its `<prefix>_code_module_dispatch` is
 /// called directly, the same shape as `EmitTarget::Core`.
+/// How a `.a` hears the answer to what it pushed.
+#[derive(Clone, Copy)]
+enum StaticReply<'a> {
+    /// `<prefix>_code_module_inbound_reply`: the particle and the answer.
+    Plain(FunctionValue<'a>),
+    /// `<prefix>_code_module_inbound_reply_to`: the number it was pushed
+    /// under as well (`code_abi.h` item 15).
+    Numbered(FunctionValue<'a>),
+}
+
 enum NativeLink<'a> {
     /// The *global* holding `code_native_open`'s handle, not the handle
     /// itself — see where it is stored for why.
@@ -2068,7 +2114,7 @@ enum NativeLink<'a> {
         /// one. A `.so`'s equivalent is a pointer the runtime dlsym'd and
         /// calls through `code_native_reply`; an archive is linked straight
         /// in, so the call is direct — the same split as `dispatch`.
-        reply: Option<FunctionValue<'a>>,
+        reply: Option<StaticReply<'a>>,
         /// This alias's own instance — the global holding what
         /// `<prefix>_code_module_instance_new` made when it was linked — and
         /// the dispatch that takes it, when the archive offers instances
@@ -3122,7 +3168,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         // The handle to poll, and how this module hears the answer. Kept
         // together because the answer has to go back to the module that
         // asked, and a pooled list of particles no longer says which that was.
-        let handles: Vec<(String, PointerValue<'a>, Option<FunctionValue<'a>>)> = self
+        let handles: Vec<(String, PointerValue<'a>, Option<StaticReply<'a>>)> = self
             .native_links
             .iter()
             .filter_map(|(alias, link)| match link {
@@ -3282,7 +3328,19 @@ impl<'a, 'm> Gen<'a, 'm> {
                 self.flow_call("code_flow_finish", &[id.into(), result.into()], false)?;
             }
             match static_reply {
-                Some(reply) => {
+                Some(StaticReply::Numbered(reply)) => {
+                    let to = self
+                        .builder
+                        .build_call(self.fn_inbound_answering, &[handle.into()], "to")
+                        .map_err(|e| e.to_string())?
+                        .try_as_basic_value()
+                        .left()
+                        .expect("code_inbound_answering returns i64");
+                    self.builder
+                        .build_call(reply, &[to.into(), particle.into(), result.into()], "")
+                        .map_err(|e| e.to_string())?;
+                }
+                Some(StaticReply::Plain(reply)) => {
                     self.builder
                         .build_call(reply, &[particle.into(), result.into()], "")
                         .map_err(|e| e.to_string())?;
@@ -4616,6 +4674,12 @@ impl<'a, 'm> Gen<'a, 'm> {
                                     .map_err(|e| e.to_string())?;
                             }
                         }
+                        if let Some((set_inbound_to, _)) = fns.numbered {
+                            let emit = self.fn_emit_inbound_to.as_global_value().as_pointer_value();
+                            self.builder
+                                .build_call(set_inbound_to, &[handle.into(), emit.into()], "")
+                                .map_err(|e| e.to_string())?;
+                        }
                         Some(slot)
                     }
                 };
@@ -4626,7 +4690,10 @@ impl<'a, 'm> Gen<'a, 'm> {
                         instance: permanent,
                         dispatch: fns.dispatch,
                         inbound,
-                        reply: fns.inbound_reply,
+                        reply: match fns.numbered {
+                            Some((_, reply)) => Some(StaticReply::Numbered(reply)),
+                            None => fns.inbound_reply.map(StaticReply::Plain),
+                        },
                         own,
                         serving: fns.serving,
                     },
