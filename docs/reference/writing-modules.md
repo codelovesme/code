@@ -41,7 +41,7 @@ so a module can ask a question rather than only announce something:
 ```code waits
 link "http_server.so" as srv
 
-Request { method, path } =>
+Request { method, path, … } =>
     return Response { status = 200, body = "hi from $path" }
 
 emit Config { port = 8080 } to srv get _

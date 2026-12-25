@@ -341,6 +341,8 @@ struct EnteredFile {
 #[derive(Debug)]
 struct HandlerBody {
     fields: Vec<Field>,
+    /// A particle may carry more than `fields` names.
+    open: bool,
     /// The labels looked at on the way in, by their field's position.
     asked: Rc<Vec<(usize, crate::ast::Label)>>,
     body: Block,
@@ -1052,6 +1054,7 @@ fn register_handlers(
             Stmt::HandlerDef {
                 class_name,
                 fields,
+                open,
                 asked,
                 body,
             } => {
@@ -1062,6 +1065,7 @@ fn register_handlers(
                 }
                 let handler = Rc::new(HandlerBody {
                     fields: fields.clone(),
+                    open: *open,
                     asked: Rc::clone(asked),
                     body: body.clone(),
                     defining_depth: depth,
@@ -2162,7 +2166,9 @@ fn resolve_handler(
 }
 
 /// The first labelled field of `handler` that `particle` lacks or gives
-/// something else, said as `runtime.c`'s `code_handler_takes` says it.
+/// something else, or the first one it carries that a closed `handler` does
+/// not name, said as `runtime.c`'s `code_handler_takes` and
+/// `code_handler_names` say it.
 fn not_taken(
     particle: &Value,
     handler: &HandlerBody,
@@ -2172,7 +2178,7 @@ fn not_taken(
     let Value::Object(given) = particle else {
         return None;
     };
-    handler.asked.iter().find_map(|(at, label)| {
+    let lacking = handler.asked.iter().find_map(|(at, label)| {
         let field = &handler.fields[*at].field;
         let value = match given.iter().find(|(key, _)| key == field) {
             Some((_, value)) => value,
@@ -2190,6 +2196,12 @@ fn not_taken(
                 type_name(value)
             ),
         })
+    });
+    lacking.or_else(|| {
+        let more =
+            |key: &str| key != "_class" && !handler.fields.iter().any(|field| field.field == key);
+        let (key, _) = given.iter().find(|(key, _)| !handler.open && more(key))?;
+        Some(crate::entry::takes_no(class, key))
     })
 }
 

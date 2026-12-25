@@ -7588,6 +7588,40 @@ int code_handler_takes(CodeValue *out, const CodeValue *v, const CodeTypeNode *t
     return 0;
 }
 
+/* A handler's list without `…` names every field there may be: whether `v`
+ * has none but those of `t`. When it has, `out` is the handler's answer. The
+ * words are `entry.rs`'s `takes_no`. */
+int code_handler_names(CodeValue *out, const CodeValue *v, const CodeTypeNode *t,
+                       const char *handler) {
+    static char *message = NULL;
+    static size_t cap = 0;
+    int next = 0;
+    if (v->tag != CODE_OBJECT) {
+        return 1;
+    }
+    for (long long i = 0; i < LEN(v); i++) {
+        const char *key = KEYS(v)[i];
+        /* Most often in the list's own order. */
+        if (next < t->count && strcmp(t->names[next], key) == 0) {
+            next++;
+            continue;
+        }
+        int named = strcmp(key, "_class") == 0;
+        for (int f = 0; f < t->count && !named; f++) {
+            named = strcmp(t->names[f], key) == 0;
+            next = named ? f + 1 : next;
+        }
+        if (!named) {
+            size_t need = strlen(handler) + strlen(key) + 64;
+            message = grow(message, &cap, need, 1);
+            snprintf(message, need, "handler '%s' takes no field '%s'", handler, key);
+            code_refuse_handler(out, message, handler);
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /* Used by `and`/`or`/`if` codegen to check an operand is actually a bool
  * before branching on it. `requirement` is the whole clause, not just the
  * operator name — `if` is not an operator and wants "if requires a boolean",

@@ -18,17 +18,20 @@ be the one name in the language that appears from nowhere. Listing the fields
 mirrors the literal that constructs the particle and gives every name a
 declaration site.
 
-**The field list is the type of what the handler takes**, and that type is
-open. `Point { x ∈ Number, y ∈ Number } =>` takes a
-`{ _class ∈ "Point", x ∈ Number, y ∈ Number, … }`:
+**The field list is the type of what the handler takes**, and like any other
+[type](types.md#data-types) it is closed unless it ends with `…`.
+`Point { x ∈ Number, y ∈ Number } =>` takes a
+`{ _class ∈ "Point", x ∈ Number, y ∈ Number }`:
 
 - A field with a label has to be there and in its type. One that may be left
   out says so, `y ∈ Number ∪ Null`; null counts as left out.
 - A field without a label says nothing: it may hold anything, and is null when
   the particle has none.
-- A particle may carry more than the list names. Nothing is said about it, and
-  the body does not see it: the same particle may be sent to several handlers
-  that each read a part of it.
+- A field the list does not name is refused, which is what catches a misspelt
+  one. **`…` at the end lets it in**: `Point { x ∈ Number, … } =>` takes any
+  Point with an `x`, and the body does not see the rest. It is for a particle
+  that several handlers each read a part of, and for one that comes from
+  outside and may have more in it tomorrow: a request, a key, a `Trace`.
 
 Where the emit is written out in the source, this is checked before the run. A
 particle that comes from data, a module or a host is asked where it comes in:
@@ -43,6 +46,10 @@ sent ∈ Any = Point { x = 1 }
 emit sent to this get r
 assert r is Exception
 assert r.message = "handler 'Point' takes 'y' ∈ Number, and the particle has none"
+
+more ∈ Any = Point { x = 1, y = 2, z = 3 }
+emit more to this get r2
+assert r2.message = "handler 'Point' takes no field 'z'"
 ```
 
 **`as` renames a field for the body.** The field's own name is the sender's:
@@ -128,6 +135,8 @@ Trace { root, started, ms, ok, steps, dropped } =>
         emit Print { value = "slow: $root.class took $ms ms" } to console
 ```
 
+- One that reads only some of these ends its fields with `…`:
+  `Trace { root, ms, … } =>`.
 - `root` is `{ from, class, particle, program }`. `from` is `this` for a
   top-level statement, or the alias of the module that pushed the particle.
   `particle` is the root's particle, whole, so redact it before sending it

@@ -10,7 +10,7 @@ link "pty.so" as pty
 
 emit Open { cols = 80, rows = 12, cwd = "/home/me/project" } to pty get t
 
-TerminalOutput { id } =>
+TerminalOutput { id, … } =>
     emit Screen { id = id } to pty get s
     | s.lines: one list of { text, fg?, bg?, bold? } per row
 

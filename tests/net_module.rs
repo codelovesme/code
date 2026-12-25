@@ -139,7 +139,7 @@ Authenticated {{ user, particle }} =>
     emit particle to this get inner
     return Answered {{ user = user, inner = inner }}
 
-Impulse {{ token, app, particle }} =>
+Impulse {{ token, app, particle, … }} =>
     if token = ""
         return Denied {{ reason = "no token" }}
     emit Authenticated {{ user = "u-" + token, particle = particle }} to this get r
@@ -554,7 +554,7 @@ fn a_linked_module_asks_its_base_back_while_the_base_is_serving() {
         &held,
         r#"link "membrane.so" as server
 
-Impulse { token, particle } =>
+Impulse { token, particle, … } =>
     emit Log { source = "held", level = "Info", message = "served " + particle._class } to server get logged
     return Served { logged = logged }
 
@@ -591,7 +591,7 @@ Module {{ app, name, particle }} =>
         return Logged {{ ok = true }}
     return Denied {{ }}
 
-Impulse {{ token, app, particle }} =>
+Impulse {{ token, app, particle, … }} =>
     if app = "lines", return Lines {{ items = lines }}
     target = held
     emit Impulse {{ token = token, particle = particle }} to target get answer

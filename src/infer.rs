@@ -298,6 +298,7 @@ fn check_file_into(
             class_name,
             fields,
             body,
+            ..
         } = statement
         {
             infer.handler(class_name, fields, body);
@@ -420,6 +421,7 @@ fn answered_classes(statements: &[Stmt]) -> BTreeMap<&str, Option<BTreeSet<Strin
             class_name,
             fields,
             body,
+            ..
         } = statement
         {
             let of = sources.entry(class_name).or_default();

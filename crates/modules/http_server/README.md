@@ -6,7 +6,7 @@ a question; this lets the world ask one of your program.
 ```code
 link "http_server.so" as srv
 
-Request { method, path } =>
+Request { method, path, … } =>
     return Response { status = 200, body = "hi from $path" }
 
 emit Config { port = 8080 } to srv get _
@@ -53,7 +53,7 @@ wakes on a real request, not on a poll interval.
 program open any more, and `main` finishes on its own:
 
 ```code
-Request { method, path } =>
+Request { method, path, … } =>
     if path = "/shutdown"
         emit Stop {} to srv get s
         return Response { status = 200, body = "bye" }
@@ -97,7 +97,7 @@ There is no `Respond` particle and no request id. A `Request` is answered the
 way every particle in this language is answered — by returning one:
 
 ```code
-Request { method, path } =>
+Request { method, path, … } =>
     if path = "/health"
         return Response { status = 200, body = "ok" }
     return Response { status = 404, body = "no" }

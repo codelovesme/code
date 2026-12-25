@@ -81,7 +81,7 @@ assert unknown = null
 | Two linked-in aliases of a module that answers later from its own
 | thread, each instance with its own queue (ticket 178).
 arrived = []
-HttpResponse { ok, _request_id as id } =>
+HttpResponse { ok, _request_id as id, … } =>
     arrived += [id]
     return Seen {}
 emit Get { url = "http://127.0.0.1:1/", later = true } to web get one_sent
@@ -103,7 +103,7 @@ assert landed.value = 2
 emit Run { command = "/bin/sh", args = ["-c", "exit 0"] } to shell get ran
 assert ran.success
 
-Refresh { what } =>
+Refresh { what, … } =>
     emit Print { value = "fired $what" } to term
 emit Delay { ms = 20, then = { _class = "Refresh", what = "prices" } } to clock get d
 emit Print { value = "waiting" } to term

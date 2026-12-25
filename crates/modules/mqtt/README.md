@@ -6,7 +6,7 @@ link "mqtt.so" as bus
 emit Config { url = "mqtt://192.168.1.172:1883", username = "home", password = "…" } to bus
 emit Subscribe { topic = "zigbee2mqtt/#", then = "Spoke" } to bus
 
-Spoke { topic, payload, retained } =>
+Spoke { topic, payload, retained, … } =>
     | payload is text: `{"temperature":22.5,"humidity":48}` — Parse it.
     ...
 

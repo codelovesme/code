@@ -7,7 +7,7 @@ emit Watch { then = "Went" } to router get w
 emit Route {} to router get here
 emit Draw { path = here.value } to this get _
 
-Went { path } =>
+Went { path, … } =>
     | every change of path arrives here: a link, Back, Forward, a typed address
     return Noted {}
 ```

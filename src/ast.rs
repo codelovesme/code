@@ -377,6 +377,9 @@ pub enum Stmt {
     HandlerDef {
         class_name: String,
         fields: Vec<Field>,
+        /// `…` ends the list: a particle may carry more than it names. Without
+        /// it one that does is refused, as by an object label.
+        open: bool,
         body: Body,
     },
     /// `return <particle>` — ends a handler body early with that result.

@@ -865,6 +865,11 @@ pub(crate) fn compile_to_object_traced(
         i32_ty.fn_type(&[i8_ptr_ty.into(); 5], false),
         None,
     );
+    let fn_handler_names = module.add_function(
+        "code_handler_names",
+        i32_ty.fn_type(&[i8_ptr_ty.into(); 4], false),
+        None,
+    );
     let fn_bool_value = module.add_function(
         "code_bool_value",
         i32_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
@@ -1123,6 +1128,7 @@ pub(crate) fn compile_to_object_traced(
         fn_class_hash,
         fn_is_type,
         fn_handler_takes,
+        fn_handler_names,
         entries: crate::entry::Entries::of(program),
         types: Default::default(),
         type_nodes: HashMap::new(),
@@ -1197,6 +1203,7 @@ pub(crate) fn compile_to_object_traced(
         location_slot,
         handler_fns: HashMap::new(),
         direct_fns: HashMap::new(),
+        open_handlers: HashSet::new(),
         answer_shapes: HashMap::new(),
         split_answers: HashMap::new(),
         current_handler: None,
@@ -1475,6 +1482,16 @@ fn ir_sizes(module: &Module) -> Vec<(String, usize)> {
     sizes
 }
 
+/// What is known, where a handler is called, of fields it does not name.
+enum More<'a, 'n> {
+    /// There are none, or its list is open.
+    None,
+    /// This one is there.
+    Known(&'n str),
+    /// To be looked for in this particle, by the fields it does name.
+    Look(PointerValue<'a>, &'n [Field]),
+}
+
 /// Codegen state for one module. Only ever used within `compile_to_object`,
 /// so a single implicit lifetime tying everything to `context`/`module`/
 /// `builder`'s scope is enough — no separate `'ctx` parameter needed.
@@ -1563,6 +1580,7 @@ struct Gen<'a, 'm> {
     fn_is_type: FunctionValue<'a>,
     /// Whether a value given for a handler's labelled field is in its label.
     fn_handler_takes: FunctionValue<'a>,
+    fn_handler_names: FunctionValue<'a>,
     /// What each handler's labels ask, and what emits are sure to give.
     entries: crate::entry::Entries,
     /// The program's `type`s.
@@ -1779,6 +1797,8 @@ struct Gen<'a, 'm> {
     /// and calls it. An `emit Class { … } to this` the compiler can see
     /// through calls it with the field values, no particle built.
     direct_fns: HashMap<String, (FunctionValue<'a>, Vec<String>)>,
+    /// The handlers whose list ends with `…`.
+    open_handlers: HashSet<String>,
     /// A handler whose every `return` writes one class with the same keys
     /// in the same order: that class and those keys. Its direct entry
     /// writes the answer's fields into slots its caller hands it and
@@ -2173,8 +2193,12 @@ impl<'a, 'm> Gen<'a, 'm> {
                 Stmt::HandlerDef {
                     class_name,
                     fields,
+                    open,
                     body,
                 } => {
+                    if *open {
+                        self.open_handlers.insert(class_name.clone());
+                    }
                     if self.handler_fns.contains_key(class_name) {
                         return Err(format!(
                             "duplicate handler for '{class_name}': only one handler per class"
@@ -2660,7 +2684,12 @@ impl<'a, 'm> Gen<'a, 'm> {
                     Ok((slot, label, fields[at].field.clone()))
                 })
                 .collect::<Result<_, String>>()?;
-            let answered = self.call_taken(class_name, function, &args, wrapper_out, &given)?;
+            let more = match self.open_handlers.contains(class_name) {
+                true => More::None,
+                false => More::Look(particle, fields),
+            };
+            let answered =
+                self.call_taken(class_name, function, &args, wrapper_out, &given, more)?;
             // Whatever the handler did not take (it returned before taking
             // its fields, when it found itself too deep).
             for at in 0..fields.len() as u64 {
@@ -2691,6 +2720,7 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// for a labelled field, the label, the field — is found to be in its
     /// label. When one is not, `out` holds the Exception that says so, the
     /// handler does not run, and the answer is the 0 of "whole, in `out`".
+    /// The same goes for a field it does not name (`more`), looked for last.
     fn call_taken(
         &mut self,
         class: &str,
@@ -2698,6 +2728,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         args: &[inkwell::values::BasicMetadataValueEnum<'a>],
         out: PointerValue<'a>,
         given: &[(PointerValue<'a>, Label, String)],
+        more: More<'a, '_>,
     ) -> Result<IntValue<'a>, String> {
         let here = self.builder.get_insert_block().expect("in a block");
         let within = here.get_parent().expect("a block is in a function");
@@ -2759,14 +2790,54 @@ impl<'a, 'm> Gen<'a, 'm> {
             refused.push(look);
             self.builder.position_at_end(taken);
         }
-        let answered = self
-            .builder
-            .build_call(function, args, "")
-            .map_err(|e| e.to_string())?
-            .try_as_basic_value()
-            .left()
-            .expect("a direct entry answers i32")
-            .into_int_value();
+        if let More::Look(particle, fields) = &more {
+            let any = || Label::Named("Any".to_string());
+            let names = fields.iter().map(|field| (field.field.clone(), any()));
+            let node = self.type_node(&Label::Fields(names.collect()));
+            let handler = self.global_str(class, "handlername")?;
+            let names = self
+                .builder
+                .build_call(
+                    self.fn_handler_names,
+                    &[out.into(), (*particle).into(), node.into(), handler.into()],
+                    "names",
+                )
+                .map_err(|e| e.to_string())?
+                .try_as_basic_value()
+                .left()
+                .expect("code_handler_names returns i32")
+                .into_int_value();
+            let names = self
+                .builder
+                .build_int_compare(IntPredicate::NE, names, self.i32_ty.const_zero(), "names")
+                .map_err(|e| e.to_string())?;
+            let taken = self.context.append_basic_block(within, "taken");
+            refused.push(self.builder.get_insert_block().expect("in a block"));
+            self.builder
+                .build_conditional_branch(names, taken, done)
+                .map_err(|e| e.to_string())?;
+            self.builder.position_at_end(taken);
+        }
+        let answered = if let More::Known(field) = more {
+            let message = self.global_str(&crate::entry::takes_no(class, field), "takesno")?;
+            let handler = self.global_str(class, "handlername")?;
+            self.builder
+                .build_call(
+                    self.fn_refuse_handler,
+                    &[out.into(), message.into(), handler.into()],
+                    "",
+                )
+                .map_err(|e| e.to_string())?;
+            self.i32_ty.const_zero()
+        } else {
+            self.builder
+                .build_call(function, args, "")
+                .map_err(|e| e.to_string())?
+                .try_as_basic_value()
+                .left()
+                .expect("a direct entry answers i32")
+                .into_int_value()
+        };
         let from = self.builder.get_insert_block().expect("in a block");
         self.builder
             .build_unconditional_branch(done)
@@ -3962,6 +4033,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                 class_name,
                 fields,
                 body,
+                ..
             } => self.gen_handler(class_name, fields, body),
             Stmt::Return { value, .. } => self.gen_return(value),
             Stmt::Link { path, .. } => Err(format!(
@@ -4875,7 +4947,14 @@ impl<'a, 'm> Gen<'a, 'm> {
                 Ok((slot, label, params[at].clone()))
             })
             .collect::<Result<_, String>>()?;
-        let answered = self.call_taken(class, function, &args, temp, &given)?;
+        // `code check` refuses it; this is for a run without the check.
+        let more = fields
+            .iter()
+            .filter_map(|(key, _)| key.as_literal())
+            .find(|key| *key != "_class" && !params.iter().any(|param| param == key))
+            .filter(|_| !self.open_handlers.contains(class))
+            .map_or(More::None, More::Known);
+        let answered = self.call_taken(class, function, &args, temp, &given, more)?;
         if let Some(buf) = args_buf {
             self.settle_temp(buf, params.len() as u64)?;
         }

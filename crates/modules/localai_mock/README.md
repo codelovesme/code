@@ -39,7 +39,7 @@ program's inbound ring a moment later — the shape `localai` answers with
 without a model:
 
 ```code
-ChatResult { content, _request_id as id } =>
+ChatResult { content, _request_id as id, … } =>
     …
 emit ChatJson { user = "…", later = true } to ai get sent
 assert sent is Sent

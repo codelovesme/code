@@ -98,7 +98,8 @@ nothing: a name that starts as null takes its type from the first real value.
 | `h = { _class = "Circle" }` then `h._class = "Other"` | accepted: written by hand, the field is a String | 1 |
 | `xs = [1, 2]` then `xs += "three"` | refused | 2, 3 |
 | `Point { x ∈ Number, y ∈ Number } =>` given `Point { x = 1 }` | refused: `y` is labelled and missing | 2, 3 |
-| the same handler given `Point { x = 1, y = 2, z = 3 }` | accepted: a handler's type is open | 2 |
+| the same handler given `Point { x = 1, y = 2, z = 3 }` | refused: `z` is not in its fields | 2, 3 |
+| `Point { x ∈ Number, y ∈ Number, … } =>` given the same | accepted: `…` opens it | 4 |
 | `Point { x, y ∈ Number ∪ Null } =>` given `Point {}` | accepted: no label says nothing, and `Null` is admitted | 2, 4 |
 
 What is not a name and can give several types has all of them from the start:
@@ -192,7 +193,8 @@ time. A particle that is not known before the run is asked where it enters the
 
 `code check --write-types` writes labels into a program: one on every handler
 field that has none, from what the program sends it, and `∪ Null` on every
-label some value leaves out. With `CODE_OBSERVE=<file>` set, a run writes down
+label some value leaves out, and ends a handler's fields with `…` where it is
+sent more than they name. With `CODE_OBSERVE=<file>` set, a run writes down
 what arrives, and `--observed <file>` adds that. Labels from before v3, when
 null fitted every one of them, are brought up to date this way.
 

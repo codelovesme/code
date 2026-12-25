@@ -183,6 +183,7 @@ pub(super) enum Stmt {
     HandlerDef {
         class_name: String,
         fields: Vec<Field>,
+        open: bool,
         /// `Entries::asked` of this handler.
         asked: Rc<Vec<(usize, ast::Label)>>,
         body: Block,
@@ -480,6 +481,7 @@ impl Resolver {
                 ast::Stmt::HandlerDef {
                     class_name,
                     fields,
+                    open,
                     body,
                 } => {
                     let globals = self.scopes[0].clone();
@@ -506,6 +508,7 @@ impl Resolver {
                     Stmt::HandlerDef {
                         class_name: class_name.clone(),
                         fields,
+                        open: *open,
                         asked: Rc::new(asked),
                         body,
                     }

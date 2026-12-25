@@ -32,7 +32,8 @@ pub struct Entries {
     /// The positions of the labelled fields an `emit Class { … } to this` is
     /// sure to give, by the address of its particle.
     pub given: HashMap<usize, HashSet<usize>>,
-    /// The particles that are sure to give all of them.
+    /// The particles that are sure to give all of them, and nothing the
+    /// handler does not name.
     certain: HashSet<usize>,
 }
 
@@ -45,13 +46,25 @@ pub fn asks(class: &str, field: &str, label: &Label) -> String {
     format!("handler '{class}' takes '{field}' ∈ {label}")
 }
 
+/// What a handler whose list is closed says of a particle with a field it
+/// does not name.
+pub fn takes_no(class: &str, field: &str) -> String {
+    format!("handler '{class}' takes no field '{field}'")
+}
+
+/// Whether a handler with these fields names `field`. A particle's class is
+/// what it is, and not one of them.
+pub fn names(fields: &[Field], field: &str) -> bool {
+    field == "_class" || fields.iter().any(|one| one.field == field)
+}
+
 impl Entries {
     pub fn of(program: &Program) -> Entries {
         let types = Types::of(program);
         let mut handlers = HashMap::new();
         collect(&program.statements, &mut handlers);
         let mut entries = Entries::default();
-        for (class, fields) in &handlers {
+        for (class, (fields, _)) in &handlers {
             let asked: Vec<(usize, Label)> = fields
                 .iter()
                 .enumerate()
@@ -62,7 +75,8 @@ impl Entries {
                 entries.asked.insert(class.to_string(), asked);
             }
         }
-        if !entries.asked.is_empty() {
+        let asks = |(fields, open): &(&[Field], bool)| !open || !fields.is_empty();
+        if handlers.values().any(asks) {
             file(&program.statements, &handlers, &types, &mut entries);
         }
         entries
@@ -91,15 +105,19 @@ impl Entries {
     }
 }
 
-type Handlers<'a> = HashMap<&'a str, &'a [Field]>;
+/// Each handler's fields, and whether its list is open.
+type Handlers<'a> = HashMap<&'a str, (&'a [Field], bool)>;
 
 fn collect<'a>(statements: &'a [Stmt], handlers: &mut Handlers<'a>) {
     for statement in statements {
         match statement {
             Stmt::HandlerDef {
-                class_name, fields, ..
+                class_name,
+                fields,
+                open,
+                ..
             } => {
-                handlers.entry(class_name).or_insert(fields);
+                handlers.entry(class_name).or_insert((fields, *open));
             }
             Stmt::Import { body, .. } => collect(body, handlers),
             _ => {}
@@ -157,16 +175,19 @@ fn file<'a>(statements: &'a [Stmt], handlers: &Handlers<'a>, types: &Types, entr
         let Some((FieldKey::Literal(key), Expr::Str(class))) = literal.first() else {
             continue;
         };
-        let Some(fields) = handlers.get(class.as_str()).filter(|_| key == "_class") else {
+        let Some((fields, open)) = handlers.get(class.as_str()).filter(|_| key == "_class") else {
             continue;
         };
         let computed = literal.iter().any(|(key, _)| key.as_literal().is_none());
         if computed {
             continue;
         }
-        let Some(asked) = entries.asked.get(class) else {
-            continue;
+        let named = |(key, _): &(FieldKey, Expr)| {
+            let key = key.as_literal();
+            key.is_some_and(|key| names(fields, key))
         };
+        let nothing_more = *open || literal.iter().all(named);
+        let asked = entries.asked.get(class).map_or(&[][..], Vec::as_slice);
         let given: HashSet<usize> = asked
             .iter()
             .filter(|(at, label)| {
@@ -182,7 +203,7 @@ fn file<'a>(statements: &'a [Stmt], handlers: &Handlers<'a>, types: &Types, entr
             .map(|(at, _)| *at)
             .collect();
         let address = particle as *const Expr as usize;
-        if given.len() == asked.len() {
+        if given.len() == asked.len() && nothing_more {
             entries.certain.insert(address);
         }
         entries.given.insert(address, given);
@@ -203,6 +224,7 @@ pub(crate) fn prove<'a>(statements: &'a [Stmt], types: &'a Types, written_only: 
             class_name,
             fields,
             body,
+            ..
         } = statement
         {
             let at = functions.len();
