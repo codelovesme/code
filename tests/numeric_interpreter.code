@@ -50,7 +50,7 @@ assert nullable = null
 point = { x = 1 }
 point.x = null
 assert point.x = null
-NumericNullable { value ∈ Number ∪ Null } =>
+NumericNullable { value } =>
     return NumericAnswer { value = value + 1 }
 emit NumericNullable { value = null } to this get failure
 assert failure is Exception
