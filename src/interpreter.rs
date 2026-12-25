@@ -876,20 +876,53 @@ fn drain_inbound(env: &Environment) -> Result<usize, String> {
 /// then the refusal itself, which names the handler and no place of its own.
 /// Must agree with runtime.c's `code_say_not_taken`.
 fn say_not_taken(particle: &Value, answer: &Value) {
-    let Value::Object(fields) = answer else {
-        return;
-    };
-    let text = |name: &str| {
-        fields.iter().find_map(|(key, value)| match value {
-            Value::Str(text) if key == name => Some(&**text),
-            _ => None,
-        })
-    };
-    let refused = crate::flows::is_exception(answer)
-        && text("at").is_none()
-        && text("handler") == Some(class_of(particle));
-    if let (true, Some(why)) = (refused, text("message")) {
+    if let Some(why) = never_ran(particle, answer) {
         eprintln!("warning: {why}; what was sent is lost");
+    }
+}
+
+/// Why the handler for `particle` never started, or `None` when it did.
+fn never_ran<'a>(particle: &Value, answer: &'a Value) -> Option<&'a str> {
+    let refused = crate::flows::is_exception(answer)
+        && text_in(answer, "at").is_none()
+        && text_in(answer, "handler") == Some(class_of(particle));
+    text_in(answer, "message").filter(|_| refused)
+}
+
+/// The text an answer has under `name`.
+fn text_in<'a>(answer: &'a Value, name: &str) -> Option<&'a str> {
+    let Value::Object(fields) = answer else {
+        return None;
+    };
+    fields.iter().find_map(|(key, value)| match value {
+        Value::Str(text) if key == name => Some(&**text),
+        _ => None,
+    })
+}
+
+/// An answer no name was given to (`emit` without `get`), when it is a failure:
+/// the program goes on, and it is said on stderr. So is a failure in answer to
+/// what a module sent on its own, when the module hears no answers. Must agree
+/// with runtime.c's `code_say_dropped`.
+fn say_dropped(answer: &Value) {
+    if !crate::flows::is_exception(answer) {
+        return;
+    }
+    let place = text_in(answer, "at")
+        // What `core` refuses says itself what it is about.
+        .or(text_in(answer, "source").filter(|source| *source != "core"))
+        .filter(|place| !place.is_empty())
+        .map_or(String::new(), |place| format!("{place}: "));
+    let why = text_in(answer, "message").unwrap_or("a failure without a message");
+    eprintln!("warning: {place}{why}; nobody took the answer");
+}
+
+/// The failure of a handler a module's own particle ran, when the module hears
+/// no answers. A particle that was not taken is said already.
+#[cfg(feature = "native-modules")]
+pub(crate) fn say_unheard(particle: &Value, answer: &Value) {
+    if never_ran(particle, answer).is_none() {
+        say_dropped(answer);
     }
 }
 
@@ -1877,7 +1910,8 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
                         env.set(&entry.name, bound);
                     }
                 }
-                None => {}
+                Some(EmitResult::Unwanted) => {}
+                None => say_dropped(&output),
             }
             Ok(Flow::Normal)
         }

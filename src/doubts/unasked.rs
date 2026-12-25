@@ -155,7 +155,7 @@ impl<'a> Walk<'_, 'a> {
                         let names = fields.iter().map(|field| &field.name);
                         names.for_each(|name| forget(&mut asked, name));
                     }
-                    None => {}
+                    None | Some(EmitResult::Unwanted) => {}
                 }
             }
             Stmt::LinkRuntime { path: value, .. } | Stmt::Unlink(value) => {
