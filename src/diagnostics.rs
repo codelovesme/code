@@ -594,6 +594,9 @@ fn check_statements<'a>(
                     defs,
                 };
                 match target {
+                    EmitTarget::Core => {
+                        check_core_emit(particle, current_handler, &mut context, *span)
+                    }
                     EmitTarget::This => check_emit(
                         particle,
                         &known.handlers,
@@ -1032,6 +1035,48 @@ fn check_module_emit(
             mismatch.lacking = None;
         }
     }
+}
+
+/// What `to core` answers. The list is closed and short, so a class that is
+/// not in it is a slip, or a handler core used to have, and its answer would
+/// be a null nobody asked for.
+pub const CORE_HANDLERS: [&str; 3] = ["Timestamp", "TimezoneOffset", "Linked"];
+
+fn check_core_emit(
+    particle: &Expr,
+    current_handler: Option<&str>,
+    context: &mut CheckContext<'_>,
+    span: Option<Span>,
+) {
+    let Some(class_name) = static_particle_class(particle) else {
+        return;
+    };
+    if CORE_HANDLERS.contains(&class_name) {
+        return;
+    }
+    let suggestion = closest_name(class_name, CORE_HANDLERS.iter().copied());
+    let hint = match (class_name, &suggestion) {
+        (_, Some(name)) => format!(" (try '{name}')"),
+        ("Length", None) => " — `arrays` and `strings` have it".to_string(),
+        ("ParseInt", None) => " — `math` has 'Parse'".to_string(),
+        _ => String::new(),
+    };
+    context.diagnostics.push(Diagnostic {
+        code: "unknown-handler",
+        severity: Severity::Error,
+        message: format!("core has no handler named '{class_name}'{hint}"),
+        handler: current_handler.map(str::to_owned),
+        particle: Some(class_name.to_owned()),
+        target: Some("core".to_string()),
+        field: None,
+        expected: None,
+        actual: None,
+        suggestion,
+        span,
+        origin: context.origin.cloned(),
+        declared_at: None,
+        lacking: None,
+    });
 }
 
 fn check_emit(

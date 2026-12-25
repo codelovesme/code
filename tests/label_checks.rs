@@ -288,7 +288,7 @@ fn a_field_that_may_be_there_is_not_pointed_out() {
         "o = {}\nk = \"b\"\no[k] = 2\nx = o.b\n",
         "o = { a = 1 }\nSet =>\n    o.b = 2\n    return Ok\nx = o.b\n",
         // Given something nobody here wrote out.
-        "o = { a = 1 }\nemit Read to core get r\no = r\nx = o.b\n",
+        "o = { a = 1 }\nemit Timestamp to core get r\no = r\nx = o.b\n",
         "M { o } =>\n    x = o.b\n    return Ok\n",
         "M { o ∈ Any } =>\n    p = { a = 1 }\n    p = o\n    x = p.b\n    return Ok\n",
         "Give { o } =>\n    return o\n\nemit Give { o = Ok } to this get r\nx = r.b\n",
@@ -423,7 +423,7 @@ fn a_change_that_is_read_on_some_path_is_not_pointed_out() {
         "    fish.x = 1\n    if out = [], out += fish.x\n",
         "    if out = []\n        fish.x = 1\n    out += fish\n",
         "    fish.x = 1\n    out += \"at $fish\"\n",
-        "    fish.x = 1\n    emit Draw { fish = fish } to core\n",
+        "    fish.x = 1\n    emit Timestamp { fish = fish } to core\n",
         // Later is also the next time round a loop inside.
         "    loop n over [1, 2]\n        out += fish.x\n        fish.x = n\n",
     ] {
@@ -636,5 +636,32 @@ fn a_field_of_a_type_may_have_no_label() {
         &format!("{point}p ∈ P = {{ x = 1, y = 2, z = 3 }}\n"),
         2,
         "'p.z'",
+    );
+}
+
+#[test]
+fn core_has_three_handlers_and_no_other() {
+    for body in ["Timestamp", "TimezoneOffset", "Linked", "Timestamp {}"] {
+        assert_eq!(said(&format!("emit {body} to core get r\n")), [], "{body}");
+    }
+    for (body, wanted) in [
+        (
+            "Timestmap",
+            "core has no handler named 'Timestmap' (try 'Timestamp')",
+        ),
+        (
+            "Length { value = [1] }",
+            "core has no handler named 'Length' — `arrays` and `strings` have it",
+        ),
+        ("Draw", "core has no handler named 'Draw'"),
+    ] {
+        let found = said(&format!("emit {body} to core get r\n"));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].1.contains(wanted), "{found:?}");
+    }
+    // A class nobody wrote out is not known before the run.
+    assert_eq!(
+        said("P { a } =>\n    emit a to core get r\n    return Ok\n"),
+        []
     );
 }
