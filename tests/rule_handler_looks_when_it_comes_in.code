@@ -30,7 +30,7 @@ loop i, v over given
     assert direct.message = wanted[i]
 assert ran = 0
 
-fine ∈ Any = Point { x = 1, y = 5, more = 1 }
+fine ∈ Any = Point { y = 5, x = 1 }
 emit fine to this get got
 assert got.text = "1 5"
 

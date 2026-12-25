@@ -166,7 +166,7 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
     // at the field in it; the same conflict is not said twice.
     let broken: Vec<(Span, Option<Origin>)> = diagnostics
         .iter()
-        .filter(|d| d.code == "type-mismatch")
+        .filter(|d| matches!(d.code, "type-mismatch" | "missing-field" | "unknown-field"))
         .filter_map(|d| Some((d.span?, d.origin.clone())))
         .collect();
     let said = |d: &Diagnostic| {
@@ -188,11 +188,18 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
         .map(|d| (d.span, d.origin.clone()))
         .collect();
     let doubts = crate::doubts::found(program, contracts, &known.handlers, &defs);
-    diagnostics.extend(
-        doubts
-            .into_iter()
-            .filter(|d| !refused.contains(&(d.span, d.origin.clone()))),
-    );
+    // One of the whole statement repeats the error found in a part of it.
+    let repeats = |d: &Diagnostic| {
+        (d.severity == Severity::Error || d.code == "unasked-null")
+            && d.span.is_some_and(|all| {
+                refused.iter().any(|(at, origin)| {
+                    at.is_some_and(|at| all.start <= at.start && at.end <= all.end)
+                        && *origin == d.origin
+                })
+            })
+    };
+    let new = |d: &Diagnostic| !refused.contains(&(d.span, d.origin.clone())) && !repeats(d);
+    diagnostics.extend(doubts.into_iter().filter(new));
     if !known.unknown.is_empty() {
         let names: Vec<String> = known.unknown.into_iter().collect();
         diagnostics.push(Diagnostic {
@@ -223,6 +230,14 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
 /// check` reports, and `code run` and `code build` ask first.
 pub fn check_program(program: &Program) -> Vec<Diagnostic> {
     #[cfg(feature = "install")]
+    return check_with(program, &contracts_of(program));
+    #[cfg(not(feature = "install"))]
+    check_handlers(program)
+}
+
+/// What came installed with each native module `program` links, by its path.
+pub(crate) fn contracts_of(program: &Program) -> Contracts {
+    #[cfg(feature = "install")]
     {
         let entry = program.origin.as_ref().map_or("", |o| o.file.as_str());
         let mut contracts = Contracts::new();
@@ -237,10 +252,13 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
                 contracts.insert(path, metadata.contract());
             }
         }
-        check_with(program, &contracts)
+        contracts
     }
     #[cfg(not(feature = "install"))]
-    check_handlers(program)
+    {
+        let _ = program;
+        Contracts::new()
+    }
 }
 
 /// Set by `code test` for the fixtures it runs. A fixture links the part of a
@@ -307,7 +325,9 @@ pub fn has_errors(diagnostics: &[Diagnostic]) -> bool {
 /// The program-wide `to this` table: each class's fields, and the origin of
 /// the file that declares them — a field's span is a place in that file, not
 /// in the caller's.
-pub(crate) type Handlers<'a> = HashMap<String, (&'a [Field], Option<&'a Origin>)>;
+/// Each handler's fields, the file they are written in, and whether the list
+/// is open.
+pub(crate) type Handlers<'a> = HashMap<String, (&'a [Field], Option<&'a Origin>, bool)>;
 
 /// What an emit is checked against.
 struct Known<'a> {
@@ -330,11 +350,14 @@ fn collect_handlers<'a>(
     for statement in statements {
         match statement {
             Stmt::HandlerDef {
-                class_name, fields, ..
+                class_name,
+                fields,
+                open,
+                ..
             } => {
                 handlers
                     .entry(class_name.clone())
-                    .or_insert((fields.as_slice(), origin));
+                    .or_insert((fields.as_slice(), origin, *open));
             }
             Stmt::Import {
                 body,
@@ -437,8 +460,30 @@ fn check_statements<'a>(
             Stmt::HandlerDef {
                 class_name,
                 fields,
+                open,
                 body,
             } => {
+                // What `core` sends it is known, and nobody hears of a
+                // `Trace` that is refused.
+                let given = crate::flows::TRACE_FIELDS.iter();
+                let more = given.filter(|name| !crate::entry::names(fields, name));
+                if let Some(more) = more.take(1).find(|_| class_name == "Trace" && !open) {
+                    let names = fields.iter().map(|field| field.field.as_str()).collect();
+                    let at = fields.first().and_then(|field| field.span);
+                    let found = unnamed_by(None, class_name, more, names, at, origin);
+                    diagnostics.push(Diagnostic {
+                        message: format!(
+                            "handler 'Trace' is given '{more}' too — end its fields with `…`, or \
+                             name it"
+                        ),
+                        suggestion: None,
+                        lacking: Some(Lacking {
+                            place: Place::Rest(class_name.clone()),
+                            steps: Vec::new(),
+                        }),
+                        ..found
+                    });
+                }
                 let mut inside = Names {
                     types: names.file_types.clone(),
                     labels: names.file.clone(),
@@ -913,11 +958,18 @@ fn check_module_emit(
         if name == "_class" {
             continue;
         }
-        // A field the contract does not name is not looked at by the module,
-        // and may be there for whoever else is sent the same. A label this
-        // compiler cannot read says nothing: the contract may be a newer
-        // one's.
+        // A label this compiler cannot read says nothing: the contract may be
+        // a newer one's.
         let asked = handler.fields.iter().find(|field| field.wire_name == name);
+        if asked.is_none() && !handler.other_fields {
+            let names = handler.fields.iter().map(|field| field.wire_name.as_str());
+            let at = field_span(context.origin, span, name);
+            let to = Some((alias, module.as_str()));
+            found.push(Diagnostic {
+                handler: current_handler.map(str::to_owned),
+                ..unnamed_by(to, class_name, name, names.collect(), at, context.origin)
+            });
+        }
         let label = asked.and_then(|field| field.type_name.as_deref());
         if let Some(Ok(label)) = label.map(crate::parser::parse_label) {
             labelled.push((label, value, name));
@@ -1014,7 +1066,7 @@ fn check_emit(
     let Some(class_name) = static_particle_class(particle) else {
         return;
     };
-    let Some(&(fields, declared_in)) = handlers.get(class_name) else {
+    let Some(&(fields, declared_in, open)) = handlers.get(class_name) else {
         let suggestion = closest_name(class_name, handlers.keys().map(String::as_str));
         context.diagnostics.push(Diagnostic {
             code: "unknown-handler",
@@ -1053,8 +1105,15 @@ fn check_emit(
             continue;
         }
         let Some(field) = declared.get(field_name) else {
-            // The handler's type is open: a particle may carry more than it
-            // names, for another that is sent the same.
+            if !open {
+                let names = fields.iter().map(|field| field.field.as_str()).collect();
+                let at = field_span(context.origin, span, field_name);
+                let found = unnamed_by(None, class_name, field_name, names, at, context.origin);
+                context.diagnostics.push(Diagnostic {
+                    handler: current_handler.map(str::to_owned),
+                    ..found
+                });
+            }
             continue;
         };
         if let Some(annotation) = &field.annotation {
@@ -1146,6 +1205,17 @@ fn check_missing<'a>(
                 }
             ),
         };
+        // Said here, with the name that was meant.
+        context.diagnostics.retain(|other| {
+            other.code != "unknown-field"
+                || other.particle.as_deref() != Some(class_name)
+                || other
+                    .span
+                    .zip(span)
+                    .is_none_or(|(at, emit)| at.start < emit.start || at.end > emit.end)
+                || other.origin.as_ref().map(|o| &o.file) != context.origin.map(|o| &o.file)
+                || other.field != suggestion
+        });
         context.diagnostics.push(Diagnostic {
             code: "missing-field",
             severity: Severity::Error,
@@ -1263,18 +1333,10 @@ fn check_value_against_annotation(
         (None, false) => format!("'{}' of the annotated binding", &mismatch.path[1..]),
     };
     let expected = mismatch.expected;
-    let shown = in_a_sentence(&expected);
     let actual_name = mismatch.actual;
-    let message = match mismatch.how {
-        How::Unnamed => unnamed_field(&at, &shown),
-        How::Missing => missing_part(&at, &expected),
-        How::Wrong => {
-            let way = way_out(&expected, &actual_name);
-            format!("{at} expects {shown}, but the statically known value is {actual_name}{way}")
-        }
-    };
+    let (code, message) = mismatch.how.told(&at, &expected, &actual_name);
     context.diagnostics.push(Diagnostic {
-        code: "type-mismatch",
+        code,
         severity: Severity::Error,
         message,
         handler: current_handler.map(str::to_owned),
@@ -1294,12 +1356,41 @@ fn check_value_against_annotation(
     });
 }
 
-/// The label to write where a value of both types is meant.
+impl How {
+    /// Whether the label would take it with null in it.
+    pub(crate) fn is_null(self) -> bool {
+        matches!(self, How::Missing | How::Null)
+    }
+
+    /// The code and the words of it, wherever it is found: `at` is given
+    /// `actual` where `expected` is the label.
+    pub(crate) fn told(self, at: &str, expected: &str, actual: &str) -> (&'static str, String) {
+        let shown = in_a_sentence(expected);
+        match self {
+            How::Unnamed => ("unknown-field", unnamed_field(at, &shown)),
+            How::Missing => ("missing-field", missing_part(at, expected)),
+            How::Wrong | How::Null => {
+                let way = way_out(expected, actual);
+                let actual = in_a_sentence(actual);
+                let message = format!(
+                    "{at} expects {shown}, but the statically known value is {actual}{way}"
+                );
+                ("type-mismatch", message)
+            }
+        }
+    }
+}
+
+/// The label to write where a value of both types is meant: the type of what
+/// is given, not that one value.
 fn way_out(expected: &str, actual: &str) -> String {
-    let known = matches!(crate::parser::parse_label(actual), Ok(Label::Value(_)))
-        || ValueKind::parse(actual).is_some();
-    // Any other name is the class of a particle.
-    let actual = if known { actual } else { "Particle" };
+    let actual = match crate::parser::parse_label(actual) {
+        Ok(Label::Value(value)) => value.kind().name(),
+        Ok(Label::Fields(_) | Label::Open(_) | Label::ObjectOf(_)) => ValueKind::Object.name(),
+        Ok(Label::ArrayOf(_)) => ValueKind::Array.name(),
+        // Any other name is the class of a particle.
+        _ => ValueKind::parse(actual).map_or("Particle", |kind| kind.name()),
+    };
     match expected.chars().count() {
         0..=60 => format!(" — if it may be that too, label it `{expected} ∪ {actual}`"),
         _ => format!(" — if it may be that too, add `∪ {actual}` to its label"),
@@ -1317,6 +1408,51 @@ pub(crate) fn missing_part(at: &str, expected: &str) -> String {
             _ => "write `∪ Null` after it".to_string(),
         }
     )
+}
+
+/// `field`, given to a handler that names every field it takes and not this
+/// one. `module` is its alias and its name, where it is a module's handler.
+pub(crate) fn unnamed_by(
+    module: Option<(&str, &str)>,
+    class_name: &str,
+    field: &str,
+    names: Vec<&str>,
+    span: Option<Span>,
+    origin: Option<&Origin>,
+) -> Diagnostic {
+    let suggestion = closest_name(field, names.iter().copied());
+    let taker = crate::entry::taker(module.map(|(_, name)| name), class_name);
+    let taker = crate::entry::takes_no(&taker, field);
+    let hint = match (&suggestion, module) {
+        (Some(near), _) => format!(" (try '{near}')"),
+        (None, None) => {
+            " — add it to the handler's fields, or end them with `…` if there may be more"
+                .to_string()
+        }
+        // A module's fields are not the program's to add to.
+        (None, Some(_)) if names.is_empty() => String::new(),
+        (None, Some(_)) => format!(" (it takes {})", names.join(", ")),
+    };
+    let opens = module.is_none() && suggestion.is_none();
+    Diagnostic {
+        code: "unknown-field",
+        severity: Severity::Error,
+        message: format!("{taker}{hint}"),
+        handler: None,
+        particle: Some(class_name.to_owned()),
+        target: Some(module.map_or("this", |(alias, _)| alias).to_string()),
+        field: Some(field.to_owned()),
+        expected: Some(names.join(", ")),
+        actual: Some(field.to_owned()),
+        suggestion,
+        span,
+        origin: origin.cloned(),
+        declared_at: None,
+        lacking: opens.then(|| Lacking {
+            place: Place::Rest(class_name.to_owned()),
+            steps: Vec::new(),
+        }),
+    }
 }
 
 fn unnamed_field(at: &str, expected: &str) -> String {
@@ -1342,6 +1478,8 @@ pub enum Place {
     Field(String, String),
     /// Beside the value that was checked: an assignment's label.
     Here,
+    /// The end of this handler's fields, where a `…` is wanting.
+    Rest(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -1361,8 +1499,8 @@ struct Mismatch {
     null: Option<(Option<String>, Vec<Step>)>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum How {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum How {
     /// A value that is not in the label.
     Wrong,
     /// A field the label does not name; `expected` is the label it is
@@ -1371,6 +1509,8 @@ enum How {
     /// A field the label names and the value lacks; `expected` is what it
     /// should hold.
     Missing,
+    /// Null, where its label does not admit it.
+    Null,
 }
 
 /// Checks `value` against `label` as far as it is known here: a literal is
@@ -1455,13 +1595,10 @@ fn label_mismatch(
             let Expr::Object(literal) = value else {
                 return None;
             };
-            // A field that is null is one left out, unless its label admits
-            // null. Nothing is missing for certain where a name is computed.
+            // Nothing is missing for certain where a name is computed.
             let written = |name: &str| {
-                let found = literal
-                    .iter()
-                    .find(|(key, _)| key.as_literal() == Some(name));
-                found.is_some_and(|(_, value)| !matches!(value, Expr::Null))
+                let mut names = literal.iter().map(|(key, _)| key.as_literal());
+                names.any(|key| key == Some(name))
             };
             let computed = literal.iter().any(|(key, _)| key.as_literal().is_none());
             let missing = fields
@@ -1637,7 +1774,7 @@ fn expr_contains_dynamic_value(expr: &Expr) -> bool {
         Expr::Binary(left, _, right) => {
             expr_contains_dynamic_value(left) || expr_contains_dynamic_value(right)
         }
-        Expr::Is(value, _) => expr_contains_dynamic_value(value),
+        Expr::Is(value, _) | Expr::Labelled(value, _) => expr_contains_dynamic_value(value),
     }
 }
 
@@ -1673,6 +1810,7 @@ fn static_type(expr: &Expr, types: &HashMap<String, StaticType>) -> Option<Stati
         Expr::Binary(left, op, right) => static_binary_type(left, *op, right, types),
         Expr::Unary(op, value) => static_unary_type(*op, value, types),
         Expr::Is(_, _) => Some(StaticType::Kind(ValueKind::Boolean)),
+        Expr::Labelled(value, _) => static_type(value, types),
     }
 }
 
@@ -1921,13 +2059,11 @@ mod tests {
     }
 
     #[test]
-    fn a_label_field_without_its_own_label_is_refused() {
-        let lexed = lexer::tokenize("Move { fish ∈ { x, y } } =>\n    return Ack {}\n").unwrap();
-        let error = parser::parse(&lexed).unwrap_err();
-        assert!(
-            error.msg.contains("field 'x' in a label needs one too"),
-            "{}",
-            error.msg
+    fn a_label_field_without_its_own_label_may_hold_anything() {
+        let label = parser::parse_label("{ x, y ∈ Number }").unwrap();
+        assert_eq!(
+            label,
+            parser::parse_label("{ x ∈ Any, y ∈ Number }").unwrap()
         );
     }
 
@@ -1954,7 +2090,7 @@ mod tests {
         let source =
             "Grade { score ∈ Number } =>\n    return Ack {}\n\nemit Grade { score = \"bad\", by = 1 } to this\nemit Grade { scoer = 1 } to this\n";
         let diagnostics = check_handlers(&parse(source));
-        assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
+        assert_eq!(diagnostics.len(), 3, "{diagnostics:?}");
         assert_eq!(diagnostics[0].code, "type-mismatch");
         // With no text to look for the field in, all of the emit.
         let place = |emit: &str| {
@@ -1968,12 +2104,13 @@ mod tests {
             diagnostics[0].span,
             place("emit Grade { score = \"bad\", by = 1 } to this")
         );
-        // A field too many is nobody's mistake; one missing may be the other
-        // one's name.
-        assert_eq!(diagnostics[1].code, "missing-field");
-        assert_eq!(diagnostics[1].suggestion.as_deref(), Some("scoer"));
+        assert_eq!(diagnostics[1].code, "unknown-field");
+        assert_eq!(diagnostics[1].field.as_deref(), Some("by"));
+        // One missing and one too many, nearly the same: one slip, said once.
+        assert_eq!(diagnostics[2].code, "missing-field");
+        assert_eq!(diagnostics[2].suggestion.as_deref(), Some("scoer"));
         assert_eq!(
-            diagnostics[1].span,
+            diagnostics[2].span,
             place("emit Grade { scoer = 1 } to this")
         );
     }
@@ -1989,7 +2126,7 @@ mod tests {
         for source in [
             "Grade { score } =>\n    return Ack {}\n\nemit Grade {} to this\n",
             "Grade { score ∈ Number ∪ Null } =>\n    return Ack {}\n\nemit Grade {} to this\n",
-            "Grade { score ∈ Number } =>\n    return Ack {}\n\nemit Grade { score = 1, by = 2 } to this\n",
+            "Grade { score ∈ Number, … } =>\n    return Ack {}\n\nemit Grade { score = 1, by = 2 } to this\n",
         ] {
             let diagnostics = check_handlers(&parse(source));
             assert!(diagnostics.is_empty(), "{diagnostics:?}");
@@ -2058,6 +2195,7 @@ if n = 5
                 ("who = 5".to_string(), who.clone()),
                 ("who = n".to_string(), who.clone()),
                 ("times = { who = \"}\" }".to_string(), times),
+                ("whom = \"é\"".to_string(), None),
                 ("who = [\n            1\n        ]".to_string(), who),
             ]
         );

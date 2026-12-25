@@ -261,6 +261,9 @@ struct StaticModuleFns<'a> {
     /// `<prefix>_code_module_inbound_reply`, when the archive exports it —
     /// hearing what the program answered to what it pushed.
     inbound_reply: Option<FunctionValue<'a>>,
+    /// `<prefix>_code_module_set_inbound_to` and `_inbound_reply_to`, when
+    /// the archive pushes with numbers of its own (`code_abi.h` item 15).
+    numbered: Option<(FunctionValue<'a>, FunctionValue<'a>)>,
     /// `<prefix>_code_module_instance_new` and `_instance_dispatch`, when
     /// the archive offers an instance per alias (`code_abi.h` item 13).
     instances: Option<(FunctionValue<'a>, FunctionValue<'a>)>,
@@ -341,6 +344,7 @@ pub(crate) fn compile_to_object_traced(
     })?;
 
     let ir_started = std::time::Instant::now();
+    let program = &*crate::held::looked_at(program);
     let context = Context::create();
     // Declared before `module` deliberately: locals drop in reverse, so this
     // puts the module's `Drop` *before* the builders'. `Module`'s `Drop`
@@ -693,6 +697,16 @@ pub(crate) fn compile_to_object_traced(
         void_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
         None,
     );
+    let fn_emit_inbound_to = module.add_function(
+        "code_emit_inbound_to",
+        void_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into(), i64_ty.into()], false),
+        None,
+    );
+    let fn_inbound_answering = module.add_function(
+        "code_inbound_answering",
+        i64_ty.fn_type(&[i8_ptr_ty.into()], false),
+        None,
+    );
     let fn_static_module_check = module.add_function(
         "code_static_module_check",
         void_ty.fn_type(&[i32_ty.into(), i8_ptr_ty.into()], false),
@@ -865,6 +879,29 @@ pub(crate) fn compile_to_object_traced(
         i32_ty.fn_type(&[i8_ptr_ty.into(); 5], false),
         None,
     );
+    let fn_module_takes = module.add_function(
+        "code_module_takes",
+        i32_ty.fn_type(
+            &[
+                i8_ptr_ty.into(),
+                i8_ptr_ty.into(),
+                i8_ptr_ty.into(),
+                i32_ty.into(),
+            ],
+            false,
+        ),
+        None,
+    );
+    let fn_held = module.add_function(
+        "code_held",
+        i32_ty.fn_type(&[i8_ptr_ty.into(); 5], false),
+        None,
+    );
+    let fn_handler_names = module.add_function(
+        "code_handler_names",
+        i32_ty.fn_type(&[i8_ptr_ty.into(); 4], false),
+        None,
+    );
     let fn_bool_value = module.add_function(
         "code_bool_value",
         i32_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
@@ -906,6 +943,7 @@ pub(crate) fn compile_to_object_traced(
                     has_vars,
                     has_inbound,
                     has_reply,
+                    has_reply_to,
                     has_instances,
                     has_instance_inbound,
                     has_serving,
@@ -953,6 +991,21 @@ pub(crate) fn compile_to_object_traced(
                     None,
                 )
             });
+            let numbered = has_reply_to.then(|| {
+                (
+                    module.add_function(
+                        &format!("{prefix}_code_module_set_inbound_to"),
+                        void_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
+                        None,
+                    ),
+                    module.add_function(
+                        &format!("{prefix}_code_module_inbound_reply_to"),
+                        void_ty
+                            .fn_type(&[i64_ty.into(), i8_ptr_ty.into(), i8_ptr_ty.into()], false),
+                        None,
+                    ),
+                )
+            });
             // `code_abi.h` item 13: an instance per alias, so two aliases of
             // one archive keep their own settings (ticket 141).
             let instances = has_instances.then(|| {
@@ -998,6 +1051,7 @@ pub(crate) fn compile_to_object_traced(
                 vars,
                 set_inbound,
                 inbound_reply,
+                numbered,
                 instances,
                 instance_set_inbound,
                 serving,
@@ -1123,6 +1177,9 @@ pub(crate) fn compile_to_object_traced(
         fn_class_hash,
         fn_is_type,
         fn_handler_takes,
+        fn_held,
+        fn_module_takes,
+        fn_handler_names,
         entries: crate::entry::Entries::of(program),
         types: Default::default(),
         type_nodes: HashMap::new(),
@@ -1169,6 +1226,8 @@ pub(crate) fn compile_to_object_traced(
         fn_native_serving,
         fn_host_park,
         fn_native_reply,
+        fn_emit_inbound_to,
+        fn_inbound_answering,
         fn_str_text,
         fn_abort_failure,
         fn_take_failure,
@@ -1197,6 +1256,7 @@ pub(crate) fn compile_to_object_traced(
         location_slot,
         handler_fns: HashMap::new(),
         direct_fns: HashMap::new(),
+        open_handlers: HashSet::new(),
         answer_shapes: HashMap::new(),
         split_answers: HashMap::new(),
         current_handler: None,
@@ -1475,6 +1535,16 @@ fn ir_sizes(module: &Module) -> Vec<(String, usize)> {
     sizes
 }
 
+/// What is known, where a handler is called, of fields it does not name.
+enum More<'a, 'n> {
+    /// There are none, or its list is open.
+    None,
+    /// This one is there.
+    Known(&'n str),
+    /// To be looked for in this particle, by the fields it does name.
+    Look(PointerValue<'a>, &'n [Field]),
+}
+
 /// Codegen state for one module. Only ever used within `compile_to_object`,
 /// so a single implicit lifetime tying everything to `context`/`module`/
 /// `builder`'s scope is enough — no separate `'ctx` parameter needed.
@@ -1563,6 +1633,11 @@ struct Gen<'a, 'm> {
     fn_is_type: FunctionValue<'a>,
     /// Whether a value given for a handler's labelled field is in its label.
     fn_handler_takes: FunctionValue<'a>,
+    /// `code_held`: what is given to a place with a label (#215).
+    fn_held: FunctionValue<'a>,
+    /// `code_module_takes`: what a module is sent as it came.
+    fn_module_takes: FunctionValue<'a>,
+    fn_handler_names: FunctionValue<'a>,
     /// What each handler's labels ask, and what emits are sure to give.
     entries: crate::entry::Entries,
     /// The program's `type`s.
@@ -1766,6 +1841,10 @@ struct Gen<'a, 'm> {
     /// `runtime.c`'s `code_native_reply` — hands a `.so` the answer to a
     /// particle it pushed. A `.a`'s reply is called directly instead.
     fn_native_reply: FunctionValue<'a>,
+    /// `code_emit_inbound_to`, handed to an archive by address, and
+    /// `code_inbound_answering`: `code_abi.h` item 15.
+    fn_emit_inbound_to: FunctionValue<'a>,
+    fn_inbound_answering: FunctionValue<'a>,
     /// The generated `_code_drain_inbound`, called after every top-level
     /// statement. Declared up front (the calls are emitted as statements are
     /// generated) and defined last, once every module global exists.
@@ -1779,6 +1858,8 @@ struct Gen<'a, 'm> {
     /// and calls it. An `emit Class { … } to this` the compiler can see
     /// through calls it with the field values, no particle built.
     direct_fns: HashMap<String, (FunctionValue<'a>, Vec<String>)>,
+    /// The handlers whose list ends with `…`.
+    open_handlers: HashSet<String>,
     /// A handler whose every `return` writes one class with the same keys
     /// in the same order: that class and those keys. Its direct entry
     /// writes the answer's fields into slots its caller hands it and
@@ -2007,6 +2088,16 @@ struct HandlerFrame<'a> {
 /// `code_native_dispatch`; a `.a` (`NativeFormat::Static`) is linked
 /// straight into this binary, so its `<prefix>_code_module_dispatch` is
 /// called directly, the same shape as `EmitTarget::Core`.
+/// How a `.a` hears the answer to what it pushed.
+#[derive(Clone, Copy)]
+enum StaticReply<'a> {
+    /// `<prefix>_code_module_inbound_reply`: the particle and the answer.
+    Plain(FunctionValue<'a>),
+    /// `<prefix>_code_module_inbound_reply_to`: the number it was pushed
+    /// under as well (`code_abi.h` item 15).
+    Numbered(FunctionValue<'a>),
+}
+
 enum NativeLink<'a> {
     /// The *global* holding `code_native_open`'s handle, not the handle
     /// itself — see where it is stored for why.
@@ -2023,7 +2114,7 @@ enum NativeLink<'a> {
         /// one. A `.so`'s equivalent is a pointer the runtime dlsym'd and
         /// calls through `code_native_reply`; an archive is linked straight
         /// in, so the call is direct — the same split as `dispatch`.
-        reply: Option<FunctionValue<'a>>,
+        reply: Option<StaticReply<'a>>,
         /// This alias's own instance — the global holding what
         /// `<prefix>_code_module_instance_new` made when it was linked — and
         /// the dispatch that takes it, when the archive offers instances
@@ -2173,8 +2264,12 @@ impl<'a, 'm> Gen<'a, 'm> {
                 Stmt::HandlerDef {
                     class_name,
                     fields,
+                    open,
                     body,
                 } => {
+                    if *open {
+                        self.open_handlers.insert(class_name.clone());
+                    }
                     if self.handler_fns.contains_key(class_name) {
                         return Err(format!(
                             "duplicate handler for '{class_name}': only one handler per class"
@@ -2660,7 +2755,12 @@ impl<'a, 'm> Gen<'a, 'm> {
                     Ok((slot, label, fields[at].field.clone()))
                 })
                 .collect::<Result<_, String>>()?;
-            let answered = self.call_taken(class_name, function, &args, wrapper_out, &given)?;
+            let more = match self.open_handlers.contains(class_name) {
+                true => More::None,
+                false => More::Look(particle, fields),
+            };
+            let answered =
+                self.call_taken(class_name, function, &args, wrapper_out, &given, more)?;
             // Whatever the handler did not take (it returned before taking
             // its fields, when it found itself too deep).
             for at in 0..fields.len() as u64 {
@@ -2691,6 +2791,7 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// for a labelled field, the label, the field — is found to be in its
     /// label. When one is not, `out` holds the Exception that says so, the
     /// handler does not run, and the answer is the 0 of "whole, in `out`".
+    /// The same goes for a field it does not name (`more`), looked for last.
     fn call_taken(
         &mut self,
         class: &str,
@@ -2698,6 +2799,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         args: &[inkwell::values::BasicMetadataValueEnum<'a>],
         out: PointerValue<'a>,
         given: &[(PointerValue<'a>, Label, String)],
+        more: More<'a, '_>,
     ) -> Result<IntValue<'a>, String> {
         let here = self.builder.get_insert_block().expect("in a block");
         let within = here.get_parent().expect("a block is in a function");
@@ -2730,7 +2832,10 @@ impl<'a, 'm> Gen<'a, 'm> {
             self.builder.position_at_end(look);
             let node = self.type_node(label);
             let handler = self.global_str(class, "handlername")?;
-            let asks = self.global_str(&crate::entry::asks(class, field, label), "asks")?;
+            let asks = self.global_str(
+                &crate::entry::asks(&crate::entry::taker(None, class), field, label),
+                "asks",
+            )?;
             let takes = self
                 .builder
                 .build_call(
@@ -2759,14 +2864,57 @@ impl<'a, 'm> Gen<'a, 'm> {
             refused.push(look);
             self.builder.position_at_end(taken);
         }
-        let answered = self
-            .builder
-            .build_call(function, args, "")
-            .map_err(|e| e.to_string())?
-            .try_as_basic_value()
-            .left()
-            .expect("a direct entry answers i32")
-            .into_int_value();
+        if let More::Look(particle, fields) = &more {
+            let any = || Label::Named("Any".to_string());
+            let names = fields.iter().map(|field| (field.field.clone(), any()));
+            let node = self.type_node(&Label::Fields(names.collect()));
+            let handler = self.global_str(class, "handlername")?;
+            let names = self
+                .builder
+                .build_call(
+                    self.fn_handler_names,
+                    &[out.into(), (*particle).into(), node.into(), handler.into()],
+                    "names",
+                )
+                .map_err(|e| e.to_string())?
+                .try_as_basic_value()
+                .left()
+                .expect("code_handler_names returns i32")
+                .into_int_value();
+            let names = self
+                .builder
+                .build_int_compare(IntPredicate::NE, names, self.i32_ty.const_zero(), "names")
+                .map_err(|e| e.to_string())?;
+            let taken = self.context.append_basic_block(within, "taken");
+            refused.push(self.builder.get_insert_block().expect("in a block"));
+            self.builder
+                .build_conditional_branch(names, taken, done)
+                .map_err(|e| e.to_string())?;
+            self.builder.position_at_end(taken);
+        }
+        let answered = if let More::Known(field) = more {
+            let message = self.global_str(
+                &crate::entry::takes_no(&crate::entry::taker(None, class), field),
+                "takesno",
+            )?;
+            let handler = self.global_str(class, "handlername")?;
+            self.builder
+                .build_call(
+                    self.fn_refuse_handler,
+                    &[out.into(), message.into(), handler.into()],
+                    "",
+                )
+                .map_err(|e| e.to_string())?;
+            self.i32_ty.const_zero()
+        } else {
+            self.builder
+                .build_call(function, args, "")
+                .map_err(|e| e.to_string())?
+                .try_as_basic_value()
+                .left()
+                .expect("a direct entry answers i32")
+                .into_int_value()
+        };
         let from = self.builder.get_insert_block().expect("in a block");
         self.builder
             .build_unconditional_branch(done)
@@ -3020,7 +3168,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         // The handle to poll, and how this module hears the answer. Kept
         // together because the answer has to go back to the module that
         // asked, and a pooled list of particles no longer says which that was.
-        let handles: Vec<(String, PointerValue<'a>, Option<FunctionValue<'a>>)> = self
+        let handles: Vec<(String, PointerValue<'a>, Option<StaticReply<'a>>)> = self
             .native_links
             .iter()
             .filter_map(|(alias, link)| match link {
@@ -3180,7 +3328,19 @@ impl<'a, 'm> Gen<'a, 'm> {
                 self.flow_call("code_flow_finish", &[id.into(), result.into()], false)?;
             }
             match static_reply {
-                Some(reply) => {
+                Some(StaticReply::Numbered(reply)) => {
+                    let to = self
+                        .builder
+                        .build_call(self.fn_inbound_answering, &[handle.into()], "to")
+                        .map_err(|e| e.to_string())?
+                        .try_as_basic_value()
+                        .left()
+                        .expect("code_inbound_answering returns i64");
+                    self.builder
+                        .build_call(reply, &[to.into(), particle.into(), result.into()], "")
+                        .map_err(|e| e.to_string())?;
+                }
+                Some(StaticReply::Plain(reply)) => {
                     self.builder
                         .build_call(reply, &[particle.into(), result.into()], "")
                         .map_err(|e| e.to_string())?;
@@ -3962,6 +4122,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                 class_name,
                 fields,
                 body,
+                ..
             } => self.gen_handler(class_name, fields, body),
             Stmt::Return { value, .. } => self.gen_return(value),
             Stmt::Link { path, .. } => Err(format!(
@@ -4513,6 +4674,12 @@ impl<'a, 'm> Gen<'a, 'm> {
                                     .map_err(|e| e.to_string())?;
                             }
                         }
+                        if let Some((set_inbound_to, _)) = fns.numbered {
+                            let emit = self.fn_emit_inbound_to.as_global_value().as_pointer_value();
+                            self.builder
+                                .build_call(set_inbound_to, &[handle.into(), emit.into()], "")
+                                .map_err(|e| e.to_string())?;
+                        }
                         Some(slot)
                     }
                 };
@@ -4523,7 +4690,10 @@ impl<'a, 'm> Gen<'a, 'm> {
                         instance: permanent,
                         dispatch: fns.dispatch,
                         inbound,
-                        reply: fns.inbound_reply,
+                        reply: match fns.numbered {
+                            Some((_, reply)) => Some(StaticReply::Numbered(reply)),
+                            None => fns.inbound_reply.map(StaticReply::Plain),
+                        },
                         own,
                         serving: fns.serving,
                     },
@@ -4597,6 +4767,17 @@ impl<'a, 'm> Gen<'a, 'm> {
             None
         };
         let temp = self.alloc_temp("emit_result")?;
+        // What a module is sent as it is, its contract has a say in: refused,
+        // the answer is there and the module does not get it.
+        let takes = match (target, particle) {
+            (_, Expr::Object(_)) => None,
+            (EmitTarget::Module(alias), _) => self.entries.modules.get(alias).cloned(),
+            _ => None,
+        };
+        let answered = match takes {
+            Some(takes) => Some(self.gen_module_takes(temp, particle_ptr, &takes)?),
+            None => None,
+        };
         match target {
             EmitTarget::This => {
                 // No handler anywhere in the program is not an error — there
@@ -4737,6 +4918,12 @@ impl<'a, 'm> Gen<'a, 'm> {
                 }
             }
         }
+        if let Some(answered) = answered {
+            self.builder
+                .build_unconditional_branch(answered)
+                .map_err(|e| e.to_string())?;
+            self.builder.position_at_end(answered);
+        }
         if let Some(id) = trace_id {
             self.trace_call("code_trace_finish", &[id.into(), temp.into()], false)?;
         }
@@ -4744,6 +4931,62 @@ impl<'a, 'm> Gen<'a, 'm> {
             self.flow_call("code_flow_finish", &[id.into(), temp.into()], false)?;
         }
         self.bind_emit_result(temp, result)
+    }
+
+    /// Asks `code_module_takes` whether a module takes `particle`, and goes on
+    /// where it does. Where it does not, `out` has the answer, and the block
+    /// that comes after the module's is where it goes: the one returned.
+    fn gen_module_takes(
+        &mut self,
+        out: PointerValue<'a>,
+        particle: PointerValue<'a>,
+        takes: &[crate::entry::Taken],
+    ) -> Result<inkwell::basic_block::BasicBlock<'a>, String> {
+        let mut table = Vec::with_capacity(takes.len() * 4);
+        for taken in takes {
+            let label = match taken.open {
+                true => Label::Open(taken.fields.clone()),
+                false => Label::Fields(taken.fields.clone()),
+            };
+            let node = self.type_node(&label);
+            let asks = taken
+                .fields
+                .iter()
+                .map(|(field, label)| {
+                    self.global_str(&crate::entry::asks(&taken.taker, field, label), "asks")
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            table.push(self.global_str(&taken.class, "class")?);
+            table.push(node);
+            table.push(self.pointer_table(&asks));
+            table.push(self.global_str(&taken.taker, "taker")?);
+        }
+        let count = self.i32_ty.const_int(takes.len() as u64, false);
+        let table = self.pointer_table(&table);
+        let taken = self
+            .builder
+            .build_call(
+                self.fn_module_takes,
+                &[out.into(), particle.into(), table.into(), count.into()],
+                "taken",
+            )
+            .map_err(|e| e.to_string())?
+            .try_as_basic_value()
+            .left()
+            .expect("code_module_takes returns i32")
+            .into_int_value();
+        let taken = self
+            .builder
+            .build_int_compare(IntPredicate::NE, taken, self.i32_ty.const_zero(), "taken")
+            .map_err(|e| e.to_string())?;
+        let within = self.current_function();
+        let goes = self.context.append_basic_block(within, "taken");
+        let answered = self.context.append_basic_block(within, "answered");
+        self.builder
+            .build_conditional_branch(taken, goes, answered)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(goes);
+        Ok(answered)
     }
 
     /// The class of an `emit Class { … } to this` that can call its handler
@@ -4875,7 +5118,14 @@ impl<'a, 'm> Gen<'a, 'm> {
                 Ok((slot, label, params[at].clone()))
             })
             .collect::<Result<_, String>>()?;
-        let answered = self.call_taken(class, function, &args, temp, &given)?;
+        // `code check` refuses it; this is for a run without the check.
+        let more = fields
+            .iter()
+            .filter_map(|(key, _)| key.as_literal())
+            .find(|key| *key != "_class" && !params.iter().any(|param| param == key))
+            .filter(|_| !self.open_handlers.contains(class))
+            .map_or(More::None, More::Known);
+        let answered = self.call_taken(class, function, &args, temp, &given, more)?;
         if let Some(buf) = args_buf {
             self.settle_temp(buf, params.len() as u64)?;
         }
@@ -5232,6 +5482,11 @@ impl<'a, 'm> Gen<'a, 'm> {
                         )
                         .map_err(|e| e.to_string())?;
                     self.check_failed()?;
+                    if let Some(label) = &entry.annotation {
+                        let says = crate::held::expects(&entry.field, label);
+                        let value = Val::Boxed(permanent);
+                        self.hold(value, label, &says, &entry.field, Some(temp))?;
+                    }
                     self.bind(&entry.name, permanent);
                 }
             }
@@ -6283,6 +6538,10 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
             Expr::Unary(UnOp::Not, operand) => self.gen_not(operand).map(Val::Bool),
             Expr::Is(operand, test) => self.gen_is(operand, test).map(Val::Bool),
+            Expr::Labelled(value, held) => {
+                let value = self.gen_val(value)?;
+                self.hold(value, &held.label, &held.says, &held.named, None)
+            }
             Expr::Ident(name) => {
                 let slot = self
                     .lookup(name)
@@ -6340,7 +6599,77 @@ impl<'a, 'm> Gen<'a, 'm> {
                 }
                 Ok(value)
             }
+            Expr::Labelled(value, held) => {
+                let value = self.gen_operand(value)?;
+                self.hold(value, &held.label, &held.says, &held.named, None)
+            }
             _ => self.gen_val(expr),
+        }
+    }
+
+    /// `value` once it is found to be in `label`; when it is not, that is
+    /// this statement's error (`code_held`). One of the six types is a look
+    /// at the tag.
+    fn hold(
+        &mut self,
+        value: Val<'a>,
+        label: &Label,
+        says: &str,
+        named: &str,
+        answer: Option<PointerValue<'a>>,
+    ) -> Result<Val<'a>, String> {
+        let kinds = crate::entry::Entries::kinds(label, &self.types);
+        let has = |kind| kinds.as_ref().is_some_and(|kinds| kinds.contains(&kind));
+        let value = self.settle(value)?;
+        match value {
+            Val::Num(_) if has(crate::ast::ValueKind::Number) => return Ok(value),
+            Val::Bool(_) if has(crate::ast::ValueKind::Boolean) => return Ok(value),
+            _ => {}
+        }
+        if matches!(self.types.resolve(label), Label::Named(any) if any == "Any") {
+            return Ok(value);
+        }
+        let ptr = self.box_val(value)?;
+        let within = self.current_function();
+        let look = self.context.append_basic_block(within, "look");
+        let holds = self.context.append_basic_block(within, "holds");
+        let mut is = self.context.bool_type().const_zero();
+        for kind in kinds.iter().flatten() {
+            let has = self.has_tag(ptr, kind.tag())?;
+            is = self
+                .builder
+                .build_or(is, has, "isheld")
+                .map_err(|e| e.to_string())?;
+        }
+        self.builder
+            .build_conditional_branch(is, holds, look)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(look);
+        let node = self.type_node(label);
+        let says = self.global_str(says, "says")?;
+        let named = self.global_str(named, "named")?;
+        let answer = answer.unwrap_or_else(|| self.i8_ptr_ty.const_null());
+        self.builder
+            .build_call(
+                self.fn_held,
+                &[
+                    ptr.into(),
+                    node.into(),
+                    says.into(),
+                    named.into(),
+                    answer.into(),
+                ],
+                "",
+            )
+            .map_err(|e| e.to_string())?;
+        self.check_failed()?;
+        self.builder
+            .build_unconditional_branch(holds)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(holds);
+        match kinds.as_deref() {
+            Some([crate::ast::ValueKind::Number]) => Ok(Val::Num(self.load_number(ptr)?)),
+            _ => Ok(Val::Boxed(ptr)),
         }
     }
 
@@ -8834,6 +9163,7 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// comment.
     fn gen_boxed(&mut self, expr: &Expr) -> Result<PointerValue<'a>, String> {
         match expr {
+            Expr::Labelled(..) => self.gen_expr(expr),
             // A constant value, built once when the program is compiled: a
             // literal's text is borrowed (`heap` 0), so nothing retains or
             // releases it, and every use reads the same read-only slot.

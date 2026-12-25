@@ -4,7 +4,7 @@
 | as sending the particle did: fields in any order, renamed, missing, extra,
 | a value the handler changes for itself, and the same handler reached the
 | old way through a particle held in a variable.
-Pair { first, second as other } =>
+Pair { first, second as other, … } =>
     return PairResult { value = "$first-$other", a = first, b = other }
 
 emit Pair { first = "a", second = "b" } to this get r

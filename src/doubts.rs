@@ -6,6 +6,8 @@
 //! a question that a handler's own label has answered. All four are allowed
 //! and do nothing, or answer null or false, which is how the slip stays unseen.
 
+mod unasked;
+
 use std::collections::{BTreeSet, HashMap};
 
 use crate::ast::{
@@ -13,7 +15,7 @@ use crate::ast::{
     LoopOver, Program, Span, Stmt, UnOp, ValueKind,
 };
 use crate::diagnostics::{
-    closest_name, missing_part, read_span, spelled, Contracts, Diagnostic, Handlers, Lacking,
+    closest_name, read_span, spelled, unnamed_by, Contracts, Diagnostic, Handlers, How, Lacking,
     ModuleContract, Place, Severity,
 };
 use crate::entry::{joins, own_class, prove, Entries, Proof};
@@ -87,11 +89,12 @@ fn file(
         natives: natives.collect(),
         tested,
         types,
-        written: prove(statements, types, true),
-        proven: prove(statements, types, false),
+        written: prove(statements, types, true, None),
+        proven: prove(statements, types, false, None),
     };
     let top = At::default();
     look.body((statements, starts), &top, found);
+    look.unasked((statements, starts), &top, found);
     let mut function = 0;
     for statement in statements {
         match statement {
@@ -99,6 +102,7 @@ fn file(
                 class_name,
                 fields,
                 body,
+                ..
             } => {
                 function += 1;
                 let mut at = At {
@@ -117,6 +121,7 @@ fn file(
                     }
                 }
                 look.body((body, &body.starts), &at, found);
+                look.unasked((body, &body.starts), &at, found);
             }
             Stmt::Import { body, origin, .. } => {
                 file((body, &body.starts), Some(origin), around, found)
@@ -185,6 +190,7 @@ fn gather(statements: &[Stmt], classes: &mut Classes) {
                 class_name,
                 body,
                 fields,
+                ..
             } => {
                 classes.asked.insert(class_name.clone());
                 let labels = fields.iter().filter_map(|field| field.annotation.as_ref());
@@ -306,13 +312,7 @@ impl<'a> Look<'a> {
     ) {
         for (i, statement) in statements.iter().enumerate() {
             let mut at = around.clone();
-            at.place = match statement {
-                Stmt::Assign { span, .. } | Stmt::Return { span, .. } | Stmt::Emit { span, .. } => {
-                    *span
-                }
-                _ => None,
-            }
-            .or_else(|| Some(self.line(*starts.get(i)?)));
+            at.place = self.place(statement, starts.get(i).copied());
             at.after.push(&statements[i + 1..]);
             statement.each_expr(&mut |expr| asked_about(expr, &mut at.asked));
             statement.each_expr(&mut |expr| self.expr(expr, &at, found));
@@ -367,6 +367,24 @@ impl<'a> Look<'a> {
                 _ => {}
             }
         }
+    }
+
+    /// Values that may be null, by their label, used with nobody asking.
+    fn unasked(&self, body: (&'a [Stmt], &'a [u32]), at: &At<'a>, found: &mut Vec<Diagnostic>) {
+        let left = Vec::new();
+        let look = self;
+        unasked::Walk { look, found, left }.body(body, at, BTreeSet::new());
+    }
+
+    /// Where `statement`, which starts at `start`, is written.
+    fn place(&self, statement: &Stmt, start: Option<u32>) -> Option<Span> {
+        let span = match statement {
+            Stmt::Assign { span, .. } | Stmt::Return { span, .. } | Stmt::Emit { span, .. } => {
+                *span
+            }
+            _ => None,
+        };
+        span.or_else(|| Some(self.line(start?)))
     }
 
     /// The first line of a statement that keeps no place of its own.
@@ -445,7 +463,7 @@ impl<'a> Look<'a> {
                     op.symbol(),
                     a(l),
                     a(r),
-                    crate::interpreter::ordering_hint(*op, (l, r) == (Text, Text))
+                    crate::interpreter::instead(*op, l, r)
                 );
                 (!works).then_some((message, Sign::Op(*op)))
             }
@@ -659,7 +677,9 @@ impl<'a> Look<'a> {
         match statement {
             Stmt::Emit {
                 particle, target, ..
-            } => self.sent(particle, target, at, found),
+            } => {
+                self.sent(particle, target, at, found);
+            }
             Stmt::Assign {
                 name,
                 value,
@@ -677,20 +697,17 @@ impl<'a> Look<'a> {
                     },
                     _ => lacking(value, label, &self.written, at.function),
                 };
-                for lack in self.untested(lacks) {
-                    let expected = lack.label.spelling();
-                    let what = format!("field '{}{}'", lack.of, lack.path);
-                    let message = missing_part(&what, &expected);
+                for lack in self.untested(lacks, at) {
                     // The label itself, only where it is written in this
                     // statement: of another one the place is not known.
                     let here = annotation.as_ref().map(|_| Place::Here);
-                    let steps = lack.steps;
-                    let lacking = lack.place.or(here).map(|place| Lacking { place, steps });
+                    let place = lack.place.clone().or(here);
                     found.push(Diagnostic {
-                        severity: Severity::Error,
-                        expected: Some(expected),
-                        lacking,
-                        ..self.doubt("type-mismatch", message, Some(name), None, at.place, at)
+                        lacking: place.filter(|_| lack.how.is_null()).map(|place| Lacking {
+                            place,
+                            steps: lack.steps.clone(),
+                        }),
+                        ..self.misfit(&lack, Some(name), at)
                     });
                 }
             }
@@ -699,9 +716,27 @@ impl<'a> Look<'a> {
     }
 
     /// Those that no `if` asks about first.
-    fn untested(&self, lacks: Vec<Lack>) -> impl Iterator<Item = Lack> + '_ {
-        let known = |lack: &Lack| self.tested.contains(&format!("{}{}", lack.of, lack.path));
-        lacks.into_iter().filter(move |lack| !known(lack))
+    fn untested(&self, lacks: Vec<Lack>, at: &At<'_>) -> Vec<Lack> {
+        let known = |lack: &Lack| {
+            let of = lack.of.split(['.', '[']).next().unwrap_or_default();
+            self.tested.contains(&format!("{}{}", lack.of, lack.path))
+                || lack.how == How::Wrong && at.asked.contains(&of)
+        };
+        lacks.into_iter().filter(|lack| !known(lack)).collect()
+    }
+
+    /// The error a part of a value that is not in its label is, in the words
+    /// it has where the value is written at the label.
+    fn misfit(&self, lack: &Lack, field: Option<&str>, at: &At<'_>) -> Diagnostic {
+        let named = format!("field '{}{}'", lack.of, lack.path);
+        let expected = lack.label.spelling();
+        let (code, message) = lack.how.told(&named, &expected, &lack.actual);
+        Diagnostic {
+            severity: Severity::Error,
+            expected: Some(expected),
+            actual: (lack.how == How::Wrong).then(|| lack.actual.clone()),
+            ..self.doubt(code, message, field, None, at.place, at)
+        }
     }
 
     /// Whichever of the things `particle` can be is sent, its handler does
@@ -717,9 +752,15 @@ impl<'a> Look<'a> {
             else {
                 return;
             };
-            let lacks = match particle {
-                Expr::Object(_) => lacking(particle, &label, &self.written, at.function),
-                _ => member_lacks(particle, member, &label, self.types),
+            // What is written out says more than its type does.
+            let written = match particle {
+                Expr::Object(_) => true,
+                Expr::Ident(name) => self.written.only(name, at.function).is_some(),
+                _ => false,
+            };
+            let lacks = match written {
+                true => lacking(particle, &label, &self.written, at.function),
+                false => member_lacks(particle, member, &label, self.types),
             };
             if lacks.is_empty() {
                 return;
@@ -729,40 +770,51 @@ impl<'a> Look<'a> {
         let Some((class, lacks)) = first else {
             return;
         };
-        let (taker, alias) = match target {
+        let module = match target {
             EmitTarget::Module(alias) => {
-                let name = self
-                    .contract(alias)
-                    .map_or(alias, |contract| &contract.name);
-                (format!("'{class}' of module '{name}'"), alias.as_str())
+                let contract = self.contract(alias);
+                Some((alias.as_str(), contract.map_or(alias.as_str(), |c| &c.name)))
             }
-            _ => (format!("handler '{class}'"), "this"),
+            _ => None,
         };
-        for lack in self.untested(lacks) {
-            let expected = lack.label.spelling();
+        let alias = module.map_or("this", |(alias, _)| alias);
+        let taker = crate::entry::taker(module.map(|(_, name)| name), class);
+        for lack in self.untested(lacks, at) {
+            // The field itself, and not something in it.
             let whole = !matches!(particle, Expr::Object(_)) && lack.path[1..] == lack.field;
-            let mut message = if whole {
+            if whole && lack.how == How::Unnamed {
+                let label = self.takes(class, target);
+                let names = match &label {
+                    Some(Label::Fields(asked)) => asked.iter().map(|(name, _)| &**name).collect(),
+                    _ => Vec::new(),
+                };
+                found.push(Diagnostic {
+                    handler: at.handler.map(str::to_owned),
+                    ..unnamed_by(module, class, &lack.field, names, at.place, self.origin)
+                });
+                continue;
+            }
+            let mut told = self.misfit(&lack, Some(&lack.field), at);
+            if whole && lack.how == How::Missing {
+                let expected = lack.label.spelling();
                 let shown = in_a_sentence(&expected);
                 let label = match expected.chars().count() {
                     0..=60 => format!("label it `{expected} ∪ Null`"),
                     _ => "add `∪ Null` to its label".to_string(),
                 };
-                format!(
+                told.message = format!(
                     "{taker} takes '{}' ∈ {shown}, and '{}' does not give it — give it, or {label} \
                      there if it may be left out",
                     lack.field, lack.of
-                )
-            } else {
-                missing_part(&format!("field '{}{}'", lack.of, lack.path), &expected)
-            };
-            let mut declared_at = None;
-            let mut lacking = None;
+                );
+            }
             if alias == "this" {
-                if let Some((fields, origin)) = self.handlers.get(class) {
+                if let Some((fields, origin, _)) = self.handlers.get(class) {
                     let field = fields.iter().find(|field| field.field == lack.field);
-                    declared_at = field.and_then(|field| field.span.zip(origin.cloned()));
+                    told.declared_at = field.and_then(|field| field.span.zip(origin.cloned()));
                 }
-                lacking = Some(match lack.place {
+                let missing = lack.how.is_null();
+                told.lacking = missing.then(|| match lack.place {
                     Some(place) => Lacking {
                         place,
                         steps: lack.steps,
@@ -774,32 +826,15 @@ impl<'a> Look<'a> {
                 });
             } else {
                 // The module's label is not the program's to widen.
-                let said = message.split(" — ").next().unwrap_or_default();
-                message = match whole {
+                let said = told.message.split(" — ").next().unwrap_or_default();
+                told.message = match whole && lack.how == How::Missing {
                     true => said.to_string(),
                     false => format!("{taker}: {said}"),
                 };
             }
-            found.push(Diagnostic {
-                severity: Severity::Error,
-                particle: Some(class.to_string()),
-                target: Some(alias.to_string()),
-                expected: Some(expected),
-                declared_at,
-                lacking,
-                ..self.doubt(
-                    if whole {
-                        "missing-field"
-                    } else {
-                        "type-mismatch"
-                    },
-                    message,
-                    Some(&lack.field),
-                    None,
-                    at.place,
-                    at,
-                )
-            });
+            told.particle = Some(class.to_string());
+            told.target = Some(alias.to_string());
+            found.push(told);
         }
     }
 
@@ -807,30 +842,35 @@ impl<'a> Look<'a> {
         self.contracts?.get(*self.natives.get(alias)?)
     }
 
-    /// What the handler for `class` at `target` asks of a particle: open, as
-    /// one may carry more.
+    /// The type of what the handler for `class` at `target` takes. A field
+    /// with no label may hold anything.
     fn takes(&self, class: &str, target: &EmitTarget) -> Option<Label> {
-        let fields = match target {
+        let any = || Label::Named("Any".to_string());
+        let (fields, open) = match target {
             EmitTarget::This => {
-                let (fields, _) = self.handlers.get(class)?;
-                let labelled = fields.iter().filter_map(|field| {
-                    let label = field.annotation.clone()?;
-                    Some((field.field.clone(), label))
+                let (fields, _, open) = self.handlers.get(class)?;
+                let each = fields.iter().map(|field| {
+                    let label = field.annotation.clone().unwrap_or_else(any);
+                    (field.field.clone(), label)
                 });
-                labelled.collect()
+                (each.collect(), *open)
             }
             EmitTarget::Module(alias) => {
                 let handlers = self.contract(alias)?.handlers.as_ref()?;
                 let handler = handlers.iter().find(|handler| handler.name == class)?;
-                let labelled = handler.fields.iter().filter_map(|field| {
-                    let label = crate::parser::parse_label(field.type_name.as_deref()?).ok()?;
-                    Some((field.wire_name.clone(), label))
+                let each = handler.fields.iter().map(|field| {
+                    let label = field.type_name.as_deref();
+                    let label = label.and_then(|label| crate::parser::parse_label(label).ok());
+                    (field.wire_name.clone(), label.unwrap_or_else(any))
                 });
-                labelled.collect()
+                (each.collect(), handler.other_fields)
             }
             _ => return None,
         };
-        Some(Label::Open(fields))
+        Some(match open {
+            true => Label::Open(fields),
+            false => Label::Fields(fields),
+        })
     }
 
     fn doubt(

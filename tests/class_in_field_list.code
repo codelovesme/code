@@ -2,7 +2,7 @@
 | particle reaches the handler. A compiled program gave the number 0 when the
 | emit wrote the particle out: its fields go to the handler with no particle
 | built, and the class was left behind.
-Echo { _class } =>
+Echo { _class, … } =>
     return Echoed { was = _class }
 
 Kind { _class as kind, n } =>

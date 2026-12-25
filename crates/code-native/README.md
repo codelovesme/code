@@ -210,6 +210,24 @@ dispatched between top-level statements. Two things worth knowing:
   to handle it. Since 2026-08-28 the outbound direction agrees: `emit ... to
   <anything>` with no matching handler is null, not an error.
 
+To hear what the program answered, `declare_inbound_reply!(answered)`. When
+somebody is waiting for each answer (a server's callers), push with a number
+beside the particle and hear the answer with it. The particle itself carries
+nothing extra:
+
+```rust
+code_native::declare_inbound!();
+code_native::declare_inbound_reply_to!(answered);
+
+fn answered(to: u64, _particle: &CodeValue, result: &CodeValue) {
+    // `to` is 0 for what `emit_inbound` pushed.
+}
+
+fn ask(number: u64, particle: &CodeValue) -> bool {
+    emit_inbound_to(number, particle) // false: the host is too old for it
+}
+```
+
 The queue is bounded at `CODE_INBOUND_CAPACITY` (256) per module, dropping
 the oldest, so a module that outruns the program costs bounded memory.
 

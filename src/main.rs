@@ -450,7 +450,8 @@ contains an error.
 --write-types writes, into every handler field without a label, the label the
 program shows for it (what is sent to the handler, to the last field), in the
 project's own files only, and lists the fields nothing in the program decides.
-It also adds `∪ Null` to a label some value leaves out or gives null.
+It also adds `∪ Null` to a label some value leaves out or gives null, and `…`
+to a handler that is sent more than it names.
 --observed adds what the fixtures saw arrive: run them first with
 CODE_OBSERVE=<file> set (`code test`, `euglena test`).
 
@@ -977,7 +978,10 @@ fn cmd_check(args: Vec<String>) -> ExitCode {
         return match written.and_then(|report| Ok((report, loosen(&entry, &project, &observed)?))) {
             Ok((report, loosened)) => {
                 if loosened > 0 {
-                    println!("{loosened} label(s) given `∪ Null`: some value leaves them out");
+                    println!(
+                        "{loosened} place(s) loosened: `∪ Null` where some value leaves a field \
+                         out, `…` where a handler is sent more than it names"
+                    );
                 }
                 let total: usize = report.written.values().sum();
                 for (file, count) in &report.written {

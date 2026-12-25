@@ -40,7 +40,7 @@ keeper = null
 | Shipping every trace into a held program is what a host does with the
 | program that keeps its log. That must neither come back as a trace nor
 | land inside the next one.
-Trace { root, ok, steps } =>
+Trace { root, ok, steps, … } =>
     traces += [{ root = root, ok = ok, steps = steps }]
     if keeper ≠ null
         emit Ping { who = "shipped" } to keeper

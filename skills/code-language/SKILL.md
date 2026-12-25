@@ -62,7 +62,8 @@ assert "héllo"[1] = "é"
 - Fields are written `name = value`, never `name: value`.
 - `$name` and `$user.name` work inside a text. An expression does not: name it
   first. `"$value"` turns any value into text, an object into JSON.
-- A missing field, key or index reads as null. A field of null is an error.
+- A missing field, key or index reads as null. A field of null is an error, and
+  so is reading at null: `list[null]`.
 - `length` means this only inside `[ ]`. Elsewhere use `Length` of `arrays` or
   `strings`.
 - An index is a whole number. `list[1.5]` is an error; round with `Floor` of
@@ -84,8 +85,8 @@ assert point = { x = 1, y = 2 }
 - `x = …` makes a name or changes it. There is no `let`. Nothing may shadow a
   name in scope, so a `get`, a loop name or a field may not reuse one.
 - A change touches that variable only. There are no references.
-- `+` adds numbers, joins a text with a text, a Number, a Boolean or null,
-  puts a value at the end of a list, joins two lists, and joins two objects (the right
+- `+` adds numbers, joins a text with a text, a Number or a Boolean (null is an
+  error: write `"$name"`), puts a value at the end of a list, joins two lists, and joins two objects (the right
   one wins). Any other value goes into a text as `"$value"`.
 
 ## Operators
@@ -152,6 +153,9 @@ assert r.message = "division by zero"
   then use it.
 - A labelled field must be given and be of that type. One that may be left out
   says `∈ String ∪ Null`. An unlabelled field takes anything.
+- A field the list does not name is refused, unless the list ends with `…`:
+  `Request { path, … } =>`. Write the `…` where a module sends the particle: it
+  carries more than one program reads.
 - `Name { field as other } =>` renames a field for the body.
 - A body sees the names of its own file that are above it, and may change them.
   It never sees the caller's names.
@@ -188,6 +192,11 @@ open ∈ { x ∈ Number, … } = { x = 1, more = true }
 ```
 
 - A label that names fields names all of them, unless it ends with `…`.
+- A field of a type may go without a label: `{ x, y ∈ Number }` is `x ∈ Any`.
+- What the file does not know is held to the label as the program runs, and what
+  does not fit is an error.
+- A name labelled `Number ∪ Null` is asked before it is used as a number:
+  `if port = null, return …`.
 - `∈` takes a type, never a list or a variable: `Contains` of `arrays` tells
   whether a list holds a value.
 
@@ -224,7 +233,7 @@ A server:
 ```code waits
 link "http_server.so" as server
 
-Request { method, path } =>
+Request { method, path, … } =>
     if path = "/health", return Response { status = 200, body = "ok" }
     return Response { status = 404, body = "nothing at $path" }
 

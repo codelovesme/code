@@ -376,10 +376,11 @@ fn an_operation_that_cannot_succeed_is_refused_in_the_words_of_the_run() {
         "xs = [1]\n    y = xs[0] * 2",
         "if k, return Done",
         // Both joined and taken apart as the language says.
-        "x = s + n + b + null",
+        "x = s + n + b",
         "x = [1] + o + s",
         "x = o + { y = 2 }",
         "x = s[0] + s[0, 1]",
+        "x = n + \"$k\"",
         // Never reached with a value it cannot take.
         "x ∈ Any = k\n    if m ∈ String, x = m.size",
         "x = m ∈ Object and m.size = 1",
@@ -450,7 +451,7 @@ fn a_field_a_value_never_has_is_missed_wherever_the_value_was_written() {
         (format!("{PT}Draw {{ all ∈ Array of Pt }} =>\n    return Ok\n\n{MAKE}emit Draw {{ all = [p] }} to this\n"), 9, "'p.y' is missing"),
         (format!("{TAKE}loop p over [Point {{ x = 1 }}, Point {{ x = 2 }}]\n    emit p to this\n"), 5, "'p' does not give it"),
         (format!("{PT}Draw {{ at ∈ Pt }} =>\n    return Ok\n\n{MAKE}emit Draw {{ at = p }} to this\n"), 9, "'p.y' is missing"),
-        (format!("{PT}Draw {{ at ∈ Pt }} =>\n    return Ok\n\n{MAKE}d = Draw {{ at = p }}\nemit d to this\n"), 10, "'d.at.y' is missing"),
+        (format!("{PT}Draw {{ at ∈ Pt }} =>\n    return Ok\n\n{MAKE}d = Draw {{ at = p }}\nemit d to this\n"), 10, "'p.y' is missing"),
         (format!("{PT}{MAKE}h ∈ {{ at ∈ Pt }} = {{ at = Point {{ x = 1, y = 2 }} }}\nh.at = p\n"), 7, "'p.y' is missing"),
         (format!("{TAKE}Make {{ n }} =>\n    if n = 1, return Point {{ x = 1 }}\n    return Point {{ y = 1 }}\n\nemit Make {{ n = 1 }} to this get p\nemit p to this\n"), 9, "'p' does not give it"),
         (format!("{PT}type Sq = {{ _class ∈ \"Square\", side ∈ Number }}\n{MAKE}q ∈ Sq ∪ Pt = p\n"), 7, "'p.y' is missing"),
@@ -484,5 +485,156 @@ fn a_field_that_may_be_there_is_left_to_the_run() {
         &format!("{TAKE}{MAKE}if p.y ≠ null, emit p to this\n"),
         8,
         "never has a field 'y'",
+    );
+}
+
+#[test]
+fn a_field_a_handler_does_not_name_is_refused() {
+    let more = "takes no field 'z' — add it to the handler's fields, or end them with `…`";
+    for (source, line, words) in [
+        (
+            format!("{TAKE}emit Point {{ x = 1, y = 2, z = 3 }} to this\n"),
+            4,
+            more,
+        ),
+        (
+            format!("{TAKE}p = Point {{ x = 1, y = 2, z = 3 }}\nemit p to this\n"),
+            5,
+            more,
+        ),
+        (
+            "Go {} =>\n    return Ok\n\nemit Go { z = 1 } to this\n".to_string(),
+            4,
+            more,
+        ),
+        (
+            "Go =>\n    return Ok\n\nemit Go { z = 1 } to this\n".to_string(),
+            4,
+            more,
+        ),
+        (
+            "Say { value } =>\n    return Ok\n\nemit Say { vlaue = 1 } to this\n".to_string(),
+            4,
+            "(try 'value')",
+        ),
+        // Once, as the field that is missing.
+        (
+            "Say { value ∈ Number } =>\n    return Ok\n\nemit Say { vlaue = 1 } to this\n"
+                .to_string(),
+            4,
+            "the emit gives 'vlaue'",
+        ),
+        (
+            "Trace { ms } =>\n    return Ok\n".to_string(),
+            1,
+            "is given 'root' too",
+        ),
+    ] {
+        one(&source, line, words);
+    }
+}
+
+#[test]
+fn an_open_handler_and_a_field_that_may_not_be_there_are_let_through() {
+    for source in [
+        "Go { x, … } =>\n    return Ok\n\nemit Go { x = 1, z = 1 } to this\n".to_string(),
+        "Go { … } =>\n    return Ok\n\np = Go { z = 1 }\nemit p to this\n".to_string(),
+        "Trace { ms, … } =>\n    return Ok\n".to_string(),
+        format!("{TAKE}Make {{ n }} =>\n    if n = 1, return Point {{ x = 1, y = 1, z = 1 }}\n    return Point {{ x = 1, y = 1 }}\n\nemit Make {{ n = 2 }} to this get p\nemit p to this\n"),
+    ] {
+        assert_eq!(said(&source), [], "{source}");
+    }
+}
+
+/// A name whose label admits null is asked about before it is used where null
+/// cannot be (#216).
+#[test]
+fn a_value_that_may_be_null_is_asked_about_first() {
+    let point =
+        "type Pt = { x ∈ Number, y ∈ Number ∪ Null }\n\nPut { m ∈ Number } =>\n    return Ok\n\n";
+    let body = |lines: &str| {
+        format!("{point}Use {{ n ∈ Number ∪ Null, p ∈ Pt ∪ Null, b ∈ Boolean ∪ Null, s ∈ String ∪ Null, xs ∈ Array of Number, k }} =>\n    {lines}\n    return Ok\n")
+    };
+    for (lines, line, words) in [
+        (
+            "x = n + 1",
+            7,
+            "'n' ∈ Number ∪ Null may be null here, and '+' takes no null",
+        ),
+        ("x = \"a\" + s", 7, "'s' ∈ String ∪ Null may be null here"),
+        ("x = n < 3", 7, "'<' takes no null"),
+        ("x = -n", 7, "'n'"),
+        ("x = not b", 7, "'not' needs a boolean"),
+        ("if b, return Ok", 7, "`if` needs a boolean"),
+        ("x = k and b", 7, "'and' needs booleans"),
+        ("x = p.x", 7, "`.x` needs an object"),
+        ("x = xs[n]", 7, "null is no index"),
+        ("m ∈ Number = n", 7, "'m' expects Number"),
+        ("emit Put { m = n } to this", 7, "'Put.m' expects Number"),
+        (
+            "if p = null, return Ok\n    x = p.y * 2",
+            8,
+            "'p.y' ∈ Number ∪ Null",
+        ),
+        ("if n = null, x = 1\n    x = n + 1", 8, "'n'"),
+        ("if n ≠ null or k, x = n * 2", 7, "'n'"),
+        (
+            "if n = null, return Ok\n    n = null\n    x = n + 1",
+            9,
+            "'n'",
+        ),
+        (
+            "loop x over xs\n        if n = null, continue\n        n = null\n    x = n + 1",
+            10,
+            "'n'",
+        ),
+        // Told once: past the first, it was no null.
+        ("x = n + 1\n    x = n + 2", 7, "'n'"),
+    ] {
+        one(&body(lines), line, words);
+    }
+    for lines in [
+        "if n = null, return Ok\n    x = n + 1",
+        "if n ≠ null, x = n + 1",
+        "if n ≠ null and n > 3, x = n",
+        "if n = null or n > 3, return Ok\n    x = n + 1",
+        "if not (n ∈ Number), return Ok\n    x = n + 1",
+        "if p = null or p.y = null, return Ok\n    x = p.y + p.x",
+        "if n = 3, x = n + 1",
+        "if n = null, n = 0\n    x = n + 1",
+        "assert n ≠ null\n    x = n + 1",
+        "n = 1\n    x = n + 1",
+        "if b = true, x = 1",
+        "x = \"a$s\"",
+        "x = [1] + n",
+        "x = n = null",
+        "loop x over xs\n        if n = null, n = x\n        n += x",
+        "loop\n        if n ≠ null, break\n        n = 1\n    x = n + 1",
+        "loop x over xs\n        if n = null, continue\n        x = n + 1",
+        "o = { n = n }",
+        // Null past the end, and with no label, are nobody's promise.
+        "x = xs[5] + 1",
+        "x = k + 1",
+    ] {
+        assert_eq!(said(&body(lines)), [], "{lines}");
+    }
+}
+
+/// A field with no label may hold anything, as a handler's may.
+#[test]
+fn a_field_of_a_type_may_have_no_label() {
+    let point = "type P = { x, y ∈ Number }\n";
+    for value in ["{ x = 1, y = 2 }", "{ x = null, y = 2 }", "{ y = 2 }"] {
+        assert_eq!(said(&format!("{point}p ∈ P = {value}\n")), []);
+    }
+    one(
+        &format!("{point}p ∈ P = {{ x = 1 }}\n"),
+        2,
+        "'p.y' is missing",
+    );
+    one(
+        &format!("{point}p ∈ P = {{ x = 1, y = 2, z = 3 }}\n"),
+        2,
+        "'p.z'",
     );
 }

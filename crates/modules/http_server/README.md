@@ -6,7 +6,7 @@ a question; this lets the world ask one of your program.
 ```code
 link "http_server.so" as srv
 
-Request { method, path } =>
+Request { method, path, … } =>
     return Response { status = 200, body = "hi from $path" }
 
 emit Config { port = 8080 } to srv get _
@@ -53,7 +53,7 @@ wakes on a real request, not on a poll interval.
 program open any more, and `main` finishes on its own:
 
 ```code
-Request { method, path } =>
+Request { method, path, … } =>
     if path = "/shutdown"
         emit Stop {} to srv get s
         return Response { status = 200, body = "bye" }
@@ -97,7 +97,7 @@ There is no `Respond` particle and no request id. A `Request` is answered the
 way every particle in this language is answered — by returning one:
 
 ```code
-Request { method, path } =>
+Request { method, path, … } =>
     if path = "/health"
         return Response { status = 200, body = "ok" }
     return Response { status = 404, body = "no" }
@@ -129,8 +129,10 @@ cannot start any sooner, and would let one slow client's request overtake
 another's in the bounded inbound ring.
 
 That is also why the pending request is a single slot rather than a map:
-when an answer arrives there is exactly one request it can belong to. No
-correlation, no id, nothing for the program to carry.
+there is at most one caller waiting. The request is still pushed with a
+number beside it (`code_abi.h` item 15), because a caller that was told 504
+leaves an answer behind: that one goes to nobody, never to whoever is waiting
+by then. The program carries nothing.
 
 **A program cannot call its own server.** `emit Get … to http` blocks inside
 `http_client`, and the drain that would deliver the `Request` only runs
