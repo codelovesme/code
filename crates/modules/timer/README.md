@@ -7,7 +7,7 @@ link "timer.a" as clock
 
 emit Delay { ms = 5000, then = { _class = "Refresh", what = "prices" } } to clock get d
 
-Refresh { what, … } =>
+Refresh { what } =>
     | ...and re-arm here, if it should keep going
     return Noted {}
 ```
@@ -29,11 +29,21 @@ rather than a failure: it means the same thing either way.
 ## On a machine
 
 The same shape, from a thread: `Delay` answers at once and the thread
-sleeps, then pushes `then` onto the program's inbound ring — with
-`_delay_id`, the number `Delay` answered — and the handler runs on the
+sleeps, then pushes `then` onto the program's inbound ring, exactly as it
+was written, and the handler runs on the
 program's own thread when its loop next drains, never inside another
 handler. `Cancel` marks the number so the push is skipped; a fired or
 unknown one answers `ok = false`.
+
+## Telling one delay from another
+
+Nothing is added to `then`, so a handler that has to know which delay fired
+puts a mark of its own in it:
+
+```code
+turn += 1
+emit Delay { ms = 5000, then = Tick { turn = turn } } to clock
+```
 
 ## Nothing repeats on its own
 

@@ -2269,6 +2269,9 @@ typedef struct {
      * does not export `code_module_inbound_reply`, which is most of them: a
      * module that only announces things has no use for the answer. */
     CodeInboundReplyFn reply;
+    /* The same with the number the module pushed it under (item 15). A
+     * module that has this one is told through it, never through `reply`. */
+    CodeInboundReplyToFn reply_to;
     /* Optional: the module's exported variables (constants). NULL when the
      * module doesn't export `code_module_vars` (a Phase 1, handlers-only
      * module) — in which case `code_native_vars_object` binds an empty
@@ -2280,6 +2283,11 @@ typedef struct {
      * not grow the host's memory without bound, so the oldest entry is
      * dropped rather than the allocation growing. */
     CodeValue inbound[CODE_INBOUND_CAPACITY];
+    /* The number each was pushed under, 0 for none, and the one of the
+     * particle polled last: the answer given next is the answer to it, since
+     * a drain answers each particle before it takes another. */
+    uint64_t inbound_to[CODE_INBOUND_CAPACITY];
+    uint64_t answering;
     int inbound_head;
     int inbound_count;
     /* Guards the three fields above and the deep copy that fills a slot.
@@ -2360,6 +2368,7 @@ void code_static_module_check(uint32_t version, const char *what) {
 /* Defined below, next to `code_poll_inbound` — forward-declared so
  * `code_native_open` can hand its address to a module. */
 void code_emit_inbound(void *queue, const CodeValue *value);
+void code_emit_inbound_to(void *queue, const CodeValue *value, uint64_t to);
 
 /* ---- Being hosted -------------------------------------------------------
  *
@@ -2713,6 +2722,7 @@ static NativeHandle *open_native(const char *path, char *err, size_t errlen) {
     nh->vars = (const CodeVarList *(*)(void))dlsym(handle, "code_module_vars");
     /* Also optional: only a module that wants an answer to what it pushed. */
     nh->reply = (CodeInboundReplyFn)dlsym(handle, "code_module_inbound_reply");
+    nh->reply_to = (CodeInboundReplyToFn)dlsym(handle, "code_module_inbound_reply_to");
     /* Optional too: a module that holds the program open while it works. */
     nh->serving = (int (*)(void))dlsym(handle, "code_module_serving");
     /* Optional as well, and only a `.code` library has one: the point at
@@ -2767,6 +2777,11 @@ static NativeHandle *open_native(const char *path, char *err, size_t errlen) {
         instance_set_inbound(nh->instance, nh, code_emit_inbound);
     } else if (set_inbound) {
         set_inbound(nh, code_emit_inbound);
+    }
+    void (*set_inbound_to)(void *, CodeEmitToFn) =
+        (void (*)(void *, CodeEmitToFn))dlsym(handle, "code_module_set_inbound_to");
+    if (set_inbound_to) {
+        set_inbound_to(nh, code_emit_inbound_to);
     }
     return nh;
 #endif
@@ -2951,6 +2966,12 @@ static unsigned long code_wakeups = 0;
 #endif
 
 void code_emit_inbound(void *queue, const CodeValue *value) {
+    code_emit_inbound_to(queue, value, 0);
+}
+
+/* The same, with a number of the module's own beside the particle
+ * (`code_abi.h` item 15). */
+void code_emit_inbound_to(void *queue, const CodeValue *value, uint64_t to) {
     if (!queue || !value) {
         return;
     }
@@ -2975,6 +2996,7 @@ void code_emit_inbound(void *queue, const CodeValue *value) {
         nh->inbound_count++;
     }
     code_native_copy_in(&nh->inbound[slot], value);
+    nh->inbound_to[slot] = to;
     code_mutex_unlock(&nh->lock);
 #ifndef CODE_WASM
     /* After the ring's own lock is released, never while holding it: the
@@ -3154,6 +3176,7 @@ int code_poll_inbound(void *queue, CodeValue *out) {
     }
     int slot = nh->inbound_head;
     code_copy(out, &nh->inbound[slot]);
+    nh->answering = nh->inbound_to[slot];
     code_release(&nh->inbound[slot]);
     memset(&nh->inbound[slot], 0, sizeof(CodeValue));
     nh->inbound_head = (nh->inbound_head + 1) % CODE_INBOUND_CAPACITY;
@@ -3176,9 +3199,17 @@ void code_native_reply(void *handle, const CodeValue *particle, const CodeValue 
         return;
     }
     NativeHandle *nh = (NativeHandle *)handle;
-    if (nh->reply) {
+    if (nh->reply_to) {
+        nh->reply_to(nh->answering, particle, result);
+    } else if (nh->reply) {
         nh->reply(particle, result);
     }
+}
+
+/* The number the particle polled last from this queue was pushed under. A
+ * `.a` hears its answers by a direct call, so generated code asks for it. */
+uint64_t code_inbound_answering(void *handle) {
+    return handle ? ((NativeHandle *)handle)->answering : 0;
 }
 
 /* Frees the small `NativeHandle` `code_native_open` allocated — called once

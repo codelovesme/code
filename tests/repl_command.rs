@@ -72,7 +72,7 @@ fn a_linked_module_answers_and_is_heard() {
               value\n\
               link \"console.so\" as console\n\
               link \"timer.so\" as timer\n\
-              Fired { … } =>\n    emit Print { value = \"fired\" } to console\n\
+              Fired =>\n    emit Print { value = \"fired\" } to console\n\
               emit Delay { ms = 20, then = { _class = \"Fired\" } } to timer get started\n\
               emit Delay { ms = 60000, then = { _class = \"Fired\" } } to timer get later\n"
                 .as_bytes(),

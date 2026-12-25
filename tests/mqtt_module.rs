@@ -324,7 +324,7 @@ fn messages_come_back_as_the_particle_the_program_named() {
 fn will_fixture(port: u16) -> String {
     r#"link "mqtt.so" as bus
 
-Spoke { topic, payload } =>
+Spoke { topic, payload, retained } =>
     return Ack {}
 
 | Waits until the broker holds the one filter again — after a SetWill the
