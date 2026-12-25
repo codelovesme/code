@@ -385,12 +385,12 @@ fn monotonic_ms() -> f64 {
 
 #[cfg(target_arch = "wasm32")]
 fn unix_ms() -> f64 {
-    js_sys::Date::now()
+    crate::page_clock::now_ms()
 }
 
 /// The browser build has no monotonic clock without a DOM dependency; the
 /// wall clock is what a page has, and a trace there is a sketch anyway.
 #[cfg(target_arch = "wasm32")]
 fn monotonic_ms() -> f64 {
-    js_sys::Date::now()
+    crate::page_clock::now_ms()
 }

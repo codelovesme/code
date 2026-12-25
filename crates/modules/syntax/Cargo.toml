@@ -15,8 +15,13 @@ repository = "https://github.com/codelovesme/code"
 [lib]
 crate-type = ["cdylib"]
 
-[dependencies]
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+code-native = { path = "../../code-native", default-features = false, features = ["static-module", "wasm-std"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 code-native = { path = "../../code-native" }
+
+[dependencies]
 # The lexer is all this module uses — no LLVM, no dlopen, no installer:
 # the same slice `crates/code-wasm` takes.
 code = { path = "../../..", default-features = false }

@@ -28,3 +28,8 @@ Highlight { source, from?, until? }  → Highlighted { lines }
   lexed on its own, and a line that still fails is scanned by hand, asking
   the lexer whether each word is a keyword. Colours go from exact to close,
   never out.
+
+## Where it works
+
+A machine and a page, with the same answers. In a page it brings the language's
+lexer and part of Rust's standard library with it.
