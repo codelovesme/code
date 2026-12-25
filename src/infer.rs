@@ -64,6 +64,14 @@ enum Shape {
     },
 }
 
+/// The variable of an object's `_class`, when it is known to have one.
+fn class_of(shape: &Shape) -> Option<Var> {
+    match shape {
+        Shape::Object { fields, .. } => fields.get("_class").copied(),
+        _ => None,
+    }
+}
+
 pub fn kind_warnings(program: &Program) -> Vec<Diagnostic> {
     let mut warnings = Vec::new();
     let mut suggestions = Vec::new();
@@ -701,6 +709,15 @@ impl Infer<'_> {
         self.null[ra] = self.null[ra] && self.null[rb];
         let loose = self.loose[ra] || self.loose[rb] || unlike;
         self.loose[ra] = loose;
+        // A label that does not say `_class` (`Object`, `{ x ∈ Number }`) lets
+        // the name hold one class and then another.
+        for (label, says, given) in [(&label_a, &sa, &sb), (&label_b, &sb, &sa)] {
+            if label.is_some() && matches!(says, Shape::Unknown | Shape::Object { .. }) {
+                if let (None, Some(class)) = (class_of(says), class_of(given)) {
+                    self.loosen(&[class]);
+                }
+            }
+        }
         let (open_a, open_b) = (self.open[ra], self.open[rb]);
         self.open[ra] = open_a || open_b;
         let merged = match (sa, sb) {
