@@ -219,6 +219,36 @@ fn an_open_type_and_no_type_may_be_asked_for_anything() {
     }
 }
 
+/// A value that the question would catch does not reach the handler, so what
+/// is written under it never runs.
+#[test]
+fn a_question_that_a_label_has_answered_is_pointed_out() {
+    let door = |label: &str, asked: &str| {
+        format!("Door {{ token ∈ {label} }} =>\n    if {asked}, return Refused\n    return Heard\n")
+    };
+    one(&door("String", "token = null"), 2, "is never null here");
+    one(
+        &door("{ a ∈ Number }", "token ≠ null"),
+        2,
+        "never null here",
+    );
+    one(&door("String", "token ∉ String"), 2, "always a string here");
+    for (label, asked) in [
+        ("String ∪ Null", "token = null"),
+        ("String ∪ Null", "token ∈ String"),
+        ("String ∪ Number", "token ∈ String"),
+        ("Any", "token ∉ String"),
+        ("String", "token = \"\""),
+    ] {
+        let fine = door(label, asked);
+        assert_eq!(said(&fine), [], "{fine}");
+    }
+    assert_eq!(
+        said("Door { token } =>\n    if token = null, return Refused\n    return Heard\n"),
+        []
+    );
+}
+
 #[test]
 fn a_field_that_is_never_there_is_pointed_out() {
     one("o = { name = \"a\" }\nx = o.nmae\n", 2, "(try 'name')");
