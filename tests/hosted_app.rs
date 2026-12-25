@@ -593,7 +593,7 @@ Work { } =>
 Heard { } =>
     return Answer { heard = heard }
 
-Exception { source, message } =>
+Exception { source, message, … } =>
     heard = true
 "#,
         code::BuildTarget::Shared,
@@ -664,7 +664,7 @@ fn an_application_that_is_still_working_is_not_unloaded() {
         r#"| An application that owns a real door, and knows how to shut it.
 link "native_modules/net_server.so" as door
 
-Impulse { particle } =>
+Impulse { particle, … } =>
     return Pong { }
 
 | What a host says when it is stopping this application. Only this
@@ -907,7 +907,7 @@ fn a_held_guests_own_door_keeps_a_doorless_host_alive() {
         r#"link "native_modules/net_server.so" as door
 link "native_modules/console.so" as con
 
-Impulse { particle } =>
+Impulse { particle, … } =>
     return Pong { }
 
 emit Config { host = "127.0.0.1", port = 0 } to door get c

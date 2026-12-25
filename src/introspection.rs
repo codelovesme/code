@@ -183,6 +183,7 @@ fn direct_handlers(statements: &[Stmt]) -> Vec<HandlerDescription> {
             Stmt::HandlerDef {
                 class_name,
                 fields,
+                open,
                 body,
             } => Some(HandlerDescription {
                 name: class_name.clone(),
@@ -196,7 +197,7 @@ fn direct_handlers(statements: &[Stmt]) -> Vec<HandlerDescription> {
                     .collect(),
                 result_class: result_class(body),
                 result_fields: None,
-                other_fields: false,
+                other_fields: *open,
             }),
             _ => None,
         })
@@ -209,6 +210,7 @@ fn collect_handlers(statements: &[Stmt], handlers: &mut Vec<HandlerDescription>)
             Stmt::HandlerDef {
                 class_name,
                 fields,
+                open,
                 body,
             } => handlers.push(HandlerDescription {
                 name: class_name.clone(),
@@ -222,7 +224,7 @@ fn collect_handlers(statements: &[Stmt], handlers: &mut Vec<HandlerDescription>)
                     .collect(),
                 result_class: result_class(body),
                 result_fields: None,
-                other_fields: false,
+                other_fields: *open,
             }),
             Stmt::Import { body, .. } => collect_handlers(body, handlers),
             _ => {}

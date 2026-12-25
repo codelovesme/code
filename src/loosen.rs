@@ -6,7 +6,8 @@
 //! never had to say that its field is optional. Which ones are shows in the
 //! program itself, where a literal leaves one out or gives null, and in what
 //! the fixtures saw arrive (`CODE_OBSERVE`). Each such place names a label:
-//! this finds it in the text and adds the two words.
+//! this finds it in the text and adds the two words. A handler that is sent
+//! more than it names gets a `…` at the end of its fields the same way.
 //!
 //! One round fixes what one check finds, and a check stops at the first thing
 //! wrong with a value, so the command goes round until nothing is added.
@@ -46,7 +47,15 @@ pub fn loosen(
     let types = Types::of(program);
     let mut found = BTreeSet::new();
     for ((class, field), seen) in observed {
-        let label = handlers.get(class.as_str()).and_then(|(fields, _)| {
+        if let Some((fields, _, false)) = handlers.get(class.as_str()) {
+            if !crate::entry::names(fields, field) {
+                found.insert(Lacking {
+                    place: Place::Rest(class.clone()),
+                    steps: Vec::new(),
+                });
+            }
+        }
+        let label = handlers.get(class.as_str()).and_then(|(fields, _, _)| {
             let field = fields.iter().find(|f| f.field == *field)?;
             field.annotation.as_ref()
         });
@@ -66,6 +75,23 @@ pub fn loosen(
         })
         .collect();
     for (lacking, here) in &wanted {
+        if let Place::Rest(class) = &lacking.place {
+            let origin = handlers
+                .get(class.as_str())
+                .and_then(|(_, origin, _)| *origin);
+            let Some(origin) = origin else {
+                continue;
+            };
+            let path = absolute(&origin.file);
+            let source: Vec<char> = origin.source.chars().collect();
+            let read = read.get(&*origin.file);
+            let edit = read.and_then(|read| Text(read).rest(class, &source));
+            if let (true, Some(edit)) = (owned(&path, project), edit) {
+                let new = || (origin, BTreeSet::new());
+                inserts.entry(path).or_insert_with(new).1.insert(edit);
+            }
+            continue;
+        }
         // The file each place is in, and the token its label starts at.
         let spot = match &lacking.place {
             Place::Type(name) => files.iter().find_map(|origin| {
@@ -78,13 +104,16 @@ pub fn loosen(
                 Some((*origin, at + 3))
             }),
             Place::Field(class, field) => {
-                handlers.get(class.as_str()).and_then(|(fields, origin)| {
-                    let origin = (*origin)?;
-                    let field = fields.iter().find(|f| f.field == *field)?;
-                    let at = labelled_at(read.get(&*origin.file)?, field.span?.start)?;
-                    Some((origin, at))
-                })
+                handlers
+                    .get(class.as_str())
+                    .and_then(|(fields, origin, _)| {
+                        let origin = (*origin)?;
+                        let field = fields.iter().find(|f| f.field == *field)?;
+                        let at = labelled_at(read.get(&*origin.file)?, field.span?.start)?;
+                        Some((origin, at))
+                    })
             }
+            Place::Rest(_) => None,
             Place::Here => here.and_then(|(span, origin)| {
                 let origin = files.iter().find(|o| o.file == origin.file)?;
                 let at = labelled_at(read.get(&*origin.file)?, span.start)?;
@@ -102,14 +131,14 @@ pub fn loosen(
             let (_, file) = inserts
                 .entry(path)
                 .or_insert_with(|| (origin, BTreeSet::new()));
-            file.extend(edits);
+            file.extend(edits.into_iter().map(|(at, new)| (at, new.to_string())));
         }
     }
 
     let mut written = BTreeMap::new();
     for (path, (origin, edits)) in inserts {
         let mut text: Vec<char> = origin.source.chars().collect();
-        let count = edits.iter().filter(|(_, new)| *new != "(").count();
+        let count = edits.iter().filter(|(_, new)| new != "(").count();
         for (at, new) in edits.into_iter().rev() {
             text.splice(at..at, new.chars());
         }
@@ -130,9 +159,9 @@ pub fn loosen(
 }
 
 /// What goes in where, by the char it goes before.
-type Inserts = BTreeSet<(usize, &'static str)>;
+type Inserts = BTreeSet<(usize, String)>;
 
-type Handlers<'a> = HashMap<&'a str, (&'a [Field], Option<&'a Origin>)>;
+type Handlers<'a> = HashMap<&'a str, (&'a [Field], Option<&'a Origin>, bool)>;
 
 fn gather<'a>(
     origin: Option<&'a Origin>,
@@ -144,9 +173,13 @@ fn gather<'a>(
     for statement in statements {
         match statement {
             Stmt::HandlerDef {
-                class_name, fields, ..
+                class_name,
+                fields,
+                open,
+                ..
             } => {
-                handlers.entry(class_name).or_insert((fields, origin));
+                let handler = (fields.as_slice(), origin, *open);
+                handlers.entry(class_name).or_insert(handler);
             }
             Stmt::Import { body, origin, .. } => gather(Some(origin), body, files, handlers),
             _ => {}
@@ -220,6 +253,51 @@ fn labelled_at(lexed: &Lexed, start: u32) -> Option<usize> {
 struct Text<'a>(&'a Lexed);
 
 impl Text<'_> {
+    /// The `…` that ends the fields of the handler for `class`.
+    fn rest(&self, class: &str, source: &[char]) -> Option<(usize, String)> {
+        let (tokens, starts, ends) = (&self.0.tokens, &self.0.starts, &self.0.ends);
+        let starts_a_line = |at: usize| {
+            let before = at.checked_sub(1).map(|before| &tokens[before]);
+            matches!(before, None | Some(Token::Newline | Token::Dedent))
+        };
+        for (at, token) in tokens.iter().enumerate() {
+            if !matches!(token, Token::Ident(word) if word == class) || !starts_a_line(at) {
+                continue;
+            }
+            if matches!(tokens.get(at + 1), Some(Token::Arrow)) {
+                return Some((ends[at] as usize, " { … }".to_string()));
+            }
+            if !matches!(tokens.get(at + 1), Some(Token::LBrace)) {
+                continue;
+            }
+            let after = self.part_end(at + 1)?;
+            if !matches!(tokens.get(after), Some(Token::Arrow)) {
+                continue;
+            }
+            let inside = at + 2..after - 1;
+            let last = inside
+                .rev()
+                .find(|at| !matches!(tokens[*at], Token::Newline));
+            return Some(match last {
+                // A field to a line: a line of its own, as far in as the
+                // field above it.
+                Some(last) if last + 2 < after => {
+                    let mut first = last;
+                    while !matches!(tokens[first - 1], Token::Newline) {
+                        first -= 1;
+                    }
+                    let source = source.get(..starts[first] as usize)?;
+                    let indent = source.iter().rev().take_while(|c| **c == ' ');
+                    let line = format!("\n{}…", " ".repeat(indent.count()));
+                    (ends[last] as usize, line)
+                }
+                Some(last) => (ends[last] as usize, ", …".to_string()),
+                None => (ends[at + 1] as usize, " … ".to_string()),
+            });
+        }
+        None
+    }
+
     /// The token after the one part of a label that starts at `at`.
     fn part_end(&self, at: usize) -> Option<usize> {
         let tokens = &self.0.tokens;
@@ -388,5 +466,26 @@ mod tests {
             steps: steps(&["note"]),
         };
         assert_eq!(found.into_iter().collect::<Vec<_>>(), [wanted]);
+    }
+
+    #[test]
+    fn a_handler_sent_more_than_it_names_is_opened() {
+        for (header, opened) in [
+            ("Go =>", "Go { … } =>"),
+            ("Go {} =>", "Go { … } =>"),
+            ("Go { x, y ∈ Number } =>", "Go { x, y ∈ Number, … } =>"),
+            (
+                "Go {\n    x\n    y ∈ { a ∈ Any }\n} =>",
+                "Go {\n    x\n    y ∈ { a ∈ Any }\n    …\n} =>",
+            ),
+        ] {
+            let text = format!("Gone =>\n    return Ok\n\n{header}\n    return Ok\n");
+            let lexed = crate::lexer::tokenize(&text).unwrap();
+            let mut chars: Vec<char> = text.chars().collect();
+            let (at, new) = Text(&lexed).rest("Go", &chars).unwrap();
+            chars.splice(at..at, new.chars());
+            let found: String = chars.into_iter().collect();
+            assert_eq!(found, text.replace(header, opened));
+        }
     }
 }

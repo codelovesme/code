@@ -26,9 +26,9 @@ emit Maybe { present = 1 } to this get m
 assert m.a = 1
 assert m.b = null
 
-| Only listed fields are bound; the rest of the particle is simply not
-| reachable from the body, which is the point of writing the list.
-Narrow { kept } =>
+| Only listed fields are bound; the rest of the particle, which `…` lets in,
+| is simply not reachable from the body: that is the point of the list.
+Narrow { kept, … } =>
     return Echo { value = kept }
 emit Narrow { kept = "yes", ignored = "no" } to this get n
 assert n.value = "yes"

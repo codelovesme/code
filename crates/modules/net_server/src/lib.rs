@@ -19,8 +19,8 @@
 //!   lets the program end (see below).
 //!
 //! Pushed into the program: **the particle the sender sent**, its `_class`
-//! intact, plus two fields this module adds — `app`, from the url's path
-//! segment, and `_request_id`, which is how an answer finds its way back.
+//! intact, plus one field this module adds: `app`, from the url's path
+//! segment.
 //!
 //! ```code
 //! link "net_server.so" as net
@@ -161,17 +161,6 @@ static PENDING: Mutex<Option<HashMap<u64, Sender<Json>>>> = Mutex::new(None);
 /// Hands out request ids. Monotonic, never reused within a process.
 static REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
-/// The field carrying the request id on a pushed particle.
-///
-/// Underscore-prefixed, like `_class`, because it is this module's
-/// bookkeeping rather than the sender's data — and it has to travel *on* the
-/// particle: `code_module_inbound_reply` hands back the particle it is
-/// answering, and with an arbitrary `_class` on the wire there is nothing
-/// else to correlate on. `http_server` could check `_class == "Request"`
-/// because it only ever pushes one class; this one pushes whatever it was
-/// sent.
-const REQUEST_ID_FIELD: &str = "_request_id";
-
 #[derive(Clone)]
 struct ServerConfig {
     host: String,
@@ -205,7 +194,7 @@ pub extern "C" fn code_module_abi_version() -> u32 {
 }
 
 declare_inbound!();
-declare_inbound_reply!(answered);
+declare_inbound_reply_to!(answered);
 
 /// # Safety
 ///
@@ -244,16 +233,16 @@ pub unsafe extern "C" fn code_module_dispatch(out: *mut CodeValue, particle: *co
 /// The program's answer to a particle this module pushed — the handler's
 /// return value, or a null value when no handler matched.
 ///
-/// Correlated by [`REQUEST_ID_FIELD`], which this module put on the particle
-/// on the way in. A particle without it was pushed by something else (or by a
-/// future version of this module) and is not an answer to a connection.
-fn answered(particle: &CodeValue, result: &CodeValue) {
-    let Some(id) = find_field(particle, REQUEST_ID_FIELD).and_then(read_number) else {
+/// `to` is the number the particle was pushed under, which travels beside it
+/// and never in it (`code_abi.h` item 15). 0 is a `Log` or an `Exception` of
+/// this module's own, and no connection waits for that.
+fn answered(to: u64, _particle: &CodeValue, result: &CodeValue) {
+    if to == 0 {
         return;
-    };
+    }
     let sender = {
         let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
-        pending.as_mut().and_then(|map| map.remove(&(id as u64)))
+        pending.as_mut().and_then(|map| map.remove(&to))
     };
     let Some(sender) = sender else {
         // The connection timed out and answered itself while the program was
@@ -539,7 +528,17 @@ fn serve(mut stream: TcpStream, cfg: ServerConfig) {
         }
     }
 
-    push_particle(&particle, &request.app, id);
+    if !push_particle(&particle, &request.app, id) {
+        let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(map) = pending.as_mut() {
+            map.remove(&id);
+        }
+        drop(pending);
+        let message = "this program was built by a `code` too old for this module".to_string();
+        report_exception(&message);
+        let _ = write_response(&mut stream, 503, &cfg, Some(&error_json(&message)));
+        return;
+    }
 
     match rx.recv_timeout(Duration::from_secs_f64(cfg.timeout)) {
         Ok(answer) => {
@@ -679,6 +678,7 @@ fn write_response(
         204 => "No Content",
         400 => "Bad Request",
         405 => "Method Not Allowed",
+        503 => "Service Unavailable",
         504 => "Gateway Timeout",
         _ => "Error",
     };
@@ -729,16 +729,17 @@ fn error_json(message: &str) -> Json {
 // Pushing into the program
 // ---------------------------------------------------------------------------
 
-/// Push the sender's particle, with `app` and `_request_id` added.
-fn push_particle(particle: &Json, app: &str, id: u64) {
+/// Push the sender's particle, with `app` added, under the number `id`.
+/// `false` when the host cannot carry the number.
+fn push_particle(particle: &Json, app: &str, id: u64) -> bool {
     let mut value = CodeValue::zeroed();
     from_json(&mut value, particle);
 
-    // Rebuild with the two extra fields rather than mutating: a `CodeValue`
+    // Rebuild with the extra field rather than mutating: a `CodeValue`
     // object is a fixed pair of key and value buffers, so adding a field means
     // building the object again.
     let existing: Vec<(String, CodeValue)> = object_entries(&value)
-        .filter(|(k, _)| *k != "app" && *k != REQUEST_ID_FIELD)
+        .filter(|(k, _)| *k != "app")
         .map(|(k, v)| {
             let mut copied = CodeValue::zeroed();
             copy(&mut copied, v);
@@ -748,26 +749,25 @@ fn push_particle(particle: &Json, app: &str, id: u64) {
 
     let mut keys: Vec<&str> = existing.iter().map(|(k, _)| k.as_str()).collect();
     keys.push("app");
-    keys.push(REQUEST_ID_FIELD);
 
     let mut buf = SlotBuffer::new(keys.len());
     for (i, (_, v)) in existing.iter().enumerate() {
         copy(buf.slot_mut(i as i64), v);
     }
     owned_str(buf.slot_mut(existing.len() as i64), app);
-    number(buf.slot_mut(existing.len() as i64 + 1), id as f64);
 
     let mut particle_value = CodeValue::zeroed();
     object_dyn(&mut particle_value, &keys, &mut buf);
     buf.release_all();
 
-    emit_inbound(&particle_value);
+    let pushed = emit_inbound_to(id, &particle_value);
 
     release(&mut particle_value);
     release(&mut value);
     for (_, mut v) in existing {
         release(&mut v);
     }
+    pushed
 }
 
 /// Push `Log { source, level, message }` — the common particle. Best effort in
@@ -824,11 +824,7 @@ fn to_json(v: &CodeValue) -> Json {
         CodeTag::Object => {
             let mut map = serde_json::Map::new();
             for (key, value) in object_entries(v) {
-                // The request id is this module's own, and the far side has no
-                // use for it.
-                if key != REQUEST_ID_FIELD {
-                    map.insert(key.to_owned(), to_json(value));
-                }
+                map.insert(key.to_owned(), to_json(value));
             }
             Json::Object(map)
         }

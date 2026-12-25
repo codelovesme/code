@@ -102,10 +102,12 @@ Said { text } =>
         [
             ("missing-field", 4, Some("search"), Some("saerch")),
             ("unknown-handler", 5, None, Some("Print")),
+            ("unknown-field", 6, Some("value"), None),
             ("missing-field", 6, Some("text"), None),
             ("unknown-field", 7, Some("valeu"), Some("value")),
             ("type-mismatch", 8, Some("value"), None),
             ("missing-field", 10, Some("value"), Some("valu")),
+            ("unknown-field", 11, Some("extra"), None),
         ]
     );
     assert_eq!(found[0]["target"], "strings");
@@ -114,7 +116,7 @@ Said { text } =>
         let at = &d["location"];
         (at["column"].as_u64(), at["end_column"].as_u64())
     };
-    assert_eq!(place(&found[4]), (Some(13), Some(29)));
+    assert_eq!(place(&found[5]), (Some(13), Some(29)));
     assert_eq!(
         found[0]["message"],
         "'Contains' of module 'strings' takes 'search' ∈ String, and this emit does not give it \
@@ -122,7 +124,7 @@ Said { text } =>
     );
     // Nothing given is like it, and the module's label is not to be widened.
     assert_eq!(
-        found[2]["message"],
+        found[3]["message"],
         "'Parse' of module 'json' takes 'text' ∈ String, and this emit does not give it"
     );
 }

@@ -214,6 +214,7 @@ impl<'p> Function<'p> {
                     class_name,
                     fields,
                     body,
+                    ..
                 } => {
                     let mut handler = Function::default();
                     for field in fields {
@@ -276,7 +277,8 @@ impl<'p> Function<'p> {
             Expr::Field(value, _)
             | Expr::LengthOf(value)
             | Expr::Unary(_, value)
-            | Expr::Is(value, _) => self.expr(value),
+            | Expr::Is(value, _)
+            | Expr::Labelled(value, _) => self.expr(value),
             Expr::Index(value, index) => {
                 self.expr(value);
                 self.expr(index);
@@ -353,6 +355,11 @@ fn kind_of(
         Expr::Bool(_) => Some(Kind::Boolean),
         Expr::Ident(name) if names.contains(name.as_str()) => Some(assumed),
         Expr::Unary(UnOp::Neg, _) => Some(Kind::Number),
+        Expr::Labelled(value, held) => match held.kind {
+            Some(ValueKind::Number) => Some(Kind::Number),
+            Some(ValueKind::Boolean) => Some(Kind::Boolean),
+            _ => kind_of(value, names, assumed, checked),
+        },
         Expr::Unary(UnOp::Not, _) | Expr::Is(..) => Some(Kind::Boolean),
         Expr::Binary(_, BinOp::Sub | BinOp::Mul | BinOp::Div, _) => Some(Kind::Number),
         Expr::Binary(lhs, BinOp::Add, rhs) => {

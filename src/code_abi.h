@@ -46,10 +46,9 @@
  *      for the same reason as the two above — a module that only announces
  *      things does not export it, and the ABI version does not move.
  *
- *      Correlation is the module's own business. Nothing identifies *which*
- *      push is being answered beyond the particle handed back, so a module
- *      with more than one outstanding push has to carry its own key in the
- *      particle it pushed and read it back here.
+ *      Nothing here identifies *which* push is being answered beyond the
+ *      particle handed back. A module that has to know — a door with a
+ *      caller waiting — pushes with a number beside the particle: item 15.
  *
  *   8. *Optionally* export `int code_module_serving(void)`, returning
  *      non-zero while this module still expects to speak — a socket it is
@@ -187,6 +186,32 @@
  *      is one runtime and the program's own dispatch chain answers. A
  *      module built before this has no such symbol and is never asked to
  *      use it. Optional and additive; the ABI version does not move.
+ *
+ *  15. *Optionally* **push with a number of the module's own**, and hear the
+ *      answer with the same number. Two exports, one without the other
+ *      means nothing:
+ *
+ *        `void code_module_set_inbound_to(void *queue, CodeEmitToFn emit)`
+ *        `void code_module_inbound_reply_to(uint64_t to,
+ *             const CodeValue *particle, const CodeValue *result)`
+ *
+ *      `emit(queue, &particle, to)` queues as item 6's does; `to` travels
+ *      beside the particle, never in it, so the program's handler gets
+ *      exactly the fields the module put there. The host then calls
+ *      `code_module_inbound_reply_to` *instead of* item 7's, for every push
+ *      of this module; `to` is 0 for one pushed without a number, so a
+ *      module's own numbers start at 1.
+ *
+ *      This is how an answer finds the caller it belongs to. "The one that
+ *      is waiting" is not enough: a caller that gave up leaves its answer to
+ *      whoever waits next. A queue that is full drops its oldest particle,
+ *      so counting answers is not enough either.
+ *
+ *      The module still exports item 6's `code_module_set_inbound`, which is
+ *      what says that it speaks at all. A host from before this never calls
+ *      `code_module_set_inbound_to`, and the module knows it cannot be
+ *      answered by number there. Optional and additive; the ABI version
+ *      does not move.
  *
  * Why `emit` is a function *pointer* the host supplies, rather than a
  * `code_emit_inbound` a module could call directly: a `.so` carries its own
@@ -327,6 +352,12 @@ typedef void (*CodeEmitFn)(void *queue, const CodeValue *value);
  * type here because the host stores one per module; a module writes the
  * function itself. */
 typedef void (*CodeInboundReplyFn)(const CodeValue *particle, const CodeValue *result);
+
+/* Item 15: the pusher that takes a number beside the particle, and the
+ * module's function that hears the answer with it. */
+typedef void (*CodeEmitToFn)(void *queue, const CodeValue *value, uint64_t to);
+typedef void (*CodeInboundReplyToFn)(uint64_t to, const CodeValue *particle,
+                                     const CodeValue *result);
 
 /* How many pushed particles a module may have outstanding before the oldest
  * starts being dropped. Bounded on purpose: a module that pushes faster than

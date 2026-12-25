@@ -40,13 +40,12 @@ per program; a second answers `ok: false`. `Stop` before `Listen` is an
 
 ## Pushed into the program
 
-**The particle the sender sent**, its `_class` intact, plus two fields this
+**The particle the sender sent**, its `_class` intact, plus one field this
 module adds:
 
 | Field | Meaning |
 |---|---|
 | `app` | the url's app segment, so a runtime hosting several apps can route on it. Empty when the url carried none |
-| `_request_id` | this module's own bookkeeping — how an answer finds its way back. Underscore-prefixed like `_class`; ignore it |
 
 Plus `Log { source, level, message }` and `Exception { source, message }`, the
 language's **common particles** — same shape every other module pushes, so one
@@ -180,8 +179,9 @@ drains on one thread, and a handler may not re-enter another — so the program
 works through them in order.
 
 That split is deliberate: the socket does not block, and the language's
-single-threaded guarantee is untouched. It is also why `_request_id` exists
-rather than `http_server`'s single pending slot.
+single-threaded guarantee is untouched. Each particle is pushed with a number
+beside it (`code_abi.h` item 15), which is how an answer finds its own
+connection; the program never sees it.
 
 ## Build
 

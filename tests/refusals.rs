@@ -124,7 +124,7 @@ A { a, q } =>
 value = 3
 emit A { nowhere = a } to nowhere
 emit A { r = value } to base
-emit A { value = a } to this get value
+emit A { q = a } to this get value
 loop value over [1]
     e = 1
 A { z } => return Answer { v = z.valu }
@@ -139,7 +139,7 @@ A { z } => return Answer { v = z.valu }
         ("undefined-variable", 9, 18),
         ("unknown-target", 13, 27),
         ("no-base", 14, 25),
-        ("shadowed-name", 15, 34),
+        ("shadowed-name", 15, 30),
         ("shadowed-name", 16, 6),
         ("duplicate-handler", 18, 1),
         // Only what line 15 looks like once `value` is taken for the first.

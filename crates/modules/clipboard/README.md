@@ -6,7 +6,7 @@ link "clipboard.a" as clip
 emit Copy { text = "the line to keep" } to clip get copied
 assert copied.ok
 
-CopyFailed { reason } =>
+CopyFailed { reason, … } =>
     | the browser said no after the fact — outside a click, or on an
     | insecure page
     return Noted {}

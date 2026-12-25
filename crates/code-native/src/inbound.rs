@@ -141,6 +141,88 @@ macro_rules! declare_inbound_reply {
     };
 }
 
+/// The host's pusher that takes a number beside the particle. Mirrors
+/// `code_abi.h`'s `CodeEmitToFn` (item 15).
+pub type CodeEmitToFn = unsafe extern "C" fn(queue: *mut c_void, value: *const CodeValue, to: u64);
+
+static INBOUND_TO_QUEUE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+static INBOUND_TO_EMIT: AtomicUsize = AtomicUsize::new(0);
+
+/// Record what the host handed over. Called by the export
+/// [`declare_inbound_reply_to!`] generates; not useful on its own.
+pub fn store_inbound_to(queue: *mut c_void, emit: CodeEmitToFn) {
+    INBOUND_TO_QUEUE.store(queue, Ordering::Release);
+    INBOUND_TO_EMIT.store(emit as usize, Ordering::Release);
+}
+
+/// Generate the two optional exports of `code_abi.h` item 15: a push with a
+/// number of the module's own beside the particle ([`emit_inbound_to`]), and
+/// the answer with the same number. For a module that has somebody waiting
+/// for each answer, such as a door.
+///
+/// ```rust,ignore
+/// fn answered(to: u64, particle: &CodeValue, result: &CodeValue) { /* ... */ }
+/// code_native::declare_inbound!();
+/// code_native::declare_inbound_reply_to!(answered);
+/// ```
+///
+/// In place of [`declare_inbound_reply!`], not beside it: `answered` hears
+/// every push of this module, with `to` 0 for one made by [`emit_inbound`].
+#[macro_export]
+macro_rules! declare_inbound_reply_to {
+    ($handler:path) => {
+        /// Handed the host's queue and numbered pusher once, at link time.
+        ///
+        /// # Safety
+        ///
+        /// Called by the host with its own queue pointer and pusher; both
+        /// stay valid for as long as the module is loaded.
+        #[no_mangle]
+        pub unsafe extern "C" fn code_module_set_inbound_to(
+            queue: *mut ::std::ffi::c_void,
+            emit: $crate::CodeEmitToFn,
+        ) {
+            $crate::store_inbound_to(queue, emit);
+        }
+
+        /// Called by the host after a particle this module pushed was
+        /// dispatched, with the number it was pushed under.
+        ///
+        /// # Safety
+        ///
+        /// Both pointers are the host's and valid for this call only.
+        #[no_mangle]
+        pub unsafe extern "C" fn code_module_inbound_reply_to(
+            to: u64,
+            particle: *const $crate::CodeValue,
+            result: *const $crate::CodeValue,
+        ) {
+            if particle.is_null() || result.is_null() {
+                return;
+            }
+            $handler(to, &*particle, &*result);
+        }
+    };
+}
+
+/// Push a particle as [`emit_inbound`] does, under `to`, a number of the
+/// module's own from 1 up. The answer comes back with it, to the function
+/// given to [`declare_inbound_reply_to!`]; the program never sees it.
+///
+/// `false` when the host cannot do that — one from before item 15 — and
+/// nothing was pushed: nobody would know whose the answer is.
+pub fn emit_inbound_to(to: u64, value: &CodeValue) -> bool {
+    let emit = INBOUND_TO_EMIT.load(Ordering::Acquire);
+    if emit == 0 {
+        return false;
+    }
+    // SAFETY: non-zero only from a real `CodeEmitToFn` (`store_inbound_to`),
+    // paired with its own queue.
+    let emit: CodeEmitToFn = unsafe { std::mem::transmute::<usize, CodeEmitToFn>(emit) };
+    unsafe { emit(INBOUND_TO_QUEUE.load(Ordering::Acquire), value, to) };
+    true
+}
+
 // ===========================================================================
 // Asking the base — `code_abi.h` item 14.
 // ===========================================================================

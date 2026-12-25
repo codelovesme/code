@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+# What a branch keeps in the Actions cache only that branch reads; what `main`
+# keeps, every branch does. So only `main` keeps what Rust built: some 2.4 GB for
+# each branch filled the 10 GB there are, and pushed out Windows' LLVM, which
+# takes 80 minutes to build again (`actions/llvm17-windows`).
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -148,6 +152,8 @@ jobs:
           toolchain: stable
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Formatting check
         run: cargo fmt --all --check
@@ -218,6 +224,8 @@ jobs:
           toolchain: stable
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -257,6 +265,8 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Toolchain
         run: |
@@ -329,6 +339,8 @@ jobs:
           toolchain: stable
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: The Zed extension builds
         run: |
