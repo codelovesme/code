@@ -168,7 +168,7 @@ download, compressed: the interpreter itself, and the part of Rust's standard
 library it needs.
 
 A page that is not a Code program runs one with
-[`code-wasm`](../../code-wasm/README.md) instead.
+[`code-wasm`](../../code-wasm/npm/README.md) instead.
 
 Everything runs on the thread that dispatches into the module; a handler
 that never returns holds the base, as any linked module's would.
