@@ -72,13 +72,13 @@ page_index = 0
 
 | ---- What a reader's program may reach ------------------------------------
 
-Offer { name } =>
+Offer { app, name } =>
     if name = "console", return Offered {}
     return Refused {}
 
 | `console`, as `Print` is everywhere: a text as itself, any other value as
 | JSON, and how many characters that was.
-Module { particle } =>
+Module { app, name, particle } =>
     if particle._class ≠ "Print", return Nothing {}
     value = particle.value
     text = "$value"
