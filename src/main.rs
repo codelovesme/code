@@ -792,6 +792,7 @@ fn run_fixture(exe: &Path, file: &Path) -> Result<(), String> {
         .arg("--interpret")
         .arg(file)
         .env_remove("CODE_RUN")
+        .env(code::diagnostics::PART_TESTED, "1")
         .output()
         .map_err(|e| format!("cannot run '{}': {e}", exe.display()))?;
     if out.status.success() {
@@ -813,6 +814,7 @@ fn run_fixture_compiled(exe: &Path, file: &Path, output: &Path) -> Result<(), St
     let built = std::process::Command::new(exe)
         .arg("build")
         .arg(file)
+        .env(code::diagnostics::PART_TESTED, "1")
         .arg("-o")
         .arg(output)
         .output()

@@ -21,6 +21,7 @@ pub mod infer;
 pub mod interpreter;
 pub mod introspection;
 mod kinds;
+mod lacks;
 pub mod lexer;
 pub mod loader;
 pub mod loosen;
