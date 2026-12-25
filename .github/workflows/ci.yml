@@ -349,6 +349,9 @@ jobs:
       # Every example the playground shows, in this engine: a new fixture that
       # cannot run on a page kept the site from deploying for a day.
       - name: The playground's examples
+        env:
+          # Not the newest release's: while one is going out it is not there yet.
+          MODULE_INDEX: site/test-modules-index.json
         run: |
           mkdir -p dist/pkg
           cp crates/code-wasm/npm/dist/* dist/pkg/
