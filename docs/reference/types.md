@@ -234,6 +234,15 @@ for a warning:
 A file that cannot be read as Code at all, or a `link` that leads nowhere, is
 one `load-error`, with its place like any other.
 
+A label therefore says what the handler is ready for, not what one example
+held. What comes from outside (a request, a stored record, a device) is held
+to it as well, to the last field: label such a value `Object`, or end its
+fields with `…` and give those that may be left out `∪ Null`. A handler that
+looks for itself (`if name ∉ String, return Refused { … }`) labels the field
+`Any`. `code check` warns of a question that a label has already answered
+(`token ∈ String` and then `if token = null`), since what is under it never
+runs.
+
 **`code run` and `code build` make that same check first**, and refuse a
 program with an error that can be proven before it runs:
 

@@ -243,6 +243,12 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
     check_handlers(program)
 }
 
+/// Set by `code test` for the fixtures it runs. A fixture links the part of a
+/// program it is about, and that part may tell handlers of the rest, which are
+/// not there: no mistake of the part. The fixture's own emits are held to what
+/// it links, and so is every emit when the program itself is run or built.
+pub const PART_TESTED: &str = "CODE_PART_TESTED";
+
 /// Refuses a program with an error that can be proven before it runs: what
 /// `code run` and `code build` ask before doing either. The same errors, in
 /// the same places, as `code check` reports, worded like any other error
@@ -255,6 +261,17 @@ pub fn refuse_errors(program: &Program) -> Result<(), String> {
     found.retain(|diagnostic| diagnostic.severity == Severity::Error);
     // As they stand in the source, the program's own file first.
     let own = program.origin.as_ref().map(|origin| &origin.file);
+    if std::env::var_os(PART_TESTED).is_some() {
+        found.retain(|diagnostic| {
+            let linked = diagnostic
+                .origin
+                .as_ref()
+                .is_some_and(|o| Some(&o.file) != own);
+            !(linked
+                && diagnostic.code == "unknown-handler"
+                && diagnostic.target.as_deref() == Some("this"))
+        });
+    }
     found.sort_by_key(|diagnostic| {
         let file = diagnostic.origin.as_ref().map(|o| &o.file).or(own).cloned();
         (file.as_ref() != own, file, diagnostic.span.map(|s| s.start))

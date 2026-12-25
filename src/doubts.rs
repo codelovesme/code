@@ -1,19 +1,19 @@
 //! What `code check` finds by following values through a file, beside what
 //! labels and contracts say: an operation that cannot succeed (#216), which is
-//! an error, and three doubts, which never refuse a program. Those are a field
+//! an error, and four doubts, which never refuse a program. Those are a field
 //! that is not there (#198), a class that nothing has, one letter away from
-//! one that something does (#224), and a change to a copy nobody reads (#200).
-//! All three are allowed and do nothing, or answer null or false, which is how
-//! the slip stays unseen.
+//! one that something does (#224), a change to a copy nobody reads (#200), and
+//! a question that a handler's own label has answered. All four are allowed
+//! and do nothing, or answer null or false, which is how the slip stays unseen.
 
 use std::collections::BTreeSet;
 
 use crate::ast::{
-    BinOp, EmitResult, EmitTarget, Expr, FieldKey, IsTest, Label, LabelValue, LoopOver, Program,
-    Span, Stmt, UnOp, ValueKind,
+    in_a_sentence, BinOp, EmitResult, EmitTarget, Expr, FieldKey, IsTest, Label, LabelValue,
+    LoopOver, Program, Span, Stmt, UnOp, ValueKind,
 };
 use crate::diagnostics::{closest_name, read_span, spelled, Contracts, Diagnostic, Severity};
-use crate::entry::{joins, own_class, prove, Proof};
+use crate::entry::{joins, own_class, prove, Entries, Proof};
 use crate::lexer::Token;
 use crate::span::Origin;
 use crate::types::Types;
@@ -55,6 +55,7 @@ fn file(
     let look = Look {
         origin,
         classes,
+        types,
         written: prove(statements, types, true),
         proven: prove(statements, types, false),
     };
@@ -80,6 +81,9 @@ fn file(
                         over: None,
                         depth: 0,
                     });
+                    if let Some(label) = &field.annotation {
+                        at.labels.push((&field.name, label));
+                    }
                 }
                 look.body((body, &body.starts), &at, found);
             }
@@ -220,6 +224,7 @@ fn is_slip(name: &str, known: &str) -> bool {
 struct Look<'a> {
     origin: Option<&'a Origin>,
     classes: &'a Classes,
+    types: &'a Types,
     /// What is known from what the file writes out, and from labels too.
     written: Proof<'a>,
     proven: Proof<'a>,
@@ -245,6 +250,8 @@ struct At<'a> {
     /// that is known.
     place: Option<Span>,
     copies: Vec<Held<'a>>,
+    /// The handler's fields that have a label.
+    labels: Vec<(&'a str, &'a Label)>,
     /// The statements that may run after this one, from the outermost body in.
     after: Vec<&'a [Stmt]>,
     /// The names whose type the program asks about around here. What is done
@@ -366,6 +373,7 @@ impl<'a> Look<'a> {
             Expr::Is(_, IsTest::Class(name)) => self.class(name, at, found),
             _ => {}
         }
+        found.extend(self.answered(expr, at));
         if let Some((message, sign)) = self.fails(expr, at) {
             found.push(self.impossible(message, Some(sign), at));
         }
@@ -513,6 +521,48 @@ impl<'a> Look<'a> {
         };
         let message = format!("{what} never has a field '{name}'{hint} — it reads as null");
         self.doubt("absent-field", message, Some(name), near, span, at)
+    }
+
+    /// A question about a field that the field's own label answers. A value
+    /// it would catch does not reach the handler: whoever sent it is told, and
+    /// what is written under the question never runs.
+    fn answered(&self, expr: &Expr, at: &At<'_>) -> Option<Diagnostic> {
+        let label = |of: &Expr| match of {
+            Expr::Ident(name) => at.labels.iter().find(|(field, _)| field == name).copied(),
+            _ => None,
+        };
+        let (name, message) = match expr {
+            Expr::Binary(l, BinOp::Eq | BinOp::Ne, r) => {
+                let of = match (&**l, &**r) {
+                    (of, Expr::Null) | (Expr::Null, of) => of,
+                    _ => return None,
+                };
+                let (name, label) = label(of)?;
+                if self.types.admits_null(label) {
+                    return None;
+                }
+                let label = in_a_sentence(&label.spelling());
+                let message = format!(
+                    "'{name}' ∈ {label} is never null here — write `∪ Null` in its label if it \
+                     may be left out"
+                );
+                (name, message)
+            }
+            Expr::Is(of, IsTest::Kind(kind)) => {
+                let (name, label) = label(of)?;
+                if Entries::kinds(label, self.types)? != [*kind] {
+                    return None;
+                }
+                let message = format!(
+                    "'{name}' is always {} here, by its label — label it `Any` if the handler \
+                     is to look for itself",
+                    a(*kind)
+                );
+                (name, message)
+            }
+            _ => return None,
+        };
+        Some(self.doubt("answered-question", message, Some(name), None, at.place, at))
     }
 
     fn class(&self, name: &str, at: &At<'_>, found: &mut Vec<Diagnostic>) {
