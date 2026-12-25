@@ -1,5 +1,5 @@
 //! `dom`'s page half reads gestures — a swipe, a double tap, a child carried
-//! among its siblings — and sends the particle the tree named for them, once.
+//! among its siblings or to another list — and sends the particle the tree named for them, once.
 //!
 //! Driven under node against the half itself with a stand-in element, since
 //! what is under test is the reading of pointer events and nothing else: no
@@ -333,6 +333,118 @@ h.send("pointerdown", {{ clientX: 10, clientY: 10, button: 0 }});
 await new Promise(resolve => setTimeout(resolve, 520));
 h.send("contextmenu", {{}});
 check("Android's long press and its menu were sent twice", fired.length, 1);
+
+// Carrying from one list to another: the two marks come back, and nothing is
+// sent for a press that hardly moved, a release beside every place, Escape,
+// or a finger, which scrolls.
+const keys = [];
+doc.addEventListener = (name, fn) => {{ keys.push(fn); }};
+doc.removeEventListener = (name, fn) => {{ keys.splice(keys.indexOf(fn), 1); }};
+let under = null;
+// The carried card is always the first thing under the pointer.
+doc.elementsFromPoint = () => [card.children[0], card, under, board].filter(Boolean);
+El.prototype.contains = function (n) {{ while (n && n !== this) n = n.parentNode; return n === this; }};
+dom({{ _class: "Render", into: "body", tree: {{
+  tag: "main", on: {{ carry: {{ _class: "Dropped", board: 1 }} }}, children: [
+    {{ tag: "ul", attrs: {{ "data-place": "todo" }}, children: [
+      {{ tag: "li", attrs: {{ "data-carry": "7" }}, on: {{ longpress: "Held" }}, children: [{{ tag: "b", children: ["Buy paint"] }}] }},
+    ] }},
+    {{ tag: "ul", attrs: {{ "data-place": "planned" }}, children: [{{ tag: "li", attrs: {{ "data-place": "day:1" }} }}] }},
+  ] }} }});
+const board = body.children[0];
+board.rect = {{ left: 0, top: 0, width: 800, height: 400 }};
+const card = board.children[0].children[0];
+const planned = board.children[1];
+const tomorrow = planned.children[0];
+fired.length = 0;
+const press = (more) => board.send("pointerdown", {{ target: card.children[0], pointerType: "mouse", button: 0, buttons: 1, clientX: 100, clientY: 50, ...more }});
+const move = (x, y, more) => board.send("pointermove", {{ target: card, buttons: 1, clientX: x, clientY: y, ...more }});
+press();
+move(108, 50);
+check("a press that hardly moved was carried", board.hasAttribute("data-code-carrying"), false);
+under = tomorrow;
+move(300, 90);
+check("the board does not know it is carrying", board.hasAttribute("data-code-carrying"), true);
+check("the card does not know it is carried", card.hasAttribute("data-code-dragging"), true);
+check("the card did not follow the pointer", card.style.transform, "translate(200px, 40px)");
+check("the innermost place is not the one marked", [planned.hasAttribute("data-code-over"), tomorrow.hasAttribute("data-code-over")], [false, true]);
+under = planned;
+move(310, 95);
+check("the place left behind is still marked", [planned.hasAttribute("data-code-over"), tomorrow.hasAttribute("data-code-over")], [true, false]);
+board.rect = {{ left: 0, top: -60, width: 800, height: 400 }};
+move(310, 95);
+check("the card did not stay under the pointer on a scrolled page", card.style.transform, "translate(210px, 105px)");
+board.rect = {{ left: 0, top: 0, width: 800, height: 400 }};
+under = tomorrow;
+board.send("pointerup", {{ target: card, clientX: 300, clientY: 90 }});
+check("a carry did not send its two marks", fired, [{{ _class: "Dropped", board: 1, item: "7", place: "day:1" }}]);
+check("the click a carry's release made was a tap", board.send("click", {{ target: card }}).defaultPrevented, true);
+check("a carry left its marks", [board.hasAttribute("data-code-carrying"), card.hasAttribute("data-code-dragging"), tomorrow.hasAttribute("data-code-over"), card.style.transform], [false, false, false, ""]);
+check("a carry left a listener on the page", keys.length, 0);
+fired.length = 0;
+press();
+board.send("pointerup", {{ target: card, clientX: 100, clientY: 50 }});
+check("a tap on a card was swallowed", board.send("click", {{ target: card }}).defaultPrevented, false);
+press();
+move(300, 90);
+under = null;
+board.send("pointerup", {{ target: card, clientX: 700, clientY: 390 }});
+under = tomorrow;
+press();
+move(300, 90);
+keys[0]({{ key: "Escape", preventDefault() {{}}, stopPropagation() {{}} }});
+board.send("pointerup", {{ target: card, clientX: 300, clientY: 90 }});
+check("the click after a carry given up was a tap", board.send("click", {{ target: card }}).defaultPrevented, true);
+await new Promise(resolve => setTimeout(resolve, 5));
+check("a later click was swallowed", board.send("click", {{ target: card }}).defaultPrevented, false);
+press();
+move(300, 90);
+move(300, 91, {{ buttons: 0 }});
+board.send("pointerup", {{ target: card, clientX: 300, clientY: 91 }});
+press({{ pointerType: "touch" }});
+move(300, 90);
+board.send("pointerup", {{ target: card, clientX: 300, clientY: 90 }});
+press({{ button: 2 }});
+move(300, 90);
+board.send("pointerup", {{ target: card, clientX: 300, clientY: 90 }});
+check("something was dropped that was not", fired, []);
+// A mouse held on it is about to carry it; a finger held is a long press.
+card.send("pointerdown", {{ pointerType: "mouse", button: 0 }});
+await new Promise(resolve => setTimeout(resolve, 520));
+check("a mouse held on a card was a long press", fired, []);
+card.send("pointerup", {{}});
+card.send("pointerdown", {{ pointerType: "touch", button: 0 }});
+await new Promise(resolve => setTimeout(resolve, 520));
+check("a finger held on a card was no long press", fired, [{{ _class: "Held" }}]);
+
+// How large a node is: once when it is drawn, again when a change has stood
+// still, not twice the same, and nothing from what is not shown or is gone.
+let measured = null;
+let stopped = 0;
+globalThis.ResizeObserver = class {{
+  constructor(fn) {{ measured = fn; }}
+  observe() {{}}
+  disconnect() {{ stopped += 1; }}
+}};
+dom({{ _class: "Render", into: "body", tree: {{ tag: "nav", on: {{ resize: "Sized" }} }} }});
+const ruler = body.children[0];
+const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+fired.length = 0;
+ruler.rect = {{ width: 0, height: 0 }};
+measured(); await wait(20);
+check("a node that is not shown said a size", fired, []);
+ruler.rect = {{ width: 1039.6, height: 0 }};
+measured();
+check("a size was said from inside the observer", fired, []);
+await wait(20);
+check("the first size was not said", fired, [{{ _class: "Sized", width: 1040, height: 0 }}]);
+ruler.rect = {{ width: 700, height: 0 }}; measured(); await wait(60);
+ruler.rect = {{ width: 390, height: 0 }}; measured(); await wait(180);
+measured(); await wait(180);
+check("a size was not said once it stood still", fired.slice(1), [{{ _class: "Sized", width: 390, height: 0 }}]);
+ruler.isConnected = false;
+measured();
+check("a node that went is still watched", stopped, 1);
 "#
         ),
     )
