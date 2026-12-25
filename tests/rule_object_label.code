@@ -1,0 +1,31 @@
+| A name takes its type from the label written on it (#243). A label that does
+| not say `_class` holds a particle of any class, and then one of another.
+any ∈ Object = Circle { r = 1 }
+any = Square { side = 2 }
+assert any is Square and any.side = 2
+
+known ∈ { r ∈ Number ∪ Null, side ∈ Number ∪ Null } = Circle { r = 1 }
+known = Square { side = 2 }
+assert known is Square and known.r = null
+
+row ∈ Array of Object = [Circle { r = 1 }]
+row += Square { side = 2 }
+assert row[1] is Square
+
+Pass { on ∈ Object } =>
+    return Passed { on = on }
+emit Pass { on = Circle { r = 1 } } to this get first
+emit Pass { on = Square { side = 2 } } to this get second
+assert first.on is Circle and second.on is Square
+
+| What such an object has is not said: which field is there, and of what type,
+| may go with its class.
+names = [""]
+rows ∈ Array of Object = []
+Heard { answer ∈ Object } =>
+    if answer is Names, names = answer.items
+    if answer is Rows, rows = answer.items
+    return Noted
+emit Heard { answer = Names { items = ["ada"] } } to this
+emit Heard { answer = Rows { items = [{ n = 1 }] } } to this
+assert names = ["ada"] and rows[0].n = 1

@@ -136,6 +136,11 @@ That is the same convention this repository's own suite runs on, and it works
 because `assert` is already the language's way of saying what should hold — a
 test is just a program, so a runner only has to say which programs stopped.
 
+A fixture may link one file of a larger program. Handlers that file tells and
+the fixture does not link are then no error: an emit to one answers null. The
+fixture's own emits are still checked, and so is every emit when the program
+itself is run or built.
+
 Each fixture runs twice: interpreted, and built and run with
 `CODE_CHECK_LEAKS` on. It passes only when both runs do what its name says,
 so a difference between the two modes, or a built program that ends still

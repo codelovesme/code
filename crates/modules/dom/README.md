@@ -215,7 +215,36 @@ a program is not woken for every point a finger passes:
   shown. iOS Safari says nothing else about a finger that stays, so this is
   the one way a page hears it there; a node that has one wants
   `"-webkit-touch-callout" = "none"` and `"user-select" = "none"` in its
-  styles, or the phone selects its words first.
+  styles, or the phone selects its words first. On something that can be
+  carried (`data-carry`, below) a mouse held still is about to carry it, and
+  only the right click is the gesture.
+
+- **`carry`** — on a *container*: whatever inside it wears **`data-carry`**
+  can be picked up with a mouse or a pen and let go on whatever wears
+  **`data-place`**, in any list of the container — from one column of a board
+  to another. Sent with **`item`** and **`place`**, what the two marks say;
+  let go anywhere else, or `Escape`, sends nothing and it goes back. The page
+  moves the thing under the pointer and the program draws where it belongs,
+  so nothing is drawn in between: meanwhile the container wears
+  `data-code-carrying`, the thing `data-code-dragging` and the place under
+  the pointer `data-code-over`, for the program's styles — a place shown only
+  while something is carried is a rule on `[data-code-carrying]`. Of places
+  inside each other the innermost counts. A finger scrolls the page and
+  carries nothing; `longpress` is the way there.
+
+```code
+{ tag = "div", on = { carry = "Dropped" }, children = [
+    { tag = "ul", attrs = { "data-place" = "todo" }, children = [{ tag = "li", attrs = { "data-carry" = "7" }, children = ["Buy paint"] }] }
+    { tag = "ul", attrs = { "data-place" = "done" }, children = [] }
+] }
+```
+
+- **`resize`** — how large the node is on the page, in whole pixels:
+  **`width`** and **`height`**, once when it has been drawn and again when
+  that has changed and stood still for 120ms. A stylesheet here has no media
+  queries, so this is how a program learns that it has room for more than a
+  phone has: an empty `div` as wide as the page is enough. A node that is not
+  shown says nothing.
 
 - **`viewport`** — on a map or a timeline: one finger (or a mouse) carries
   it, two fingers pinch it, a wheel zooms it. While it moves the page moves

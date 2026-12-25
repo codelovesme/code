@@ -65,6 +65,23 @@ enum Shape {
     },
 }
 
+/// The variables a list or an object is made of.
+fn parts_of(shape: &Shape) -> Vec<Var> {
+    match shape {
+        Shape::Array(element) => vec![*element],
+        Shape::Object { fields, map } => fields.values().chain(map).copied().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The variable of an object's `_class`, when it is known to have one.
+fn class_of(shape: &Shape) -> Option<Var> {
+    match shape {
+        Shape::Object { fields, .. } => fields.get("_class").copied(),
+        _ => None,
+    }
+}
+
 pub fn kind_warnings(program: &Program) -> Vec<Diagnostic> {
     let mut warnings = Vec::new();
     let mut suggestions = Vec::new();
@@ -702,6 +719,20 @@ impl Infer<'_> {
         self.null[ra] = self.null[ra] && self.null[rb];
         let loose = self.loose[ra] || self.loose[rb] || unlike;
         self.loose[ra] = loose;
+        // A label that does not say `_class` (`Object`, `{ x ∈ Number }`) lets
+        // the name hold one class and then another.
+        for (label, says, given) in [(&label_a, &sa, &sb), (&label_b, &sb, &sa)] {
+            if label.is_some() && matches!(says, Shape::Unknown | Shape::Object { .. }) {
+                if let (None, Some(class)) = (class_of(says), class_of(given)) {
+                    self.loosen(&[class]);
+                }
+            }
+        }
+        // What is inside a value that may be another is no more certain.
+        if loose {
+            let inside: Vec<Var> = [&sa, &sb].into_iter().flat_map(parts_of).collect();
+            self.loosen(&inside);
+        }
         let (open_a, open_b) = (self.open[ra], self.open[rb]);
         self.open[ra] = open_a || open_b;
         let merged = match (sa, sb) {
@@ -957,6 +988,11 @@ impl Infer<'_> {
                 if let Some(&field) = fields.get(name) {
                     return field;
                 }
+                // An open label says nothing of a field it does not name: it
+                // may be a list here and a text there, by the class.
+                if map.is_none() && self.open[root] {
+                    return self.fresh(Shape::Any);
+                }
                 let field = match map {
                     Some(values) => values,
                     None => self.fresh(Shape::Unknown),
@@ -1044,7 +1080,16 @@ impl Infer<'_> {
                     let element = self.fresh(Shape::Unknown);
                     self.fresh(Shape::Array(element))
                 }
-                "Object" => self.fresh(Shape::Unknown),
+                // `{ … }`: what it has is not said, and one field may be
+                // read as a list here and as a text there.
+                "Object" => {
+                    let var = self.fresh(Shape::Object {
+                        fields: BTreeMap::new(),
+                        map: None,
+                    });
+                    self.open[var] = true;
+                    var
+                }
                 other if self.defs.get(other).is_some() => {
                     if let Some(&var) = self.type_vars.get(other) {
                         return var;

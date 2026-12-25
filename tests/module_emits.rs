@@ -150,6 +150,27 @@ fn a_run_refuses_it_too() {
     );
 }
 
+/// Built in one statement and sent in another, it is still known.
+#[test]
+fn what_was_built_elsewhere_in_the_file_is_reported_too() {
+    let dir = Dir::new("elsewhere");
+    dir.module("strings");
+    dir.write(
+        "main.code",
+        r#"link "strings" as strings
+asked = Contains { value = "hello" }
+emit asked to strings get _
+"#,
+    );
+    let (passed, found) = dir.check();
+    assert!(!passed);
+    assert_eq!(parts(&found), [("missing-field", 3, Some("search"), None)]);
+    assert_eq!(
+        found[0]["message"],
+        "'Contains' of module 'strings' takes 'search' ∈ String, and 'asked' does not give it"
+    );
+}
+
 /// What is right, and what cannot be known from the source, is left alone.
 #[test]
 fn nothing_is_said_of_what_fits_or_is_not_known() {
