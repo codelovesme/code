@@ -76,7 +76,6 @@ assert 1 + 2 = 3
 assert "a" + "b" = "ab"
 assert "n=" + 3 = "n=3"          | a string on either side: the other operand
 assert 3 + "!" = "3!"            | renders as it would inside "$…", and joins
-assert "x" + null = "xnull"
 assert [1] + [2] = [1, 2]        | two arrays concatenate
 assert [1, 2] + 3 = [1, 2, 3]    | one array: the other side is an element
 assert 0 + [1, 2] = [0, 1, 2]    | appended or prepended by which side it's on
@@ -86,7 +85,9 @@ assert {a = 1, b = 2} + {a = 9} = {a = 9, b = 2}   | right wins, in place
 
 A `Str` on either side wins over everything except a container: `"x" + [1]`
 is still `["x", 1]` (the array-element rule below), and `"x" + {a = 1}` is
-still an error — an object has no bare form to splice in. Otherwise the
+still an error — an object has no bare form to splice in. So is null: `"x" +
+null` would write "null" where a name was meant. Ask first, or put the value
+inside the text where null is to be seen: `"x$it"` is `xnull`. Otherwise the
 non-string operand is rendered exactly as `"$it"` would render it and the
 two are joined.
 

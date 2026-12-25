@@ -441,8 +441,8 @@ module.exports = grammar({
     field_type: ($) =>
       seq(
         field("name", choice($._field_name, alias($._plain_string, $.string))),
-        "∈",
-        field("type", $.type),
+        // With no type it may hold anything.
+        optional(seq("∈", field("type", $.type))),
       ),
 
     // ---- words and values ----

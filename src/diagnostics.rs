@@ -166,7 +166,7 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
     // at the field in it; the same conflict is not said twice.
     let broken: Vec<(Span, Option<Origin>)> = diagnostics
         .iter()
-        .filter(|d| d.code == "type-mismatch")
+        .filter(|d| matches!(d.code, "type-mismatch" | "missing-field" | "unknown-field"))
         .filter_map(|d| Some((d.span?, d.origin.clone())))
         .collect();
     let said = |d: &Diagnostic| {
@@ -188,11 +188,18 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
         .map(|d| (d.span, d.origin.clone()))
         .collect();
     let doubts = crate::doubts::found(program, contracts, &known.handlers, &defs);
-    diagnostics.extend(
-        doubts
-            .into_iter()
-            .filter(|d| !refused.contains(&(d.span, d.origin.clone()))),
-    );
+    // One of the whole statement repeats the error found in a part of it.
+    let repeats = |d: &Diagnostic| {
+        (d.severity == Severity::Error || d.code == "unasked-null")
+            && d.span.is_some_and(|all| {
+                refused.iter().any(|(at, origin)| {
+                    at.is_some_and(|at| all.start <= at.start && at.end <= all.end)
+                        && *origin == d.origin
+                })
+            })
+    };
+    let new = |d: &Diagnostic| !refused.contains(&(d.span, d.origin.clone())) && !repeats(d);
+    diagnostics.extend(doubts.into_iter().filter(new));
     if !known.unknown.is_empty() {
         let names: Vec<String> = known.unknown.into_iter().collect();
         diagnostics.push(Diagnostic {
@@ -223,6 +230,14 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
 /// check` reports, and `code run` and `code build` ask first.
 pub fn check_program(program: &Program) -> Vec<Diagnostic> {
     #[cfg(feature = "install")]
+    return check_with(program, &contracts_of(program));
+    #[cfg(not(feature = "install"))]
+    check_handlers(program)
+}
+
+/// What came installed with each native module `program` links, by its path.
+pub(crate) fn contracts_of(program: &Program) -> Contracts {
+    #[cfg(feature = "install")]
     {
         let entry = program.origin.as_ref().map_or("", |o| o.file.as_str());
         let mut contracts = Contracts::new();
@@ -237,10 +252,13 @@ pub fn check_program(program: &Program) -> Vec<Diagnostic> {
                 contracts.insert(path, metadata.contract());
             }
         }
-        check_with(program, &contracts)
+        contracts
     }
     #[cfg(not(feature = "install"))]
-    check_handlers(program)
+    {
+        let _ = program;
+        Contracts::new()
+    }
 }
 
 /// Set by `code test` for the fixtures it runs. A fixture links the part of a
@@ -1315,18 +1333,10 @@ fn check_value_against_annotation(
         (None, false) => format!("'{}' of the annotated binding", &mismatch.path[1..]),
     };
     let expected = mismatch.expected;
-    let shown = in_a_sentence(&expected);
     let actual_name = mismatch.actual;
-    let message = match mismatch.how {
-        How::Unnamed => unnamed_field(&at, &shown),
-        How::Missing => missing_part(&at, &expected),
-        How::Wrong => {
-            let way = way_out(&expected, &actual_name);
-            format!("{at} expects {shown}, but the statically known value is {actual_name}{way}")
-        }
-    };
+    let (code, message) = mismatch.how.told(&at, &expected, &actual_name);
     context.diagnostics.push(Diagnostic {
-        code: "type-mismatch",
+        code,
         severity: Severity::Error,
         message,
         handler: current_handler.map(str::to_owned),
@@ -1346,12 +1356,36 @@ fn check_value_against_annotation(
     });
 }
 
-/// The label to write where a value of both types is meant.
+impl How {
+    /// The code and the words of it, wherever it is found: `at` is given
+    /// `actual` where `expected` is the label.
+    pub(crate) fn told(self, at: &str, expected: &str, actual: &str) -> (&'static str, String) {
+        let shown = in_a_sentence(expected);
+        match self {
+            How::Unnamed => ("unknown-field", unnamed_field(at, &shown)),
+            How::Missing => ("missing-field", missing_part(at, expected)),
+            How::Wrong => {
+                let way = way_out(expected, actual);
+                let actual = in_a_sentence(actual);
+                let message = format!(
+                    "{at} expects {shown}, but the statically known value is {actual}{way}"
+                );
+                ("type-mismatch", message)
+            }
+        }
+    }
+}
+
+/// The label to write where a value of both types is meant: the type of what
+/// is given, not that one value.
 fn way_out(expected: &str, actual: &str) -> String {
-    let known = matches!(crate::parser::parse_label(actual), Ok(Label::Value(_)))
-        || ValueKind::parse(actual).is_some();
-    // Any other name is the class of a particle.
-    let actual = if known { actual } else { "Particle" };
+    let actual = match crate::parser::parse_label(actual) {
+        Ok(Label::Value(value)) => value.kind().name(),
+        Ok(Label::Fields(_) | Label::Open(_) | Label::ObjectOf(_)) => ValueKind::Object.name(),
+        Ok(Label::ArrayOf(_)) => ValueKind::Array.name(),
+        // Any other name is the class of a particle.
+        _ => ValueKind::parse(actual).map_or("Particle", |kind| kind.name()),
+    };
     match expected.chars().count() {
         0..=60 => format!(" — if it may be that too, label it `{expected} ∪ {actual}`"),
         _ => format!(" — if it may be that too, add `∪ {actual}` to its label"),
@@ -1382,12 +1416,8 @@ pub(crate) fn unnamed_by(
     origin: Option<&Origin>,
 ) -> Diagnostic {
     let suggestion = closest_name(field, names.iter().copied());
-    let taker = match module {
-        Some((_, module)) => {
-            format!("'{class_name}' of module '{module}' takes no field '{field}'")
-        }
-        None => crate::entry::takes_no(class_name, field),
-    };
+    let taker = crate::entry::taker(module.map(|(_, name)| name), class_name);
+    let taker = crate::entry::takes_no(&taker, field);
     let hint = match (&suggestion, module) {
         (Some(near), _) => format!(" (try '{near}')"),
         (None, None) => {
@@ -1464,8 +1494,8 @@ struct Mismatch {
     null: Option<(Option<String>, Vec<Step>)>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum How {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum How {
     /// A value that is not in the label.
     Wrong,
     /// A field the label does not name; `expected` is the label it is
@@ -1740,7 +1770,7 @@ fn expr_contains_dynamic_value(expr: &Expr) -> bool {
         Expr::Binary(left, _, right) => {
             expr_contains_dynamic_value(left) || expr_contains_dynamic_value(right)
         }
-        Expr::Is(value, _) => expr_contains_dynamic_value(value),
+        Expr::Is(value, _) | Expr::Labelled(value, _) => expr_contains_dynamic_value(value),
     }
 }
 
@@ -1776,6 +1806,7 @@ fn static_type(expr: &Expr, types: &HashMap<String, StaticType>) -> Option<Stati
         Expr::Binary(left, op, right) => static_binary_type(left, *op, right, types),
         Expr::Unary(op, value) => static_unary_type(*op, value, types),
         Expr::Is(_, _) => Some(StaticType::Kind(ValueKind::Boolean)),
+        Expr::Labelled(value, _) => static_type(value, types),
     }
 }
 
@@ -2024,13 +2055,11 @@ mod tests {
     }
 
     #[test]
-    fn a_label_field_without_its_own_label_is_refused() {
-        let lexed = lexer::tokenize("Move { fish ∈ { x, y } } =>\n    return Ack {}\n").unwrap();
-        let error = parser::parse(&lexed).unwrap_err();
-        assert!(
-            error.msg.contains("field 'x' in a label needs one too"),
-            "{}",
-            error.msg
+    fn a_label_field_without_its_own_label_may_hold_anything() {
+        let label = parser::parse_label("{ x, y ∈ Number }").unwrap();
+        assert_eq!(
+            label,
+            parser::parse_label("{ x ∈ Any, y ∈ Number }").unwrap()
         );
     }
 

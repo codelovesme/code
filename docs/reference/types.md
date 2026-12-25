@@ -33,8 +33,9 @@ class, and that is the other question, [`is`](particles.md#asking-with-is).
 
 ## Optional type contracts
 
-`∈` can also annotate a binding or handler field. The annotation is a gradual,
-development-time contract rather than a runtime coercion:
+`∈` can also annotate a binding or handler field. A label is a type, and what
+it is written on only ever holds a value in that type. It changes no value to
+fit:
 
 ```code
 port ∈ Number = 8080
@@ -42,7 +43,8 @@ Greet { who ∈ String } =>
     return Greeting { text = "hi $who" }
 ```
 
-A label says what is inside, to the last field. An object is labelled by its
+A label says what is inside, to the last field; a field with no label of its
+own, `{ x, y ∈ Number }`, may hold anything, as if it were `x ∈ Any`. An object is labelled by its
 fields, each labelled in turn; a list by what every element is; a map — an
 object whose names are not known in advance — by what every value is:
 
@@ -78,7 +80,8 @@ One rule says what a name may be given, and every case is that rule applied:
 4. **A name that will hold more says so where it starts**, with a label: a
    union, `Any`, `Particle`, `Array of Particle`.
 5. **A label is never switched off.** It is checked at every assignment, not
-   only on its own line.
+   only on its own line, before the run where the value is known and as the
+   program runs where it is not.
 
 There are no exceptions. `_class` is a field like any other, and null decides
 nothing: a name that starts as null takes its type from the first real value.
@@ -157,6 +160,11 @@ object it spells, and the label of the handler it is sent to checks it where
 it is used. At run time `∈ Type` asks the same question as `code check`, with
 the same answer.
 
+**Sending is giving.** A particle sent to a handler is given to the type its
+fields spell, by the same rule as a value given to a name with that label:
+what one refuses, the other does. The first mistake found is told of, a
+labelled field that is missing or wrong before one too many.
+
 **A label takes the place of the first value.** What it says holds at every
 assignment, `+=` and part write (`p.x = …`), and on an object's field, a
 `get`'s and an answer's: a handler that answers one class with a field of
@@ -186,10 +194,22 @@ emit Make {} to this get p
 emit p to this                | 'Point' takes 'y', and 'p' does not give it
 ```
 
-Only what is certain is refused: when the value may have the field — another
-`return` gives it, or an `if` asks first — the run looks. A label never coerces a value, and on a variable it adds nothing at run
-time. A particle that is not known before the run is asked where it enters the
-[handler](handlers.md).
+Only what is certain is refused before the run: when the value may have the
+field — another `return` gives it, or an `if` asks first — the run looks. A
+value that is not known until then is held to the label where it is given: at
+the assignment, the part write, the `get`, and where a particle enters the
+[handler](handlers.md). What does not fit is an error in the same words, and the
+name keeps the value it had:
+
+```code
+Read { text ∈ String } =>
+    emit Parse { text = text } to json get r
+    port ∈ Number = r.value     | the run asks: 'port' expects Number
+    return Port { value = port }
+```
+
+What is proven is not asked again, so a label on a value the program works out
+itself costs nothing at run time.
 
 `code check --write-types` writes labels into a program: one on every handler
 field that has none, from what the program sends it, and `∪ Null` on every
@@ -211,6 +231,10 @@ emit Contains { value = s } to strings get r  | 'search' is missing
 emit Trim { value = 5 } to strings get r      | 'value' expects String
 emit Trim { value = s } to strings get { v }  | the answer has no 'v' (try 'value')
 ```
+
+A particle that is passed on as it came (`emit r.value to term`) is held to the
+same contract when it is sent: a field too many, missing or of another type is
+the answer, an `Exception`, and the module does not get it.
 
 The contract comes with the module and is kept in `.code/lock.json`, so it is
 the one of the version installed. Every module published here has one. A
@@ -239,12 +263,16 @@ the run would have for it: `name * 2` where `name` is only ever a text,
 a variable the check has seen every value of, or a labelled field. Nothing is
 said of null, of `Any`, or of what a module answered.
 
+What is given to a label has one code for each mistake, wherever it is found:
+`missing-field`, `unknown-field` for one too many, and `type-mismatch`.
+
 And it warns of what is allowed and is most likely a slip. Nothing is refused
 for a warning:
 
 | `code` | Pointed out |
 |---|---|
 | `absent-field` | a field read from a value written out in the file that never has it, or taken from the answer of a handler that never gives it: `user.nmae` reads as null |
+| `unasked-null` | `n + 1`, `if n`, `n.x` or a place that wants a value, given `n ∈ Number ∪ Null`, where nothing before it asked. `if n = null, return …` answers for all that follows, `if n ≠ null` for what is under it |
 | `unread-change` | `fish.x = 99` in `loop fish over fishes`, or on a handler's field, when nothing reads `fish` after it: it is a copy that changes, and `fishes[i].x = 99` is what was meant |
 | `unknown-class` | `r is Quotiant`, where nothing is one and something is a `Quotient`. A class that is near no other is left alone, since it may come from anywhere |
 
@@ -264,7 +292,7 @@ runs.
 program with an error that can be proven before it runs:
 
 ```text
-error: field 'port' expects Number, but the statically known value is String [type-mismatch]
+error: field 'port' expects Number, but the statically known value is String — if it may be that too, label it `Number ∪ String` [type-mismatch]
  --> main.code:1:1
   |
 1 | port ∈ Number = "8080"
