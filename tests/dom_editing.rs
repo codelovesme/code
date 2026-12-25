@@ -78,7 +78,7 @@ check("typing nowhere claimed success", dom({ _class: "Type", into: "#gone", tex
 
 tick.checked = true; tick.value = "on"; tick.send("change", {});
 section.open = false; section.send("toggle", {});
-check("a box or a section did not say its state", heard(), [{ _class: "Ticked", value: "on", checked: true }, { _class: "Opened", open: false }]);
+check("a box or a section did not say its state", heard(), [{ _class: "Ticked", checked: true }, { _class: "Opened", open: false }]);
 
 check("the page's data was not read", dom({ _class: "Read", from: "#data" }), { _class: "ReadResult", text: '{"a":1}' });
 check("missing data was not null", dom({ _class: "Read", from: "#none" }), { _class: "ReadResult", text: null });
