@@ -4440,6 +4440,38 @@ static int json_value(JsonReader *r, CodeValue *out) {
     return 0;
 }
 
+int code_is_particle(const CodeValue *a, const char *name);
+
+/* Why the handler for `particle` never started, or NULL when it did: its
+ * answer is then the refusal itself (`code_refuse_handler`), which names it
+ * and no place of its own. */
+static const char *not_taken(const CodeValue *particle, const CodeValue *answer) {
+    if (!code_is_particle(answer, "Exception") || find_field(answer, "at")) {
+        return NULL;
+    }
+    const CodeValue *handler = find_field(answer, "handler");
+    const CodeValue *message = find_field(answer, "message");
+    if (!handler || handler->tag != CODE_STR || !code_is_particle(particle, handler->str)) {
+        return NULL;
+    }
+    return message && message->tag == CODE_STR ? message->str : NULL;
+}
+
+/* What a module sent on its own and the handler for it did not take is said on
+ * stderr: nobody asked for it, so nobody else would hear. The words are
+ * interpreter.rs's `say_not_taken`. */
+void code_say_not_taken(const CodeValue *particle, const CodeValue *answer) {
+#ifndef CODE_WASM
+    const char *why = not_taken(particle, answer);
+    if (why) {
+        fprintf(stderr, "warning: %s; what was sent is lost\n", why);
+    }
+#else
+    (void)particle;
+    (void)answer;
+#endif
+}
+
 /* Reads the buffer into a particle, or answers zero.
  *
  * Refused rather than guessed at, on every path where the answer is not
@@ -4487,16 +4519,25 @@ static int code_event_read(long long len, CodeValue *out) {
  * of it the host wrote.
  *
  * The answer a handler returns is released rather than given back: an event
- * is told, not asked. `code_event_ask` is the other one. */
-void code_event_fire(long long len) {
+ * is told, not asked. `code_event_ask` is the other one. What it answers the
+ * host is how much of the buffer says why the handler did not take it, zero
+ * when it did. */
+long long code_event_fire(long long len) {
     CodeValue particle = {0};
     if (!code_event_read(len, &particle)) {
-        return;
+        return 0;
     }
     CodeValue answer = {0};
     code_program_dispatch(&answer, &particle);
+    const char *why = not_taken(&particle, &answer);
+    long long said = why ? (long long)strlen(why) : 0;
+    if (said) {
+        memcpy(code_event_text_reserve(said), why, (size_t)(said < code_event_cap ? said : code_event_cap));
+        said = said < code_event_cap ? said : code_event_cap;
+    }
     code_release(&answer);
     code_release(&particle);
+    return said;
 }
 
 /* "What should I do about this?" The same particle in, and the handler's own
@@ -5380,6 +5421,7 @@ void code_runtime_drain_speakers(void) {
 #ifndef CODE_WASM
                 code_flow_finish(flow, &answer);
 #endif
+                code_say_not_taken(&particle, &answer);
                 code_native_reply(nh, &particle, &answer);
                 code_release(&answer);
                 code_release(&particle);

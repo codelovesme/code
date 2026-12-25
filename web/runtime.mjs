@@ -429,7 +429,10 @@ export function createHost({
       // that grows to fit, so a recording arrives whole.
       fire = (particle) => {
         const { n } = writeEvent(e, JSON.stringify(particle));
-        e.code_event_fire(BigInt(n));
+        // What the handler did not take never happened, for the program, and
+        // nobody waits for an answer: the console is where it is said.
+        const why = Number(e.code_event_fire(BigInt(n)) ?? 0);
+        if (why) console.warn(`[code] ${str(e.code_event_text(), why)}; what was sent is lost`);
       };
 
       // The other kind. `fire` tells — a click has happened whether or not

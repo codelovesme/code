@@ -860,12 +860,36 @@ fn drain_inbound(env: &Environment) -> Result<usize, String> {
                     let ok = matches!(&answer, Ok(a) if !crate::flows::is_exception(a));
                     finish_flow(env, opened, ok)?;
                 }
-                answer?
+                let answer = answer?;
+                say_not_taken(&particle, &answer);
+                answer
             } else {
                 Value::Null
             };
             (sources[source].reply)(to, &particle, &answer);
         }
+    }
+}
+
+/// What a module sent on its own and the handler for it did not take is said
+/// on stderr: nobody asked for it, so nobody else would hear. The answer is
+/// then the refusal itself, which names the handler and no place of its own.
+/// Must agree with runtime.c's `code_say_not_taken`.
+fn say_not_taken(particle: &Value, answer: &Value) {
+    let Value::Object(fields) = answer else {
+        return;
+    };
+    let text = |name: &str| {
+        fields.iter().find_map(|(key, value)| match value {
+            Value::Str(text) if key == name => Some(&**text),
+            _ => None,
+        })
+    };
+    let refused = crate::flows::is_exception(answer)
+        && text("at").is_none()
+        && text("handler") == Some(class_of(particle));
+    if let (true, Some(why)) = (refused, text("message")) {
+        eprintln!("warning: {why}; what was sent is lost");
     }
 }
 
