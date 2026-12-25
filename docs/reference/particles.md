@@ -56,8 +56,8 @@ assert n.value = 3
   than a program of its own). Every
   core result comes back as a *particle*, never a bare value.
 - **Length** belongs to `arrays` and `strings` (Unicode characters).
-  Install/link the appropriate module. Core does not handle `Length`;
-  old calls answer null as an unhandled class. Index-context `length`
+  Install/link the appropriate module. Core has no other handlers than these
+  three, and `code check` says so (`unknown-handler`) where one is written. Index-context `length`
   remains a language operation.
 - **`to this`** dispatches to a handler the program
   [defines itself](handlers.md).
