@@ -1357,6 +1357,11 @@ fn check_value_against_annotation(
 }
 
 impl How {
+    /// Whether the label would take it with null in it.
+    pub(crate) fn is_null(self) -> bool {
+        matches!(self, How::Missing | How::Null)
+    }
+
     /// The code and the words of it, wherever it is found: `at` is given
     /// `actual` where `expected` is the label.
     pub(crate) fn told(self, at: &str, expected: &str, actual: &str) -> (&'static str, String) {
@@ -1364,7 +1369,7 @@ impl How {
         match self {
             How::Unnamed => ("unknown-field", unnamed_field(at, &shown)),
             How::Missing => ("missing-field", missing_part(at, expected)),
-            How::Wrong => {
+            How::Wrong | How::Null => {
                 let way = way_out(expected, actual);
                 let actual = in_a_sentence(actual);
                 let message = format!(
@@ -1504,6 +1509,8 @@ pub(crate) enum How {
     /// A field the label names and the value lacks; `expected` is what it
     /// should hold.
     Missing,
+    /// Null, where its label does not admit it.
+    Null,
 }
 
 /// Checks `value` against `label` as far as it is known here: a literal is
@@ -1588,13 +1595,10 @@ fn label_mismatch(
             let Expr::Object(literal) = value else {
                 return None;
             };
-            // A field that is null is one left out, unless its label admits
-            // null. Nothing is missing for certain where a name is computed.
+            // Nothing is missing for certain where a name is computed.
             let written = |name: &str| {
-                let found = literal
-                    .iter()
-                    .find(|(key, _)| key.as_literal() == Some(name));
-                found.is_some_and(|(_, value)| !matches!(value, Expr::Null))
+                let mut names = literal.iter().map(|(key, _)| key.as_literal());
+                names.any(|key| key == Some(name))
             };
             let computed = literal.iter().any(|(key, _)| key.as_literal().is_none());
             let missing = fields

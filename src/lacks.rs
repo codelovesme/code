@@ -50,7 +50,7 @@ impl Lack {
     /// `label` is given something of the type `given`.
     fn wrong(given: &Label, label: &Label) -> Lack {
         match is_null(given) {
-            true => Lack::new(How::Missing, label, String::new()),
+            true => Lack::new(How::Null, label, given.spelling()),
             false => Lack::new(How::Wrong, label, given.spelling()),
         }
     }

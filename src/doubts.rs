@@ -703,12 +703,10 @@ impl<'a> Look<'a> {
                     let here = annotation.as_ref().map(|_| Place::Here);
                     let place = lack.place.clone().or(here);
                     found.push(Diagnostic {
-                        lacking: place
-                            .filter(|_| lack.how == How::Missing)
-                            .map(|place| Lacking {
-                                place,
-                                steps: lack.steps.clone(),
-                            }),
+                        lacking: place.filter(|_| lack.how.is_null()).map(|place| Lacking {
+                            place,
+                            steps: lack.steps.clone(),
+                        }),
                         ..self.misfit(&lack, Some(name), at)
                     });
                 }
@@ -815,7 +813,7 @@ impl<'a> Look<'a> {
                     let field = fields.iter().find(|field| field.field == lack.field);
                     told.declared_at = field.and_then(|field| field.span.zip(origin.cloned()));
                 }
-                let missing = lack.how == How::Missing;
+                let missing = lack.how.is_null();
                 told.lacking = missing.then(|| match lack.place {
                     Some(place) => Lacking {
                         place,

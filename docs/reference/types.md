@@ -202,10 +202,12 @@ the assignment, the part write, the `get`, and where a particle enters the
 name keeps the value it had:
 
 ```code
-Read { text ∈ String } =>
-    emit Parse { text = text } to json get r
-    port ∈ Number = r.value     | the run asks: 'port' expects Number
-    return Port { value = port }
+Open { chosen ∈ Any } =>
+    port ∈ Number = chosen     | the run asks
+    return Opened { port = port }
+
+emit Open { chosen = "8080" } to this get r
+assert r.message = "'port' expects Number, and the string it is given is not one"
 ```
 
 What is proven is not asked again, so a label on a value the program works out
