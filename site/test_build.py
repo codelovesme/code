@@ -76,7 +76,7 @@ class SiteBuild(unittest.TestCase):
         cls.temp.cleanup()
 
     def test_direct_pages_share_working_navigation(self):
-        self.assertEqual(set(self.pages), {'index.html', 'learn.html', 'playground.html', 'docs.html', 'compare.html', 'modules.html', 'catalog.html', 'execution.html', 'memory.html', 'learn/quick-start.html', 'learn/first-program.html', 'learn/values.html', 'learn/messages.html', 'learn/small-program.html', 'learn/use-a-module.html', 'learn/errors.html', 'learn/tests.html', 'learn/service.html', 'learn/trace.html'} | REFERENCE)
+        self.assertEqual(set(self.pages), {'index.html', 'learn.html', 'playground.html', 'showcase.html', 'docs.html', 'compare.html', 'modules.html', 'catalog.html', 'execution.html', 'memory.html', 'learn/quick-start.html', 'learn/first-program.html', 'learn/values.html', 'learn/messages.html', 'learn/small-program.html', 'learn/use-a-module.html', 'learn/errors.html', 'learn/tests.html', 'learn/service.html', 'learn/trace.html'} | REFERENCE)
         expected = ['index.html', 'learn.html', 'playground.html', 'docs.html', 'compare.html']
         for name, page in self.pages.items():
             prefix = '../' if '/' in name else ''
@@ -84,7 +84,16 @@ class SiteBuild(unittest.TestCase):
             self.assertEqual(len(page.ids), len(set(page.ids)), name)
             self.assertIn('main', page.ids)
             current = 'learn.html' if name.startswith('learn/') else ('docs.html' if name in REFERENCE or name in ('modules.html', 'catalog.html', 'execution.html', 'memory.html') else name)
-            self.assertEqual(page.current, [prefix + current], name)
+            self.assertEqual(page.current, [] if name == 'showcase.html' else [prefix + current], name)
+
+    def test_the_showcase_opens_applications_and_never_their_hub(self):
+        page = self.pages['showcase.html']
+        self.assertIn('showcase.html', self.pages['index.html'].links)
+        for link in ['playground.html', 'https://aqua.codeloves.me', 'https://apps.codeloves.me/tictac',
+                     'https://github.com/codelovesme/code/blob/main/site/playground.code']:
+            self.assertIn(link, page.links)
+        self.assertNotIn('', [urlsplit(link).path.strip('/') for link in page.links if 'apps.codeloves.me' in link])
+        self.assertTrue((self.dist / 'made-with-code.svg').is_file())
 
     def test_local_links_and_assets_exist_at_github_pages_subpath(self):
         for name, page in self.pages.items():

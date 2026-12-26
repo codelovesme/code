@@ -71,7 +71,7 @@ try {
   await plain.waitForTimeout(1000);
   await plain.locator('#tictac-details summary').click();
   assert.ok((await plain.locator('#tictac-details').innerText()).includes('storage'));
-  assert.equal(await plain.locator('#built-with-code a').count(),2);
+  assert.equal(await plain.locator('#built-with-code a').count(),3);
   await plainContext.close();
   console.log('Home apps: two canonical lazy previews, alt text/dimensions/budget, real links, keyboard/no-JS details and four widths passed; no app/engine/media loaded on Home');
 } finally {await browser.close();}

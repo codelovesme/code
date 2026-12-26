@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
 const base=new URL(process.argv[2]);
 const publicBase='https://codelovesme.github.io/code/';
-const routes=['index.html','learn.html','playground.html','docs.html','compare.html','modules.html','execution.html','memory.html',...JSON.parse(readFileSync(new URL('lessons.json',import.meta.url))).filter(x=>x.ready).map(x=>x.route)];
+const routes=['index.html','learn.html','playground.html','showcase.html','docs.html','compare.html','modules.html','execution.html','memory.html',...JSON.parse(readFileSync(new URL('lessons.json',import.meta.url))).filter(x=>x.ready).map(x=>x.route)];
 const browser=await chromium.launch({headless:true,channel:'chromium'});
 try{
  const context=await browser.newContext({javaScriptEnabled:false});const page=await context.newPage();
