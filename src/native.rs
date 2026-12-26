@@ -994,6 +994,7 @@ impl NativeModule {
     /// the same boundary rule `dispatch` follows in the other direction.
     pub fn reply(&self, to: u64, particle: &Value, result: &Value) {
         if !self.has_reply {
+            crate::interpreter::say_unheard(particle, result);
             return;
         }
         let mut arena = Arena::default();

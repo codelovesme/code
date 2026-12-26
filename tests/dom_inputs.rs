@@ -280,7 +280,11 @@ const body = new El("body");
 const doc = { createElement: (t) => new El(t), createTextNode: (s) => ({ nodeType: 3, text: s }), body, querySelector: (s) => (s === "body" ? body : null), getElementById: () => null, head: body, activeElement: null };
 const [, dom] = half({ doc, fire: (p) => fired.push(p) });
 dom({ _class: "Render", into: "body", tree: { tag: "input", attrs: { type: "file" }, on: { change: "Chosen" } } });
-const settle = () => new Promise((r) => setTimeout(r, 200));
+// Until what was asked for has arrived: how long reading and hashing take is
+// the machine's to say. Ten seconds with nothing is a failure of its own.
+const settle = async () => {
+  for (let waited = 0; fired.length === 0 && waited < 10000; waited += 20) await new Promise((r) => setTimeout(r, 20));
+};
 
 body.children[0].files = [new File([film], "IMG_2681.MOV", { type: "video/quicktime", lastModified: 1790000000000 })];
 body.children[0].send("change", {});

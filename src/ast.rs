@@ -705,6 +705,10 @@ impl std::fmt::Display for Label {
 /// runs.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EmitResult {
+    /// `get _` — the answer is not wanted, whatever it is. Binds nothing, as
+    /// no `get` at all does; but there a failure is said
+    /// (`interpreter.rs`'s `say_dropped`), and here somebody chose not to hear.
+    Unwanted,
     /// `get name` — the whole answer, under one name.
     Whole(String),
     /// `get { field [as name], ... }` — fields of the answer, each under its

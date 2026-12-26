@@ -3211,11 +3211,14 @@ int code_poll_inbound(void *queue, CodeValue *out) {
     return 1;
 }
 
+static const char *not_taken(const CodeValue *particle, const CodeValue *answer);
+void code_say_dropped(const CodeValue *answer);
+
 /* Hands a module the answer to a particle it pushed: whatever the program's
  * handler returned, or null when nothing handled it. Called by the generated
  * drain after each dispatch (see codegen.rs's `gen_drain_body`), and a no-op
  * for the modules — most of them — that export no
- * `code_module_inbound_reply`.
+ * `code_module_inbound_reply`, except that a failure they do not hear is said.
  *
  * `particle` and `result` stay the host's. The module reads what it needs
  * during the call and copies it out; nothing is retained across the return,
@@ -3229,6 +3232,8 @@ void code_native_reply(void *handle, const CodeValue *particle, const CodeValue 
         nh->reply_to(nh->answering, particle, result);
     } else if (nh->reply) {
         nh->reply(particle, result);
+    } else if (!not_taken(particle, result)) {
+        code_say_dropped(result);
     }
 }
 
@@ -4441,6 +4446,138 @@ static int json_value(JsonReader *r, CodeValue *out) {
     return 0;
 }
 
+int code_is_particle(const CodeValue *a, const char *name);
+
+/* Why the handler for `particle` never started, or NULL when it did: its
+ * answer is then the refusal itself (`code_refuse_handler`), which names it
+ * and no place of its own. */
+static const char *not_taken(const CodeValue *particle, const CodeValue *answer) {
+    if (!code_is_particle(answer, "Exception") || find_field(answer, "at")) {
+        return NULL;
+    }
+    const CodeValue *handler = find_field(answer, "handler");
+    const CodeValue *message = find_field(answer, "message");
+    if (!handler || handler->tag != CODE_STR || !code_is_particle(particle, handler->str)) {
+        return NULL;
+    }
+    return message && message->tag == CODE_STR ? message->str : NULL;
+}
+
+/* ---- What nobody else would hear ----------------------------------------
+ *
+ * A failure is an answer, and an answer can be left where it is: the program
+ * goes on either way. These say it, on stderr, or on the console of the page:
+ * there the words wait until the program gives the page its turn back
+ * (`code_said_take`), each ended by a zero byte. The words are
+ * interpreter.rs's `say_not_taken` and `say_dropped`. */
+#ifdef CODE_WASM
+#define CODE_SAID_MAX 65536
+static char *said_text = NULL;
+static long long said_len = 0;
+static long long said_cap = 0;
+
+char *code_said_text(void) { return said_text; }
+
+/* How much there is to say; the next word starts over. */
+long long code_said_take(void) {
+    long long len = said_len;
+    said_len = 0;
+    return len;
+}
+#endif
+
+/* `where` is a place or a module's name, and may be empty. */
+static void say(const char *where, const char *what, const char *then) {
+    const char *colon = where[0] ? ": " : "";
+#ifndef CODE_WASM
+    fprintf(stderr, "warning: %s%s%s; %s\n", where, colon, what, then);
+#else
+    const char *parts[] = {where, colon, what, "; ", then};
+    long long len = 1;
+    for (int i = 0; i < 5; i++) {
+        len += (long long)strlen(parts[i]);
+    }
+    if (said_len + len > CODE_SAID_MAX) {
+        return;
+    }
+    if (said_len + len > said_cap) {
+        long long cap = 2 * (said_len + len);
+        char *grown = realloc(said_text, (size_t)cap);
+        if (!grown) {
+            return;
+        }
+        said_text = grown;
+        said_cap = cap;
+    }
+    for (int i = 0; i < 5; i++) {
+        size_t n = strlen(parts[i]);
+        memcpy(said_text + said_len, parts[i], n);
+        said_len += (long long)n;
+    }
+    said_text[said_len++] = 0;
+#endif
+}
+
+/* What a module or the page sent on its own and the handler for it did not
+ * take. */
+void code_say_not_taken(const CodeValue *particle, const CodeValue *answer) {
+    const char *why = not_taken(particle, answer);
+    if (why) {
+        say("", why, "what was sent is lost");
+    }
+}
+
+/* Whether `answer` cannot be an Exception, told without a search: every emit
+ * without `get` asks, and the class is nearly always the first key. */
+static int surely_no_failure(const CodeValue *answer) {
+    if (answer->tag != CODE_OBJECT || LEN(answer) == 0) {
+        return 1;
+    }
+    const char *key = KEYS(answer)[0];
+    if (key[0] != '_' || key[1] != 'c' || key[2] != 'l' || key[3] != 'a' || key[4] != 's'
+        || key[5] != 's' || key[6] != 0) {
+        return 0;
+    }
+    const CodeValue *class_val = slot_at(ITEMS(answer), 0);
+    return class_val->tag != CODE_STR || class_val->str[0] != 'E';
+}
+
+/* Apart from the question, which then needs no room of its own. */
+static __attribute__((noinline)) void say_failure(const CodeValue *answer) {
+    if (!code_is_particle(answer, "Exception")) {
+        return;
+    }
+    const CodeValue *message = find_field(answer, "message");
+    const CodeValue *where = find_field(answer, "at");
+    if (!where || where->tag != CODE_STR) {
+        where = find_field(answer, "source");
+        /* What `core` refuses says itself what it is about. */
+        if (where && where->tag == CODE_STR && strcmp(where->str, "core") == 0) {
+            where = NULL;
+        }
+    }
+    say(where && where->tag == CODE_STR ? where->str : "",
+        message && message->tag == CODE_STR ? message->str : "a failure without a message",
+        "nobody took the answer");
+}
+
+/* An answer no name was given to (`emit` without `get`), when it is a
+ * failure. */
+void code_say_dropped(const CodeValue *answer) {
+    if (!surely_no_failure(answer)) {
+        say_failure(answer);
+    }
+}
+
+/* The answer to something sent from outside, which hears none. */
+static void say_unheard(const CodeValue *particle, const CodeValue *answer) {
+    if (not_taken(particle, answer)) {
+        code_say_not_taken(particle, answer);
+    } else {
+        code_say_dropped(answer);
+    }
+}
+
 /* Reads the buffer into a particle, or answers zero.
  *
  * Refused rather than guessed at, on every path where the answer is not
@@ -4488,16 +4625,20 @@ static int code_event_read(long long len, CodeValue *out) {
  * of it the host wrote.
  *
  * The answer a handler returns is released rather than given back: an event
- * is told, not asked. `code_event_ask` is the other one. */
-void code_event_fire(long long len) {
+ * is told, not asked. `code_event_ask` is the other one. What it answers the
+ * host is whether the handler failed; why is said (`say_unheard`). */
+int code_event_fire(long long len) {
     CodeValue particle = {0};
     if (!code_event_read(len, &particle)) {
-        return;
+        return 0;
     }
     CodeValue answer = {0};
     code_program_dispatch(&answer, &particle);
+    say_unheard(&particle, &answer);
+    int failed = code_is_particle(&answer, "Exception");
     code_release(&answer);
     code_release(&particle);
+    return failed;
 }
 
 /* "What should I do about this?" The same particle in, and the handler's own
@@ -5381,6 +5522,7 @@ void code_runtime_drain_speakers(void) {
 #ifndef CODE_WASM
                 code_flow_finish(flow, &answer);
 #endif
+                code_say_not_taken(&particle, &answer);
                 code_native_reply(nh, &particle, &answer);
                 code_release(&answer);
                 code_release(&particle);

@@ -38,6 +38,7 @@ pub(super) struct Field {
 }
 #[derive(Debug, Clone)]
 pub(super) enum EmitResult {
+    Unwanted,
     Whole(Binding),
     Fields(Vec<Field>),
 }
@@ -601,6 +602,7 @@ impl Resolver {
                         ast::EmitTarget::Module(n) => EmitTarget::Module(n.clone(), self.lookup(n)),
                     };
                     let result = result.as_ref().map(|r| match r {
+                        ast::EmitResult::Unwanted => EmitResult::Unwanted,
                         ast::EmitResult::Whole(n) => EmitResult::Whole(self.bind(n)),
                         ast::EmitResult::Fields(f) => EmitResult::Fields(self.fields(f)),
                     });

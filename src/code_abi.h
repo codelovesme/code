@@ -548,10 +548,17 @@ void code_base_ask(CodeValue *out, const CodeValue *particle);
  *
  * Not `code_module_set_inbound`, which is for a module speaking on its own
  * initiative into a program running a loop. This is the host calling in,
- * already inside a call. */
+ * already inside a call.
+ *
+ * Answers whether the handler failed, one or zero; a runtime before 3.0 answers
+ * nothing. Why is in what the program has to say on its console
+ * (`code_said_take`): so many bytes from `code_said_text`, each message ended
+ * by a zero byte. A host asks after every call into the program. */
 char *code_event_text(void);
 long long code_event_text_capacity(void);
-void code_event_fire(long long len);
+int code_event_fire(long long len);
+long long code_said_take(void);
+char *code_said_text(void);
 /* The same, for a host that needs the answer: the handler's own particle is
  * written back over the buffer as JSON and its length returned, zero when
  * nothing answered. An event is told; this is asked, and the caller cannot

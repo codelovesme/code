@@ -207,7 +207,7 @@ impl<'p> Function<'p> {
                                 self.bind(&field.name);
                             }
                         }
-                        None => {}
+                        None | Some(EmitResult::Unwanted) => {}
                     }
                 }
                 Stmt::HandlerDef {
