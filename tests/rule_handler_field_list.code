@@ -1,0 +1,56 @@
+| A handler's field list is the type of what it takes, and closed like any
+| other (#243): a field it does not name is refused unless `…` ends it. A field
+| without a label may be left out, and so may one whose label admits null.
+Point { x ∈ Number, y ∈ Number } =>
+    return Sum { value = x + y }
+
+Loose { x, y ∈ Number ∪ Null } =>
+    return Seen { x = x, y = y }
+
+Open { x ∈ Number, … } =>
+    return Seen { x = x }
+
+Any { … } =>
+    return Seen
+
+None {} =>
+    return Seen
+
+emit Point { x = 1, y = 2 } to this get a
+assert a.value = 3
+emit Loose to this get b
+assert b = Seen { x = null, y = null }
+emit Loose { y = 4 } to this get c
+assert c = Seen { x = null, y = 4 }
+emit Open { x = 1, y = 2, z = 3 } to this get d
+assert d = Seen { x = 1 }
+emit Any { x = 1 } to this get e
+assert e is Seen
+emit None to this get f
+assert f is Seen
+
+| What is only known when it comes in is asked then: the body does not run.
+wanted = [
+    "handler 'Point' takes no field 'z'"
+    "handler 'Point' takes no field 'z'"
+    "handler 'Point' takes 'y' ∈ Number, and the particle has none"
+    "handler 'Loose' takes no field 'z'"
+    "handler 'None' takes no field 'x'"
+]
+given ∈ Array of Any = [
+    Point { x = 1, y = 2, z = 3 }
+    Point { z = null, y = 2, x = 1 }
+    Point { x = 1, z = 3 }
+    Loose { z = 3 }
+    None { x = 1 }
+]
+loop i, v over given
+    emit v to this get refused
+    assert refused is Exception
+    assert refused.message = wanted[i]
+
+| In any order, and with nothing more, it is taken.
+fine ∈ Array of Any = [Point { y = 2, x = 1 }, Open { b = 1, x = 2, a = 3 }, Any { x = 1 }, None]
+loop v over fine
+    emit v to this get taken
+    assert taken is Sum or taken is Seen

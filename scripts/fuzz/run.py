@@ -31,9 +31,9 @@ for seed in range(start, start + count):
             return p.returncode, p.stdout, p.stderr
         except subprocess.TimeoutExpired:
             return "timeout", "", ""
-    i = go([code, "run", str(src)], {"CODE_RUN": "interpret"})
+    i = go([code, "run", "--no-check", str(src)], {"CODE_RUN": "interpret"})
     exe = work / f"p{seed}"
-    b = go([code, "build", str(src), "-o", str(exe)] + (["-r"] if release else []))
+    b = go([code, "build", "--no-check", str(src), "-o", str(exe)] + (["-r"] if release else []))
     if b[0] != 0:
         c = ("build", b[1], b[2])
     else:

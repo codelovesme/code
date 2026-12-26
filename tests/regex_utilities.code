@@ -3,7 +3,7 @@ link "native_modules/regex.so" as regex
 | --release (native only: no browser half).
 
 emit Match { value = "Order 1234", pattern = "\\d+" } to regex get has_digits
-assert has_digits ∈ MatchResult
+assert has_digits is MatchResult
 assert has_digits.value
 emit Match { value = "Order 1234", pattern = "^\\d+\$" } to regex get all_digits
 assert not all_digits.value
@@ -12,7 +12,7 @@ assert folded.value
 
 | Find: every match, with its groups; positions count characters, not bytes.
 emit Find { value = "é 2026-10-24 and 2027-01-02", pattern = "(?P<year>\\d{4})-(\\d{2})-(\\d{2})" } to regex get dates
-assert dates ∈ FindResult
+assert dates is FindResult
 assert dates.value[0] = { text = "2026-10-24", start = 2, end = 12, groups = ["2026", "10", "24"], named = { year = "2026" } }
 assert dates.value[1].start = 17
 assert dates.value[1].groups = ["2027", "01", "02"]
@@ -31,15 +31,15 @@ emit Replace { value = "5", pattern = "(\\d)", replacement = "\$\$\$1" } to rege
 assert priced.value = "\$5"
 
 emit Split { value = "a, b;c ,d", pattern = "\\s*[,;]\\s*" } to regex get parts
-assert parts ∈ SplitResult
+assert parts is SplitResult
 assert parts.value = ["a", "b", "c", "d"]
 
 | A pattern that does not compile, or a missing text: an Exception.
 emit Match { value = "x", pattern = "(" } to regex get bad
-assert bad ∈ Exception
+assert bad is Exception
 emit Find { value = 3, pattern = "x" } to regex get not_text
-assert not_text ∈ Exception
+assert not_text is Exception
 assert not_text.message = "Find requires a text 'value'"
 emit Replace { value = "x", pattern = "x" } to regex get no_replacement
-assert no_replacement ∈ Exception
+assert no_replacement is Exception
 assert no_replacement.message = "Replace requires a text 'replacement'"

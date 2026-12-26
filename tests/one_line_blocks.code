@@ -1,0 +1,21 @@
+| A block on its header's line takes one statement; a second is refused
+| (fail_second_statement_after_*.code). Commas elsewhere join as before.
+a = 1, b = 2
+if a = 1, b = 3
+assert b = 3
+Early { x } =>
+    if x = 1, return Yes
+    return No
+emit Early { x = 1 } to this get yes
+assert yes is Yes
+Once {} => return Did { a = 1, b = [1, 2] }
+emit Once to this get { a as one, b as two }
+assert one = 1, assert two = [1, 2]
+| The one statement can be a block itself, on the line or below it.
+n = 0
+loop x over [1, 2, 3], if x > 1, n += x
+assert n = 5
+if a = 1, loop x over [1, 2]
+    n += x
+    n += 1
+assert n = 10

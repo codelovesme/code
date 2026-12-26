@@ -7,46 +7,46 @@ link "native_modules/mqtt.so" as bus
 
 | Config is checked where it arrives.
 emit Config {} to bus get no_url
-assert no_url ∈ Exception
+assert no_url is Exception
 emit Config { url = "mqtt://127.0.0.1:notaport" } to bus get bad_port
-assert bad_port ∈ Exception
+assert bad_port is Exception
 
 | Nothing before Config.
 emit Publish { topic = "x", payload = "y" } to bus get too_early
-assert too_early ∈ Exception
+assert too_early is Exception
 assert too_early.source = "mqtt"
 emit SetWill { topic = "x", payload = "gone" } to bus get will_early
-assert will_early ∈ Exception
+assert will_early is Exception
 
 emit Config { url = "mqtt://127.0.0.1:1", will = { topic = "boiler/mode" } } to bus get will_without_payload
 assert will_without_payload.ok
 emit Config { url = "mqtt://127.0.0.1:1", will = "gone" } to bus get will_not_object
-assert will_not_object ∈ Exception
+assert will_not_object is Exception
 emit Config { url = "mqtt://127.0.0.1:1" } to bus get c
-assert c ∈ ConfigResult
+assert c is ConfigResult
 assert c.ok
 
 | A will set before there is a connection is simply kept for the first one.
 emit SetWill { topic = "boiler/mode", payload = "heat", retain = true } to bus get will
-assert will ∈ WillSet
+assert will is WillSet
 assert will.ok
 
-Spoke { topic, payload } =>
+Spoke { topic, payload, retained } =>
     return Ack {}
 
 emit Subscribe { topic = "code/#" } to bus get no_then
-assert no_then ∈ Exception
+assert no_then is Exception
 emit Subscribe { topic = "code/#", then = "Spoke" } to bus get s
-assert s ∈ Subscribed
+assert s is Subscribed
 assert s.ok
 
 | Nobody answers on port 1.
 emit Publish { topic = "code/one", payload = "hello" } to bus get p
-assert p ∈ Exception
+assert p is Exception
 assert p.message = "not connected to the broker"
 
 emit Status {} to bus get st
-assert st ∈ BusStatus
+assert st is BusStatus
 assert st.connected = false
 assert st.subscribed = []
 
@@ -56,7 +56,7 @@ emit Unsubscribe { topic = "code/#" } to bus get again
 assert again.ok = false
 
 emit Disconnect {} to bus get d
-assert d ∈ Disconnected
+assert d is Disconnected
 assert d.ok
 emit Disconnect {} to bus get twice
 assert twice.ok = false

@@ -5,7 +5,7 @@
 link "native_modules/json.so" as j
 
 emit Stringify { value = { a = 1, b = [2, 3], c = "x" } } to j get s
-assert s ∈ StringifyResult
+assert s is StringifyResult
 assert s.value = "{\"a\":1,\"b\":[2,3],\"c\":\"x\"}"
 
 | Fields come out in the order they were written, not sorted — the same as

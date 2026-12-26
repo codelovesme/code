@@ -458,6 +458,7 @@ impl FilesystemResolver {
                         has_vars: symbols.has_vars,
                         has_inbound: symbols.has_inbound,
                         has_reply: symbols.has_reply,
+                        has_reply_to: symbols.has_reply_to,
                         has_instances: symbols.has_instances,
                         has_instance_inbound: symbols.has_instance_inbound,
                         stateless: symbols.stateless,
@@ -784,6 +785,7 @@ struct StaticSymbols {
     has_vars: bool,
     has_inbound: bool,
     has_reply: bool,
+    has_reply_to: bool,
     has_instances: bool,
     has_instance_inbound: bool,
     stateless: bool,
@@ -839,6 +841,7 @@ fn static_module_symbols(path: &str) -> Result<StaticSymbols, String> {
         has_vars: has("vars"),
         has_inbound: has("set_inbound"),
         has_reply: has("inbound_reply"),
+        has_reply_to: has("set_inbound_to") && has("inbound_reply_to"),
         has_instances: has("instance_new") && has("instance_dispatch"),
         has_instance_inbound: has("instance_set_inbound"),
         stateless: has("stateless"),
@@ -1004,6 +1007,7 @@ impl Loader<'_> {
         Ok(Program {
             statements,
             starts: program.starts,
+            type_names: program.type_names,
             origin: Some(span::Origin {
                 file: shown.to_string(),
                 source: text.into(),
@@ -1071,6 +1075,7 @@ impl Loader<'_> {
             body: Body {
                 statements: module.statements,
                 starts: module.starts,
+                type_names: module.type_names,
             },
             file,
             origin,

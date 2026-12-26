@@ -22,6 +22,8 @@
 
   const text = (value) => {
     if (typeof value === "string") return value;
+    // A whole number in all its digits, as the language writes it.
+    if (Number.isInteger(value)) return BigInt(value).toString();
     if (typeof value === "number" || typeof value === "boolean") return String(value);
     return "";
   };

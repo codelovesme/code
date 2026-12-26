@@ -21,7 +21,11 @@ fn text(bytes: &[u8]) -> String {
 
 /// A program written to a directory of its own.
 fn written(name: &str, source: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("code-refusals-{}-{name}", std::process::id()));
+    // Numbered, because tests run at once and two may choose one name.
+    static WRITTEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let nth = WRITTEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir =
+        std::env::temp_dir().join(format!("code-refusals-{}-{nth}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("main.code"), source).unwrap();
     dir
@@ -119,7 +123,7 @@ A { a, q } =>
 value = 3
 emit A { nowhere = a } to nowhere
 emit A { r = value } to base
-emit A { value = a } to this get value
+emit A { q = a } to this get value
 loop value over [1]
     e = 1
 A { z } => return Answer { v = z.valu }
@@ -134,14 +138,13 @@ A { z } => return Answer { v = z.valu }
         ("undefined-variable", 9, 18),
         ("unknown-target", 13, 27),
         ("no-base", 14, 25),
-        ("shadowed-name", 15, 34),
+        ("shadowed-name", 15, 30),
         ("shadowed-name", 16, 6),
         ("duplicate-handler", 18, 1),
         // Only what line 15 looks like once `value` is taken for the first.
-        ("type-change", 7, 5),
+        ("type-change", 15, 1),
     ];
-    let mut found = checked(&dir);
-    found.retain(|(code, ..)| code != "unknown-field");
+    let found = checked(&dir);
     assert_eq!(
         found
             .iter()
@@ -151,7 +154,9 @@ A { z } => return Answer { v = z.valu }
     );
     let run = text(&code(&dir, &["run", "main.code"]).stderr);
     assert!(
-        run.starts_with("error: undefined variable 'missing'\n --> main.code:1:5\n"),
+        run.starts_with(
+            "error: undefined variable 'missing' [undefined-variable]\n --> main.code:1:5\n"
+        ),
         "{run}"
     );
     std::fs::remove_dir_all(dir).unwrap();
@@ -190,6 +195,142 @@ fn a_misspelt_name_comes_with_the_likely_one() {
     let report = text(&code(&dir, &["check", "main.code"]).stdout);
     assert!(report.contains("\"suggestion\": \"total\""), "{report}");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// `∈` is asked of a type. A variable there was read as a class of its name, so the answer was always false; a type's name in small letters
+/// was the same.
+#[test]
+fn a_variable_after_in_is_refused_where_it_stands() {
+    for (name, source, at, says) in [
+        (
+            "in",
+            "xs = [3]\na = 3 ∈ xs\n",
+            ":2:9",
+            "'xs' is not a type —",
+        ),
+        (
+            "not-in",
+            "xs = [3]\na = 3 ∉ xs\n",
+            ":2:9",
+            "'xs' is not a type —",
+        ),
+        ("label", "x ∈ number = 5\n", ":1:5", "(try 'Number')"),
+        (
+            "inside",
+            "x ∈ Array of { a ∈ y } = []\n",
+            ":1:20",
+            "'y' is not",
+        ),
+    ] {
+        let dir = written(name, source);
+        for args in [&["run", "main.code"][..], &["check", "main.code"][..]] {
+            let out = code(&dir, args);
+            let said = text(&out.stdout) + &text(&out.stderr);
+            assert!(!out.status.success(), "{name}: {said}");
+            assert!(said.contains(says), "{name}: {said}");
+            assert!(said.contains(&format!("main.code{at}")), "{name}: {said}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// `∈` asks about a type and `is` about a class: each, given the other's
+/// name, says how the other is written.
+#[test]
+fn each_question_names_the_other_when_it_is_asked_the_wrong_thing() {
+    let r = "r = null\n";
+    for (name, line, at, says) in [
+        ("class", "a = r ∈ Exception", ":2:9", "write `is Exception`"),
+        ("not-class", "a = r ∉ Reply", ":2:9", "write `is not Reply`"),
+        ("near", "a = r ∈ Colr", ":2:9", "(try 'Color')"),
+        (
+            "class-label",
+            "a ∈ Reply = r",
+            ":2:5",
+            "`{ _class ∈ \"Reply\", … }`",
+        ),
+        (
+            "inside",
+            "a = r ∈ Array of Item",
+            ":2:18",
+            "no type is named 'Item'",
+        ),
+        ("type", "a = r is Number", ":2:10", "write `∈ Number`"),
+        (
+            "not-type",
+            "a = r is not Number",
+            ":2:14",
+            "write `∉ Number`",
+        ),
+        ("null", "a = r is null", ":2:10", "write `= null`"),
+        (
+            "variable",
+            "a = r is r",
+            ":2:10",
+            "expected a class after 'is'",
+        ),
+    ] {
+        let dir = written(name, &format!("{r}{line}\ntype Color = \"red\"\n"));
+        for args in [
+            &["run", "main.code"][..],
+            &["build", "main.code"][..],
+            &["check", "main.code"][..],
+        ] {
+            let out = code(&dir, args);
+            let said = text(&out.stdout) + &text(&out.stderr);
+            let said = said.replace("\\\"", "\"");
+            assert!(!out.status.success(), "{name}: {said}");
+            assert!(said.contains(says), "{name}: {said}");
+            if args[0] != "check" {
+                assert!(said.contains(&format!("main.code{at}")), "{name}: {said}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// `code check --write-is` rewrites a program from when `∈` asked both.
+#[test]
+fn an_older_program_is_rewritten() {
+    let dir = written(
+        "write-is",
+        "link \"lib.code\" as lib\ntype Color = \"red\" ∪ \"green\"\n\
+         r = Reply { c = \"red\" }   | kept: r ∈ Reply\n\
+         g ∈ Reply = r\nassert r ∈ Reply and r ∉ Exception and r.c ∈ Color\n\
+         assert r ∈ (Exception ∪ Reply) and \"é $r.c ∈ Reply\" ≠ \"\"\nassert r ∈ Shape\n",
+    );
+    std::fs::write(
+        dir.join("lib.code"),
+        "type Shape = Particle\nassert Ready ∈ Ready\nassert Ready ∈ Shape\n",
+    )
+    .unwrap();
+    let out = code(&dir, &["check", "main.code", "--write-is"]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(
+        text(&out.stdout).contains("6 place(s) rewritten in 2 file(s)"),
+        "{}",
+        text(&out.stdout)
+    );
+    let main = std::fs::read_to_string(dir.join("main.code")).unwrap();
+    assert_eq!(
+        main,
+        "link \"lib.code\" as lib\ntype Color = \"red\" ∪ \"green\"\n\
+         r = Reply { c = \"red\" }   | kept: r ∈ Reply\n\
+         g ∈ { _class ∈ \"Reply\", … } = r\n\
+         assert r is Reply and r is not Exception and r.c ∈ Color\n\
+         assert r ∈ ({ _class ∈ \"Exception\", … } ∪ { _class ∈ \"Reply\", … }) \
+         and \"é $r.c ∈ Reply\" ≠ \"\"\nassert r ∈ Shape\n"
+    );
+    let lib = std::fs::read_to_string(dir.join("lib.code")).unwrap();
+    assert_eq!(
+        lib,
+        "type Shape = Particle\nassert Ready is Ready\nassert Ready ∈ Shape\n"
+    );
+    let out = code(&dir, &["run", "main.code"]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let out = code(&dir, &["check", "main.code", "--write-is"]);
+    assert!(text(&out.stdout).contains("0 place(s)"));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The report as text, with every place in it on its own line.

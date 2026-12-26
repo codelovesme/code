@@ -459,21 +459,14 @@ fn push_later(id: u64, outcome: Result<String, String>) {
     match outcome {
         Ok(operation) => send_result(&mut particle, true, &operation, Some(id)),
         Err(message) => {
-            let mut b = SlotBuffer::new(5);
+            let mut b = SlotBuffer::new(4);
             borrowed_str(b.slot_mut(0), c"Exception");
             owned_str(b.slot_mut(1), "azure_mailer");
             owned_str(b.slot_mut(2), &message);
-            null(b.slot_mut(3));
-            number(b.slot_mut(4), id as f64);
+            number(b.slot_mut(3), id as f64);
             object(
                 &mut particle,
-                &[
-                    c"_class",
-                    c"source",
-                    c"message",
-                    c"innerException",
-                    c"_request_id",
-                ],
+                &[c"_class", c"source", c"message", c"_request_id"],
                 &mut b,
             );
             b.release_all();

@@ -8,7 +8,6 @@ assert plain[6, length) = "world"
 assert plain[11, length) = ""
 assert plain[50, length) = ""
 assert plain[-3, length) = "hello world"
-assert plain[1.5, length) = "ello world"
 | Two bytes, three bytes and four bytes a character.
 wide = "çay☕ şeker 𝄞 son"
 assert wide[0, length) = wide

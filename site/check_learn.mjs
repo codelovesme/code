@@ -19,7 +19,7 @@ try {
   await page.goto(url('index.html'), { waitUntil: 'networkidle' });
   await page.getByRole('link', { name: 'Start learning', exact: true }).click();
   await page.waitForURL('**/learn.html');
-  assert.equal(await page.locator('#learning-path .learning-path li').count(), 4);
+  assert.equal(await page.locator('#learning-path .learning-path li').count(), plan.length - 1);
   assert.equal(await page.locator('#learning-path a').count(), plan.slice(1).filter(lesson => lesson.ready).length);
   for (const lesson of plan.filter(item => !item.ready)) {
     assert.equal(await page.locator(`a[href$="${lesson.route}"]`).count(), 0);

@@ -15,17 +15,17 @@
     {
       "name": "Send",
       "fields": [
-        {"wire_name": "recipient", "type": "String ∪ Array of String"},
-        {"wire_name": "from", "type": "String"},
-        {"wire_name": "subject", "type": "String"},
-        {"wire_name": "text", "type": "String"},
-        {"wire_name": "html", "type": "String"},
-        {"wire_name": "cc", "type": "String ∪ Array of String"},
-        {"wire_name": "bcc", "type": "String ∪ Array of String"},
-        {"wire_name": "reply_to", "type": "String ∪ Array of String"},
-        {"wire_name": "attachments", "type": "Array of Object"},
-        {"wire_name": "headers", "type": "Object"},
-        {"wire_name": "later", "type": "Boolean"}
+        {"wire_name": "recipient", "type": "String ∪ Array of String ∪ Null"},
+        {"wire_name": "from", "type": "String ∪ Null"},
+        {"wire_name": "subject", "type": "String ∪ Null"},
+        {"wire_name": "text", "type": "String ∪ Null"},
+        {"wire_name": "html", "type": "String ∪ Null"},
+        {"wire_name": "cc", "type": "String ∪ Array of String ∪ Null"},
+        {"wire_name": "bcc", "type": "String ∪ Array of String ∪ Null"},
+        {"wire_name": "reply_to", "type": "String ∪ Array of String ∪ Null"},
+        {"wire_name": "attachments", "type": "Array of Object ∪ Null"},
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
       ],
       "result_class": "SendResult ∪ Sent",
       "result_fields": [

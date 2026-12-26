@@ -9,7 +9,7 @@ emit Run { command = "rm", args = ["-rf", "/tmp/code-git-cfg", "/tmp/code-git-ot
 
 | A fresh directory: Config inits it, reports clean.
 emit Config { repo_path = "/tmp/code-git-cfg" } to git get c0
-assert c0 ∈ ConfigResult
+assert c0 is ConfigResult
 assert c0.ok
 assert c0.dirty = false
 assert c0.stashed = false
@@ -25,7 +25,7 @@ emit Commit { message = "first" } to git
 | Dirty the tree, then re-Config. Default on_dirty = "error".
 emit WriteFile { path = "a.txt", content = "one\ntwo\n" } to fs
 emit Config { repo_path = "/tmp/code-git-cfg" } to git get err
-assert err ∈ Exception
+assert err is Exception
 
 | on_dirty = "ignore": proceed, report dirty.
 emit Config { repo_path = "/tmp/code-git-cfg", on_dirty = "ignore" } to git get ign
@@ -41,7 +41,7 @@ assert after_stash.clean
 
 | StashPop brings it back; manual Stash then reports nothing-left.
 emit StashPop {} to git get pop
-assert pop ∈ StashResult
+assert pop is StashResult
 assert pop.changed
 emit Stash {} to git get man
 assert man.changed
@@ -51,17 +51,17 @@ assert man2.changed = false
 | A bad on_dirty value is refused.
 emit WriteFile { path = "a.txt", content = "x\n" } to fs
 emit Config { repo_path = "/tmp/code-git-cfg", on_dirty = "yolo" } to git get badmode
-assert badmode ∈ Exception
+assert badmode is Exception
 
 | Pointing Config at a subdirectory of a *different* repo is an Exception.
 emit Run { command = "git", args = ["init", "-q", "/tmp/code-git-other"] } to proc
 emit Run { command = "mkdir", args = ["/tmp/code-git-other/inside"] } to proc
 emit Config { repo_path = "/tmp/code-git-other/inside" } to git get inside
-assert inside ∈ Exception
+assert inside is Exception
 
 | And a repo whose origin is not the one we were told to expect.
 emit Run { command = "git", args = ["-C", "/tmp/code-git-other", "remote", "add", "origin", "https://example.invalid/theirs.git"] } to proc
 emit Config { repo_path = "/tmp/code-git-other", remote_url = "https://example.invalid/ours.git" } to git get mismatch
-assert mismatch ∈ Exception
+assert mismatch is Exception
 
 emit Run { command = "rm", args = ["-rf", "/tmp/code-git-cfg", "/tmp/code-git-other"] } to proc

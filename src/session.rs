@@ -140,6 +140,7 @@ impl Session {
                 _ => {}
             }
         }
+        checked(&program).map_err(here)?;
         let outcome = interpreter::go_on(&program, done, &self.env);
         self.kept.retain(|kept| keep(&kept));
         match outcome {
@@ -172,7 +173,7 @@ impl Session {
         for shorter in [ran, before] {
             let texts: Vec<_> = self.kept.iter().map(|kept| kept.text.as_str()).collect();
             let whole = self.load(texts.join("\n"));
-            if whole.is_ok_and(|program| crate::verify::verify_defined(&program).is_ok()) {
+            if whole.is_ok_and(|program| checked(&program).is_ok()) {
                 return;
             }
             self.kept.truncate(shorter);
@@ -199,6 +200,15 @@ impl Drop for Session {
     fn drop(&mut self) {
         interpreter::close(&self.env);
     }
+}
+
+/// Refuses what `code run` refuses. The first error: what was typed is typed
+/// again, and the next is said then.
+fn checked(program: &Program) -> Result<(), String> {
+    crate::diagnostics::refuse_errors(program).map_err(|errors| {
+        let first = errors.split("\n\nerror: ").next();
+        first.unwrap_or_default().to_string()
+    })
 }
 
 fn parsed(text: &str) -> Result<(Lexed, Program), crate::span::Located> {
@@ -401,7 +411,10 @@ mod tests {
     fn an_error_leaves_what_was_there() {
         holds(&[
             ("x = 1", ""),
-            ("x = nope", "error: undefined variable 'nope'"),
+            (
+                "x = nope",
+                "error: undefined variable 'nope' [undefined-variable]",
+            ),
             ("x", "1"),
             ("x = \"text\"", "error: 'x' holds a Number"),
             ("a = 5, assert x = 2, b = 6", "error: assertion failed"),
@@ -430,7 +443,7 @@ mod tests {
             ),
             (
                 "x + nope",
-                "undefined variable 'nope'\n --> session:1:5\n  |\n1 | x + nope\n  |     ^",
+                "undefined variable 'nope' [undefined-variable]\n --> session:1:5\n  |\n1 | x + nope\n  |     ^",
             ),
         ] {
             assert_eq!(session.enter(entry), Err(wanted.to_string()), "{entry}");
@@ -454,7 +467,10 @@ mod tests {
             ("type T = { a ∈ Number }", ""),
             ("type T = { a ∈ String }", ""),
             ("{ a = \"x\" } ∈ T", "true"),
-            ("emit Nobody to this", "null"),
+            (
+                "emit Nobody to this",
+                "error: no handler named 'Nobody' is defined for `to this` [unknown-handler]",
+            ),
             // Defined in an entry that fails: it is defined all the same.
             (
                 "Later => return Seven\nassert false",

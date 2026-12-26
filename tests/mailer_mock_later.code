@@ -12,7 +12,7 @@ SendResult { ok, operation, _request_id as id } =>
     return Seen {}
 
 emit Send { recipient = "you@x.test", text = "hello", later = true } to mailer get sent
-assert sent ∈ Sent
+assert sent is Sent
 assert sent.value ∈ Number
 
 spins = 0

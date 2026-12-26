@@ -324,6 +324,17 @@ static size_t strlen(const char *text) {
     return length;
 }
 
+static int memcmp(const void *left, const void *right, size_t count) {
+    const unsigned char *l = left;
+    const unsigned char *r = right;
+    for (size_t i = 0; i < count; i++) {
+        if (l[i] != r[i]) {
+            return l[i] - r[i];
+        }
+    }
+    return 0;
+}
+
 static int strcmp(const char *left, const char *right) {
     while (*left && *left == *right) {
         left++;

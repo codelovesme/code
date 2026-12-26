@@ -37,6 +37,46 @@ pub struct Program {
     /// Attached by `loader::load` for the entry module; a linked file's is on
     /// its `Stmt::Import`.
     pub origin: Option<crate::span::Origin>,
+    /// Every name written where a type belongs, in this file.
+    pub type_names: Vec<TypeName>,
+}
+
+impl Program {
+    /// Every `ImportNative`, in the order they run: the entry file's and
+    /// those of the files it links, as deep as they go. A module's name is
+    /// one of the whole program's (`verify.rs` refuses it twice).
+    pub fn native_links(&self) -> Vec<&Stmt> {
+        fn gather<'a>(statements: &'a [Stmt], found: &mut Vec<&'a Stmt>) {
+            for stmt in statements {
+                match stmt {
+                    Stmt::ImportNative { .. } => found.push(stmt),
+                    Stmt::Import { body, .. } => gather(body, found),
+                    _ => {}
+                }
+            }
+        }
+        let mut found = Vec::new();
+        gather(&self.statements, &mut found);
+        found
+    }
+}
+
+/// A name written where a type belongs: after `∈`, in a label or inside one.
+/// Whether it is a type is the whole program's to say (`verify.rs`), and the
+/// tree does not keep where a label is written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeName {
+    pub name: String,
+    pub span: Span,
+    /// The sign before it, when the name is all that a test asks:
+    /// `x ∈ Name` or `x ∉ Name`.
+    pub sign: Option<Sign>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sign {
+    pub span: Span,
+    pub negated: bool,
 }
 
 /// The statements of an `if`, a `loop`, a handler or a linked file, and where
@@ -48,6 +88,8 @@ pub struct Body {
     /// Char offset where each statement begins, parallel to `statements`, or
     /// empty for a body built by hand.
     pub starts: Vec<u32>,
+    /// `Program::type_names`, for a linked file; empty for any other body.
+    pub type_names: Vec<TypeName>,
 }
 
 impl std::ops::Deref for Body {
@@ -70,6 +112,7 @@ impl From<Vec<Stmt>> for Body {
         Body {
             statements,
             starts: Vec::new(),
+            type_names: Vec::new(),
         }
     }
 }
@@ -334,6 +377,9 @@ pub enum Stmt {
     HandlerDef {
         class_name: String,
         fields: Vec<Field>,
+        /// `…` ends the list: a particle may carry more than it names. Without
+        /// it one that does is refused, as by an object label.
+        open: bool,
         body: Body,
     },
     /// `return <particle>` — ends a handler body early with that result.
@@ -387,8 +433,8 @@ pub struct Field {
 
 /// What a `∈` label says a value is (ticket 122): what a handler's field
 /// list promises about what arrives, to the last leaf, and what a variable's
-/// label promises about what it holds. null fits every label.
-#[derive(Debug, Clone, PartialEq)]
+/// label promises about what it holds.
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub enum Label {
     /// One of the six types, `Any`, `Particle`, a `type`'s name, or a
     /// particle class: `Number`, `Color`, `Point`. A capitalised name no
@@ -418,6 +464,17 @@ pub enum LabelValue {
     Bool(bool),
 }
 
+impl std::hash::Hash for LabelValue {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        match self {
+            LabelValue::Str(text) => text.hash(state),
+            // -0 and 0 are equal.
+            LabelValue::Number(n) => (n + 0.0).to_bits().hash(state),
+            LabelValue::Bool(b) => b.hash(state),
+        }
+    }
+}
+
 impl LabelValue {
     /// The type the value is one of.
     pub fn kind(&self) -> ValueKind {
@@ -435,6 +492,38 @@ impl LabelValue {
             LabelValue::Bool(b) => b.to_string(),
         }
     }
+}
+
+/// A label's spelling, short enough to read in a message: a long one with how
+/// many fields each `{ … }` names in the place of the fields.
+pub fn in_a_sentence(spelling: &str) -> String {
+    if spelling.chars().count() <= 120 {
+        return spelling.to_string();
+    }
+    let mut out = String::new();
+    let mut depth = 0;
+    let mut fields = 0;
+    for c in spelling.chars() {
+        match c {
+            '{' => {
+                if depth == 0 {
+                    fields = 0;
+                }
+                depth += 1;
+            }
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    let s = if fields == 1 { "" } else { "s" };
+                    out.push_str(&format!("{{ {fields} field{s} }}"));
+                }
+            }
+            '∈' if depth == 1 => fields += 1,
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out
 }
 
 impl Label {
@@ -478,24 +567,74 @@ impl Label {
 }
 
 impl Label {
+    /// `self`, or null: `String ∪ Null`. `Any` has null in it.
+    pub fn or_null(self) -> Label {
+        let null = Label::Named("Null".to_string());
+        match self {
+            Label::Named(name) if name == "Any" || name == "Null" => Label::Named(name),
+            Label::Union(members) if members.contains(&null) => Label::Union(members),
+            Label::Union(mut members) => {
+                members.push(null);
+                Label::Union(members)
+            }
+            one => Label::Union(vec![one, null]),
+        }
+    }
+
+    /// `self` without null, and whether it had it. `None` when null is all
+    /// there is.
+    pub fn without_null(self) -> (Option<Label>, bool) {
+        let null = Label::Named("Null".to_string());
+        match self {
+            one if one == null => (None, true),
+            Label::Union(mut members) if members.contains(&null) => {
+                members.retain(|member| *member != null);
+                match members.len() {
+                    0 => (None, true),
+                    1 => (members.pop(), true),
+                    _ => (Some(Label::Union(members)), true),
+                }
+            }
+            one => (Some(one), false),
+        }
+    }
+
     /// One label that both `self` and `other` fit, as narrow as that can be:
-    /// the same kind stays itself, two objects take every field either has,
-    /// two lists merge their elements; anything else is `Any`.
+    /// the same kind stays itself, two objects take every field either has
+    /// (`∪ Null` when the other lacks it), two lists merge their elements,
+    /// null adds `∪ Null`; anything else is `Any`.
     pub fn merge(self, other: Label) -> Label {
         let any = || Label::Named("Any".to_string());
-        match (self, other) {
+        let (a, null_a) = self.without_null();
+        let (b, null_b) = other.without_null();
+        if null_a || null_b {
+            return match (a, b) {
+                (Some(a), Some(b)) => a.merge(b).or_null(),
+                (Some(one), None) | (None, Some(one)) => one.or_null(),
+                (None, None) => Label::Named("Null".to_string()),
+            };
+        }
+        let (Some(a), Some(b)) = (a, b) else {
+            return any();
+        };
+        match (a, b) {
             (a, b) if a == b => a,
             (Label::Named(a), _) | (_, Label::Named(a)) if a == "Any" => any(),
             (Label::ArrayOf(a), Label::ArrayOf(b)) => Label::ArrayOf(Box::new(a.merge(*b))),
             (Label::ObjectOf(a), Label::ObjectOf(b)) => Label::ObjectOf(Box::new(a.merge(*b))),
             (Label::Fields(mut a), Label::Fields(b)) => {
+                for (name, label) in &mut a {
+                    if !b.iter().any(|(other, _)| other == name) {
+                        *label = label.clone().or_null();
+                    }
+                }
                 for (name, label) in b {
                     match a.iter().position(|(existing, _)| *existing == name) {
                         Some(at) => {
                             let merged = a[at].1.clone().merge(label);
                             a[at].1 = merged;
                         }
-                        None => a.push((name, label)),
+                        None => a.push((name, label.or_null())),
                     }
                 }
                 Label::Fields(a)
@@ -565,6 +704,10 @@ impl std::fmt::Display for Label {
 /// runs.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EmitResult {
+    /// `get _` — the answer is not wanted, whatever it is. Binds nothing, as
+    /// no `get` at all does; but there a failure is said
+    /// (`interpreter.rs`'s `say_dropped`), and here somebody chose not to hear.
+    Unwanted,
     /// `get name` — the whole answer, under one name.
     Whole(String),
     /// `get { field [as name], ... }` — fields of the answer, each under its
@@ -628,6 +771,10 @@ pub enum NativeFormat {
         /// Whether it exports `<prefix>_code_module_inbound_reply` — the
         /// other half of speaking first: hearing what the program answered.
         has_reply: bool,
+        /// Whether it exports `<prefix>_code_module_set_inbound_to` and
+        /// `_inbound_reply_to`: it pushes with a number of its own beside the
+        /// particle, and hears the answer with it (`code_abi.h` item 15).
+        has_reply_to: bool,
         /// Whether it exports `<prefix>_code_module_instance_new` and
         /// `_instance_dispatch` (`code_abi.h` item 13): then every alias
         /// linking it gets an instance of its own (ticket 141).
@@ -734,7 +881,7 @@ pub enum Expr {
     /// Insertion-ordered `key: value` pairs — keys are always string
     /// literals, values are any expression (which may itself reference a
     /// variable, unlike strict JSON).
-    Object(Vec<(FieldKey, Expr)>),
+    Object(ObjectLiteral),
     /// `expr.field` — reading a field. Writing one (`fish.x = 1`) is
     /// `Expr::SetAt`.
     ///
@@ -748,7 +895,8 @@ pub enum Expr {
     /// A member that is merely *absent* is still null, though: `obj.nope`,
     /// `obj["nope"]` and `arr[99]` (and a non-`Number` key against an array,
     /// a non-`Str` key against an object, or a non-integer/negative array
-    /// index) evaluate to null rather than erroring — the operand *kind* is
+    /// index) evaluate to null rather than erroring (a null key is no key,
+    /// and an error: owner, 2026-12-25) — the operand *kind* is
     /// right, the lookup simply found nothing. That half is load-bearing —
     /// reading a name a module did not export goes through an alias object
     /// as a missing field, and `link_default_private.code` asserts it is
@@ -807,58 +955,103 @@ pub enum Expr {
     },
     Binary(Box<Expr>, BinOp, Box<Expr>),
     Unary(UnOp, Box<Expr>),
-    /// `expr is ClassName` — the type test. True exactly when `expr` is an
-    /// object whose `"_class"` field holds the string `ClassName`; false
-    /// for everything else, including objects with no `_class` field and
-    /// non-object values. Never an error — the same spirit as `=` / `≠`,
-    /// which are well-defined for mismatched kinds too.
-    ///
-    /// The right side is a bare *name*, not an arbitrary expression: a
-    /// class name is a lexical fact (uppercase-first), and allowing `x is
-    /// y` where `y` is a variable would invite questions this language
-    /// doesn't want to answer. The parser desugars `Name {}` particles
-    /// elsewhere but keeps `is`'s operand as a plain identifier here.
-    ///
-    /// Two questions, one word, told apart by the name (see [`IsTest`]):
-    /// `x is String` asks which of the six kinds a value is, and
-    /// `r is Exception` asks what a particle is tagged. Neither can fail —
-    /// `is` answers false where `.field` would answer null.
-    ///
-    /// The class form is semantically `expr._class = "ClassName"`, with the
-    /// difference that reading a missing `_class` yields null (which
-    /// compares unequal, so the answer is the same) and the spelling says
-    /// what it means. A particle is an `Object`, so `p is Object` and
-    /// `p is Reply` are both true of the same value.
+    /// `value ∈ Label` and `value is Name`: two questions, two spellings
+    /// (see [`IsTest`]). Neither can fail: a value of another kind is a
+    /// plain false, as with `=`. What stands on the right is a name or a
+    /// label, never a variable.
     Is(Box<Expr>, IsTest),
+    /// A value looked at on its way to a place with a label. Not spellable:
+    /// `held.rs` puts it where a value is not proven to fit, in the program
+    /// the two backends run.
+    Labelled(Box<Expr>, std::rc::Rc<Held>),
 }
 
-/// What the name after `is` turned out to mean.
-///
-/// Decided by the parser rather than at run time, because the two answer
-/// different questions and only one of them can be wrong before the program
-/// starts: a kind is a fixed set of six, a class is whatever the program
-/// tags its particles with. Splitting here is also what lets `verify` refuse
-/// a particle *named* after a kind — with one string there would be nothing
-/// to compare against.
+/// What a value is held to on its way to a place with a label.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Held {
+    pub label: Label,
+    /// The one type all of `label` is of, when there is one.
+    pub kind: Option<ValueKind>,
+    /// What the place says it takes: `'p.x' expects Number`.
+    pub says: String,
+    /// The place: `p.x`.
+    pub named: String,
+}
+
+impl Expr {
+    /// The expressions directly inside this one, in the order written.
+    pub fn each_part<'a>(&'a self, see: &mut impl FnMut(&'a Expr)) {
+        match self {
+            Expr::Object(literal) => {
+                for (key, value) in literal {
+                    if let FieldKey::Computed(name) = key {
+                        see(name);
+                    }
+                    see(value);
+                }
+            }
+            Expr::Array(items) | Expr::Interpolated(items) => items.iter().for_each(see),
+            Expr::Field(of, _)
+            | Expr::LengthOf(of)
+            | Expr::Unary(_, of)
+            | Expr::Is(of, _)
+            | Expr::Labelled(of, _) => see(of),
+            Expr::Index(left, right) | Expr::Binary(left, _, right) => {
+                see(left);
+                see(right);
+            }
+            Expr::Slice { value, from, to } => {
+                see(value);
+                see(from);
+                see(to);
+            }
+            Expr::SetAt { base, path, value } => {
+                see(base);
+                path.iter().for_each(&mut *see);
+                see(value);
+            }
+            Expr::Number(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null | Expr::Ident(_) => {}
+        }
+    }
+}
+
+impl Stmt {
+    /// The expressions this statement evaluates itself, not those in the
+    /// statements under it.
+    pub fn each_expr<'a>(&'a self, see: &mut impl FnMut(&'a Expr)) {
+        match self {
+            Stmt::Assign { value, .. } | Stmt::Return { value, .. } => see(value),
+            Stmt::Emit { particle, .. } => see(particle),
+            Stmt::Assert(value) | Stmt::Unlink(value) => see(value),
+            Stmt::If { condition, .. } => see(condition),
+            Stmt::Loop {
+                over: Some(over), ..
+            } => see(&over.iterable),
+            _ => {}
+        }
+    }
+}
+
+/// What a test asks. A type is a set of values and `∈` asks whether the value
+/// is in it; a particle's class is one field of an object and `is` asks for
+/// that. A name can be both, and neither question changes the other.
 #[derive(Debug, Clone, PartialEq)]
 pub enum IsTest {
-    /// One of the six value kinds: `x is String`.
+    /// One of the six value kinds: `x ∈ String`.
     Kind(ValueKind),
-    /// A name that is not one of the six: a `type` the program declares
-    /// (`c ∈ Color`), or else a particle's `_class` (`r ∈ Exception`) —
-    /// which one is the whole program's to say, so it is decided when it
-    /// runs (ticket 123).
+    /// `r is Exception`: an object whose `_class` is that name.
     Class(String),
-    /// Any other label: `c ∈ "red" ∪ "green"`, `p ∈ { x ∈ Number, … }`.
+    /// Any other type: `c ∈ Color`, `c ∈ "red" ∪ "green"`,
+    /// `p ∈ { x ∈ Number, … }`.
     Label(Label),
 }
 
 /// The six kinds a value can be — exactly JSON's, which is a commitment
-/// rather than a coincidence (see the README).
+/// rather than a coincidence (see docs/reference/values.md).
 ///
 /// Named as the error messages already name them, so the language has one
 /// vocabulary for a kind rather than two: what `is` tests, what a type
-/// mismatch reports, and what the README lists are the same six words.
+/// mismatch reports, and what the reference lists are the same six words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ValueKind {
     Number,
@@ -918,7 +1111,8 @@ impl ValueKind {
 ///   - A `Str` on *either* side (opposite a non-container) is string
 ///     concatenation: the other operand renders exactly as string
 ///     interpolation would render it, so `"n=" + 1` is `"n=1"`,
-///     `1 + "!"` is `"1!"`, `"x" + null` is `"xnull"`. `Str` opposite an
+///     `1 + "!"` is `"1!"`. Null is not text: `"x" + null` is an error
+///     (owner, 2026-12-25), and `"$x"` writes it out. `Str` opposite an
 ///     `Array` or `Object` is *not* this case — the array-element rule
 ///     below claims the array pairing, and `Str + Object` stays a type
 ///     error (an object has no bare form to splice). Restores what the old
@@ -1004,6 +1198,48 @@ pub enum UnOp {
     Not,
 }
 
+/// `{ name = value, … }`: its fields in the order they are written, and the
+/// labels some of them carry (`url ∈ String = …`), each with its field's
+/// place in the list. It reads as the list of fields it holds; the labels
+/// are for the checks before a program runs, and nothing looks at them after.
+#[derive(Debug, Clone, Default)]
+pub struct ObjectLiteral {
+    pub fields: Vec<(FieldKey, Expr)>,
+    pub labels: Vec<(usize, Label)>,
+}
+
+impl std::ops::Deref for ObjectLiteral {
+    type Target = [(FieldKey, Expr)];
+    fn deref(&self) -> &Self::Target {
+        &self.fields
+    }
+}
+
+impl<'a> IntoIterator for &'a ObjectLiteral {
+    type Item = &'a (FieldKey, Expr);
+    type IntoIter = std::slice::Iter<'a, (FieldKey, Expr)>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.fields.iter()
+    }
+}
+
+/// Fields nobody wrote a label on.
+impl From<Vec<(FieldKey, Expr)>> for ObjectLiteral {
+    fn from(fields: Vec<(FieldKey, Expr)>) -> Self {
+        ObjectLiteral {
+            fields,
+            labels: Vec::new(),
+        }
+    }
+}
+
+/// The object it builds, not what is said of it.
+impl PartialEq for ObjectLiteral {
+    fn eq(&self, other: &Self) -> bool {
+        self.fields == other.fields
+    }
+}
+
 /// An object literal's field name: `{ a = 1 }`, `{ "a" = 1 }`, or
 /// `{ "$name" = 1 }`.
 ///
@@ -1027,5 +1263,21 @@ impl FieldKey {
             FieldKey::Literal(name) => Some(name),
             FieldKey::Computed(_) => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_a_sentence;
+
+    #[test]
+    fn a_long_type_is_counted_in_a_message() {
+        let point = "{ x ∈ Number, y ∈ Number }";
+        assert_eq!(in_a_sentence(point), point);
+        let ten = (0..10)
+            .map(|i| format!("field{i} ∈ {point}"))
+            .collect::<Vec<_>>();
+        let long = format!("Array of {{ {} }} ∪ Null", ten.join(", "));
+        assert_eq!(in_a_sentence(&long), "Array of { 10 fields } ∪ Null");
     }
 }

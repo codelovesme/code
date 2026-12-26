@@ -37,14 +37,14 @@ assert rolled.value = march.value
 
 | What is not a date is refused.
 emit DaysFromDate { year = 2026, month = 13, day = 1 } to time get no_month
-assert no_month ∈ Exception
+assert no_month is Exception
 emit DaysFromDate { year = 2026, month = 1, day = 0 } to time get no_day
-assert no_day ∈ Exception
+assert no_day is Exception
 emit DaysFromDate { year = 2026.5, month = 1, day = 1 } to time get fraction
-assert fraction ∈ Exception
+assert fraction is Exception
 emit DaysFromDate { year = "2026", month = 1, day = 1 } to time get text
-assert text ∈ Exception
+assert text is Exception
 emit DateFromDays { days = 1.5 } to time get half_day
-assert half_day ∈ Exception
+assert half_day is Exception
 emit DateFromDays to time get no_days
-assert no_days ∈ Exception
+assert no_days is Exception

@@ -18,7 +18,7 @@ try {
   await page.goto(url('learn.html'), { waitUntil: 'networkidle' });
   await page.getByRole('link', { name: lesson.title, exact: true }).click();
   await page.waitForURL('**/learn/small-program.html');
-  assert.equal(await page.locator('.lesson-neighbors a[rel="next"]').count(), 0);
+  assert.equal(await page.locator('.lesson-neighbors a[rel="next"]').getAttribute('href'), '../learn/use-a-module.html');
   assert.equal(await page.locator('.lesson-neighbors a[rel="prev"]').getAttribute('href'), '../learn/messages.html');
   assert.equal(await page.locator('#cart-invalid').evaluate(el => el.open), false);
   for (const step of lesson.steps) {

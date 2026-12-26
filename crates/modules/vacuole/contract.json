@@ -4,7 +4,7 @@
     {
       "name": "Config",
       "fields": [
-        {"wire_name": "budget_bytes", "type": "Number"}
+        {"wire_name": "budget_bytes", "type": "Number ∪ Null"}
       ],
       "result_class": "ConfigResult",
       "result_fields": [
@@ -71,8 +71,8 @@
     {
       "name": "Keys",
       "fields": [
-        {"wire_name": "prefix", "type": "String"},
-        {"wire_name": "limit", "type": "Number"}
+        {"wire_name": "prefix", "type": "String ∪ Null"},
+        {"wire_name": "limit", "type": "Number ∪ Null"}
       ],
       "result_class": "KeysResult",
       "result_fields": [

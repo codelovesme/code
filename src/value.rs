@@ -365,6 +365,11 @@ impl fmt::Display for Value {
                     write_json_string(f, key)?;
                     f.write_str(":")?;
                 }
+                // Past 2^53 a shorter text would read back as the same number,
+                // but it spells another one, which no Number holds.
+                Step::Value(Value::Number(n)) if n.abs() >= 9007199254740992.0 => {
+                    write!(f, "{n:.0}")?
+                }
                 Step::Value(Value::Number(n)) => write!(f, "{n}")?,
                 Step::Value(Value::Str(s)) => write_json_string(f, s)?,
                 Step::Value(Value::Bool(b)) => write!(f, "{b}")?,
@@ -419,24 +424,31 @@ fn write_json_string(f: &mut fmt::Formatter<'_>, s: &str) -> fmt::Result {
 }
 
 /// The label a value fits, to the last field — what `CODE_OBSERVE` records
-/// for each particle a handler receives (ticket 122, A.3). `None` for null:
-/// it fits every label and says nothing. An object with many keys, or keys
-/// that are not names, is taken for a map.
-pub fn label_of_value(value: &Value) -> Option<crate::ast::Label> {
+/// for each particle a handler receives (ticket 122, A.3). An object with many
+/// keys, or keys that are not names, is taken for a map.
+pub fn label_of_value(value: &Value) -> crate::ast::Label {
     use crate::ast::Label;
     let any = || Label::Named("Any".to_string());
     match value {
-        Value::Null => None,
-        Value::Number(_) => Some(Label::Named("Number".to_string())),
-        Value::Str(_) => Some(Label::Named("String".to_string())),
-        Value::Bool(_) => Some(Label::Named("Boolean".to_string())),
-        Value::Array(items) => Some(Label::ArrayOf(Box::new(
+        Value::Null => Label::Named("Null".to_string()),
+        Value::Number(_) => Label::Named("Number".to_string()),
+        Value::Str(_) => Label::Named("String".to_string()),
+        Value::Bool(_) => Label::Named("Boolean".to_string()),
+        Value::Array(items) => Label::ArrayOf(Box::new(
             items
                 .iter()
-                .filter_map(label_of_value)
+                .map(label_of_value)
                 .reduce(Label::merge)
                 .unwrap_or_else(any),
-        ))),
+        )),
+        // Which class it is of is the program's to ask (`is`).
+        Value::Object(fields)
+            if fields
+                .iter()
+                .any(|(key, v)| key == "_class" && matches!(v, Value::Str(_))) =>
+        {
+            Label::Named("Particle".to_string())
+        }
         Value::Object(fields) => {
             let named = |key: &str| {
                 key.chars()
@@ -447,20 +459,20 @@ pub fn label_of_value(value: &Value) -> Option<crate::ast::Label> {
             let fields: Vec<&(String, Value)> =
                 fields.iter().filter(|(key, _)| key != "_class").collect();
             if fields.len() > 24 || !fields.iter().all(|(key, _)| named(key)) {
-                return Some(Label::ObjectOf(Box::new(
+                return Label::ObjectOf(Box::new(
                     fields
                         .iter()
-                        .filter_map(|(_, v)| label_of_value(v))
+                        .map(|(_, v)| label_of_value(v))
                         .reduce(Label::merge)
                         .unwrap_or_else(any),
-                )));
+                ));
             }
-            Some(Label::Fields(
+            Label::Fields(
                 fields
                     .iter()
-                    .map(|(key, v)| (key.clone(), label_of_value(v).unwrap_or_else(any)))
+                    .map(|(key, v)| (key.clone(), label_of_value(v)))
                     .collect(),
-            ))
+            )
         }
     }
 }

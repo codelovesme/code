@@ -14,7 +14,7 @@ emit Notify {
     tags = ["battery", "warning"]
     click = "https://example.com/home"
 } to push get sent
-| sent ∈ Notified { ok, id }, or an Exception carrying the server's words
+| sent is Notified { ok, id }, or an Exception carrying the server's words
 ```
 
 [ntfy](https://ntfy.sh) is a topic on an HTTP server: whoever is subscribed

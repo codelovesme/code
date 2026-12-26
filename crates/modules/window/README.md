@@ -12,7 +12,7 @@ link "window.so" as win
 emit Open { title = "hello", cols = 80, rows = 24 } to win get w
 emit Draw { id = w.id, rows = [[{ text = "Hello", style = "keyword" }, " world"]] } to win
 
-Key { id, name, text } =>
+Key { id, name, text, … } =>
     | "ctrl+tab", "shift+a" (text "A"), "enter", "f5" …
     return Seen
 ```

@@ -3,7 +3,7 @@
 link "native_modules/cloud_drive_mock.so" as drive
 
 emit GetQuota { access_token = "t" } to drive get early
-assert early ∈ Exception
+assert early is Exception
 assert early.source = "cloud_drive_mock"
 
 emit Config {
@@ -12,23 +12,23 @@ emit Config {
     auth_url = "https://mock-provider.local/auth"
     scope = "openid email"
 } to drive get c
-assert c ∈ ConfigResult
+assert c is ConfigResult
 assert c.ok
 
 emit AuthUrl { state = "s" } to drive get a
 assert a.url = "https://mock-provider.local/auth?response_type=code&redirect_uri=https%3A%2F%2Fapp.example%2Fcb&state=s&scope=openid%20email"
 
 emit ExchangeCode { code = "user-1" } to drive get t
-assert t ∈ Tokens
+assert t is Tokens
 assert t.account_email = "user-1@drive.test"
 assert t.access_token = "mock-access"
 
 | A non-google provider is refused, as in the real module.
 emit UploadFile { provider = "onedrive", access_token = "t", file_name = "f", data = "x" } to drive get wrong
-assert wrong ∈ Exception
+assert wrong is Exception
 
 emit UploadFile { access_token = "t", file_name = "hello.txt", data = "hi there", content_type = "text/plain" } to drive get up
-assert up ∈ RemoteFile
+assert up is RemoteFile
 assert up.file_name = "hello.txt"
 assert up.size = 8
 
@@ -37,7 +37,7 @@ assert l.count = 1
 assert l.files[0].file_name = "hello.txt"
 
 emit DownloadFile { access_token = "t", file_id = up.file_id } to drive get d
-assert d ∈ FileContent
+assert d is FileContent
 assert d.data = "hi there"
 
 emit GetQuota { access_token = "t" } to drive get q

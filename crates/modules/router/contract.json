@@ -4,7 +4,7 @@
     {
       "name": "Route",
       "fields": [
-        {"wire_name": "mode", "type": "String"}
+        {"wire_name": "mode", "type": "String ∪ Null"}
       ],
       "result_class": "RouteResult",
       "result_fields": [
@@ -15,7 +15,7 @@
       "name": "Navigate",
       "fields": [
         {"wire_name": "path", "type": "String"},
-        {"wire_name": "mode", "type": "String"}
+        {"wire_name": "mode", "type": "String ∪ Null"}
       ],
       "result_class": "NavigateResult",
       "result_fields": [
@@ -26,7 +26,7 @@
       "name": "Watch",
       "fields": [
         {"wire_name": "then", "type": "String"},
-        {"wire_name": "mode", "type": "String"}
+        {"wire_name": "mode", "type": "String ∪ Null"}
       ],
       "result_class": "WatchResult",
       "result_fields": [
@@ -47,8 +47,8 @@
     {
       "name": "Segment",
       "fields": [
-        {"wire_name": "path", "type": "String"},
-        {"wire_name": "at", "type": "Number"}
+        {"wire_name": "path", "type": "String ∪ Null"},
+        {"wire_name": "at", "type": "Number ∪ Null"}
       ],
       "result_class": "SegmentResult",
       "result_fields": [

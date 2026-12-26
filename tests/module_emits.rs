@@ -84,13 +84,14 @@ fn a_wrong_name_or_type_sent_to_a_module_is_reported() {
         r#"link "console" as term
 link "json" as json
 link "strings" as strings
-emit Print { vlaue = "hello" } to term
+emit Contains { value = "hello", saerch = "h" } to strings get _
 emit Pritn { value = "hello" } to term
 emit Parse { value = "[1]" } to json get _
 emit Split { value = "a,b", separator = "," } to strings get { valeu }
 emit Join { value = ["a", 2], separator = "," } to strings get _
 Said { text } =>
-    emit Print { valu = text } to term
+    emit Trim { valu = text } to strings get _
+    emit Trim { value = text, extra = 1 } to strings get _
 "#,
     );
     let (passed, found) = dir.check();
@@ -98,25 +99,76 @@ Said { text } =>
     assert_eq!(
         parts(&found),
         [
-            ("unknown-field", 4, Some("vlaue"), Some("value")),
+            ("missing-field", 4, Some("search"), Some("saerch")),
             ("unknown-handler", 5, None, Some("Print")),
-            ("unknown-field", 6, Some("value"), Some("text")),
+            ("unknown-field", 6, Some("value"), None),
+            ("missing-field", 6, Some("text"), None),
             ("unknown-field", 7, Some("valeu"), Some("value")),
             ("type-mismatch", 8, Some("value"), None),
-            ("unknown-field", 10, Some("valu"), Some("value")),
+            ("missing-field", 10, Some("value"), Some("valu")),
+            ("unknown-field", 11, Some("extra"), None),
         ]
     );
-    assert_eq!(found[0]["target"], "term");
+    assert_eq!(found[0]["target"], "strings");
     // The field that is wrong, not all of the emit.
     let place = |d: &serde_json::Value| {
         let at = &d["location"];
         (at["column"].as_u64(), at["end_column"].as_u64())
     };
-    assert_eq!(place(&found[0]), (Some(14), Some(29)));
-    assert_eq!(place(&found[4]), (Some(13), Some(29)));
+    assert_eq!(place(&found[5]), (Some(13), Some(29)));
     assert_eq!(
         found[0]["message"],
-        "'Print' of module 'console' has no field 'vlaue' (try 'value')"
+        "'Contains' of module 'strings' takes 'search' ∈ String, and this emit does not give it \
+         — the emit gives 'saerch': is that the one meant?"
+    );
+    // Nothing given is like it, and the module's label is not to be widened.
+    assert_eq!(
+        found[3]["message"],
+        "'Parse' of module 'json' takes 'text' ∈ String, and this emit does not give it"
+    );
+}
+
+/// `code run` asks the same first, so the module — here not even a library —
+/// is never reached; `code build` asks through the same function.
+#[test]
+fn a_run_refuses_it_too() {
+    let dir = Dir::new("run");
+    dir.module("console");
+    dir.write(
+        "main.code",
+        "link \"console\" as term\nemit Pritn to term\n",
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_code"))
+        .current_dir(&dir.0)
+        .args(["run", "main.code"])
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(
+        said.contains("module 'console' has no handler named 'Pritn' (try 'Print')"),
+        "{said}"
+    );
+}
+
+/// Built in one statement and sent in another, it is still known.
+#[test]
+fn what_was_built_elsewhere_in_the_file_is_reported_too() {
+    let dir = Dir::new("elsewhere");
+    dir.module("strings");
+    dir.write(
+        "main.code",
+        r#"link "strings" as strings
+asked = Contains { value = "hello" }
+emit asked to strings get _
+"#,
+    );
+    let (passed, found) = dir.check();
+    assert!(!passed);
+    assert_eq!(parts(&found), [("missing-field", 3, Some("search"), None)]);
+    assert_eq!(
+        found[0]["message"],
+        "'Contains' of module 'strings' takes 'search' ∈ String, and 'asked' does not give it"
     );
 }
 

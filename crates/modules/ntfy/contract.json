@@ -5,11 +5,11 @@
       "name": "Config",
       "fields": [
         {"wire_name": "topic", "type": "String"},
-        {"wire_name": "url", "type": "String"},
-        {"wire_name": "token", "type": "String"},
-        {"wire_name": "username", "type": "String"},
-        {"wire_name": "password", "type": "String"},
-        {"wire_name": "timeout_seconds", "type": "Number"}
+        {"wire_name": "url", "type": "String ∪ Null"},
+        {"wire_name": "token", "type": "String ∪ Null"},
+        {"wire_name": "username", "type": "String ∪ Null"},
+        {"wire_name": "password", "type": "String ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"}
       ],
       "result_class": "ConfigResult",
       "result_fields": [
@@ -20,16 +20,16 @@
       "name": "Notify",
       "fields": [
         {"wire_name": "message", "type": "String"},
-        {"wire_name": "topic", "type": "String"},
-        {"wire_name": "title", "type": "String"},
+        {"wire_name": "topic", "type": "String ∪ Null"},
+        {"wire_name": "title", "type": "String ∪ Null"},
         {"wire_name": "priority", "type": "Any"},
         {"wire_name": "tags", "type": "Any"},
-        {"wire_name": "click", "type": "String"},
-        {"wire_name": "markdown", "type": "Boolean"},
-        {"wire_name": "attach", "type": "String"},
-        {"wire_name": "file", "type": "String"},
-        {"wire_name": "file_url", "type": "String"},
-        {"wire_name": "filename", "type": "String"}
+        {"wire_name": "click", "type": "String ∪ Null"},
+        {"wire_name": "markdown", "type": "Boolean ∪ Null"},
+        {"wire_name": "attach", "type": "String ∪ Null"},
+        {"wire_name": "file", "type": "String ∪ Null"},
+        {"wire_name": "file_url", "type": "String ∪ Null"},
+        {"wire_name": "filename", "type": "String ∪ Null"}
       ],
       "result_class": "Notified",
       "result_fields": [

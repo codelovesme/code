@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory(prefix='code-cart space-') as directory:
         assert result.returncode == 0, result.stdout + result.stderr
         return result.stdout.strip()
 
-    assert run(['--version'], root) == 'Code v2.41.1'
+    assert run(['--version'], root).split(' (')[0].strip() == 'Code v2.41.1'
     run(['init', 'hello'], root)
     project = root / 'hello'
     run(['install', 'console'], project)

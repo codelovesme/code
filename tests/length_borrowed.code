@@ -14,9 +14,9 @@ loop value over [null, false, 42, [], {}]
     emit Length { value = value } to s get bad_text
     assert bad_text = Exception { source = "strings", message = "Length requires a string 'value'", innerException = null }
 emit Length to a get absent
-assert absent ∈ Exception
+assert absent is Exception
 emit Length to s get absent_text
-assert absent_text ∈ Exception
+assert absent_text is Exception
 loop value over [[], [null], [[], {}, [1, 2, 3]], [{ nested = [1, { text = "😀" }] }]]
     emit Length { value = value, ignored = value } to a get count
     emit Length { value = value } to other get count_again

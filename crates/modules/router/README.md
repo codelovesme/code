@@ -7,7 +7,7 @@ emit Watch { then = "Went" } to router get w
 emit Route {} to router get here
 emit Draw { path = here.value } to this get _
 
-Went { path } =>
+Went { path, … } =>
     | every change of path arrives here: a link, Back, Forward, a typed address
     return Noted {}
 ```
@@ -91,7 +91,7 @@ network, where the two really are separate.
 inventing a path — a program that thought it knew where it was would draw the
 wrong page and never find out why. It is still linkable there, so one
 application can be built both ways and ask
-[`Linked`](../../../README.md#linked) which it is.
+[`Linked`](../../../docs/reference/hosting.md#linked) which it is.
 
 For wasm it is built as an archive linked into the program:
 
@@ -99,8 +99,8 @@ For wasm it is built as an archive linked into the program:
 cargo rustc --target wasm32-unknown-unknown --release --crate-type staticlib
 ```
 
-Its page half is in [`web/host.mjs`](../../../web/host.mjs), with every other
-browser module's. It routes on the URL hash, because a page served as a file
+Its page half is [`page.mjs`](page.mjs); `code build --target wasm` writes it
+into the `host.mjs` beside the program. It routes on the URL hash, because a page served as a file
 has nothing else it can change without asking a server for a URL that does
 not exist. `Where` reads the page's real address directly rather than
 through that hash, which is what keeps it the same answer for a guest as for

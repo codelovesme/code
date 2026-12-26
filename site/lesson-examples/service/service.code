@@ -1,0 +1,11 @@
+link "prices"
+link "json" as json
+
+Request { path, body, … } =>
+    if path ≠ "/total", return Response { status = 404, body = "Send a cart to /total." }
+    emit Parse { text = body } to json get cart
+    if cart is Exception, return Response { status = 400, body = cart.message }
+    emit Total { items = cart.value } to this get total
+    if total is Exception, return Response { status = 400, body = total.message }
+    answer = { total = total.value }
+    return Response { body = "$answer", content_type = "application/json" }

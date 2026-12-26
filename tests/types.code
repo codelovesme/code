@@ -28,12 +28,21 @@ assert Point { x = 1, y = 2 } ∈ PointParticle
 assert Line { x = 1, y = 2 } ∉ PointParticle
 assert Point { x = 1, y = 2 } ∈ Particle
 assert { x = 1 } ∉ Particle
-assert Point { x = 1 } ∈ Point
+assert Point { x = 1 } is Point
 assert 5 ∉ Particle
 
-| A field left out is null, which fits; null itself is in no type but Null
-| and Any.
-assert Point { x = 1 } ∈ PointParticle
+| A field a type names has to be there, and null is not there (#199): one that
+| may be left out says so. null is in no type but Null and Any.
+type Shape = { kind ∈ String, note ∈ String ∪ Null }
+assert Point { x = 1 } ∉ PointParticle
+assert Point { x = 1, y = null } ∉ PointParticle
+assert {} ∉ { x ∈ Number }
+assert { kind = "a" } ∈ Shape
+assert { kind = "a", note = null } ∈ Shape
+assert { kind = "a", note = 1 } ∉ Shape
+assert { note = "b" } ∉ Shape
+assert [1, null] ∉ Array of Number
+assert [1, null] ∈ Array of (Number ∪ Null)
 assert null ∉ Color
 assert null ∈ Null
 

@@ -42,18 +42,18 @@ loop item over [3, 5]
     if item = 5
         assert answer.value = 30
 
-| Inferred Number fields and variables may still be null or dynamic: they
+| Number fields and variables whose label admits null, or that have none,
 | retain the checked path and its original failure messages.
-nullable ∈ Number = 1
+nullable ∈ Number ∪ Null = 1
 nullable = null
 assert nullable = null
 point = { x = 1 }
 point.x = null
 assert point.x = null
-NumericNullable { value ∈ Number } =>
+NumericNullable { value } =>
     return NumericAnswer { value = value + 1 }
 emit NumericNullable { value = null } to this get failure
-assert failure ∈ Exception
+assert failure is Exception
 assert failure.message = "cannot apply '+' to a null and a number"
 
 | Combined arithmetic/write instructions must keep operand order, intermediate
@@ -80,7 +80,7 @@ NumericFailedWrite =>
     return Unexpected
 
 emit NumericFailedWrite to this get divided
-assert divided ∈ Exception
+assert divided is Exception
 assert divided.message = "division by zero"
 assert saved = 7
 
@@ -92,6 +92,6 @@ NumericFailedFinalWrite =>
     return Unexpected
 
 emit NumericFailedFinalWrite to this get final_divided
-assert final_divided ∈ Exception
+assert final_divided is Exception
 assert final_divided.message = "division by zero"
 assert saved = 7

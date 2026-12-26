@@ -12,7 +12,7 @@ Ping {} =>
     return answer
 
 emit Ping {} to this get r
-assert r ∈ Exception
+assert r is Exception
 assert r.source = "core"
 assert r.innerException = null
 

@@ -37,6 +37,14 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       kind: ${{ steps.plan.outputs.kind }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Before anything is built: the notes are written, and say what happened
+      # to the language.
+      - name: The release says what it changes
+        if: github.ref_type == 'tag'
+        run: python3 scripts/promise.py --fetch --release
+
       - id: plan
         run: |
           set -euo pipefail
@@ -210,10 +218,66 @@ jobs:
           name: code-release-${{ steps.version.outputs.version }}-${{ matrix.platform }}
           path: "*.tar.gz"
 
+      # From the package just made, and tried here: the release it belongs to
+      # is not out yet, so without a module, which it would have to fetch.
+      - name: The container image (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          mkdir image
+          cp -r "code-${{ steps.version.outputs.version }}-${{ matrix.platform }}" image/code
+          docker build -t "code-image:${{ matrix.platform }}" -f .github/image/Dockerfile image
+          docker run --rm "code-image:${{ matrix.platform }}" bash -euc '
+            code --version
+            code init hello
+            cd hello
+            echo "assert 1 + 1 = 2" > main.code
+            mkdir tests
+            cp main.code tests/adds.code
+            code test
+            code run
+            code build --release
+            ./build/hello'
+          docker save -o "image-${{ matrix.platform }}.tar" "code-image:${{ matrix.platform }}"
+      - name: Keep the image for its publishing
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: code-image-${{ matrix.platform }}
+          path: image-*.tar
+          retention-days: 3
+
   # One release with every platform's archive, once all of them built.
   # A version's tag makes the release with Linux's archives, once both
   # built. A macOS or Windows tag adds what built of its own to that
   # release, which must already exist.
+  # GitHub signs a statement that these files came out of this run, of this
+  # commit. docs/reference/install.md says how anyone checks one. A dry run
+  # signs too, as what it is, so that a release is not the first to try.
+  sign:
+    name: Sign where they come from
+    needs: build-release
+    if: ${{ !cancelled() }}
+    permissions:
+      id-token: write
+      attestations: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: code-release-*
+          merge-multiple: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: "*.tar.gz"
+      - name: As a reader checks one
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in ./*.tar.gz; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY"
+          done
+
   publish:
     name: Publish to the release
     permissions:
@@ -224,26 +288,41 @@ jobs:
       && (needs.plan.outputs.kind != 'linux' || needs.build-release.result == 'success')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: code-release-*
           merge-multiple: true
       - run: ls -1 ./*.tar.gz
 
+      # The version's own notes, then how to get it. Before the generated
+      # list: whoever lands here first sees 400 files.
+      - name: Its notes
+        if: needs.plan.outputs.kind == 'linux'
+        run: |
+          v="${{ needs.plan.outputs.version }}"
+          {
+            cat "docs/releases/${v#v}.md"
+            cat <<'NOTES'
+
+          ## Install or upgrade
+
+          On Linux ([macOS and Windows](https://codelovesme.github.io/code/reference/install.html#macos-and-windows), [a first program](https://codelovesme.github.io/code/reference/install.html#first-program)):
+
+          ```sh
+          curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh && ~/.local/bin/cdlvsm install code
+          ```
+
+          Already have it? [Moving to a new release](https://codelovesme.github.io/code/reference/versions.html#moving-to-a-new-release). The files below are for installing by hand; most of them are modules, which `cdlvsm-code install <name>` fetches.
+          NOTES
+          } > "$RUNNER_TEMP/notes.md"
+
       - name: Create GitHub Release
         if: needs.plan.outputs.kind == 'linux'
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: "*.tar.gz"
-          # Before the generated list: whoever lands here first sees 400 files.
-          body: |
-            **Install or upgrade** on Linux ([macOS and the first program](https://github.com/codelovesme/code#running-it)):
-
-            ```sh
-            curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh && ~/.local/bin/cdlvsm install code
-            ```
-
-            Already have it? `cdlvsm upgrade code`. The files below are for installing by hand; most of them are modules, which `cdlvsm-code install <name>` fetches.
+          body_path: ${{ runner.temp }}/notes.md
           generate_release_notes: true
 
       - name: Add to the version's release
@@ -258,3 +337,36 @@ jobs:
           for f in ./*.tar.gz; do
             gh release upload "$v" "$f" --clobber --repo "$GITHUB_REPOSITORY"
           done
+
+  # `ghcr.io/codelovesme/code`, with the run's own token: 3.1.0, and 3.1, 3
+  # and latest, which move.
+  image:
+    name: Publish the container image
+    permissions:
+      packages: write
+    needs: [plan, publish]
+    if: github.ref_type == 'tag' && needs.plan.outputs.kind == 'linux'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: code-image-*
+          merge-multiple: true
+      - name: One image for both machines
+        env:
+          TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/$GITHUB_REPOSITORY"
+          v="${VERSION#v}"
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          parts=()
+          for platform in x86_64-linux aarch64-linux; do
+            docker load -i "image-$platform.tar"
+            docker tag "code-image:$platform" "$image:$v-$platform"
+            docker push "$image:$v-$platform"
+            parts+=("$image:$v-$platform")
+          done
+          docker buildx imagetools create \
+            -t "$image:$v" -t "$image:${v%.*}" -t "$image:${v%%.*}" -t "$image:latest" "${parts[@]}"

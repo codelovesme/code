@@ -17,8 +17,8 @@ use inkwell::OptimizationLevel;
 use inkwell::{FloatPredicate, IntPredicate};
 
 use crate::ast::{
-    BinOp, Body, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, LoopOver, NativeFormat,
-    Program, Stmt, UnOp,
+    BinOp, Body, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, Label, LoopOver,
+    NativeFormat, ObjectLiteral, Program, Stmt, UnOp,
 };
 use crate::interpreter::MOST_LIVE;
 
@@ -261,6 +261,9 @@ struct StaticModuleFns<'a> {
     /// `<prefix>_code_module_inbound_reply`, when the archive exports it —
     /// hearing what the program answered to what it pushed.
     inbound_reply: Option<FunctionValue<'a>>,
+    /// `<prefix>_code_module_set_inbound_to` and `_inbound_reply_to`, when
+    /// the archive pushes with numbers of its own (`code_abi.h` item 15).
+    numbered: Option<(FunctionValue<'a>, FunctionValue<'a>)>,
     /// `<prefix>_code_module_instance_new` and `_instance_dispatch`, when
     /// the archive offers an instance per alias (`code_abi.h` item 13).
     instances: Option<(FunctionValue<'a>, FunctionValue<'a>)>,
@@ -341,6 +344,7 @@ pub(crate) fn compile_to_object_traced(
     })?;
 
     let ir_started = std::time::Instant::now();
+    let program = &*crate::held::looked_at(program);
     let context = Context::create();
     // Declared before `module` deliberately: locals drop in reverse, so this
     // puts the module's `Drop` *before* the builders'. `Module`'s `Drop`
@@ -693,6 +697,16 @@ pub(crate) fn compile_to_object_traced(
         void_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
         None,
     );
+    let fn_emit_inbound_to = module.add_function(
+        "code_emit_inbound_to",
+        void_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into(), i64_ty.into()], false),
+        None,
+    );
+    let fn_inbound_answering = module.add_function(
+        "code_inbound_answering",
+        i64_ty.fn_type(&[i8_ptr_ty.into()], false),
+        None,
+    );
     let fn_static_module_check = module.add_function(
         "code_static_module_check",
         void_ty.fn_type(&[i32_ty.into(), i8_ptr_ty.into()], false),
@@ -793,6 +807,16 @@ pub(crate) fn compile_to_object_traced(
         ),
         None,
     );
+    let fn_say_not_taken = module.add_function(
+        "code_say_not_taken",
+        void_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
+        None,
+    );
+    let fn_say_dropped = module.add_function(
+        "code_say_dropped",
+        void_ty.fn_type(&[i8_ptr_ty.into()], false),
+        None,
+    );
     // The failure channel (see `runtime.c`'s "The failure channel"). A helper
     // that cannot do its work now returns normally with `code_failed` set,
     // instead of ending the process from inside itself — so the generated
@@ -808,6 +832,7 @@ pub(crate) fn compile_to_object_traced(
     );
     // Used for the one failure that doesn't travel by the flag: a re-entered
     // handler, which knows its own message and answers with it directly.
+    let fn_not_finite = module.add_function("code_not_finite", void_ty.fn_type(&[], false), None);
     let fn_refuse_handler = module.add_function(
         "code_refuse_handler",
         void_ty.fn_type(
@@ -859,6 +884,34 @@ pub(crate) fn compile_to_object_traced(
         i32_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
         None,
     );
+    let fn_handler_takes = module.add_function(
+        "code_handler_takes",
+        i32_ty.fn_type(&[i8_ptr_ty.into(); 5], false),
+        None,
+    );
+    let fn_module_takes = module.add_function(
+        "code_module_takes",
+        i32_ty.fn_type(
+            &[
+                i8_ptr_ty.into(),
+                i8_ptr_ty.into(),
+                i8_ptr_ty.into(),
+                i32_ty.into(),
+            ],
+            false,
+        ),
+        None,
+    );
+    let fn_held = module.add_function(
+        "code_held",
+        i32_ty.fn_type(&[i8_ptr_ty.into(); 5], false),
+        None,
+    );
+    let fn_handler_names = module.add_function(
+        "code_handler_names",
+        i32_ty.fn_type(&[i8_ptr_ty.into(); 4], false),
+        None,
+    );
     let fn_bool_value = module.add_function(
         "code_bool_value",
         i32_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
@@ -891,7 +944,7 @@ pub(crate) fn compile_to_object_traced(
     // signature). See `docs/todo/native-module-linking.md`.
     let mut static_native_fns: HashMap<String, StaticModuleFns> = HashMap::new();
     let mut static_prefix_fns: HashMap<String, StaticModuleFns> = HashMap::new();
-    for stmt in &program.statements {
+    for stmt in program.native_links() {
         if let Stmt::ImportNative {
             alias,
             format:
@@ -900,6 +953,7 @@ pub(crate) fn compile_to_object_traced(
                     has_vars,
                     has_inbound,
                     has_reply,
+                    has_reply_to,
                     has_instances,
                     has_instance_inbound,
                     has_serving,
@@ -947,6 +1001,21 @@ pub(crate) fn compile_to_object_traced(
                     None,
                 )
             });
+            let numbered = has_reply_to.then(|| {
+                (
+                    module.add_function(
+                        &format!("{prefix}_code_module_set_inbound_to"),
+                        void_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
+                        None,
+                    ),
+                    module.add_function(
+                        &format!("{prefix}_code_module_inbound_reply_to"),
+                        void_ty
+                            .fn_type(&[i64_ty.into(), i8_ptr_ty.into(), i8_ptr_ty.into()], false),
+                        None,
+                    ),
+                )
+            });
             // `code_abi.h` item 13: an instance per alias, so two aliases of
             // one archive keep their own settings (ticket 141).
             let instances = has_instances.then(|| {
@@ -992,6 +1061,7 @@ pub(crate) fn compile_to_object_traced(
                 vars,
                 set_inbound,
                 inbound_reply,
+                numbered,
                 instances,
                 instance_set_inbound,
                 serving,
@@ -1116,8 +1186,14 @@ pub(crate) fn compile_to_object_traced(
         fn_is_particle,
         fn_class_hash,
         fn_is_type,
+        fn_handler_takes,
+        fn_held,
+        fn_module_takes,
+        fn_handler_names,
+        entries: crate::entry::Entries::of(program),
         types: Default::default(),
         type_nodes: HashMap::new(),
+        type_parts: HashMap::new(),
         fn_bool_value,
         fn_values_equal,
         fn_assert,
@@ -1160,11 +1236,16 @@ pub(crate) fn compile_to_object_traced(
         fn_native_serving,
         fn_host_park,
         fn_native_reply,
+        fn_say_not_taken,
+        fn_say_dropped,
+        fn_emit_inbound_to,
+        fn_inbound_answering,
         fn_str_text,
         fn_abort_failure,
         fn_take_failure,
         fn_refuse_handler,
         fn_make_exception,
+        fn_not_finite,
         failed_flag,
         bool_offset: 8,
         wasm: target == BuildTarget::Wasm,
@@ -1180,12 +1261,14 @@ pub(crate) fn compile_to_object_traced(
         bail: None,
         generic_entries: HashMap::new(),
         fast_temps_mark: 0,
+        way_out: None,
         binding_slots: HashMap::new(),
         scalar_names: HashMap::new(),
         scalar_slots: HashMap::new(),
         location_slot,
         handler_fns: HashMap::new(),
         direct_fns: HashMap::new(),
+        open_handlers: HashSet::new(),
         answer_shapes: HashMap::new(),
         split_answers: HashMap::new(),
         current_handler: None,
@@ -1205,6 +1288,9 @@ pub(crate) fn compile_to_object_traced(
         source: None,
         place: None,
         landings: Default::default(),
+        not_finite: HashMap::new(),
+        defer: false,
+        unchecked: std::collections::HashSet::new(),
         global_count: 0,
         stream_fn,
     };
@@ -1461,6 +1547,16 @@ fn ir_sizes(module: &Module) -> Vec<(String, usize)> {
     sizes
 }
 
+/// What is known, where a handler is called, of fields it does not name.
+enum More<'a, 'n> {
+    /// There are none, or its list is open.
+    None,
+    /// This one is there.
+    Known(&'n str),
+    /// To be looked for in this particle, by the fields it does name.
+    Look(PointerValue<'a>, &'n [Field]),
+}
+
 /// Codegen state for one module. Only ever used within `compile_to_object`,
 /// so a single implicit lifetime tying everything to `context`/`module`/
 /// `builder`'s scope is enough — no separate `'ctx` parameter needed.
@@ -1547,11 +1643,24 @@ struct Gen<'a, 'm> {
     fn_class_hash: FunctionValue<'a>,
     /// `code_is_type`: `∈` a declared type or a label (ticket 123).
     fn_is_type: FunctionValue<'a>,
+    /// Whether a value given for a handler's labelled field is in its label.
+    fn_handler_takes: FunctionValue<'a>,
+    /// `code_held`: what is given to a place with a label (#215).
+    fn_held: FunctionValue<'a>,
+    /// `code_module_takes`: what a module is sent as it came.
+    fn_module_takes: FunctionValue<'a>,
+    fn_handler_names: FunctionValue<'a>,
+    /// What each handler's labels ask, and what emits are sure to give.
+    entries: crate::entry::Entries,
     /// The program's `type`s.
     types: crate::types::Types,
     /// Each declared type's node (`type_node`), so a type that contains
     /// itself points back at itself.
     type_nodes: HashMap<String, PointerValue<'a>>,
+    /// Every other node, its tables and its texts, by what they hold: a
+    /// program's labels say the same small things over and over, and a page
+    /// carries each once.
+    type_parts: HashMap<String, PointerValue<'a>>,
     fn_bool_value: FunctionValue<'a>,
     fn_values_equal: FunctionValue<'a>,
     fn_assert: FunctionValue<'a>,
@@ -1677,6 +1786,7 @@ struct Gen<'a, 'm> {
     fn_take_failure: FunctionValue<'a>,
     fn_refuse_handler: FunctionValue<'a>,
     fn_make_exception: FunctionValue<'a>,
+    fn_not_finite: FunctionValue<'a>,
     failed_flag: PointerValue<'a>,
     /// Where a `CodeValue`'s `boolean` sits: in its payload, at 8 like
     /// `number`, `str` and `list` — the same place on every target.
@@ -1718,6 +1828,9 @@ struct Gen<'a, 'm> {
     /// The temporaries live when the fast body began: a failed check clears
     /// the ones made after it before leaving for the generic version.
     fast_temps_mark: usize,
+    /// The last block `bail` made on the way to a statement's shared one, and
+    /// the temporaries it clears, for the next check with the same alive.
+    way_out: Option<WayOut<'a>>,
     /// The slot a binding got the first time its statement was generated,
     /// by the statement's address: a loop's two versions are one variable.
     binding_slots: HashMap<(usize, usize), PointerValue<'a>>,
@@ -1740,6 +1853,12 @@ struct Gen<'a, 'm> {
     /// `runtime.c`'s `code_native_reply` — hands a `.so` the answer to a
     /// particle it pushed. A `.a`'s reply is called directly instead.
     fn_native_reply: FunctionValue<'a>,
+    fn_say_not_taken: FunctionValue<'a>,
+    fn_say_dropped: FunctionValue<'a>,
+    /// `code_emit_inbound_to`, handed to an archive by address, and
+    /// `code_inbound_answering`: `code_abi.h` item 15.
+    fn_emit_inbound_to: FunctionValue<'a>,
+    fn_inbound_answering: FunctionValue<'a>,
     /// The generated `_code_drain_inbound`, called after every top-level
     /// statement. Declared up front (the calls are emitted as statements are
     /// generated) and defined last, once every module global exists.
@@ -1753,6 +1872,8 @@ struct Gen<'a, 'm> {
     /// and calls it. An `emit Class { … } to this` the compiler can see
     /// through calls it with the field values, no particle built.
     direct_fns: HashMap<String, (FunctionValue<'a>, Vec<String>)>,
+    /// The handlers whose list ends with `…`.
+    open_handlers: HashSet<String>,
     /// A handler whose every `return` writes one class with the same keys
     /// in the same order: that class and those keys. Its direct entry
     /// writes the answer's fields into slots its caller hands it and
@@ -1822,6 +1943,14 @@ struct Gen<'a, 'm> {
     /// Each statement's own way to the shared landing block, by function and
     /// place (`unwind_block`). A loop's two versions of it share one.
     landings: std::cell::RefCell<HashMap<Landing<'a>, BasicBlock<'a>>>,
+    /// Where a result that is not finite goes, one block per statement
+    /// (`finite`), by its way out of the function.
+    not_finite: HashMap<BasicBlock<'a>, BasicBlock<'a>>,
+    /// Set for the operand about to be generated when the operation around it
+    /// will show that it was not finite (`gen_deferred`).
+    defer: bool,
+    /// The results left to the operation around them, not yet checked.
+    unchecked: std::collections::HashSet<FloatValue<'a>>,
     /// Names the globals that back `main`'s slots apart. See `alloc_zeroed`.
     global_count: usize,
     /// The function the top-level statements are generated into — `main`
@@ -1867,6 +1996,24 @@ struct SplitAnswer<'a> {
     flag: PointerValue<'a>,
     buf: PointerValue<'a>,
     keys: Vec<String>,
+}
+
+/// Whether `op` on finite numbers is sure to be finite, from the operands
+/// that are written in the program: `n + 1`, `n * 0.5`, `n / 10`, `-n`.
+fn stays_finite(op: BinOp, operands: &[FloatValue<'_>]) -> bool {
+    let [lhs, rhs] = operands else {
+        return true; // unary `-`
+    };
+    let size = |v: &FloatValue<'_>| v.get_constant().map(|(n, _)| n.abs());
+    let either = |test: fn(f64) -> bool| size(lhs).is_some_and(test) || size(rhs).is_some_and(test);
+    match op {
+        // Under half the distance between the two largest numbers (2^971):
+        // the sum rounds back to the largest.
+        BinOp::Add | BinOp::Sub => either(|n| n < 1e291),
+        BinOp::Mul => either(|n| n <= 1.0),
+        BinOp::Div => size(rhs).is_some_and(|n| n >= 1.0 && n.is_finite()),
+        _ => false,
+    }
 }
 
 /// The class and keys every `return` in `body` writes, when they are all
@@ -1955,6 +2102,16 @@ struct HandlerFrame<'a> {
 /// `code_native_dispatch`; a `.a` (`NativeFormat::Static`) is linked
 /// straight into this binary, so its `<prefix>_code_module_dispatch` is
 /// called directly, the same shape as `EmitTarget::Core`.
+/// How a `.a` hears the answer to what it pushed.
+#[derive(Clone, Copy)]
+enum StaticReply<'a> {
+    /// `<prefix>_code_module_inbound_reply`: the particle and the answer.
+    Plain(FunctionValue<'a>),
+    /// `<prefix>_code_module_inbound_reply_to`: the number it was pushed
+    /// under as well (`code_abi.h` item 15).
+    Numbered(FunctionValue<'a>),
+}
+
 enum NativeLink<'a> {
     /// The *global* holding `code_native_open`'s handle, not the handle
     /// itself — see where it is stored for why.
@@ -1971,7 +2128,7 @@ enum NativeLink<'a> {
         /// one. A `.so`'s equivalent is a pointer the runtime dlsym'd and
         /// calls through `code_native_reply`; an archive is linked straight
         /// in, so the call is direct — the same split as `dispatch`.
-        reply: Option<FunctionValue<'a>>,
+        reply: Option<StaticReply<'a>>,
         /// This alias's own instance — the global holding what
         /// `<prefix>_code_module_instance_new` made when it was linked — and
         /// the dispatch that takes it, when the archive offers instances
@@ -2000,6 +2157,9 @@ enum Written<'a> {
     /// The builder is at the slow half, which goes on to this block.
     Slow(BasicBlock<'a>),
 }
+
+/// Where checks with these temporaries alive go, on the way to that block.
+type WayOut<'a> = (BasicBlock<'a>, Vec<(PointerValue<'a>, u64)>, BasicBlock<'a>);
 
 /// A statement's way out of a loop's fast version (`Gen::bail`).
 #[derive(Clone, Copy)]
@@ -2118,8 +2278,12 @@ impl<'a, 'm> Gen<'a, 'm> {
                 Stmt::HandlerDef {
                     class_name,
                     fields,
+                    open,
                     body,
                 } => {
+                    if *open {
+                        self.open_handlers.insert(class_name.clone());
+                    }
                     if self.handler_fns.contains_key(class_name) {
                         return Err(format!(
                             "duplicate handler for '{class_name}': only one handler per class"
@@ -2428,6 +2592,22 @@ impl<'a, 'm> Gen<'a, 'm> {
                     .expect("one parameter per field")
                     .into_pointer_value();
                 self.record_slot(slot, 1);
+                // A number or a boolean by its label, which it was held to on
+                // the way in, lives in a register like any other (`kinds.rs`).
+                let slot = match self.scalar_names.get(&entry.name).copied() {
+                    Some(kind) => {
+                        let plain: inkwell::values::BasicValueEnum = match kind {
+                            crate::kinds::Kind::Number => self.load_number(slot)?.into(),
+                            crate::kinds::Kind::Boolean => self.load_flag(slot)?.into(),
+                        };
+                        let own = self.alloc_scalar(kind)?;
+                        self.builder
+                            .build_store(own, plain)
+                            .map_err(|e| e.to_string())?;
+                        own
+                    }
+                    None => slot,
+                };
                 self.bind(&entry.name, slot);
             }
 
@@ -2580,14 +2760,21 @@ impl<'a, 'm> Gen<'a, 'm> {
                 self.copy_value(own, found)?;
                 args.push(own.into());
             }
-            let answered = self
-                .builder
-                .build_call(function, &args, "")
-                .map_err(|e| e.to_string())?
-                .try_as_basic_value()
-                .left()
-                .expect("a direct entry answers i32")
-                .into_int_value();
+            let asked = self.entries.asked.get(class_name).cloned();
+            let given: Vec<(PointerValue<'a>, Label, String)> = asked
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(at, label)| {
+                    let slot = self.slot_at(field_buf, at as u64, "field")?;
+                    Ok((slot, label, fields[at].field.clone()))
+                })
+                .collect::<Result<_, String>>()?;
+            let more = match self.open_handlers.contains(class_name) {
+                true => More::None,
+                false => More::Look(particle, fields),
+            };
+            let answered =
+                self.call_taken(class_name, function, &args, wrapper_out, &given, more)?;
             // Whatever the handler did not take (it returned before taking
             // its fields, when it found itself too deep).
             for at in 0..fields.len() as u64 {
@@ -2612,6 +2799,150 @@ impl<'a, 'm> Gen<'a, 'm> {
             self.builder.position_at_end(block);
         }
         result
+    }
+
+    /// Calls a handler's direct entry once each of `given` — what is given
+    /// for a labelled field, the label, the field — is found to be in its
+    /// label. When one is not, `out` holds the Exception that says so, the
+    /// handler does not run, and the answer is the 0 of "whole, in `out`".
+    /// The same goes for a field it does not name (`more`), looked for last.
+    fn call_taken(
+        &mut self,
+        class: &str,
+        function: FunctionValue<'a>,
+        args: &[inkwell::values::BasicMetadataValueEnum<'a>],
+        out: PointerValue<'a>,
+        given: &[(PointerValue<'a>, Label, String)],
+        more: More<'a, '_>,
+    ) -> Result<IntValue<'a>, String> {
+        let here = self.builder.get_insert_block().expect("in a block");
+        let within = here.get_parent().expect("a block is in a function");
+        let done = self.context.append_basic_block(within, "handled");
+        let mut refused = Vec::new();
+        for (slot, label, field) in given {
+            let look = self.context.append_basic_block(within, "look");
+            let taken = self.context.append_basic_block(within, "taken");
+            // One of the six types is a look at the tag.
+            match crate::entry::Entries::kinds(label, &self.types) {
+                Some(kinds) => {
+                    let mut is = self.context.bool_type().const_zero();
+                    for kind in kinds {
+                        let has = self.has_tag(*slot, kind.tag())?;
+                        is = self
+                            .builder
+                            .build_or(is, has, "istaken")
+                            .map_err(|e| e.to_string())?;
+                    }
+                    self.builder
+                        .build_conditional_branch(is, taken, look)
+                        .map_err(|e| e.to_string())?;
+                }
+                None => {
+                    self.builder
+                        .build_unconditional_branch(look)
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+            self.builder.position_at_end(look);
+            let node = self.type_node(label);
+            let handler = self.global_str(class, "handlername")?;
+            let asks = self.global_str(
+                &crate::entry::asks(&crate::entry::taker(None, class), field, label),
+                "asks",
+            )?;
+            let takes = self
+                .builder
+                .build_call(
+                    self.fn_handler_takes,
+                    &[
+                        out.into(),
+                        (*slot).into(),
+                        node.into(),
+                        handler.into(),
+                        asks.into(),
+                    ],
+                    "takes",
+                )
+                .map_err(|e| e.to_string())?
+                .try_as_basic_value()
+                .left()
+                .expect("code_handler_takes returns i32")
+                .into_int_value();
+            let takes = self
+                .builder
+                .build_int_compare(IntPredicate::NE, takes, self.i32_ty.const_zero(), "takes")
+                .map_err(|e| e.to_string())?;
+            self.builder
+                .build_conditional_branch(takes, taken, done)
+                .map_err(|e| e.to_string())?;
+            refused.push(look);
+            self.builder.position_at_end(taken);
+        }
+        if let More::Look(particle, fields) = &more {
+            let any = || Label::Named("Any".to_string());
+            let names = fields.iter().map(|field| (field.field.clone(), any()));
+            let node = self.type_node(&Label::Fields(names.collect()));
+            let handler = self.global_str(class, "handlername")?;
+            let names = self
+                .builder
+                .build_call(
+                    self.fn_handler_names,
+                    &[out.into(), (*particle).into(), node.into(), handler.into()],
+                    "names",
+                )
+                .map_err(|e| e.to_string())?
+                .try_as_basic_value()
+                .left()
+                .expect("code_handler_names returns i32")
+                .into_int_value();
+            let names = self
+                .builder
+                .build_int_compare(IntPredicate::NE, names, self.i32_ty.const_zero(), "names")
+                .map_err(|e| e.to_string())?;
+            let taken = self.context.append_basic_block(within, "taken");
+            refused.push(self.builder.get_insert_block().expect("in a block"));
+            self.builder
+                .build_conditional_branch(names, taken, done)
+                .map_err(|e| e.to_string())?;
+            self.builder.position_at_end(taken);
+        }
+        let answered = if let More::Known(field) = more {
+            let message = self.global_str(
+                &crate::entry::takes_no(&crate::entry::taker(None, class), field),
+                "takesno",
+            )?;
+            let handler = self.global_str(class, "handlername")?;
+            self.builder
+                .build_call(
+                    self.fn_refuse_handler,
+                    &[out.into(), message.into(), handler.into()],
+                    "",
+                )
+                .map_err(|e| e.to_string())?;
+            self.i32_ty.const_zero()
+        } else {
+            self.builder
+                .build_call(function, args, "")
+                .map_err(|e| e.to_string())?
+                .try_as_basic_value()
+                .left()
+                .expect("a direct entry answers i32")
+                .into_int_value()
+        };
+        let from = self.builder.get_insert_block().expect("in a block");
+        self.builder
+            .build_unconditional_branch(done)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(done);
+        let phi = self
+            .builder
+            .build_phi(self.i32_ty, "answered")
+            .map_err(|e| e.to_string())?;
+        phi.add_incoming(&[(&answered, from)]);
+        for block in refused {
+            phi.add_incoming(&[(&self.i32_ty.const_zero(), block)]);
+        }
+        Ok(phi.as_basic_value().into_int_value())
     }
 
     /// `return <particle>` — check, store, and branch to the frame's exit.
@@ -2851,7 +3182,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         // The handle to poll, and how this module hears the answer. Kept
         // together because the answer has to go back to the module that
         // asked, and a pooled list of particles no longer says which that was.
-        let handles: Vec<(String, PointerValue<'a>, Option<FunctionValue<'a>>)> = self
+        let handles: Vec<(String, PointerValue<'a>, Option<StaticReply<'a>>)> = self
             .native_links
             .iter()
             .filter_map(|(alias, link)| match link {
@@ -3010,8 +3341,23 @@ impl<'a, 'm> Gen<'a, 'm> {
             if let Some(id) = flow_id {
                 self.flow_call("code_flow_finish", &[id.into(), result.into()], false)?;
             }
+            self.builder
+                .build_call(self.fn_say_not_taken, &[particle.into(), result.into()], "")
+                .map_err(|e| e.to_string())?;
             match static_reply {
-                Some(reply) => {
+                Some(StaticReply::Numbered(reply)) => {
+                    let to = self
+                        .builder
+                        .build_call(self.fn_inbound_answering, &[handle.into()], "to")
+                        .map_err(|e| e.to_string())?
+                        .try_as_basic_value()
+                        .left()
+                        .expect("code_inbound_answering returns i64");
+                    self.builder
+                        .build_call(reply, &[to.into(), particle.into(), result.into()], "")
+                        .map_err(|e| e.to_string())?;
+                }
+                Some(StaticReply::Plain(reply)) => {
                     self.builder
                         .build_call(reply, &[particle.into(), result.into()], "")
                         .map_err(|e| e.to_string())?;
@@ -3696,8 +4042,8 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// loop's fast version — `None` anywhere else, and the check makes its
     /// own slow path as it always did.
     ///
-    /// Each check gets a block of its own on the way there, which clears the
-    /// temporaries alive at that check. The shared block is generated after
+    /// Checks with the same temporaries alive share a block on the way there,
+    /// which clears them. The shared block is generated after
     /// the whole statement, when its temporaries have been cleared and
     /// forgotten, or marked as holding nothing (an object literal's scratch
     /// once the template has taken it); a check that fails halfway through
@@ -3713,16 +4059,25 @@ impl<'a, 'm> Gen<'a, 'm> {
                 .block
                 .get_or_insert_with(|| self.context.append_basic_block(function, "bail"))
         };
+        let alive: Vec<(PointerValue<'a>, u64)> = self.temps[self.fast_temps_mark..]
+            .iter()
+            .filter(|(_, _, plain)| !plain)
+            .map(|(buf, count, _)| (*buf, *count))
+            .collect();
+        if alive.is_empty() {
+            return Some(shared);
+        }
+        if let Some((block, from, to)) = &self.way_out {
+            if *block == shared && *from == alive {
+                return Some(*to);
+            }
+        }
         let here = self.builder.get_insert_block()?;
         let landing = self.context.append_basic_block(function, "bailhere");
         self.builder.position_at_end(landing);
-        for i in self.fast_temps_mark..self.temps.len() {
-            let (buf, count, plain) = self.temps[i];
-            if plain {
-                continue;
-            }
-            for j in 0..count {
-                let slot = self.slot_at(buf, j, "temp").ok()?;
+        for (buf, count) in &alive {
+            for j in 0..*count {
+                let slot = self.slot_at(*buf, j, "temp").ok()?;
                 self.builder
                     .build_call(self.fn_clear, &[slot.into()], "")
                     .ok()?;
@@ -3730,6 +4085,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         }
         self.builder.build_unconditional_branch(shared).ok()?;
         self.builder.position_at_end(here);
+        self.way_out = Some((shared, alive, landing));
         Some(landing)
     }
 
@@ -3783,6 +4139,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                 class_name,
                 fields,
                 body,
+                ..
             } => self.gen_handler(class_name, fields, body),
             Stmt::Return { value, .. } => self.gen_return(value),
             Stmt::Link { path, .. } => Err(format!(
@@ -4135,7 +4492,7 @@ impl<'a, 'm> Gen<'a, 'm> {
         // An alias binds an empty object — see the interpreter's `Import`
         // arm, which this has to match.
         if let Some(alias) = alias {
-            let object = self.gen_expr(&Expr::Object(Vec::new()))?;
+            let object = self.gen_expr(&Expr::Object(ObjectLiteral::default()))?;
             let permanent = self.alloc_slot("module")?;
             self.builder
                 .build_call(self.fn_copy, &[permanent.into(), object.into()], "")
@@ -4334,6 +4691,12 @@ impl<'a, 'm> Gen<'a, 'm> {
                                     .map_err(|e| e.to_string())?;
                             }
                         }
+                        if let Some((set_inbound_to, _)) = fns.numbered {
+                            let emit = self.fn_emit_inbound_to.as_global_value().as_pointer_value();
+                            self.builder
+                                .build_call(set_inbound_to, &[handle.into(), emit.into()], "")
+                                .map_err(|e| e.to_string())?;
+                        }
                         Some(slot)
                     }
                 };
@@ -4344,7 +4707,10 @@ impl<'a, 'm> Gen<'a, 'm> {
                         instance: permanent,
                         dispatch: fns.dispatch,
                         inbound,
-                        reply: fns.inbound_reply,
+                        reply: match fns.numbered {
+                            Some((_, reply)) => Some(StaticReply::Numbered(reply)),
+                            None => fns.inbound_reply.map(StaticReply::Plain),
+                        },
                         own,
                         serving: fns.serving,
                     },
@@ -4418,6 +4784,17 @@ impl<'a, 'm> Gen<'a, 'm> {
             None
         };
         let temp = self.alloc_temp("emit_result")?;
+        // What a module is sent as it is, its contract has a say in: refused,
+        // the answer is there and the module does not get it.
+        let takes = match (target, particle) {
+            (_, Expr::Object(_)) => None,
+            (EmitTarget::Module(alias), _) => self.entries.modules.get(alias).cloned(),
+            _ => None,
+        };
+        let answered = match takes {
+            Some(takes) => Some(self.gen_module_takes(temp, particle_ptr, &takes)?),
+            None => None,
+        };
         match target {
             EmitTarget::This => {
                 // No handler anywhere in the program is not an error — there
@@ -4558,6 +4935,12 @@ impl<'a, 'm> Gen<'a, 'm> {
                 }
             }
         }
+        if let Some(answered) = answered {
+            self.builder
+                .build_unconditional_branch(answered)
+                .map_err(|e| e.to_string())?;
+            self.builder.position_at_end(answered);
+        }
         if let Some(id) = trace_id {
             self.trace_call("code_trace_finish", &[id.into(), temp.into()], false)?;
         }
@@ -4565,6 +4948,62 @@ impl<'a, 'm> Gen<'a, 'm> {
             self.flow_call("code_flow_finish", &[id.into(), temp.into()], false)?;
         }
         self.bind_emit_result(temp, result)
+    }
+
+    /// Asks `code_module_takes` whether a module takes `particle`, and goes on
+    /// where it does. Where it does not, `out` has the answer, and the block
+    /// that comes after the module's is where it goes: the one returned.
+    fn gen_module_takes(
+        &mut self,
+        out: PointerValue<'a>,
+        particle: PointerValue<'a>,
+        takes: &[crate::entry::Taken],
+    ) -> Result<inkwell::basic_block::BasicBlock<'a>, String> {
+        let mut table = Vec::with_capacity(takes.len() * 4);
+        for taken in takes {
+            let label = match taken.open {
+                true => Label::Open(taken.fields.clone()),
+                false => Label::Fields(taken.fields.clone()),
+            };
+            let node = self.type_node(&label);
+            let asks = taken
+                .fields
+                .iter()
+                .map(|(field, label)| {
+                    self.global_str(&crate::entry::asks(&taken.taker, field, label), "asks")
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            table.push(self.global_str(&taken.class, "class")?);
+            table.push(node);
+            table.push(self.pointer_table(&asks));
+            table.push(self.global_str(&taken.taker, "taker")?);
+        }
+        let count = self.i32_ty.const_int(takes.len() as u64, false);
+        let table = self.pointer_table(&table);
+        let taken = self
+            .builder
+            .build_call(
+                self.fn_module_takes,
+                &[out.into(), particle.into(), table.into(), count.into()],
+                "taken",
+            )
+            .map_err(|e| e.to_string())?
+            .try_as_basic_value()
+            .left()
+            .expect("code_module_takes returns i32")
+            .into_int_value();
+        let taken = self
+            .builder
+            .build_int_compare(IntPredicate::NE, taken, self.i32_ty.const_zero(), "taken")
+            .map_err(|e| e.to_string())?;
+        let within = self.current_function();
+        let goes = self.context.append_basic_block(within, "taken");
+        let answered = self.context.append_basic_block(within, "answered");
+        self.builder
+            .build_conditional_branch(taken, goes, answered)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(goes);
+        Ok(answered)
     }
 
     /// The class of an `emit Class { … } to this` that can call its handler
@@ -4677,14 +5116,33 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
             args.push(slot.into());
         }
-        let answered = self
-            .builder
-            .build_call(function, &args, "")
-            .map_err(|e| e.to_string())?
-            .try_as_basic_value()
-            .left()
-            .expect("a direct entry answers i32")
-            .into_int_value();
+        // What this emit is not sure to give of what the handler asks.
+        let sure = self.entries.given.get(&(particle as *const Expr as usize));
+        let unsure: Vec<(usize, Label)> = self
+            .entries
+            .asked
+            .get(class)
+            .into_iter()
+            .flatten()
+            .filter(|(at, _)| !sure.is_some_and(|sure| sure.contains(at)))
+            .cloned()
+            .collect();
+        let given: Vec<(PointerValue<'a>, Label, String)> = unsure
+            .into_iter()
+            .map(|(at, label)| {
+                let buf = args_buf.expect("a buffer when there are fields");
+                let slot = self.slot_at(buf, at as u64, "emitarg")?;
+                Ok((slot, label, params[at].clone()))
+            })
+            .collect::<Result<_, String>>()?;
+        // `code check` refuses it; this is for a run without the check.
+        let more = fields
+            .iter()
+            .filter_map(|(key, _)| key.as_literal())
+            .find(|key| *key != "_class" && !params.iter().any(|param| param == key))
+            .filter(|_| !self.open_handlers.contains(class))
+            .map_or(More::None, More::Known);
+        let answered = self.call_taken(class, function, &args, temp, &given, more)?;
         if let Some(buf) = args_buf {
             self.settle_temp(buf, params.len() as u64)?;
         }
@@ -5041,10 +5499,21 @@ impl<'a, 'm> Gen<'a, 'm> {
                         )
                         .map_err(|e| e.to_string())?;
                     self.check_failed()?;
+                    if let Some(label) = &entry.annotation {
+                        let says = crate::held::expects(&entry.field, label);
+                        let value = Val::Boxed(permanent);
+                        self.hold(value, label, &says, &entry.field, Some(temp))?;
+                    }
                     self.bind(&entry.name, permanent);
                 }
             }
-            None => {}
+            Some(EmitResult::Unwanted) => {}
+            // Left where it is: nobody hears of a failure unless it is said.
+            None => {
+                self.builder
+                    .build_call(self.fn_say_dropped, &[temp.into()], "")
+                    .map_err(|e| e.to_string())?;
+            }
         }
         Ok(())
     }
@@ -5241,7 +5710,7 @@ impl<'a, 'm> Gen<'a, 'm> {
                     // alone, as `name[key] = value` puts it (`code_add_field`).
                     // A list still takes the literal, its shape and all.
                     if let Expr::Object(fields) = &**rhs {
-                        if let [(key, part)] = fields.as_slice() {
+                        if let [(key, part)] = &fields[..] {
                             let key = match key {
                                 FieldKey::Literal(name) => Expr::Str(name.clone()),
                                 FieldKey::Computed(expr) => expr.clone(),
@@ -6054,6 +6523,8 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// `expr`, as a plain number or boolean where its operator can only
     /// answer one (see `Val`), boxed otherwise.
     fn gen_val(&mut self, expr: &Expr) -> Result<Val<'a>, String> {
+        // For this expression alone, not for anything inside it.
+        let deferred = std::mem::take(&mut self.defer);
         match expr {
             Expr::Number(n) => Ok(Val::Num(self.f64_ty.const_float(*n))),
             Expr::LengthOf(inner) if self.hot() => self.gen_container_length(inner).map(Val::Num),
@@ -6069,19 +6540,31 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
             Expr::Binary(lhs, BinOp::Add, rhs) => match join_chain(expr) {
                 Some(leaves) => self.gen_join(&leaves).map(Val::Boxed),
-                None => self.gen_add(lhs, rhs),
+                None => self.gen_add(lhs, rhs, deferred),
             },
             Expr::Binary(lhs, op, rhs) => {
-                let lhs = self.gen_operand(lhs)?;
-                let rhs = self.gen_operand(rhs)?;
-                self.gen_arith(*op, &[lhs, rhs])
+                // Before `/`, only when the zero check cannot speak first.
+                let quiet = match op {
+                    BinOp::Div => matches!(&**rhs, Expr::Number(n) if *n != 0.0),
+                    _ => self.never_fails(rhs),
+                };
+                let lhs = self.gen_deferred(lhs, quiet)?;
+                // A divisor that is not finite would not show, 1 / inf being 0,
+                // unless `written_over` looks at it.
+                let shows = *op != BinOp::Div || self.written(&lhs).is_some();
+                let rhs = self.gen_deferred(rhs, shows)?;
+                self.gen_arith(*op, &[lhs, rhs], deferred)
             }
             Expr::Unary(UnOp::Neg, operand) => {
-                let operand = self.gen_operand(operand)?;
-                self.gen_arith(BinOp::Sub, &[operand])
+                let operand = self.gen_deferred(operand, deferred)?;
+                self.gen_arith(BinOp::Sub, &[operand], deferred)
             }
             Expr::Unary(UnOp::Not, operand) => self.gen_not(operand).map(Val::Bool),
             Expr::Is(operand, test) => self.gen_is(operand, test).map(Val::Bool),
+            Expr::Labelled(value, held) => {
+                let value = self.gen_val(value)?;
+                self.hold(value, &held.label, &held.says, &held.named, None)
+            }
             Expr::Ident(name) => {
                 let slot = self
                     .lookup(name)
@@ -6139,8 +6622,290 @@ impl<'a, 'm> Gen<'a, 'm> {
                 }
                 Ok(value)
             }
+            Expr::Labelled(value, held) => {
+                let value = self.gen_operand(value)?;
+                self.hold(value, &held.label, &held.says, &held.named, None)
+            }
             _ => self.gen_val(expr),
         }
+    }
+
+    /// `value` once it is found to be in `label`; when it is not, that is
+    /// this statement's error (`code_held`). One of the six types is a look
+    /// at the tag.
+    fn hold(
+        &mut self,
+        value: Val<'a>,
+        label: &Label,
+        says: &str,
+        named: &str,
+        answer: Option<PointerValue<'a>>,
+    ) -> Result<Val<'a>, String> {
+        let kinds = crate::entry::Entries::kinds(label, &self.types);
+        let has = |kind| kinds.as_ref().is_some_and(|kinds| kinds.contains(&kind));
+        let value = self.settle(value)?;
+        match value {
+            Val::Num(_) if has(crate::ast::ValueKind::Number) => return Ok(value),
+            Val::Bool(_) if has(crate::ast::ValueKind::Boolean) => return Ok(value),
+            _ => {}
+        }
+        if matches!(self.types.resolve(label), Label::Named(any) if any == "Any") {
+            return Ok(value);
+        }
+        let ptr = self.box_val(value)?;
+        let within = self.current_function();
+        let look = self.context.append_basic_block(within, "look");
+        let holds = self.context.append_basic_block(within, "holds");
+        let mut is = self.context.bool_type().const_zero();
+        for kind in kinds.iter().flatten() {
+            let has = self.has_tag(ptr, kind.tag())?;
+            is = self
+                .builder
+                .build_or(is, has, "isheld")
+                .map_err(|e| e.to_string())?;
+        }
+        self.builder
+            .build_conditional_branch(is, holds, look)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(look);
+        let node = self.type_node(label);
+        let says = self.global_str(says, "says")?;
+        let named = self.global_str(named, "named")?;
+        let answer = answer.unwrap_or_else(|| self.i8_ptr_ty.const_null());
+        self.builder
+            .build_call(
+                self.fn_held,
+                &[
+                    ptr.into(),
+                    node.into(),
+                    says.into(),
+                    named.into(),
+                    answer.into(),
+                ],
+                "",
+            )
+            .map_err(|e| e.to_string())?;
+        self.check_failed()?;
+        self.builder
+            .build_unconditional_branch(holds)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(holds);
+        match kinds.as_deref() {
+            Some([crate::ast::ValueKind::Number]) => Ok(Val::Num(self.load_number(ptr)?)),
+            _ => Ok(Val::Boxed(ptr)),
+        }
+    }
+
+    /// An operand of arithmetic. With `may`, a result that is not finite is
+    /// left for the operation around it to find: an infinity or NaN stays one
+    /// through `+`, `-`, `*`, unary `-` and as what is divided, so one check
+    /// at the end of `a * b + c` says what three would. Only where nothing
+    /// else can fail in between, since the first failure is the one reported.
+    fn gen_deferred(&mut self, expr: &Expr, may: bool) -> Result<Val<'a>, String> {
+        self.defer = may
+            && matches!(
+                expr,
+                Expr::Binary(_, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div, _)
+                    | Expr::Unary(UnOp::Neg, _)
+            );
+        let value = self.gen_operand(expr);
+        self.defer = false;
+        value
+    }
+
+    /// Whether generating `expr` makes no check that says anything: arithmetic
+    /// (but `/`) on literals and variables that are plain numbers, or that a
+    /// loop's fast version reads as numbers. There a failed check leaves for
+    /// the generic version, which finds the statement's first failure itself.
+    fn never_fails(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::Number(_) => true,
+            Expr::Ident(name) => {
+                self.lookup(name)
+                    .and_then(|slot| self.scalar_slots.get(&slot))
+                    .is_some_and(|kind| *kind == crate::kinds::Kind::Number)
+                    || (self.bail.is_some()
+                        && self.hot()
+                        && self
+                            .layouts
+                            .numbers
+                            .contains(&(expr as *const Expr as usize)))
+            }
+            Expr::Binary(lhs, BinOp::Add | BinOp::Sub | BinOp::Mul, rhs) => {
+                self.never_fails(lhs) && self.never_fails(rhs)
+            }
+            Expr::Unary(UnOp::Neg, operand) => self.never_fails(operand),
+            _ => false,
+        }
+    }
+
+    /// The result of `op` on `operands`, checked here or, when `deferred`,
+    /// left to the operation around it; neither when it cannot be anything
+    /// but finite (`stays_finite`).
+    fn result_of(
+        &mut self,
+        op: BinOp,
+        operands: &[FloatValue<'a>],
+        value: FloatValue<'a>,
+        deferred: bool,
+    ) -> Result<Val<'a>, String> {
+        let from_unchecked = operands.iter().any(|v| self.unchecked.contains(v));
+        if from_unchecked || !stays_finite(op, operands) {
+            if deferred {
+                self.unchecked.insert(value);
+            } else {
+                self.finite(value, None)?;
+            }
+        }
+        Ok(Val::Num(value))
+    }
+
+    /// The number `value` is written as, where dividing it takes one check
+    /// (`written_over`): in a loop's fast version.
+    fn written(&self, value: &Val<'a>) -> Option<f64> {
+        match value {
+            Val::Num(n) if self.bail.is_some() => n.get_constant().map(|(n, _)| n),
+            _ => None,
+        }
+    }
+
+    /// `n / divisor` in a loop's fast version. That the divisor is not zero,
+    /// that it is finite and that the result is are one comparison: its size
+    /// is between `|n|` times the smallest normal number and the largest one.
+    /// Outside that the generic version answers, which looks at each.
+    fn written_over(&mut self, n: f64, divisor: FloatValue<'a>) -> Result<Val<'a>, String> {
+        let b = self.builder;
+        // Without its sign, a double orders as its bits do.
+        let bits = |n: f64| n.to_bits() << 1;
+        let least = bits(n.abs().max(1.0) * f64::MIN_POSITIVE);
+        let word = |n: u64| self.i64_ty.const_int(n, false);
+        let size = b
+            .build_bitcast(divisor, self.i64_ty, "divisorbits")
+            .map_err(|e| e.to_string())?
+            .into_int_value();
+        let size = b
+            .build_left_shift(size, word(1), "divisorsize")
+            .map_err(|e| e.to_string())?;
+        let above = b
+            .build_int_sub(size, word(least), "aboveleast")
+            .map_err(|e| e.to_string())?;
+        let fine = b
+            .build_int_compare(
+                IntPredicate::ULT,
+                above,
+                word(bits(f64::INFINITY) - least),
+                "divides",
+            )
+            .map_err(|e| e.to_string())?;
+        let bail = self.bail().ok_or("a fast version without a way out")?;
+        let fast = self
+            .context
+            .append_basic_block(self.current_function(), "divided");
+        b.build_conditional_branch(fine, fast, bail)
+            .map_err(|e| e.to_string())?;
+        b.position_at_end(fast);
+        b.build_float_div(self.f64_ty.const_float(n), divisor, "div")
+            .map(Val::Num)
+            .map_err(|e| e.to_string())
+    }
+
+    /// Whether `operand` is a number, or is read as one in a loop's fast
+    /// version, where anything else leaves for the generic version, which
+    /// does the whole statement again: nothing is told in between.
+    fn read_or_bail(&self, operand: &Val<'a>) -> bool {
+        match operand {
+            Val::Num(_) => true,
+            Val::Boxed(ptr) => {
+                self.bail.is_some() && self.hot() && self.likely_numbers.contains(&slot_key(*ptr))
+            }
+            _ => false,
+        }
+    }
+
+    /// Checks now what was left to this operation, which turns out not to be
+    /// done on two plain numbers and so would not show it.
+    fn check_deferred(&mut self, operands: &[Val<'a>]) -> Result<(), String> {
+        for operand in operands {
+            if let Val::Num(value) = operand {
+                if self.unchecked.remove(value) {
+                    self.finite(*value, None)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Goes on only when `value` is a finite number, which `known` says too
+    /// when it is true; otherwise the statement fails (`code_not_finite`),
+    /// through one block for all its checks.
+    fn finite(&mut self, value: FloatValue<'a>, known: Option<IntValue<'a>>) -> Result<(), String> {
+        let abs = inkwell::intrinsics::Intrinsic::find("llvm.fabs")
+            .and_then(|i| i.get_declaration(self.module, &[self.f64_ty.into()]))
+            .ok_or("llvm.fabs is missing")?;
+        let size = self
+            .builder
+            .build_call(abs, &[value.into()], "size")
+            .map_err(|e| e.to_string())?
+            .try_as_basic_value()
+            .left()
+            .expect("llvm.fabs answers")
+            .into_float_value();
+        let fine = self
+            .builder
+            .build_float_compare(
+                FloatPredicate::OLT,
+                size,
+                self.f64_ty.const_float(f64::INFINITY),
+                "finite",
+            )
+            .map_err(|e| e.to_string())?;
+        let fine = match known {
+            Some(known) => self
+                .builder
+                .build_or(known, fine, "knownfinite")
+                .map_err(|e| e.to_string())?,
+            None => fine,
+        };
+        if fine.get_zero_extended_constant() == Some(1) {
+            return Ok(());
+        }
+        let function = self.current_function();
+        // In a loop's fast version, the generic version redoes the statement
+        // and says why it fails. A way out of the function here instead would
+        // keep the optimiser from holding the loop's values in registers
+        // (a matrix product took three times as long).
+        if let Some(bail) = self.bail() {
+            let fast = self.context.append_basic_block(function, "isfinite");
+            self.builder
+                .build_conditional_branch(fine, fast, bail)
+                .map_err(|e| e.to_string())?;
+            self.builder.position_at_end(fast);
+            return Ok(());
+        }
+        let unwind = self.unwind_block()?;
+        let failed = match self.not_finite.get(&unwind) {
+            Some(block) => *block,
+            None => {
+                let block = self.context.append_basic_block(function, "notfinite");
+                let here = self.builder.get_insert_block().expect("in a block");
+                self.builder.position_at_end(block);
+                self.builder
+                    .build_call(self.fn_not_finite, &[], "")
+                    .map_err(|e| e.to_string())?;
+                self.builder
+                    .build_unconditional_branch(unwind)
+                    .map_err(|e| e.to_string())?;
+                self.builder.position_at_end(here);
+                self.not_finite.insert(unwind, block);
+                block
+            }
+        };
+        let fast = self.context.append_basic_block(function, "isfinite");
+        self.builder
+            .build_conditional_branch(fine, fast, failed)
+            .map_err(|e| e.to_string())?;
+        self.builder.position_at_end(fast);
+        Ok(())
     }
 
     /// Whether the code being generated runs many times: inside a loop. The
@@ -6663,6 +7428,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             .builder
             .build_float_add(a, b, "sum")
             .map_err(|e| e.to_string())?;
+        self.finite(sum, None)?;
         let at = self.value_field(slot, 8)?;
         self.builder
             .build_store(at, sum)
@@ -7016,18 +7782,24 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// prove the checks on loop counters true and drop them; on the double
     /// it could not, and each read converted and compared.
     fn gen_index_key(&mut self, expr: &Expr) -> Result<Val<'a>, String> {
-        let key = self.gen_val(expr)?;
         if !self.hot()
             || !matches!(
                 expr,
                 Expr::Binary(_, BinOp::Add | BinOp::Sub | BinOp::Mul, _)
             )
         {
-            return Ok(key);
+            return self.gen_val(expr);
         }
+        // A number that is exactly an integer within ±2^53 is finite: said
+        // of the integer, the double's own arithmetic can still be dropped.
+        let key = self.gen_deferred(expr, self.never_fails(expr))?;
         if let Val::Num(n) = key {
-            if let Some(exact) = self.exact_int(expr)? {
+            let exact = self.exact_int(expr)?;
+            if let Some(exact) = exact {
                 self.exact_indexes.insert(n, exact);
+            }
+            if self.unchecked.remove(&n) {
+                self.finite(n, exact.map(|(_, ok)| ok))?;
             }
         }
         Ok(key)
@@ -7731,13 +8503,21 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// bigger and its build a third slower for nothing measurable (ticket
     /// 113). A boxed operand is still known to come back a number, which is
     /// what `Val::Num` from a `load_number` says.
-    fn gen_arith(&mut self, op: BinOp, operands: &[Val<'a>]) -> Result<Val<'a>, String> {
+    fn gen_arith(
+        &mut self,
+        op: BinOp,
+        operands: &[Val<'a>],
+        deferred: bool,
+    ) -> Result<Val<'a>, String> {
         let operands = operands
             .iter()
             .map(|v| self.settle(*v))
             .collect::<Result<Vec<_>, _>>()?;
         let operands = operands.as_slice();
         let known = operands.iter().all(|v| matches!(v, Val::Num(_)));
+        if !known && !operands.iter().all(|v| self.read_or_bail(v)) {
+            self.check_deferred(operands)?;
+        }
         let numbers;
         let operands = if !known && operands.len() == 2 {
             numbers = self.numbers_of(op, operands)?;
@@ -7760,6 +8540,11 @@ impl<'a, 'm> Gen<'a, 'm> {
             // `code_div` refuses a zero divisor (`-0` included); a divisor
             // only known when the program runs is left to it.
             let divisor = self.number_of(operands[1])?;
+            if let Some(n) = self.written(&operands[0]) {
+                if !divisor.is_const() {
+                    return self.written_over(n, divisor);
+                }
+            }
             let nonzero = self
                 .builder
                 .build_float_compare(
@@ -7783,15 +8568,15 @@ impl<'a, 'm> Gen<'a, 'm> {
             .map(|v| self.number_of(*v))
             .collect::<Result<Vec<_>, _>>()?;
         let b = self.builder;
-        match (op, values.as_slice()) {
+        let result = match (op, values.as_slice()) {
             (BinOp::Sub, [a]) => b.build_float_neg(*a, "neg"),
             (BinOp::Sub, [a, c]) => b.build_float_sub(*a, *c, "sub"),
             (BinOp::Mul, [a, c]) => b.build_float_mul(*a, *c, "mul"),
             (BinOp::Div, [a, c]) => b.build_float_div(*a, *c, "div"),
             _ => unreachable!("gen_arith is only given -, *, / and unary -"),
         }
-        .map(Val::Num)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+        self.result_of(op, &values, result, deferred)
     }
 
     /// Two operands of an operator that takes only numbers (`-`, `*`, `/`,
@@ -7961,17 +8746,20 @@ impl<'a, 'm> Gen<'a, 'm> {
         Ok(out)
     }
 
-    fn gen_add(&mut self, lhs: &Expr, rhs: &Expr) -> Result<Val<'a>, String> {
-        let lhs = self.gen_operand(lhs)?;
+    fn gen_add(&mut self, lhs: &Expr, rhs: &Expr, deferred: bool) -> Result<Val<'a>, String> {
+        let lhs = self.gen_deferred(lhs, self.never_fails(rhs))?;
         let lhs = self.settle(lhs)?;
-        let rhs = self.gen_operand(rhs)?;
+        let rhs = self.gen_deferred(rhs, true)?;
         let rhs = self.settle(rhs)?;
         if let (Val::Num(a), Val::Num(b)) = (lhs, rhs) {
-            return self
+            let sum = self
                 .builder
                 .build_float_add(a, b, "add")
-                .map(Val::Num)
-                .map_err(|e| e.to_string());
+                .map_err(|e| e.to_string())?;
+            return self.result_of(BinOp::Add, &[a, b], sum, deferred);
+        }
+        if !(self.read_or_bail(&lhs) && self.read_or_bail(&rhs)) {
+            self.check_deferred(&[lhs, rhs])?;
         }
         let likely = |gen: &Self, v: &Val<'a>| match v {
             Val::Num(_) => true,
@@ -7979,7 +8767,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             _ => false,
         };
         if likely(self, &lhs) && likely(self, &rhs) && self.hot() {
-            return self.likely_add(lhs, rhs);
+            return self.likely_add(lhs, rhs, deferred);
         }
         let a = self.box_val(lhs)?;
         let b = self.box_val(rhs)?;
@@ -7995,16 +8783,21 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// added in line when both tags say Number, written into the result's
     /// slot; `code_add` otherwise — a string on either side still joins, a
     /// wrong kind still fails the way it always did.
-    fn likely_add(&mut self, lhs: Val<'a>, rhs: Val<'a>) -> Result<Val<'a>, String> {
+    fn likely_add(
+        &mut self,
+        lhs: Val<'a>,
+        rhs: Val<'a>,
+        deferred: bool,
+    ) -> Result<Val<'a>, String> {
         // In a loop's fast version: both numbers, or the generic version.
         if self.bail.is_some() {
             let a = self.likely_number_of(lhs)?;
             let b = self.likely_number_of(rhs)?;
-            return self
+            let sum = self
                 .builder
                 .build_float_add(a, b, "sum")
-                .map(Val::Num)
-                .map_err(|e| e.to_string());
+                .map_err(|e| e.to_string())?;
+            return self.result_of(BinOp::Add, &[a, b], sum, deferred);
         }
         let out = self.alloc_temp("binop")?;
         self.mostly_empty.insert(slot_key(out));
@@ -8032,6 +8825,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             .builder
             .build_float_add(a, b, "sum")
             .map_err(|e| e.to_string())?;
+        self.finite(sum, None)?;
         // `out` is a fresh temporary — zeroed, heap 0 — so a number is its
         // tag and its bytes.
         self.builder
@@ -8117,8 +8911,8 @@ impl<'a, 'm> Gen<'a, 'm> {
         })
     }
 
-    /// `x ∈ Number` and its siblings compare the tag in line; `x ∈ Class`
-    /// still asks `code_is_particle`.
+    /// `x ∈ Number` and its siblings compare the tag in line; `x is Class`
+    /// asks `code_is_particle`.
     fn gen_is(&mut self, operand: &Expr, test: &IsTest) -> Result<IntValue<'a>, String> {
         let operand = self.gen_operand(operand)?;
         let operand = self.settle(operand)?;
@@ -8133,10 +8927,6 @@ impl<'a, 'm> Gen<'a, 'm> {
             (IsTest::Kind(kind), Val::Boxed(ptr)) => self.has_tag(ptr, kind.tag()),
             (IsTest::Kind(_), Val::Held(_)) => unreachable!("settled above"),
             (IsTest::Label(label), _) => self.is_type(operand, label),
-            (IsTest::Class(class), _) if self.types.get(class).is_some() => {
-                let label = crate::ast::Label::Named(class.clone());
-                self.is_type(operand, &label)
-            }
             (IsTest::Class(class), _) => {
                 let ptr = self.box_val(operand)?;
                 let class_ptr = self.global_str(class, "isclass")?;
@@ -8232,10 +9022,13 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
         }
         let text = |gen: &mut Self, t: &str| -> inkwell::values::BasicValueEnum<'a> {
-            gen.builder
-                .build_global_string_ptr(t, "typetext")
-                .map(|g| g.as_pointer_value().into())
-                .expect("a global string")
+            let key = format!("text {t}");
+            if let Some(known) = gen.type_parts.get(&key) {
+                return (*known).into();
+            }
+            let made = gen.global_str(t, "typetext").expect("a global string");
+            gen.type_parts.insert(key, made);
+            made.into()
         };
         let (op, count, children, names, text_value, number) = match label {
             Label::Named(name) => match name.as_str() {
@@ -8281,9 +9074,20 @@ impl<'a, 'm> Gen<'a, 'm> {
                 (op, nodes.len() as u64, table, names, null.into(), 0.0)
             }
         };
+        let key = format!(
+            "node {op} {count} {} {} {} {}",
+            slot_key(children),
+            slot_key(names),
+            slot_key(text_value.into_pointer_value()),
+            number.to_bits()
+        );
+        if let Some(known) = self.type_parts.get(&key) {
+            return *known;
+        }
         let global = self.module.add_global(node_ty, None, "typenode");
         global.set_constant(true);
         global.set_linkage(inkwell::module::Linkage::Private);
+        self.type_parts.insert(key, global.as_pointer_value());
         global.set_initializer(&node_ty.const_named_struct(&[
             self.i32_ty.const_int(op, false).into(),
             self.i32_ty.const_int(count, false).into(),
@@ -8297,8 +9101,14 @@ impl<'a, 'm> Gen<'a, 'm> {
 
     /// A constant array of these pointers, and where it is.
     fn pointer_table(&mut self, pointers: &[PointerValue<'a>]) -> PointerValue<'a> {
+        let of: Vec<usize> = pointers.iter().map(|p| slot_key(*p)).collect();
+        let key = format!("table {of:?}");
+        if let Some(known) = self.type_parts.get(&key) {
+            return *known;
+        }
         let ty = self.i8_ptr_ty.array_type(pointers.len() as u32);
         let global = self.module.add_global(ty, None, "typetable");
+        self.type_parts.insert(key, global.as_pointer_value());
         global.set_constant(true);
         global.set_linkage(inkwell::module::Linkage::Private);
         global.set_initializer(&self.i8_ptr_ty.const_array(pointers));
@@ -8376,6 +9186,7 @@ impl<'a, 'm> Gen<'a, 'm> {
     /// comment.
     fn gen_boxed(&mut self, expr: &Expr) -> Result<PointerValue<'a>, String> {
         match expr {
+            Expr::Labelled(..) => self.gen_expr(expr),
             // A constant value, built once when the program is compiled: a
             // literal's text is borrowed (`heap` 0), so nothing retains or
             // releases it, and every use reads the same read-only slot.
@@ -9022,7 +9833,7 @@ impl<'a, 'm> Gen<'a, 'm> {
             }
             // A module with no handler at all answers null to everything —
             // the same answer a consumer gets when nothing matches, which is
-            // not an error (see the README's handler rules).
+            // not an error (see docs/reference/handlers.md).
             None => {
                 self.builder
                     .build_call(self.fn_null, &[out.into()], "")
@@ -9419,6 +10230,7 @@ fn mark_rare_paths<'a>(context: &'a Context, module: &Module<'a>) {
         // The calls behind an in-line list operation: a list that is
         // shared, full, empty or not a list at all.
         name.starts_with("bail")
+            || name.starts_with("notfinite")
             || name.starts_with("elementheld")
             || name.starts_with("appendslow")
             || name.starts_with("takeslow")

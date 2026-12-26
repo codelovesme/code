@@ -7,13 +7,12 @@ assert text[0, 3) + "!" + text[3, length) = "çay!☕ şeker 𝄞 son"
 assert text[11, 12) + text[0, 1) + text[4, 5) = "𝄞ç "
 assert text[-5, 2) + text[50, 60) + text[2, -1) = "ça"
 assert text[3, 1) + "" + text[0, 0) = ""
-assert text[0, 1.5) + text[15, length) = "çn"
+assert text[0, 1) + text[15, length) = "çn"
 
-| Text, then numbers, booleans and nulls, rendered as `+` renders them.
+| Text, then numbers and booleans, rendered as `+` renders them.
 assert text[0, 3) + 1 + 2 = "çay12"
-assert text[0, 3) + true + null + 0.5 = "çaytruenull0.5"
+assert text[0, 3) + true + 0.5 = "çaytrue0.5"
 assert 1 + 2 + "a" + text[0, 1) = "3aç"
-assert null + "x" + text[0, 1) = "nullxç"
 assert true + text[0, 1) + false = "trueçfalse"
 
 | A list joining the chain takes it as an element, from where it is.
@@ -70,29 +69,29 @@ assert kept = ["0123456789", "x123456789", "xx23456789"]
 assert page = "xxx3456789"
 
 | Failures: the same words, from the same `+`, as one `+` at a time.
-TextAndObject =>
-    return Done { value = text[0, 1) + "a" + { x = 1 } }
-emit TextAndObject to this get text_object
-assert text_object ∈ Exception
+TextAndObject { object ∈ Any } =>
+    return Done { value = text[0, 1) + "a" + object }
+emit TextAndObject { object = { x = 1 } } to this get text_object
+assert text_object is Exception
 assert text_object.message = "cannot apply '+' to a string and an object"
-ObjectFirst =>
-    return Done { value = { x = 1 } + text[0, 1) + "a" }
-emit ObjectFirst to this get object_first
+ObjectFirst { object ∈ Any } =>
+    return Done { value = object + text[0, 1) + "a" }
+emit ObjectFirst { object = { x = 1 } } to this get object_first
 assert object_first.message = "cannot apply '+' to an object and a string"
-NumberAndBoolean =>
-    return Done { value = 1 + true + "a" + text[0, 1) }
-emit NumberAndBoolean to this get number_boolean
+NumberAndBoolean { yes ∈ Any } =>
+    return Done { value = 1 + yes + "a" + text[0, 1) }
+emit NumberAndBoolean { yes = true } to this get number_boolean
 assert number_boolean.message = "cannot apply '+' to a number and a boolean"
 | The first `+` fails before the next slice is cut, so its failure wins.
-EarlierWins =>
-    return Done { value = { x = 1 } + "a" + text[null, 2) }
-emit EarlierWins to this get earlier_wins
+EarlierWins { object ∈ Any } =>
+    return Done { value = object + "a" + text[null, 2) }
+emit EarlierWins { object = { x = 1 } } to this get earlier_wins
 assert earlier_wins.message = "cannot apply '+' to an object and a string"
-SliceFails =>
-    return Done { value = "a" + text[null, 2) + { x = 1 } }
-emit SliceFails to this get slice_fails
+SliceFails { object ∈ Any } =>
+    return Done { value = "a" + text[null, 2) + object }
+emit SliceFails { object = { x = 1 } } to this get slice_fails
 assert slice_fails.message = "a range's start must be a number, found a null"
-NotSliceable =>
-    return Done { value = "a" + n[0, 1) + "b" }
-emit NotSliceable to this get not_sliceable
+NotSliceable { number ∈ Any } =>
+    return Done { value = "a" + number[0, 1) + "b" }
+emit NotSliceable { number = 5 } to this get not_sliceable
 assert not_sliceable.message = "cannot take a range of a number — '[from, to]' requires an array or a string"

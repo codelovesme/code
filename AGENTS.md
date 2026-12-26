@@ -4,7 +4,7 @@ Guidance for AI agents (Codex, Claude Code, anything else) working in this
 repository. Read this before touching anything; it is the accumulated cost of
 several long sessions, and most of it is not derivable from the source.
 
-`README.md` documents the language. This file documents *working on* it.
+`docs/reference/` documents the language. This file documents *working on* it.
 
 ---
 
@@ -130,7 +130,7 @@ to that) ·
 `crates/modules/<name>/README.md` · `crates/modules/<name>/contract.json`
 (every handler, its fields and its answer: what `code check` holds programs
 to; the fixture run watches the module against it, `tests/support/contracts.rs`) ·
-`README.md` (2 spots) ·
+`docs/reference/modules.md` (its table; `tests/reference.rs` holds it to that) ·
 `docs/todo/community-modules.md` · `.github/workflows/ci.yml` services if it
 needs one · `tests/<name>_module.rs` integration test.
 
@@ -138,12 +138,13 @@ needs one · `tests/<name>_module.rs` integration test.
 
 - `to` is a keyword — use `recipient` as a field name.
 - `$FOO` interpolates inside `.code` string literals; escape as `\$FOO`.
-- `∈` is the membership operator (`is` was removed 2026-08-29).
-- **`∉` is its negation** (2026-09-09), parsed as `not (x ∈ Name)`.
+- **`∈` asks about a type, `is` about a class** (#240, v3): `n ∈ Number`,
+  `r is Exception`. `∉` and `is not` are their negations, parsed as `not (…)`.
+  A name after `∈`, or in a label, that is no type is refused.
 - **Conditions are strict Bools.** A truthiness rule (`null`/`0`/`Exception`
   false) shipped and was reverted the same day, owner's call — it was a
   mistake. `if`, `assert`, `not`, `and`, `or` all require a Bool; check an
-  answer with `r ∈ Exception` or `r ∉ Exception`.
+  answer with `r is Exception` or `r is not Exception`.
 - **Object equality is by field name, not position** (changed 2026-09-09).
   Arrays stay positional. `preserve_order` on a module's `serde_json::Map` is
   still worth having — `loop` and printing show the order — but it is no longer
@@ -345,7 +346,7 @@ destinations even when one is reconfigured.
 
 A bare `loop { }` pins a core (measured, both modes) because the host drain
 returns instantly when nothing is queued. **Do NOT "fix" this in the runtime.**
-`README.md` states as a design position that *waiting is the module's job, never
+`docs/reference/writing-modules.md` states as a design position that *waiting is the module's job, never
 the runtime's*. A runtime backoff was added once and had to be reverted.
 `Listen` joining its accept thread does not work either — measured: CPU 0% but
 every request 504s, because the program parks inside `code_module_dispatch` and
@@ -544,8 +545,7 @@ parts, and fields the program never reads). Long labels lay the header out one
 field per line; nothing else in the file is touched (no reformat — the
 first run reformatted whole files and buried the labels in noise), and a file
 that would not parse after is not written. Field names that are not words are quoted (`ast::field_name`).
-`missing-field` is gone: a field an emit leaves out is null, which fits every
-label. On every app: ~1,760 fields labelled, ~610 left (handlers only the
+(Since v3 null fits only a label that says so: see *The one rule*.) On every app: ~1,760 fields labelled, ~610 left (handlers only the
 host/modules/other apps call and no fixture reaches), ~35% of new label parts
 `Any`; zero new `code check` errors; every fixture still passes. Observation
 cannot tell a map from a record (`house.temperature.bedroom` is user data) —
@@ -704,17 +704,12 @@ several: none), which is what `diagnostics::static_type_from_annotation` and
 `infer` use; `infer` gives each declared type one variable (`type_vars`) so
 a recursive type terminates, and a union of several types is `Any`.
 
-**A label that names `_class` needs the value to have one** — otherwise a
-field left out is null, and null fits, so `{ x = 1 }` would have been a
-`Particle`. That one exception is in all three: `label_mismatch`,
-`Types::holds`, and `runtime.c`'s `type_holds`.
-
 **`∈` takes a label at run time** (`IsTest::Label`, or `Class` naming a
 declared type). The interpreter asks `Types::contains`; codegen emits the
 type as a graph of constant `CodeTypeNode`s (`type_node`; a declared type is
 its own node, made before its parts, so `Element`'s children point back at
 it) and calls `code_is_type`. **Null at run time** is in `Null` and `Any`
-only (as `x ∈ String` always answered); a *part* that is null fits. The node
+only, on its own and as a part (#199). The node
 struct is laid out by both LLVM and C (`{i32, i32, ptr, ptr, ptr, double}`),
 which `wasm_asks_types_with_the_same_answers` checks where pointers are 4
 bytes. `tests/types.code` holds the cases.
@@ -747,6 +742,63 @@ Element), … }` in each web app on my-euglena-apps `typed-labels`; console
 and ide on `typed-labels`; euglena's diagram gene on `typed-diagram`. All of
 those need this compiler, so they merge with its release — and the diagram
 gene's tag after it (gems-web pins 0.4.3 until then).
+
+## What following values finds (v3: #198, #200, #216, #224)
+
+`src/doubts.rs` walks each file once with two proofs of `entry.rs`. With
+labels: an operation that cannot succeed (`impossible-operation`, an error, in
+the run's own words, so a new wording in `interpreter.rs`/`runtime.c` goes
+there too). With `written_only`: which fields a value can have, where only what
+the file writes out counts and a label is nothing known, since a label is held
+to by itself. The rest are warnings and never refuse. `unread-change` (#200)
+asks whether anything after `fish.x = …` reads `fish` on some path, an
+enclosing loop's body included, up to where `fish` is given. A class is a slip only one letter (or a swap) before the
+end of the name: measured over the applications, looser rules took `Sent` for
+`Send` and `Chapter` for `Chapters`. A warning on a program that is right is a
+bug in the analysis.
+
+## The one rule (v3: #243, with #199, #241, #242, #244)
+
+The rule and its table are at the head of *Data types* in `docs/reference/types.md`; each row has
+a fixture (`rule_*`, `fail_rule_*`, `*type_closed*`). Where it is applied:
+
+- **What a type holds** is one question asked in three places, which have to
+  agree: `label_mismatch` (before the run), `Types::contains` and `runtime.c`'s
+  `type_holds`. A field a label names has to be there; null is as good as
+  missing unless the label admits it (`Types::admits_null`). A closed label
+  lets a value carry a `_class` it does not name, and nothing else.
+- **What a name starts as** is `infer.rs`. A class is a shape of its own
+  (`Shape::Classes`, a set): `Circle { }` is parsed with a label on its
+  `_class`, so the field is `"Circle"` and not a String. What can give several
+  classes has them all from the start: `answered_classes()` works out what each
+  handler answers before anything is unified. `+` makes a new value unless it
+  grows the name it is given back to (`sum()`, `grows()`).
+- **Closed types** (#241): `check_reads` and `check_given` in `diagnostics.rs`
+  follow *labels*, not the union-find: a labelled name, its parts, and a loop's
+  variable over a labelled list. A copy under a name with no label is read as
+  ever. `part_labels` answers for both reading and writing.
+- **A handler's field list** (#244) is a type like any other: closed, unless
+  it ends with `…` (owner, 2026-12-25; it was open for a day). Before the run:
+  `check_emit` and `check_missing` (`missing-field`, with a near name),
+  `unnamed_by` for a field too many (`unknown-field`), and `too_much` in
+  `doubts.rs` for a value written elsewhere. At
+  entry: `entry.rs` says what an emit is *sure* to give, from the handler's own
+  labels, literals and operators; a variable's label alone is no proof, since
+  `--no-check` runs a program that breaks it. What is not sure is asked, by
+  `code_handler_takes` in the runtime and `not_taken` in the interpreter, with
+  the same words. A plain type is a look at the tag, in line. A field too many
+  is looked for last, by `code_handler_names`, and only where a whole particle
+  comes in. A `Trace` that names only some of its fields is an error of the
+  check, since nobody would hear of its refusal.
+- **Module contracts** mark what may be left out with `∪ Null`. The test for a
+  field: does the module answer an error when it is not there? Then it is
+  required; if it has a default, it is not.
+- **`--write-types` brings a program over** (`loosen.rs`): each report that is
+  only about a null or a field left out carries the label that lacks it
+  (`Diagnostic::lacking`), the tool adds `∪ Null` there, or a `…` to a handler
+  sent more than it names (`Place::Rest`), and goes round until nothing is
+  added. A near name is a slip and is left to a person. Observed runs add what they saw. The applications needed
+  513 of them; what was left for a person was 102 places in 69 applications.
 
 ## Wasm handler stack (root-caused 2026-09-07)
 
@@ -929,8 +981,18 @@ A tag triggers `release.yml`, `publish-modules.yml`, `publish-crates-native.yml`
 (every module crate + code-wasm + code-native + npm + `editor/vscode/package.json`)
 to the same version. **Bump with `scripts/bump-version.py X.Y.Z`** — about a
 hundred files, our own `Cargo.lock` entries included and third-party crates
-that share the number left alone; it refuses a major without `--major` and
-runs `one_version` after.
+that share the number left alone; it refuses a major without `--major`, says
+which part of the number has to move since the last release and refuses a
+smaller one, writes the outline of `docs/releases/X.Y.Z.md`, and runs
+`one_version` after. The release opens with that file, whose first line is
+`Language: 1.0, unchanged` or what was added; `release.yml` stops without it.
+
+**Two version numbers, and a promise** (`docs/reference/versions.md`, #148).
+`LANGUAGE_VERSION` in `src/lib.rs` moves only in a commit that changes the
+language. From 3.0.0 on, `scripts/promise.py` (CI, every change) compares the
+tree with the last release: a fixture is added and never edited, except one
+named in `tests/corrected-fixtures.txt` with its reason; a module, a handler or
+a command goes away only when the release's first number moves.
 
 **Every module is released at every tag, but only changed ones are compiled.**
 `publish-modules.yml`'s `plan` job fingerprints each module
@@ -997,7 +1059,7 @@ each other's way:
   clean and pushed, so a conflict means the other agent is mid-flight.
 - Prefer many small pushed commits over one long-running dirty tree. A dirty
   tree is invisible to the other agent; a pushed commit is not.
-- If you must touch a shared file (`README.md`, `runtime.c`, the lexer), do it
+- If you must touch a shared file (`docs/reference/`, `runtime.c`, the lexer), do it
   in its own commit, push immediately, and say so.
 - `crates/modules/*` are naturally separable — two agents on two different
   modules will not collide.

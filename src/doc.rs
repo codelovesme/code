@@ -107,6 +107,7 @@ fn of_file(
             Stmt::HandlerDef { body, .. } => {
                 let alone = Program {
                     statements: vec![statement.clone()],
+                    type_names: Vec::new(),
                     starts: vec![0],
                     origin: None,
                 };

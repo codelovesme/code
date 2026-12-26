@@ -215,13 +215,13 @@ fn chat_chatjson_and_transcribe_round_trip() {
 emit Config {{ endpoint = "http://127.0.0.1:{port}", model = "test-model" }} to ai get unkeyed
 assert unkeyed.ok
 emit Chat {{ user = "anyone there?" }} to ai get refused
-assert refused ∈ Exception
+assert refused is Exception
 
 emit Config {{ endpoint = "http://127.0.0.1:{port}", model = "test-model", api_key = "{API_KEY}" }} to ai get c
 assert c.ok
 
 emit Chat {{ system = "be terse", user = "how many?" }} to ai get plain
-assert plain ∈ ChatResult
+assert plain is ChatResult
 assert plain.content = "```json\n{{\"answer\": 42,  \"unit\": \"pt\"}}\n```"
 
 emit ChatJson {{ user = "how many?" }} to ai get structured
@@ -238,25 +238,25 @@ assert multi.content = "multi-turn ok"
 | A decoded attachment becomes a multimodal user message; settings reach the wire.
 images = [{{ mime_type = "image/png", data_base64 = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==" }}]
 emit ValidateImages {{ images = images }} to ai get checked
-assert checked ∈ ImagesValidated
+assert checked is ImagesValidated
 assert checked.value = 1
 emit Chat {{ model = "vision-test", thinking = "low", system = "look", user = "what color?", images = images }} to ai get vision
 assert vision.content = "vision thinking ok"
 emit Chat {{ model = "vision-error", user = "look", images = images }} to ai get image_error
-assert image_error ∈ Exception
+assert image_error is Exception
 assert image_error.message = "chat rejected: HTTP 400 (image response details omitted)"
 emit Chat {{ model = "thinking-off", thinking = "off", user = "hi" }} to ai get off
 assert off.content = "thinking disabled"
 emit Chat {{ user = "hi", thinking = "lots" }} to ai get invalid_thinking
-assert invalid_thinking ∈ Exception
+assert invalid_thinking is Exception
 emit ValidateImages {{ images = [{{ mime_type = "image/jpeg", data_base64 = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==" }}] }} to ai get mismatch
-assert mismatch ∈ Exception
+assert mismatch is Exception
 emit ValidateImages {{ images = [{{ mime_type = "image/png", data_base64 = "aGVsbG8=" }}] }} to ai get corrupt
-assert corrupt ∈ Exception
+assert corrupt is Exception
 emit ValidateImages {{ images = [{{ mime_type = "image/png", data_base64 = "%%%" }}] }} to ai get bad_base64
-assert bad_base64 ∈ Exception
+assert bad_base64 is Exception
 emit ValidateImages {{ images = images + images + images + images }} to ai get too_many
-assert too_many ∈ Exception
+assert too_many is Exception
 
 | How long the server worked, in seconds, from one that says it; from one
 | that does not, the particle is what it always was.
@@ -271,7 +271,7 @@ assert plain.work_seconds = null
 | the call and its result go back as assistant/tool messages.
 tools = [{{ type = "function", function = {{ name = "run_step", description = "run", parameters = {{ type = "object", properties = {{ command = {{ type = "string" }} }}, required = ["command"] }} }} }}]
 emit ChatJson {{ model = "tools-test", user = "ls in music", tools = tools, tool_choice = "auto" }} to ai get called
-assert called ∈ ChatResult
+assert called is ChatResult
 assert called.content = ""
 assert called.tool_calls[0].id = "call-1"
 assert called.tool_calls[0].name = "run_step"
@@ -284,10 +284,10 @@ emit Chat {{ model = "tools-test", tools = tools, messages = [
 ] }} to ai get followed
 assert followed.content = "listed"
 emit Chat {{ user = "hi", tools = "nope" }} to ai get bad_tools
-assert bad_tools ∈ Exception
+assert bad_tools is Exception
 
 emit Transcribe {{ audio_base64 = "aGVsbG8=", language = "en" }} to ai get t
-assert t ∈ TranscribeResult
+assert t is TranscribeResult
 assert t.text = "the transcript"
 assert t.language = "en"
 

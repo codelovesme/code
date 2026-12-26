@@ -4,13 +4,13 @@
     {
       "name": "Open",
       "fields": [
-        {"wire_name": "cols", "type": "Number"},
-        {"wire_name": "rows", "type": "Number"},
-        {"wire_name": "command", "type": "String"},
-        {"wire_name": "args", "type": "Array of String"},
-        {"wire_name": "cwd", "type": "String"},
-        {"wire_name": "env", "type": "Object"},
-        {"wire_name": "scrollback", "type": "Number"}
+        {"wire_name": "cols", "type": "Number ∪ Null"},
+        {"wire_name": "rows", "type": "Number ∪ Null"},
+        {"wire_name": "command", "type": "String ∪ Null"},
+        {"wire_name": "args", "type": "Array of String ∪ Null"},
+        {"wire_name": "cwd", "type": "String ∪ Null"},
+        {"wire_name": "env", "type": "Object ∪ Null"},
+        {"wire_name": "scrollback", "type": "Number ∪ Null"}
       ],
       "result_class": "TerminalOpened",
       "result_fields": [
@@ -21,8 +21,8 @@
       "name": "Type",
       "fields": [
         {"wire_name": "id", "type": "Number"},
-        {"wire_name": "name", "type": "String"},
-        {"wire_name": "text", "type": "String"}
+        {"wire_name": "name", "type": "String ∪ Null"},
+        {"wire_name": "text", "type": "String ∪ Null"}
       ],
       "result_class": "Typed",
       "result_fields": [
@@ -34,7 +34,7 @@
       "name": "Paste",
       "fields": [
         {"wire_name": "id", "type": "Number"},
-        {"wire_name": "text", "type": "String"}
+        {"wire_name": "text", "type": "String ∪ Null"}
       ],
       "result_class": "Pasted",
       "result_fields": [
@@ -46,11 +46,11 @@
       "name": "Mouse",
       "fields": [
         {"wire_name": "id", "type": "Number"},
-        {"wire_name": "kind", "type": "String"},
-        {"wire_name": "button", "type": "Number"},
-        {"wire_name": "row", "type": "Number"},
-        {"wire_name": "col", "type": "Number"},
-        {"wire_name": "mods", "type": "Array of String"}
+        {"wire_name": "kind", "type": "String ∪ Null"},
+        {"wire_name": "button", "type": "Number ∪ Null"},
+        {"wire_name": "row", "type": "Number ∪ Null"},
+        {"wire_name": "col", "type": "Number ∪ Null"},
+        {"wire_name": "mods", "type": "Array of String ∪ Null"}
       ],
       "result_class": "MouseSent",
       "result_fields": [
@@ -62,7 +62,7 @@
       "name": "Write",
       "fields": [
         {"wire_name": "id", "type": "Number"},
-        {"wire_name": "data", "type": "String"}
+        {"wire_name": "data", "type": "String ∪ Null"}
       ],
       "result_class": "Written",
       "result_fields": [
@@ -74,8 +74,8 @@
       "name": "Resize",
       "fields": [
         {"wire_name": "id", "type": "Number"},
-        {"wire_name": "cols", "type": "Number"},
-        {"wire_name": "rows", "type": "Number"}
+        {"wire_name": "cols", "type": "Number ∪ Null"},
+        {"wire_name": "rows", "type": "Number ∪ Null"}
       ],
       "result_class": "Resized",
       "result_fields": [
@@ -86,7 +86,7 @@
       "name": "Screen",
       "fields": [
         {"wire_name": "id", "type": "Number"},
-        {"wire_name": "scroll", "type": "Number"}
+        {"wire_name": "scroll", "type": "Number ∪ Null"}
       ],
       "result_class": "TerminalScreen",
       "result_fields": [

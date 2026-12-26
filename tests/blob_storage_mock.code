@@ -3,15 +3,15 @@
 link "native_modules/blob_storage_mock.so" as blobs
 
 emit Put { key = "x", data = "y" } to blobs get early
-assert early ∈ Exception
+assert early is Exception
 assert early.source = "blob_storage_mock"
 
 emit Config { bucket = "b", access_key = "k", secret_key = "s", endpoint = "ignored" } to blobs get c
-assert c ∈ ConfigResult
+assert c is ConfigResult
 assert c.ok
 
 emit Put { key = "notes/a.txt", data = "first", content_type = "text/plain" } to blobs get p
-assert p ∈ PutResult
+assert p is PutResult
 assert p.key = "notes/a.txt"
 
 emit Put { key = "notes/b.bin", data = "aGVsbG8=", base64 = true } to blobs

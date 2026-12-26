@@ -120,7 +120,7 @@ emit Send {{
         "List-Unsubscribe-Post" = "List-Unsubscribe=One-Click"
     }}
 }} to mail get r
-assert r ∈ SendResult
+assert r is SendResult
 assert r.ok
 | Azure's id for the send, handed back rather than dropped.
 assert r.operation = "op-1"
@@ -131,7 +131,7 @@ assert o.ok
 
 | A held send returns immediately and reports its result on the inbound ring.
 emit Send {{ recipient = "reader@example.com", text = "later", later = true }} to mail get sent
-assert sent ∈ Sent
+assert sent is Sent
 spins = 0
 loop
     spins += 1

@@ -1,7 +1,7 @@
 # Learn page authoring
 
 `../lessons.json` is the ordered publication plan. Quick start is a short
-browser warm-up; the four full lessons are separate tickets 219–222. A planned
+browser warm-up; the lessons after it are numbered in the order of the plan. A planned
 lesson has a goal and outcome on the hub but no link or generated page. Do not
 mark one ready until its content and commands pass that ticket's checks.
 
@@ -68,10 +68,21 @@ provides save-to-file feedback. The messages native checker verifies those
 exact emitted files, binding privacy and error boundaries with public v2.23.0.
 
 
-Lesson 4 completes the course with a cart receipt. Optional `downloads` maps
+Lesson 4 ends the browser half of the course with a cart receipt. Optional `downloads` maps
 relative lesson-asset paths to canonical example names, e.g.
 `"cart/receipt.code": "learn_cart_final"`. The builder copies the complete
 program byte-for-byte and withdraws it with lesson readiness. Use snippets
 for explicitly local multi-file versions, and verify their emitted run script
-with the published CLI. Finish the course with Modules/Docs links rather than
-an empty next lesson.
+with the published CLI.
+
+Lessons 5 and 7–9 have a `project`: the reader's own, on their machine. Its
+`steps` go in order, in the directory `name`. A step has the `files` to save
+(path in the project → source under `site/lesson-examples/`), or one `edit`
+that is made, tried and taken back; the `run` script; the `output` it prints,
+errors included; `fails` when it must not succeed; and `keep` when what it
+starts goes on in the next step's terminal. `__PROJECT_ID__` draws all of it.
+`tests/lessons.rs` follows the same steps in CI, with the `code` and the
+modules of the checkout, and compares every output; it also runs the
+playground `steps` of every lesson natively. Two lessons can share a project:
+`service` and `trace` go on in the one `tests` made. Finish the last lesson
+with links onward rather than an empty next lesson.

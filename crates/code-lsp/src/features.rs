@@ -58,7 +58,7 @@ const LABELS: [&str; 8] = [
 ];
 
 /// What the language itself answers.
-const CORE: [&str; 3] = ["Timestamp", "TimezoneOffset", "Linked"];
+const CORE: [&str; 3] = code::diagnostics::CORE_HANDLERS;
 
 impl Project {
     pub fn of(documents: &HashMap<Url, Document>, uri: &Url) -> Option<Project> {
@@ -237,6 +237,7 @@ impl Project {
         Types::of(&Program {
             starts: vec![0; statements.len()],
             statements,
+            type_names: Vec::new(),
             origin: None,
         })
     }

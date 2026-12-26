@@ -3,11 +3,11 @@
 link "native_modules/git_mock.so" as git
 
 emit Commit { message = "x" } to git get early
-assert early ∈ Exception
+assert early is Exception
 assert early.source = "git_mock"
 
 emit Config { repo_path = "/tmp/does-not-matter", branch = "trunk" } to git get c
-assert c ∈ ConfigResult
+assert c is ConfigResult
 assert c.ok
 assert c.dirty = false
 assert c.branch = "trunk"
@@ -20,17 +20,17 @@ assert s0.output = ""
 
 | Committing with nothing staged is refused, like git.
 emit Commit { message = "empty" } to git get noop
-assert noop ∈ Exception
+assert noop is Exception
 
 emit Add { pattern = "src" } to git get add
-assert add ∈ AddResult
+assert add is AddResult
 assert add.pattern = "src"
 
 emit Status {} to git get s1
 assert s1.clean = false
 
 emit Commit { message = "first" } to git get cm
-assert cm ∈ CommitResult
+assert cm is CommitResult
 assert cm.message = "first"
 
 | After the commit the tree is clean again.
@@ -38,7 +38,7 @@ emit Status {} to git get s2
 assert s2.clean
 
 emit Push {} to git get push
-assert push ∈ PushResult
+assert push is PushResult
 assert push.remote = "origin"
 
 emit SetRemote { name = "origin", url = "https://user:secret@example.com/r.git" } to git get sr

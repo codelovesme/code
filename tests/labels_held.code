@@ -1,0 +1,92 @@
+| A label is a type wherever it is written: what the file does not know is held
+| to it as the program runs (#215). `Any` hides a value from the check here.
+
+type Point = { _class ∈ "Point", x ∈ Number, y ∈ Number }
+
+Give { value ∈ Any } =>
+    return Given { value = value }
+
+Count { value ∈ Any } =>
+    n ∈ Number = value
+    return Counted { n = n }
+emit Count { value = 1 } to this get counted
+assert counted.n = 1
+emit Count { value = "a" } to this get text
+assert text.message = "'n' expects Number, and the string it is given is not one"
+emit Count {} to this get nothing
+assert nothing.message = "'n' expects Number, and it is given null"
+
+Place { value ∈ Any } =>
+    p ∈ Point = value
+    return Placed { p = p }
+emit Place { value = Point { x = 1, y = 2 } } to this get placed
+assert placed.p.y = 2
+emit Place { value = Point { x = 1 } } to this get short
+assert short.message = "'p' expects Point, and 'p.y' is missing"
+emit Place { value = Point { x = 1, y = 2, z = 3 } } to this get long
+assert long is Exception
+emit Place { value = Point { x = 1, y = "b" } } to this get wrong
+assert wrong is Exception
+
+| A part, a list one longer, and what `get` takes are held to it too.
+Move { y ∈ Any } =>
+    p ∈ Point = Point { x = 1, y = 2 }
+    p.y = y
+    return Moved { p = p }
+emit Move { y = 5 } to this get moved
+assert moved.p.y = 5
+emit Move { y = "b" } to this get stuck
+assert stuck is Exception
+
+Join { more ∈ Any } =>
+    xs ∈ Array of Number = [1]
+    xs += more
+    return Joined { xs = xs }
+emit Join { more = 2 } to this get one
+assert one.xs = [1, 2]
+emit Join { more = [2, 3] } to this get several
+assert several.xs = [1, 2, 3]
+emit Join { more = "a" } to this get refused
+assert refused is Exception
+emit Join { more = [2, null] } to this get hole
+assert hole is Exception
+
+Take { value ∈ Any } =>
+    emit Give { value = value } to this get { value ∈ Number as n }
+    return Taken { n = n }
+emit Take { value = 3 } to this get taken
+assert taken.n = 3
+emit Take { value = "a" } to this get other
+assert other is Exception
+
+| What is refused changes nothing.
+kept ∈ Number = 1
+Change { value ∈ Any } =>
+    kept = value
+    return Changed
+emit Change { value = "a" } to this get same
+assert same is Exception
+assert kept = 1
+emit Change { value = 2 } to this
+assert kept = 2
+
+| Past the end of a list is null, and null is not a Number.
+Past { of ∈ Array of Number, at ∈ Number } =>
+    n ∈ Number = of[at]
+    return Found { n = n }
+emit Past { of = [7], at = 0 } to this get there
+assert there.n = 7
+emit Past { of = [7], at = 5 } to this get gone
+assert gone is Exception
+
+| A field with no label of its own may hold anything.
+type Loose = { x, y ∈ Number }
+Hold { value ∈ Any } =>
+    l ∈ Loose = value
+    return Held { l = l }
+emit Hold { value = { y = 1 } } to this get empty
+assert empty.l.x = null
+emit Hold { value = { x = "a", y = 1 } } to this get full
+assert full.l.x = "a"
+emit Hold { value = { x = 1 } } to this get half
+assert half is Exception

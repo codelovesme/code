@@ -12,7 +12,7 @@ emit Send {
     particle = Impulse { token = "…", particle = Ping { value = 1 } }
 } to net get answer
 
-assert answer ∈ Pong
+assert answer is Pong
 ```
 
 ## Handlers
@@ -101,7 +101,7 @@ application, and this one has more ways to fail than most.
 ```code
 emit Config { url = "http://127.0.0.1:1/x" } to net get c
 emit Send { particle = Ping { } } to net get r
-assert r ∈ Exception
+assert r is Exception
 assert r.source = "net_client"
 ```
 
@@ -124,8 +124,8 @@ program's own handlers:
 emit Send { particle = Ping { value = 41 } } to net get sent
 assert sent.ok
 
-Pong { value, _request_id } => { … }
-Denied { reason, _request_id } => { … }
+Pong { value, _request_id, … } => { … }
+Denied { reason, _request_id, … } => { … }
 ```
 
 `sent.value` is the number the exchange is known by, and every reply carries

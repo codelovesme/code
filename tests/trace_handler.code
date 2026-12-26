@@ -79,13 +79,13 @@ assert first.steps[0].ms ≥ first.steps[1].ms
 
 | A root that answers an Exception is an interaction that did not go well.
 emit Fails {} to this get failed
-assert failed ∈ Exception
+assert failed is Exception
 assert traces[1].ok = false
 assert traces[1].steps[0].ok = false
 
 | A step whose frame failed before it answered still closes, as not ok.
 emit Unreachable {} to this get lost
-assert lost ∈ Exception
+assert lost is Exception
 lost_trace = traces[2]
 lost_steps = { value = 0 }
 loop length_probe_item over lost_trace.steps

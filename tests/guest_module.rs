@@ -84,7 +84,7 @@ Module { app, name, particle } =>
 Loaded { app } =>
     emit Print { value = "loaded $app" } to out
 
-Exception { source, message } =>
+Exception { source, message, … } =>
     emit Print { value = "heard from $source: $message" } to out
 
 Open { app, url, into } =>
@@ -160,7 +160,7 @@ Break { } =>
     return Nothing { value = nobody.value }
 
 emit Set { key = "token", value = "abc" } to store get s
-if s ∈ Exception
+if s is Exception
     emit Print { value = "storage: $s.message" } to out
 
 emit Route { } to router get where
@@ -627,6 +627,13 @@ Pretty { value } =>
 Read { text } =>
     emit Parse { text = text } to json get back
     return back
+
+ReadWide { text } =>
+    emit Parse { text = text, wide_as_text = true } to json get back
+    return back
+
+Echo { value } =>
+    return Echoed { value = value, text = "$value" }
 "#,
     )
     .expect("write the fixture");
@@ -685,6 +692,20 @@ check("a deep document was not refused",
   host.ask({ _class: "Read", text: "[".repeat(100000) + "]".repeat(100000) })._class, "Exception");
 check("512 levels were refused",
   host.ask({ _class: "Read", text: "[".repeat(512) + "]".repeat(512) })._class, "ParseResult");
+// A whole number no Number holds is refused or a text, as on a machine; one
+// that is a Number already, in an event of the page's, passes either way.
+check("a wide number was not refused",
+  host.ask({ _class: "Read", text: '{"id":9007199254740993}' }).message,
+  "a Number cannot hold 9007199254740993 (byte 6); `wide_as_text = true` reads it as a String");
+check("a wide number was not a text",
+  host.ask({ _class: "ReadWide", text: '[9007199254740993,1152921504606846976,1152921504606847000,1e23,7]' }).value,
+  ["9007199254740993", 2 ** 60, "1152921504606847000", 1e23, 7]);
+for (const n of [2 ** 53, 2 ** 60, 2 ** 80, 1e21, 1e300, -(2 ** 70)]) {
+  const back = host.ask({ _class: "Echo", value: n });
+  check(`${n} did not pass`, back.value, n);
+  check(`${n} was not written in full`, back.text, BigInt(n).toString());
+  check(`${n} was not read back`, host.ask({ _class: "Read", text: back.text }).value, n);
+}
 check("half a surrogate pair did not read as U+FFFD",
   host.ask({ _class: "Read", text: '"\\ud800x"' }).value, "\ufffdx");
 check("escapes did not read back",
@@ -740,7 +761,7 @@ link "net_client.a" as net
 link "timer.a" as clock
 read_answer = false
 continued = false
-Reply {} =>
+Reply { … } =>
     emit Delay { ms = 1, then = Later {} } to clock get d
     read_answer = d.value > 0
     emit Continue {} to this
@@ -806,10 +827,10 @@ fn browser_clients_keep_configuration_per_linked_alias() {
 link "net_client.a" as auth
 link "net_client.a" as ping
 replies = 0
-Reply {} =>  replies = replies + 1
+Reply { … } =>  replies = replies + 1
 Status {} =>  return StatusResult { replies = replies }
 emit Send { particle = Ping {} } to auth get unconfigured
-assert unconfigured ∈ Exception
+assert unconfigured is Exception
 emit Config { url = "http://example.test:80/auth" } to auth get a
 assert a.ok
 emit Config { url = "http://example.test:81/ping" } to ping get p
@@ -825,7 +846,7 @@ assert unchanged.ok
 emit Send { particle = Ping {} } to auth get third
 assert third.ok
 emit Send { url = "http://example.test:83/override", particle = Ping {} } to auth get override
-assert override ∈ Exception
+assert override is Exception
 | A page may name a path instead of a host: the browser resolves it against
 | the page, which is what lets one build be published behind any domain.
 emit Config { url = "/api/todo" } to ping get relative
@@ -834,7 +855,7 @@ emit Send { particle = Ping {} } to ping get fifth
 assert fifth.ok
 | Still a destination, not a request: a query string is refused.
 emit Config { url = "/api/todo?who=me" } to ping get query
-assert query ∈ Exception
+assert query is Exception
 "#,
     )
     .expect("write clients");

@@ -23,8 +23,8 @@
 
 [
   "assert"
-  "break"
-  "continue"
+  (break_statement)
+  (continue_statement)
   "emit"
   "get"
   "if"
@@ -46,6 +46,7 @@
   "and"
   "or"
   "not"
+  "is"
 ] @keyword.operator
 
 [

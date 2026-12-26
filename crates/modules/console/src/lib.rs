@@ -186,10 +186,8 @@ mod machine {
             if n == (n as i64) as f64 && (n as i64).abs() < (1i64 << 53) {
                 return format!("{}", n as i64);
             }
-            // `{}` on f64 is Rust's shortest-round-trip form, which the language
-            // itself uses for number-to-text everywhere else (`src/runtime.c`'s
-            // `text_push_number`), so `Print` agrees with interpolation.
-            return format!("{n}");
+            // As interpolation writes it.
+            return number_text(n);
         }
         if let Some(b) = read_bool(v) {
             return b.to_string();

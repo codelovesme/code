@@ -5,10 +5,10 @@
       "name": "Load",
       "fields": [
         {"wire_name": "app", "type": "String"},
-        {"wire_name": "url", "type": "String"},
-        {"wire_name": "into", "type": "String"},
-        {"wire_name": "route", "type": "String"},
-        {"wire_name": "route_mode", "type": "String"}
+        {"wire_name": "url", "type": "String ∪ Null"},
+        {"wire_name": "into", "type": "String ∪ Null"},
+        {"wire_name": "route", "type": "String ∪ Null"},
+        {"wire_name": "route_mode", "type": "String ∪ Null"}
       ],
       "result_class": "LoadResult",
       "result_fields": [

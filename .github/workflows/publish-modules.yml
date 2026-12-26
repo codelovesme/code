@@ -436,13 +436,13 @@ jobs:
               # Nothing is listening on port 1: Config succeeds, and a
               # refused search comes back as an Exception rather than ending
               # the program.
-              printf 'emit Config { endpoint = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nemit Search { query = "code" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Config { endpoint = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nemit Search { query = "code" } to mod get r\nassert r is Exception\n' >> dogfood/demo.code
               ;;
             api_registry)
               # The registry endpoint is deliberately unreachable here:
               # Config and Stop route locally, while a failed warm is an
               # Exception and never leaves the worker running.
-              printf 'emit Config { endpoint = "https://127.0.0.1:1" } to mod get c\nassert c.ok\nemit Warm { wait = true } to mod get w\nassert w ∈ Exception\nemit Stop { } to mod get s\nassert s.ok\n' >> dogfood/demo.code
+              printf 'emit Config { endpoint = "https://127.0.0.1:1" } to mod get c\nassert c.ok\nemit Warm { wait = true } to mod get w\nassert w is Exception\nemit Stop { } to mod get s\nassert s.ok\n' >> dogfood/demo.code
               ;;
             crypto)
               # Cost 4 keeps this quick. Hash then verify — proof the artifact
@@ -457,7 +457,7 @@ jobs:
             markdown)
               # Render a heading — proof the artifact loads, routes, and that
               # the toc/title come back off a real parse.
-              printf 'emit RenderMarkdown { src = "# Hi" } to mod get r\nassert r ∈ RenderedMarkdown\nassert r.title = "Hi"\nassert r.slug = "hi"\n' >> dogfood/demo.code
+              printf 'emit RenderMarkdown { src = "# Hi" } to mod get r\nassert r is RenderedMarkdown\nassert r.title = "Hi"\nassert r.slug = "hi"\n' >> dogfood/demo.code
               ;;
             fs)
               # Configure a temp base, write and read a file back — proof the
@@ -487,57 +487,57 @@ jobs:
             git)
               # Config a fresh temp repo, init it, and read a clean status
               # back — proof the artifact loads, routes, and drives real git.
-              printf 'emit Config { repo_path = "/tmp/code-dogfood-git" } to mod get _\nemit Init { } to mod get i\nassert i ∈ InitResult\nemit Status { } to mod get s\nassert s.clean\n' >> dogfood/demo.code
+              printf 'emit Config { repo_path = "/tmp/code-dogfood-git" } to mod get _\nemit Init { } to mod get i\nassert i is InitResult\nemit Status { } to mod get s\nassert s.clean\n' >> dogfood/demo.code
               ;;
             mailer)
               # Config a transport, then Send to a port nothing answers on:
               # proof the artifact loads, routes both particles, and that a
               # failed send comes back as a value rather than killing the
               # program.
-              printf 'emit Config { host = "127.0.0.1", port = 1, from = "s@example.com", tls = "none" } to mod get c\nassert c.ok\nemit Send { recipient = "r@example.com", text = "x" } to mod get s\nassert s ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Config { host = "127.0.0.1", port = 1, from = "s@example.com", tls = "none" } to mod get c\nassert c.ok\nemit Send { recipient = "r@example.com", text = "x" } to mod get s\nassert s is Exception\n' >> dogfood/demo.code
               ;;
             azure_mailer)
               # A well-formed connection string pointing at a port nothing
               # answers on: proof the artifact loads, routes both particles,
               # parses and base64-decodes the key, and that a failed send is
               # a value rather than the end of the program.
-              printf 'emit Config { connection_string = "endpoint=http://127.0.0.1:1/;accesskey=c2VjcmV0", from = "s@example.com" } to mod get c\nassert c.ok\nemit Send { recipient = "r@example.com", text = "x" } to mod get s\nassert s ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Config { connection_string = "endpoint=http://127.0.0.1:1/;accesskey=c2VjcmV0", from = "s@example.com" } to mod get c\nassert c.ok\nemit Send { recipient = "r@example.com", text = "x" } to mod get s\nassert s is Exception\n' >> dogfood/demo.code
               ;;
             oauth)
               # Config a provider, build the auth URL (pure), then ExchangeCode
               # to a token endpoint nothing answers — proof both routing and
               # that a failed exchange is a value, not a crash.
-              printf 'emit Config { client_id = "c", client_secret = "s", redirect_uri = "https://a/cb", auth_url = "https://a/auth", token_url = "http://127.0.0.1:1/t" } to mod get _\nemit AuthUrl { state = "x" } to mod get a\nassert a ∈ AuthUrlResult\nemit ExchangeCode { code = "z" } to mod get e\nassert e ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Config { client_id = "c", client_secret = "s", redirect_uri = "https://a/cb", auth_url = "https://a/auth", token_url = "http://127.0.0.1:1/t" } to mod get _\nemit AuthUrl { state = "x" } to mod get a\nassert a is AuthUrlResult\nemit ExchangeCode { code = "z" } to mod get e\nassert e is Exception\n' >> dogfood/demo.code
               ;;
             mongodb)
               # No MongoDB here — Config against a port nothing answers on,
               # with a short server-selection timeout. Proof the artifact
               # loads, routes, and that an unreachable database is a value.
-              printf 'emit Config { url = "mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=500", database = "d" } to mod get c\nassert c ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Config { url = "mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=500", database = "d" } to mod get c\nassert c is Exception\n' >> dogfood/demo.code
               ;;
             azure_blob)
               # No Azure here — Config just parses the connection string and
               # builds a signer, then any operation against a refused endpoint
               # is an Exception. Proof the artifact loads and routes.
-              printf 'emit Config { bucket = "b", account = "a", key = "a2V5", endpoint = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nemit Put { key = "k", data = "d" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Config { bucket = "b", account = "a", key = "a2V5", endpoint = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nemit Put { key = "k", data = "d" } to mod get r\nassert r is Exception\n' >> dogfood/demo.code
               ;;
             blob_storage)
               # No object store here — Config succeeds (it just builds a
               # client), then any operation against a refused endpoint is an
               # Exception. Proof the artifact loads and routes.
-              printf 'emit Config { bucket = "b", access_key = "k", secret_key = "s", endpoint = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nemit Put { key = "k", data = "d" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Config { bucket = "b", access_key = "k", secret_key = "s", endpoint = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nemit Put { key = "k", data = "d" } to mod get r\nassert r is Exception\n' >> dogfood/demo.code
               ;;
             cloud_drive)
               # No Google here — Config succeeds, AuthUrl is pure (proof of
               # routing), and an operation against a refused endpoint is an
               # Exception.
-              printf 'emit Config { client_id = "c", client_secret = "s", redirect_uri = "https://a/cb", token_url = "http://127.0.0.1:1/t", api_base = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nemit AuthUrl { state = "x" } to mod get a\nassert a ∈ AuthUrlResult\nemit GetQuota { access_token = "t" } to mod get q\nassert q ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Config { client_id = "c", client_secret = "s", redirect_uri = "https://a/cb", token_url = "http://127.0.0.1:1/t", api_base = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nemit AuthUrl { state = "x" } to mod get a\nassert a is AuthUrlResult\nemit GetQuota { access_token = "t" } to mod get q\nassert q is Exception\n' >> dogfood/demo.code
               ;;
             localai)
               # No model server here — Config succeeds, then a chat against a
               # refused endpoint is an Exception. Proof the artifact loads
               # and routes.
-              printf 'emit Config { endpoint = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nemit Chat { user = "hi" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Config { endpoint = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nemit Chat { user = "hi" } to mod get r\nassert r is Exception\n' >> dogfood/demo.code
               ;;
             mailer_mock)
               printf 'emit Config { host = "mock", from = "me@x.test" } to mod get c\nassert c.ok\nemit Send { recipient = "you@x.test", subject = "hi", text = "yo" } to mod get s\nassert s.ok\nemit Outbox { } to mod get o\nassert o.count = 1\n' >> dogfood/demo.code
@@ -557,25 +557,25 @@ jobs:
             indexeddb)
               # No page on a build machine: the artifact loads, routes, and
               # says so rather than pretending to keep anything.
-              printf 'emit Get { key = "k" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Get { key = "k" } to mod get r\nassert r is Exception\n' >> dogfood/demo.code
               ;;
             media)
               # No page and no person on a build machine, which is exactly
               # what this checks: the artifact loads, routes, and says so
               # rather than inventing a microphone.
-              printf 'emit Record to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Record to mod get r\nassert r is Exception\n' >> dogfood/demo.code
               ;;
             dom)
               # There is no page on a build machine, and that is what this
               # checks: the artifact loads, routes, and answers an Exception
               # rather than pretending to draw. The half that can draw is a
               # wasm archive, which this job does not build.
-              printf 'emit Render { tree = { tag = "p" } } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Render { tree = { tag = "p" } } to mod get r\nassert r is Exception\n' >> dogfood/demo.code
               ;;
             canvas)
               # Like `dom`: no page to draw on, so drawing and keeping both
               # answer an Exception — proof the artifact loads and routes.
-              printf 'emit Draw { width = 10, height = 10, commands = [] } to mod get d\nassert d ∈ Exception\nemit Keep { name = "k", commands = [] } to mod get k\nassert k ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Draw { width = 10, height = 10, commands = [] } to mod get d\nassert d is Exception\nemit Keep { name = "k", commands = [] } to mod get k\nassert k is Exception\n' >> dogfood/demo.code
               ;;
             guest)
               # `guest` runs one application inside another *in a page*, by
@@ -583,40 +583,40 @@ jobs:
               # has neither, and the artifact says so rather than pretending
               # — on a machine a program hosts another by linking it, which
               # is `code_abi.h`'s hosting section and a different thing.
-              printf 'emit Load { app = "x", url = "x.wasm" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Load { app = "x", url = "x.wasm" } to mod get r\nassert r is Exception\n' >> dogfood/demo.code
               ;;
             router|storage|clipboard|telemetry)
               # Same as `dom`: no browser on a build machine, and the
               # artifact says so rather than pretending. The half that can do
               # the work is a wasm archive, which this job does not build.
               case "$m" in
-                router)  printf 'emit Route { } to mod get r\nassert r ∈ Exception\nemit Where { } to mod get w\nassert w ∈ Exception\n' >> dogfood/demo.code ;;
-                storage) printf 'emit Get { key = "k" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code ;;
-                clipboard) printf 'emit Copy { text = "k" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code ;;
-                telemetry) printf 'emit Note { level = "error", message = "k" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code ;;
+                router)  printf 'emit Route { } to mod get r\nassert r is Exception\nemit Where { } to mod get w\nassert w is Exception\n' >> dogfood/demo.code ;;
+                storage) printf 'emit Get { key = "k" } to mod get r\nassert r is Exception\n' >> dogfood/demo.code ;;
+                clipboard) printf 'emit Copy { text = "k" } to mod get r\nassert r is Exception\n' >> dogfood/demo.code ;;
+                telemetry) printf 'emit Note { level = "error", message = "k" } to mod get r\nassert r is Exception\n' >> dogfood/demo.code ;;
               esac
               ;;
             time)
-              printf 'emit Timestamp to mod get r\nassert r ∈ TimestampResult\nemit TimezoneOffset to mod get z\nassert z ∈ TimezoneOffsetResult\n' >> dogfood/demo.code
+              printf 'emit Timestamp to mod get r\nassert r is TimestampResult\nemit TimezoneOffset to mod get z\nassert z is TimezoneOffsetResult\n' >> dogfood/demo.code
               ;;
             timer)
               # Since 2.7: a delay works on a machine too. It is known by a
               # number, and cancelling it before it fires is `ok`. The
               # program ends at its last statement either way — a pending
               # delay does not hold it open.
-              printf 'emit Delay { ms = 1000, then = "X" } to mod get r\nassert r ∈ DelayResult\nemit Cancel { id = r.value } to mod get c\nassert c.ok\n' >> dogfood/demo.code
+              printf 'emit Delay { ms = 1000, then = "X" } to mod get r\nassert r is DelayResult\nemit Cancel { id = r.value } to mod get c\nassert c.ok\n' >> dogfood/demo.code
               ;;
             mqtt)
               # Nobody answers on port 1: Config and Subscribe are taken,
               # a Publish is refused now rather than queued, and Disconnect
               # joins the connection thread so the demo ends.
-              printf 'emit Config { url = "mqtt://127.0.0.1:1" } to mod get c\nassert c.ok\nemit Subscribe { topic = "demo/#", then = "X" } to mod get s\nassert s.ok\nemit Publish { topic = "demo/one", payload = "hi" } to mod get p\nassert p ∈ Exception\nemit SetWill { topic = "demo/gone", payload = "bye" } to mod get w\nassert w.ok\nemit Disconnect { } to mod get d\nassert d.ok\n' >> dogfood/demo.code
+              printf 'emit Config { url = "mqtt://127.0.0.1:1" } to mod get c\nassert c.ok\nemit Subscribe { topic = "demo/#", then = "X" } to mod get s\nassert s.ok\nemit Publish { topic = "demo/one", payload = "hi" } to mod get p\nassert p is Exception\nemit SetWill { topic = "demo/gone", payload = "bye" } to mod get w\nassert w.ok\nemit Disconnect { } to mod get d\nassert d.ok\n' >> dogfood/demo.code
               ;;
             ntfy)
               # Nobody answers on port 1: Config is taken, the particle is
               # checked before the wire, and a Notify with no server is an
               # Exception now, not something queued.
-              printf 'emit Config { topic = "demo", url = "http://127.0.0.1:1", timeout_seconds = 2 } to mod get c\nassert c.ok\nemit Notify { message = "hi", priority = 9 } to mod get bad\nassert bad ∈ Exception\nemit Notify { message = "hi" } to mod get n\nassert n ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Config { topic = "demo", url = "http://127.0.0.1:1", timeout_seconds = 2 } to mod get c\nassert c.ok\nemit Notify { message = "hi", priority = 9 } to mod get bad\nassert bad is Exception\nemit Notify { message = "hi" } to mod get n\nassert n is Exception\n' >> dogfood/demo.code
               ;;
             uuid)
               # Two made one after the other: both version 7, in order, and
@@ -626,37 +626,37 @@ jobs:
             xml)
               # A small feed read into its tree, and text that is not XML
               # answered with an Exception — proof the artifact loads and routes.
-              printf 'emit Parse { value = "<rss version=\\"2.0\\"><title>A &amp; B</title></rss>" } to mod get f\nassert f.value.attrs = { version = "2.0" }\nassert f.value.children[0].children = ["A & B"]\nemit Parse { value = "<a>" } to mod get bad\nassert bad ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Parse { value = "<rss version=\\"2.0\\"><title>A &amp; B</title></rss>" } to mod get f\nassert f.value.attrs = { version = "2.0" }\nassert f.value.children[0].children = ["A & B"]\nemit Parse { value = "<a>" } to mod get bad\nassert bad is Exception\n' >> dogfood/demo.code
               ;;
             regex)
               # A pattern matched, found and replaced, and one that does not
               # compile answered with an Exception — proof the artifact loads and routes.
-              printf 'emit Match { value = "Order 1234", pattern = "[0-9]+" } to mod get m\nassert m.value\nemit Find { value = "a1b22", pattern = "[0-9]+" } to mod get f\nassert f.value[1].text = "22"\nemit Replace { value = "a1b22", pattern = "[0-9]+", replacement = "#" } to mod get r\nassert r.value = "a#b#"\nemit Match { value = "x", pattern = "(" } to mod get bad\nassert bad ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Match { value = "Order 1234", pattern = "[0-9]+" } to mod get m\nassert m.value\nemit Find { value = "a1b22", pattern = "[0-9]+" } to mod get f\nassert f.value[1].text = "22"\nemit Replace { value = "a1b22", pattern = "[0-9]+", replacement = "#" } to mod get r\nassert r.value = "a#b#"\nemit Match { value = "x", pattern = "(" } to mod get bad\nassert bad is Exception\n' >> dogfood/demo.code
               ;;
             csv)
               # Rows written and read back, and a ragged row answered with an
               # Exception — proof the artifact loads and routes.
-              printf 'emit Stringify { value = [{ a = 1, b = "x, y" }] } to mod get w\nemit Parse { value = w.value } to mod get p\nassert p.value = [{ a = "1", b = "x, y" }]\nemit Parse { value = "a,b\\n1,2,3" } to mod get bad\nassert bad ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Stringify { value = [{ a = 1, b = "x, y" }] } to mod get w\nemit Parse { value = w.value } to mod get p\nassert p.value = [{ a = "1", b = "x, y" }]\nemit Parse { value = "a,b\\n1,2,3" } to mod get bad\nassert bad is Exception\n' >> dogfood/demo.code
               ;;
             pty)
               # A program on a pseudo-terminal: opened, its screen read, closed.
               # The runner has no terminal of its own, and this needs none.
-              printf 'emit Open { command = "/bin/sh", args = ["-c", "true"] } to mod get o\nassert o ∈ TerminalOpened\nemit Screen { id = o.id } to mod get s\nassert s ∈ TerminalScreen\nassert s.keys = "legacy"\nemit Close { id = o.id } to mod get c\nassert c ∈ Closed\n' >> dogfood/demo.code
+              printf 'emit Open { command = "/bin/sh", args = ["-c", "true"] } to mod get o\nassert o is TerminalOpened\nemit Screen { id = o.id } to mod get s\nassert s is TerminalScreen\nassert s.keys = "legacy"\nemit Close { id = o.id } to mod get c\nassert c is Closed\n' >> dogfood/demo.code
               ;;
             tty)
               # No terminal on a runner: nothing draws before Start, and a
               # Stop on a terminal never started says so. Start itself is
               # never sent here — it would wait on keys nobody presses.
-              printf 'emit Stop { } to mod get s\nassert not s.ok\nemit Draw { rows = [] } to mod get d\nassert d ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Stop { } to mod get s\nassert not s.ok\nemit Draw { rows = [] } to mod get d\nassert d is Exception\n' >> dogfood/demo.code
               ;;
             window)
               # No display on a runner: a window that is not headless cannot
               # open, a font that is not there is refused, and a window never
               # opened cannot be drawn on. Nothing starts a window thread here.
-              printf 'emit Open { headless = true, font = "/no/such/font.ttf" } to mod get o\nassert o ∈ Exception\nemit Draw { id = 99, rows = [] } to mod get d\nassert d ∈ Exception\n' >> dogfood/demo.code
+              printf 'emit Open { headless = true, font = "/no/such/font.ttf" } to mod get o\nassert o is Exception\nemit Draw { id = 99, rows = [] } to mod get d\nassert d is Exception\n' >> dogfood/demo.code
               ;;
             syntax)
-              printf 'emit Highlight { source = "x = 1" } to mod get h\nassert h ∈ Highlighted\nassert h.lines[0][0].kind = "variable"\n' >> dogfood/demo.code
+              printf 'emit Highlight { source = "x = 1" } to mod get h\nassert h is Highlighted\nassert h.lines[0][0].kind = "variable"\n' >> dogfood/demo.code
               ;;
             membrane)
               # No socket, no thread, nothing pushed — so unlike net_server
@@ -670,10 +670,10 @@ jobs:
               # proves the artifact loads and routes, and that an unreachable
               # far side comes back as an Exception value rather than killing
               # the program.
-              printf 'emit Config { url = "http://127.0.0.1:1/demo" } to mod get c\nassert c.ok\nemit Send { particle = Ping { } } to mod get r\nassert r ∈ Exception\nassert r.source = "net_client"\n' >> dogfood/demo.code
+              printf 'emit Config { url = "http://127.0.0.1:1/demo" } to mod get c\nassert c.ok\nemit Send { particle = Ping { } } to mod get r\nassert r is Exception\nassert r.source = "net_client"\n' >> dogfood/demo.code
               ;;
             oauth_mock)
-              printf 'emit Config { client_id = "c", client_secret = "s", redirect_uri = "https://a/cb", auth_url = "https://a/auth", token_url = "https://a/tok" } to mod get c\nassert c.ok\nemit ExchangeCode { code = "abc" } to mod get i\nassert i ∈ Identity\nassert i.email = "abc@mock.test"\n' >> dogfood/demo.code
+              printf 'emit Config { client_id = "c", client_secret = "s", redirect_uri = "https://a/cb", auth_url = "https://a/auth", token_url = "https://a/tok" } to mod get c\nassert c.ok\nemit ExchangeCode { code = "abc" } to mod get i\nassert i is Identity\nassert i.email = "abc@mock.test"\n' >> dogfood/demo.code
               ;;
             mongodb_mock)
               printf 'emit Config { url = "mock", database = "d" } to mod get c\nassert c.ok\nemit Store { key = "k", value = { n = 1 } } to mod get _\nemit Fetch { key = "k" } to mod get f\nassert f.value = { n = 1 }\n' >> dogfood/demo.code
@@ -682,14 +682,14 @@ jobs:
               printf 'emit Config { bucket = "b", access_key = "k", secret_key = "s" } to mod get c\nassert c.ok\nemit Put { key = "x", data = "hi" } to mod get _\nemit Get { key = "x" } to mod get g\nassert g.found\nassert g.data = "hi"\n' >> dogfood/demo.code
               ;;
             cloud_drive_mock)
-              printf 'emit Config { client_id = "c", client_secret = "s" } to mod get c\nassert c.ok\nemit ExchangeCode { code = "u" } to mod get t\nassert t ∈ Tokens\nemit UploadFile { access_token = "x", file_name = "f.txt", data = "hi" } to mod get f\nassert f ∈ RemoteFile\nemit DownloadFile { access_token = "x", file_id = f.file_id } to mod get d\nassert d.data = "hi"\n' >> dogfood/demo.code
+              printf 'emit Config { client_id = "c", client_secret = "s" } to mod get c\nassert c.ok\nemit ExchangeCode { code = "u" } to mod get t\nassert t is Tokens\nemit UploadFile { access_token = "x", file_name = "f.txt", data = "hi" } to mod get f\nassert f is RemoteFile\nemit DownloadFile { access_token = "x", file_id = f.file_id } to mod get d\nassert d.data = "hi"\n' >> dogfood/demo.code
               ;;
             git_mock)
-              printf 'emit Config { repo_path = "/tmp/gitmock" } to mod get c\nassert c.ok\nemit Add { } to mod get _\nemit Commit { message = "m" } to mod get cm\nassert cm ∈ CommitResult\nemit Status { } to mod get s\nassert s.clean\n' >> dogfood/demo.code
+              printf 'emit Config { repo_path = "/tmp/gitmock" } to mod get c\nassert c.ok\nemit Add { } to mod get _\nemit Commit { message = "m" } to mod get cm\nassert cm is CommitResult\nemit Status { } to mod get s\nassert s.clean\n' >> dogfood/demo.code
               ;;
             interpreter)
               # Source in, a linked program out: loaded, asked, unloaded.
-              printf 'emit Load { source = "Ping {} =>\\n    return Pong {}\\n" } to mod get l\nassert l ∈ Loaded\nemit Send { id = l.id, particle = Ping {} } to mod get p\nassert p ∈ Pong\nemit Unload { id = l.id } to mod get u\nassert u.existed\n' >> dogfood/demo.code
+              printf 'emit Load { source = "Ping {} =>\\n    return Pong {}\\n" } to mod get l\nassert l is Loaded\nemit Send { id = l.id, particle = Ping {} } to mod get p\nassert p is Pong\nemit Unload { id = l.id } to mod get u\nassert u.existed\n' >> dogfood/demo.code
               ;;
             localai_mock)
               printf 'emit Config { endpoint = "mock" } to mod get c\nassert c.ok\nemit Chat { user = "ping" } to mod get r\nassert r.content = "[mock mock-model] ping"\n' >> dogfood/demo.code
@@ -718,6 +718,8 @@ jobs:
     if: ${{ !cancelled() && !failure() }}
     permissions:
       contents: write
+      id-token: write # both to sign
+      attestations: write
       # `gh workflow run pages.yml` once the release's modules-index.json is
       # attached, so the site's catalog shows the new release.
       actions: write
@@ -825,6 +827,15 @@ jobs:
         with:
           name: modules-${{ needs.resolve.outputs.version }}
           path: dist/*
+      # Which run and commit they came out of, signed by GitHub (release.yml
+      # does the same for `code`).
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.so
+            dist/*.a
+            dist/*.libs
+            dist/*.json
       # One file at a time. With three platforms a release has ~500 files,
       # and uploading them all at once ran into GitHub's secondary rate
       # limit halfway (2.37.0). A file that fails is tried again after a

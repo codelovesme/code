@@ -20,6 +20,9 @@ use crate::value::Value;
 /// the particle it is given.
 pub const HANDLER: &str = "Trace";
 
+/// What a `Trace` carries: what `Flows` writes below, and `runtime.c` too.
+pub const TRACE_FIELDS: [&str; 6] = ["root", "started", "ms", "ok", "steps", "dropped"];
+
 /// How many steps one interaction keeps. Past it they are counted, not kept,
 /// so a runaway loop cannot turn one trace into the whole of memory.
 pub const MOST_STEPS: usize = 500;
@@ -385,12 +388,12 @@ fn monotonic_ms() -> f64 {
 
 #[cfg(target_arch = "wasm32")]
 fn unix_ms() -> f64 {
-    js_sys::Date::now()
+    crate::page_clock::now_ms()
 }
 
 /// The browser build has no monotonic clock without a DOM dependency; the
 /// wall clock is what a page has, and a trace there is a sketch anyway.
 #[cfg(target_arch = "wasm32")]
 fn monotonic_ms() -> f64 {
-    js_sys::Date::now()
+    crate::page_clock::now_ms()
 }

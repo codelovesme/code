@@ -37,12 +37,11 @@ assert p.y = 2
 assert q.y = 7
 assert q.x = 1
 
-| Lists indexed by number in line: whole, past the end, fractions, negatives,
+| Lists indexed by number in line: whole, past the end, negatives,
 | a string, an object.
 nums = [10, 20, 30]
 assert nums[0] + nums[2] = 40
 assert nums[3] = null
-assert nums[1.5] = null
 assert nums[0 - 1] = null
 word = "abc"
 assert word[1] = "b"
@@ -54,7 +53,7 @@ assert nums[k] = 30
 
 | A number written straight into a slot only when that is all it takes: the
 | list and the point held alone, the old value nothing on the heap.
-grid ∈ Array of { x ∈ Number ∪ String, y ∈ Number } = [{ x = 1, y = 2 }, { x = 3, y = 4 }]
+grid ∈ Array of { x ∈ Number ∪ String, y ∈ Number ∪ Null } = [{ x = 1, y = 2 }, { x = 3, y = 4 }]
 grid[0].x = 10
 assert grid[0] = { x = 10, y = 2 }
 shared = grid

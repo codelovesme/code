@@ -49,7 +49,7 @@ program, which is free proof and worth keeping in the loop.
   business — a program may link six modules and emit the same particle to all
   of them.
 - **Failures come back as values.** `exception(out, "greet", "…")` returns an
-  `Exception` particle the caller can test with `∈ Exception`, or ignore.
+  `Exception` particle the caller can test with `is Exception`, or ignore.
   Nothing you return can end their program.
 - **Do not validate the particle's shape before running.** A field that is
   not there reads as null, exactly as `.field` does in the language, so
@@ -79,6 +79,8 @@ code install https://github.com/YOUR-NAME/code-module-greet/releases/download/v1
 ```
 
 There is nothing central to register with, and nothing to ask permission for.
+To have it install by name, `code install greet`, and shown in the module
+catalog, [list it in the community index](https://github.com/codelovesme/code/blob/main/community/README.md).
 
 ## Renaming
 
@@ -89,7 +91,7 @@ manifest step).
 
 ## Reading
 
-- [The language README](https://github.com/codelovesme/code#readme) — the
+- [The language README](https://github.com/codelovesme/code/blob/main/docs/reference/README.md) — the
   particle model, `emit`, and the error rules the points above come from.
 - [`code_abi.h`](https://github.com/codelovesme/code/blob/main/src/code_abi.h)
   — the contract every module implements, and the authority when this README

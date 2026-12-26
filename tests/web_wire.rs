@@ -71,7 +71,7 @@ loop
 emit Keep {
     name = "probe"
     whole = 42
-    big = 9007199254740993
+    big = 9007199254740994
     fraction = 0.1
     third = 1 / 3
     tiny = 1 / 3000000000

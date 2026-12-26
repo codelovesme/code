@@ -17,7 +17,7 @@
       "fields": [
         {"wire_name": "key", "type": "String"},
         {"wire_name": "value", "type": "Any"},
-        {"wire_name": "collection", "type": "String"}
+        {"wire_name": "collection", "type": "String ∪ Null"}
       ],
       "result_class": "StoreResult",
       "result_fields": [
@@ -28,7 +28,7 @@
       "name": "Fetch",
       "fields": [
         {"wire_name": "key", "type": "String"},
-        {"wire_name": "collection", "type": "String"}
+        {"wire_name": "collection", "type": "String ∪ Null"}
       ],
       "result_class": "FetchResult",
       "result_fields": [
@@ -41,7 +41,7 @@
       "name": "Delete",
       "fields": [
         {"wire_name": "key", "type": "String"},
-        {"wire_name": "collection", "type": "String"}
+        {"wire_name": "collection", "type": "String ∪ Null"}
       ],
       "result_class": "DeleteResult",
       "result_fields": [
@@ -74,10 +74,10 @@
       "name": "Find",
       "fields": [
         {"wire_name": "collection", "type": "String"},
-        {"wire_name": "filter", "type": "Object"},
-        {"wire_name": "sort", "type": "Object"},
-        {"wire_name": "limit", "type": "Number"},
-        {"wire_name": "skip", "type": "Number"}
+        {"wire_name": "filter", "type": "Object ∪ Null"},
+        {"wire_name": "sort", "type": "Object ∪ Null"},
+        {"wire_name": "limit", "type": "Number ∪ Null"},
+        {"wire_name": "skip", "type": "Number ∪ Null"}
       ],
       "result_class": "FindResult",
       "result_fields": [
@@ -89,7 +89,7 @@
       "name": "Count",
       "fields": [
         {"wire_name": "collection", "type": "String"},
-        {"wire_name": "filter", "type": "Object"}
+        {"wire_name": "filter", "type": "Object ∪ Null"}
       ],
       "result_class": "CountResult",
       "result_fields": [
@@ -100,7 +100,7 @@
       "name": "ReplaceOne",
       "fields": [
         {"wire_name": "collection", "type": "String"},
-        {"wire_name": "filter", "type": "Object"},
+        {"wire_name": "filter", "type": "Object ∪ Null"},
         {"wire_name": "doc", "type": "Object"}
       ],
       "result_class": "ReplaceOneResult",
@@ -112,7 +112,7 @@
       "name": "DeleteOne",
       "fields": [
         {"wire_name": "collection", "type": "String"},
-        {"wire_name": "filter", "type": "Object"}
+        {"wire_name": "filter", "type": "Object ∪ Null"}
       ],
       "result_class": "DeleteOneResult",
       "result_fields": [
@@ -123,7 +123,7 @@
       "name": "DeleteMany",
       "fields": [
         {"wire_name": "collection", "type": "String"},
-        {"wire_name": "filter", "type": "Object"}
+        {"wire_name": "filter", "type": "Object ∪ Null"}
       ],
       "result_class": "DeleteManyResult",
       "result_fields": [
@@ -136,7 +136,7 @@
         {"wire_name": "collection", "type": "String"},
         {"wire_name": "name", "type": "String"},
         {"wire_name": "keys", "type": "Object"},
-        {"wire_name": "expire_after_seconds", "type": "Number"}
+        {"wire_name": "expire_after_seconds", "type": "Number ∪ Null"}
       ],
       "result_class": "EnsureIndexResult",
       "result_fields": [

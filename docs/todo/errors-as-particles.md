@@ -5,7 +5,7 @@ documented decision — `docs/todo/README.md` recorded `Exception`/catchable
 asserts as explicitly unported, on the reasoning that they meant a try/catch
 design. They did not: a failed frame simply *returns* an `Exception`, and `∈`
 already tests it. That text is struck, and the root README now has an
-[Errors](../../README.md#errors) section documenting the model as it stands.
+[Errors](../reference/errors.md) section documenting the model as it stands.
 
 The phases below are kept as the record of how it was built and what was
 decided along the way. What is still open is at the foot of the file.
@@ -33,7 +33,7 @@ try/catch.
 
 ```code
 emit Greet { who = "ada" } to this get r
-if r ∈ Exception {
+if r is Exception {
     emit Print { value = r.message } to term
 }
 ```
@@ -67,7 +67,7 @@ particle a module pushes is unchanged.
 
 ~~No `source`.~~ Put back the same day, at the owner's call, and it earns its
 place: it is the only *machine-readable* thing an Exception carries. `_class`
-is always `"Exception"` (`∈ Exception` is the whole check) and `message` is
+is always `"Exception"` (`is Exception` is the whole check) and `message` is
 prose, so `source` — `"core"` for the language's own failures, the module's
 name for a module's — is what a program can actually branch on, and
 `net_diagnostics.code` does. The argument against it was that the caller
@@ -367,7 +367,7 @@ that changes error semantics needs its own both-mode fixture.
 ## Still open
 
 - **Should a program be able to tell failure *kinds* apart?** Today it cannot,
-  by choice. `_class` is always `"Exception"` (the owner's rule: `∈ Exception`
+  by choice. `_class` is always `"Exception"` (the owner's rule: `is Exception`
   is the whole check), `source` says *who* failed — `"core"`, or the module's
   name, which `net_diagnostics.code` already branches on — and `message` is
   prose for people. Nothing carries "what kind of failure" in a form worth

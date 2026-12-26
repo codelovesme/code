@@ -1,0 +1,6 @@
+| A class that no member of the union names.
+type Shape = Circle ∪ Square
+type Circle = { _class ∈ "Circle", r ∈ Number }
+type Square = { _class ∈ "Square", side ∈ Number }
+shapes ∈ Array of Shape = [Circle { r = 1 }]
+shapes += Triangle { r = 2 }

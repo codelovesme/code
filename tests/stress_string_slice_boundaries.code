@@ -1,7 +1,9 @@
 | An independent character-list oracle for finite/clamped slice boundaries.
 | Huge finite bounds must clamp before any machine-sized integer conversion.
-huge = 100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
-bounds = [0 - huge, 0 - 7, 0 - 0.5, 0, 0.5, 1, 1.5, 2, 2.9, 5, 6, 7, 99, 4294967296, 18446744073709551616, huge]
+huge = 1
+loop step over [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    huge = huge * 10000000000000000000000
+bounds = [0 - huge, 0 - 7, 0, 1, 2, 5, 6, 7, 99, 4294967296, 18446744073709551616, huge]
 samples = [
     { text = "", chars = [] }
     { text = "a", chars = ["a"] }
@@ -16,12 +18,12 @@ loop sample over samples
                     expected += character
             assert sample.text[lo, hi) = expected
 
-| Infinity already uses the original non-finite clamping path.
-infinity = huge * huge
+| As far as a number goes is still clamped.
+far = huge * 1000000000000
 text = "aé中🙂é"
-assert text[0 - infinity, infinity) = text
-assert text[infinity, infinity) = ""
-assert text[0, 0 - infinity) = ""
+assert text[0 - far, far) = text
+assert text[far, far) = ""
+assert text[0, 0 - far) = ""
 
 | All four interval forms, including the combining mark as its own scalar.
 assert text[1, 4) = "é中🙂"

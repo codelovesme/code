@@ -18,13 +18,14 @@
 #![cfg(all(feature = "llvm", feature = "install"))]
 #[path = "support/modules.rs"]
 mod modules;
+#[path = "support/registry.rs"]
+mod registry;
+use registry::{platform, publish, VERSION};
 use std::{
     fs,
     path::{Path, PathBuf},
     process::{Command, Output},
 };
-
-const VERSION: &str = "9.9.9";
 
 const PROGRAM: &str = r#"
 link "math" as math
@@ -35,63 +36,32 @@ emit Upper { value = "abc" } to text get u
 emit Print { value = "$f.value $u.value" } to term
 "#;
 
-fn sha256(path: &Path) -> String {
-    code::module_install::sha256_of(path).unwrap()
-}
+const PASSED_ON: &str = r#"
+link "strings" as text
+link "console.so" as term
 
-/// This machine's module platform, as the assets are named.
-fn platform() -> &'static str {
-    code::module_install::current_platform()
-}
+Pass { what ∈ Any } =>
+    emit what to text get r
+    if r is Exception, return Said { value = r.message }
+    if r = null, return Said { value = "null" }
+    return Said { value = r.value }
 
-/// `releases/download/v<VERSION>/` with `name`'s `.so`, `.a` and JSON.
-fn publish(registry: &Path, name: &str) {
-    let dir = registry.join(format!("releases/download/v{VERSION}"));
-    fs::create_dir_all(&dir).unwrap();
-    for script in ["build-module.sh", "build-module-static.sh"] {
-        let out = modules::script(script)
-            .arg(name)
-            .arg(&dir)
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "{script} {name}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-    }
-    let so = format!("{name}-{}.so", platform());
-    let archive = format!("{name}-{}.a", platform());
-    let platform = platform();
-    let libs: Vec<String> = fs::read_to_string(dir.join(format!("{archive}.libs")))
-        .unwrap()
-        .lines()
-        .map(|l| format!("\"{l}\""))
-        .collect();
-    fs::write(
-        dir.join(format!("{name}.json")),
-        format!(
-            r#"{{ "name": "{name}", "version": "{VERSION}", "abi_version": 2, "handlers": [],
-  "platforms": {{
-    "{platform}": {{ "asset": "{so}", "sha256": "{}" }},
-    "{platform}-static": {{ "asset": "{archive}", "sha256": "{}", "link": [{}] }}
-  }} }}"#,
-            sha256(&dir.join(&so)),
-            sha256(&dir.join(&archive)),
-            libs.join(", ")
-        ),
-    )
-    .unwrap();
-}
+loop what over [
+    Upper { value = "abc" }
+    Upper { value = "abc", more = 1 }
+    Upper {}
+    Upper { value = 5 }
+    Nobody { value = 5 }
+]
+    emit Pass { what = what } to this get said
+    emit Print { value = said.value } to term
+"#;
 
 fn code(project: &Path, registry: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_code"))
         .args(args)
         .current_dir(project)
-        .env(
-            "CODE_MODULE_RELEASE",
-            format!("file://{}/releases/tag/v{VERSION}", registry.display()),
-        )
+        .env("CODE_MODULE_RELEASE", registry::release(registry))
         .env_remove("CODE_LINK")
         .output()
         .unwrap()
@@ -189,6 +159,62 @@ fn one_source_links_static_or_dynamic_by_build() {
     assert_eq!(linked_in, "3 ABC\n");
     assert_eq!(opened, linked_in);
     assert_eq!(interpreted, linked_in);
+
+    // What is passed on as it came is held to the module's contract, however
+    // the module is reached.
+    fs::write(project.join("pass.code"), PASSED_ON).unwrap();
+    let mut said = vec![ok(
+        code(&project, &registry, &["run", "--interpret", "pass.code"]),
+        "interpret what is passed on",
+    )];
+    for link in ["static", "dynamic"] {
+        ok(
+            code(
+                &project,
+                &registry,
+                &["build", "pass.code", "--link", link, "-o", "pass"],
+            ),
+            link,
+        );
+        said.push(ok(
+            Command::new(project.join("pass")).output().unwrap(),
+            "run what is passed on",
+        ));
+    }
+    for said in said {
+        assert_eq!(
+            said,
+            "ABC\n\
+             'Upper' of module 'strings' takes no field 'more'\n\
+             'Upper' of module 'strings' takes 'value' ∈ String, and the particle has none\n\
+             'Upper' of module 'strings' takes 'value' ∈ String, and the number it is given is not one\n\
+             null\n"
+        );
+    }
+
+    // Linked in by a file the program links, not by the program itself.
+    fs::write(
+        project.join("rounding.code"),
+        "link \"math\" as math\n\nDown { value } =>\n    emit Floor { value = value } to math get f\n    return Whole { value = f.value }\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join("inside.code"),
+        "link \"rounding\"\n\nemit Down { value = 2.5 } to this get down\nassert down.value = 2\n",
+    )
+    .unwrap();
+    ok(
+        code(
+            &project,
+            &registry,
+            &["build", "inside.code", "-o", "inside"],
+        ),
+        "a module linked by a linked file",
+    );
+    ok(
+        Command::new(project.join("inside")).output().unwrap(),
+        "a module linked by a linked file, run",
+    );
 
     // A literal path is what it says, in any build.
     fs::write(

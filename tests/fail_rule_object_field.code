@@ -1,0 +1,3 @@
+| A field of an object is a name: it started as a Number.
+o = { x = 1 }
+o.x = "one"

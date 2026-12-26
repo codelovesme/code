@@ -3,25 +3,25 @@
 link "native_modules/localai_mock.so" as ai
 
 emit Chat { user = "hi" } to ai get early
-assert early ∈ Exception
+assert early is Exception
 assert early.source = "localai_mock"
 
 emit Config { endpoint = "mock", model = "tiny", max_tokens = 100, temperature = 0.1 } to ai get c
-assert c ∈ ConfigResult
+assert c is ConfigResult
 assert c.ok
 
 | Chat echoes the last user message, tagged with the model.
 emit Chat { system = "be terse", user = "what is 2+2?" } to ai get r
-assert r ∈ ChatResult
+assert r is ChatResult
 assert r.content = "[mock tiny] what is 2+2?"
 
 | messages works too — the last user turn wins.
 emit Chat { messages = [
-        { role = "system", content = "s" }
-        { role = "user", content = "first" }
-        { role = "assistant", content = "ok" }
-        { role = "user", content = "second" }
-    ] } to ai get multi
+    { role = "system", content = "s" }
+    { role = "user", content = "first" }
+    { role = "assistant", content = "ok" }
+    { role = "user", content = "second" }
+] } to ai get multi
 assert multi.content = "[mock tiny] second"
 
 | ChatJson returns valid JSON, so a downstream Parse succeeds.
@@ -29,7 +29,7 @@ emit ChatJson { user = "give me json" } to ai get j
 assert j.content = "{}"
 
 emit Transcribe { audio_base64 = "aGVsbG8=", language = "en" } to ai get t
-assert t ∈ TranscribeResult
+assert t is TranscribeResult
 assert t.text = "[mock transcript]"
 assert t.language = "en"
 
@@ -38,11 +38,11 @@ assert t2.text = "[mock transcript]"
 
 | Speak hands back a few bytes and their kind; nothing to say is refused.
 emit Speak { text = "hello" } to ai get spoken
-assert spoken ∈ SpeakResult
+assert spoken is SpeakResult
 assert spoken.format = "wav"
 assert spoken.audio_base64 = "UklGRg=="
 emit Speak { text = "  " } to ai get silent
-assert silent ∈ Exception
+assert silent is Exception
 
 emit Embed {} to ai get u
 assert u = null

@@ -49,7 +49,7 @@ SlotsFail { input } =>
 
 loop item over [1, 2]
     emit SlotsFail { input = item } to this get failed
-    assert failed ∈ Exception
+    assert failed is Exception
     emit SlotsInner { input = item } to this get good
     assert good.value = item + 1
 assert total = 101

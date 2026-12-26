@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+# What a branch keeps in the Actions cache only that branch reads; what `main`
+# keeps, every branch does. So only `main` keeps what Rust built: some 2.4 GB for
+# each branch filled the 10 GB there are, and pushed out Windows' LLVM, which
+# takes 80 minutes to build again (`actions/llvm17-windows`).
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -67,8 +71,20 @@ jobs:
       - name: The contributor agreement check
         run: python3 -m unittest discover -s .github/cla -p 'test_*.py'
 
-      - name: The check that outside steps are named by commit
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_*.py'
+      # scripts/promise.py and scripts/pinned_steps.py, on made-up trees; then
+      # this one. docs/reference/versions.md: within one first number, no fixture is
+      # edited, and no module, handler or command goes away.
+      - name: Nothing that breaks a program goes unsaid
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_*.py'
+          python3 scripts/promise.py --fetch
+
+      # A module somebody else publishes, by name: only what this change adds is
+      # fetched, so a release that went away stops nobody else's change.
+      - name: The community modules
+        run: |
+          git fetch --quiet --depth=1 origin main
+          python3 scripts/community.py check --against FETCH_HEAD
 
       # pages.yml runs them too, but only once the change is on `main`.
       - name: The site's routes, links and promised addresses
@@ -133,6 +149,8 @@ jobs:
           toolchain: stable
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Formatting check
         run: cargo fmt --all --check
@@ -203,6 +221,8 @@ jobs:
           toolchain: stable
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -242,6 +262,8 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Toolchain
         run: |
@@ -257,7 +279,7 @@ jobs:
             (cd "crates/modules/$m" && cargo build --release)
           done
 
-      - name: README example, interpreted
+      - name: A first program, interpreted
         run: |
           mkdir demo
           cp crates/modules/arrays/target/release/arrays.dll demo/arrays.so
@@ -285,7 +307,7 @@ jobs:
       - name: Build code
         run: cargo build -p code
 
-      - name: README example, built
+      - name: A first program, built
         run: |
           cd demo
           ../target/debug/code.exe build main.code
@@ -314,6 +336,8 @@ jobs:
           toolchain: stable
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: The Zed extension builds
         run: |
@@ -337,6 +361,9 @@ jobs:
       # Every example the playground shows, in this engine: a new fixture that
       # cannot run on a page kept the site from deploying for a day.
       - name: The playground's examples
+        env:
+          # Not the newest release's: while one is going out it is not there yet.
+          MODULE_INDEX: site/test-modules-index.json
         run: |
           mkdir -p dist/pkg
           cp crates/code-wasm/npm/dist/* dist/pkg/

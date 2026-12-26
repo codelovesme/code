@@ -13,7 +13,7 @@ Exception { source, message, _request_id as id } =>
     return Seen {}
 
 emit Chat { user = "hello", later = true } to ai get sent
-assert sent ∈ Sent
+assert sent is Sent
 
 | Port 1 refuses at once on Linux; Windows tries the connect again for
 | about two seconds first. So the wait is a time, not a count of turns.
@@ -31,4 +31,4 @@ assert arrived[0].id = sent.value
 
 | Without `later`, the failure is the answer itself.
 emit Chat { user = "hello" } to ai get r
-assert r ∈ Exception
+assert r is Exception

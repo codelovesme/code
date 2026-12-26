@@ -160,6 +160,13 @@ impl Manifest {
                 .validate()
                 .map_err(|e| format!("malformed module manifest: {e}"))?;
         }
+        let assets = manifest.platforms.values().map(|p| ("asset", &p.asset));
+        for (what, text) in [("name", &manifest.name), ("version", &manifest.version)]
+            .into_iter()
+            .chain(assets)
+        {
+            plain(what, text).map_err(|e| format!("malformed module manifest: {e}"))?;
+        }
         Ok(manifest)
     }
 
@@ -184,6 +191,20 @@ impl Manifest {
     pub fn platform(&self, platform: &str) -> Option<&PlatformAsset> {
         self.platforms.get(platform)
     }
+}
+
+/// A name, version or asset becomes a file or directory of its own under an
+/// install root, and a manifest or a lockfile is somebody else's text: one
+/// that says `../..` would have bytes written, or deleted, anywhere.
+fn plain(what: &str, text: &str) -> Result<(), String> {
+    let kept = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+');
+    if text.is_empty() || text.starts_with('.') || !text.chars().all(kept) {
+        return Err(format!(
+            "'{text}' cannot be a module's {what}: letters, digits and . _ - + only, and no \
+             leading dot"
+        ));
+    }
+    Ok(())
 }
 
 /// Metadata found for one linked native module. A missing manifest is
@@ -368,6 +389,27 @@ pub fn first_party_source(version: &str) -> String {
         .unwrap_or_else(|_| format!("{RELEASES_TAG_URL}/v{version}"))
 }
 
+/// The modules other people publish that install by name:
+/// `community/modules.json`, as `main` has it, so a name works from the day it
+/// is merged. `CODE_COMMUNITY_INDEX` names another.
+const COMMUNITY_INDEX_URL: &str =
+    "https://raw.githubusercontent.com/codelovesme/code/main/community/modules.json";
+
+/// What installing needs of the index. The rest of an entry is for the site.
+#[derive(serde::Deserialize)]
+struct CommunityIndex {
+    modules: BTreeMap<String, CommunityModule>,
+}
+
+#[derive(serde::Deserialize)]
+struct CommunityModule {
+    /// The URL of the manifest, at the author's own release.
+    manifest: String,
+    /// The hash of that manifest, which names the hash of every asset: the
+    /// bytes are the reviewed ones, or nothing is installed.
+    sha256: String,
+}
+
 /// One pinned module in `.code/lock.json`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LockEntry {
@@ -400,6 +442,10 @@ pub struct LockEntry {
     /// project-local directory.
     #[serde(default)]
     pub global: bool,
+    /// `true` when the name was found in the community index, which is then
+    /// where `code upgrade` looks for a newer version.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub community: bool,
     /// The same version's native archive, when its release carries one
     /// (`<platform>-static`, ticket 142): what a native build links the
     /// module into the program from. Absent in a lock written before, or
@@ -430,7 +476,22 @@ pub struct Lockfile {
 
 impl Lockfile {
     fn parse(text: &str) -> Result<Self, String> {
-        serde_json::from_str(text).map_err(|e| format!("malformed lockfile: {e}"))
+        let lock: Self =
+            serde_json::from_str(text).map_err(|e| format!("malformed lockfile: {e}"))?;
+        for entry in lock.modules.values() {
+            let archive = entry.static_archive.as_ref().map(|a| ("asset", &a.asset));
+            for (what, text) in [
+                ("name", &entry.name),
+                ("version", &entry.version),
+                ("asset", &entry.asset),
+            ]
+            .into_iter()
+            .chain(archive)
+            {
+                plain(what, text).map_err(|e| format!("malformed lockfile: {e}"))?;
+            }
+        }
+        Ok(lock)
     }
 
     fn render(&self) -> String {
@@ -696,31 +757,33 @@ pub fn manifest_url_for(source: &str, name: &str) -> String {
     }
 }
 
-/// Resolve an install reference to `(name, version, source_url)` by fetching
-/// its manifest.
+/// Where a reference leads: the manifest, and what the lock says of it.
+struct Resolved {
+    manifest: Manifest,
+    source: String,
+    community: bool,
+}
+
+/// Resolve an install reference by fetching its manifest.
 ///
-/// - `https://…` → a community module installed by URL: the URL must point
-///   at the manifest itself (a release page would serve HTML, not JSON);
-///   name and version come from the fetched manifest, the source is the URL
-///   verbatim.
-/// - anything else → a first-party name, which needs no lookup: one tag
-///   releases the CLI and every module together, so `cli_version` names the
-///   release the module comes from.
-pub fn resolve_reference(
-    reference: &str,
-    cli_version: &str,
-) -> Result<(String, String, String), String> {
-    if reference.starts_with("http://") || reference.starts_with("https://") {
-        // Community-by-URL: the manifest names itself.
-        let manifest = Manifest::parse(&fetch_url(reference)?)?;
-        return Ok((manifest.name, manifest.version, reference.to_string()));
+/// - `https://…` → a module by URL, which must point at the manifest itself (a
+///   release page would serve HTML, not JSON).
+/// - a first-party name → no lookup: one tag releases the CLI and every module
+///   together, so `cli_version` names the release the module comes from.
+/// - any other name → the community index.
+fn resolve_reference(reference: &str, cli_version: &str) -> Result<Resolved, String> {
+    if ["http://", "https://", "file://"]
+        .iter()
+        .any(|scheme| reference.starts_with(scheme))
+    {
+        return Ok(Resolved {
+            manifest: Manifest::parse(&fetch_url(reference)?)?,
+            source: reference.to_string(),
+            community: false,
+        });
     }
     if !FIRST_PARTY.contains(&reference) {
-        return Err(format!(
-            "unknown module '{reference}' — the first-party modules are {}, and a community \
-             module installs by the URL of its manifest",
-            FIRST_PARTY.join(", ")
-        ));
+        return community_module(reference);
     }
     let source = first_party_source(cli_version);
     let url = manifest_url_for(&source, reference);
@@ -734,14 +797,66 @@ pub fn resolve_reference(
     if !(200..300).contains(&status) {
         return Err(format!("failed to fetch '{url}': HTTP {status}"));
     }
-    let manifest = Manifest::parse(&body)?;
-    if manifest.name != reference {
+    Ok(Resolved {
+        manifest: named(Manifest::parse(&body)?, reference, &url)?,
+        source,
+        community: false,
+    })
+}
+
+/// `manifest`, if it is `name`'s.
+fn named(manifest: Manifest, name: &str, url: &str) -> Result<Manifest, String> {
+    if manifest.name != name {
         return Err(format!(
-            "{url} says it is '{}', not '{reference}' — refusing to install",
+            "{url} says it is '{}', not '{name}' — refusing to install",
             manifest.name
         ));
     }
-    Ok((manifest.name, manifest.version, source))
+    Ok(manifest)
+}
+
+/// `name` in the community index, whose manifest is the reviewed one.
+fn community_module(name: &str) -> Result<Resolved, String> {
+    let index_url =
+        std::env::var("CODE_COMMUNITY_INDEX").unwrap_or_else(|_| COMMUNITY_INDEX_URL.to_string());
+    let index = fetch_url(&index_url)
+        .map_err(|e| format!("'{name}' is not a first-party module, and {e}"))?;
+    let index: CommunityIndex = serde_json::from_str(&index)
+        .map_err(|e| format!("malformed community index at {index_url}: {e}"))?;
+    let Some(entry) = index.modules.get(name) else {
+        return Err(format!(
+            "unknown module '{name}': it is neither first-party (`code list` names those) nor in \
+             the community index. A module of anyone's installs by the URL of its manifest"
+        ));
+    };
+
+    // Hashed as the file it is, in a directory nobody else has put there.
+    let dir = std::env::temp_dir().join(format!(
+        "code-manifest-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos())
+    ));
+    fs::create_dir(&dir).map_err(|e| format!("cannot create '{}': {e}", dir.display()))?;
+    let file = dir.join("manifest.json");
+    let manifest = fetch_url(&entry.manifest).and_then(|text| {
+        fs::write(&file, &text).map_err(|e| format!("cannot write '{}': {e}", file.display()))?;
+        if !verify_sha256(&file, &entry.sha256)? {
+            return Err(format!(
+                "{} is no longer the manifest the community index was reviewed with — refusing \
+                 to install '{name}'",
+                entry.manifest
+            ));
+        }
+        named(Manifest::parse(&text)?, name, &entry.manifest)
+    });
+    let _ = fs::remove_dir_all(&dir);
+    Ok(Resolved {
+        manifest: manifest?,
+        source: entry.manifest.clone(),
+        community: true,
+    })
 }
 
 /// The outcome of an install, for the CLI to report.
@@ -752,9 +867,11 @@ pub struct InstalledModule {
     pub path: PathBuf,
     pub sha256: String,
     pub global: bool,
+    /// Where a community module's manifest is, when the index led there.
+    pub community: Option<String>,
 }
 
-/// Install `reference` (first-party name or full URL) into `scope`, from
+/// Install `reference` (a name or full URL) into `scope`, from
 /// `cwd`. Downloads the asset for `platform` — the machine's own when `None`
 /// — verifies its sha256 against the manifest, lays it down under
 /// `<root>/<name>/<version>/`, and records a lock entry. An existing
@@ -771,7 +888,26 @@ pub fn install(
     cli_version: &str,
     platform: Option<&str>,
 ) -> Result<InstalledModule, String> {
-    let (name, version, source) = resolve_reference(reference, cli_version)?;
+    install_as(cwd, reference, scope, cli_version, platform, None)
+}
+
+/// [`install`], and with `pinned`, only the bytes that lock entry names.
+fn install_as(
+    cwd: &Path,
+    reference: &str,
+    scope: InstallScope,
+    cli_version: &str,
+    platform: Option<&str>,
+    pinned: Option<&LockEntry>,
+) -> Result<InstalledModule, String> {
+    let Resolved {
+        manifest,
+        source,
+        community,
+    } = resolve_reference(reference, cli_version)?;
+    // One the lock already has from the index is fetched by its URL.
+    let community = community || pinned.is_some_and(|entry| entry.community);
+    let (name, version) = (manifest.name.clone(), manifest.version.clone());
 
     // Nearest project wins; a bare directory becomes a project on demand.
     let code_dir = ensure_project_code_dir(cwd)?;
@@ -782,19 +918,7 @@ pub fn install(
             .ok_or_else(|| "cannot locate ~/.code to install into (no HOME?)".to_string())?,
     };
 
-    // The manifest again here rather than threaded through
-    // resolve_reference: it carries the per-platform asset table, and
-    // re-fetching one small JSON document is cheaper than reshaping the
-    // resolver's signature.
     let manifest_url = manifest_url_for(&source, &name);
-    let manifest = Manifest::parse(&fetch_url(&manifest_url)?)?;
-    if manifest.name != name || manifest.version != version {
-        return Err(format!(
-            "manifest mismatch: resolved {name}@{version} but manifest says {}@{}",
-            manifest.name, manifest.version
-        ));
-    }
-
     let platform = match platform {
         Some(platform) => platform,
         None => current_platform(),
@@ -810,6 +934,18 @@ pub fn install(
             }
         )
     })?;
+
+    if let Some(entry) = pinned {
+        // Another machine's lock names another platform's asset, whose bytes
+        // say nothing about this one's.
+        if asset.asset == entry.asset && !asset.sha256.eq_ignore_ascii_case(&entry.sha256) {
+            return Err(format!(
+                "{source} no longer has the bytes the lock names (sha256 {}) — `code upgrade` \
+                 takes the module from this release",
+                entry.sha256
+            ));
+        }
+    }
 
     let dir = install_dir(&root, &name, &version)?;
     let dest = dir.join(asset.asset.clone());
@@ -892,6 +1028,7 @@ pub fn install(
             setup: manifest.setup.clone(),
             capabilities: manifest.capabilities.clone(),
             global: scope == InstallScope::Global,
+            community,
             static_archive,
         },
     );
@@ -903,7 +1040,43 @@ pub fn install(
         path: dest,
         sha256: asset.sha256.clone(),
         global: scope == InstallScope::Global,
+        community: community.then_some(source),
     })
+}
+
+/// A module of the lock, and how fetching it went.
+pub type ByName = (String, Result<InstalledModule, String>);
+
+/// Fetches every module the project's lock names: as the lock has them, or,
+/// with `upgrade`, from this binary's own release (a community module from the
+/// index, and one installed by URL again from its URL). One that cannot be fetched does not stop the others.
+pub fn install_locked(cwd: &Path, upgrade: bool, cli_version: &str) -> Result<Vec<ByName>, String> {
+    let lock_path = lockfile_path(cwd)
+        .ok_or_else(|| "no project here: nothing has a .code/lock.json".to_string())?;
+    let lock = read_lockfile(&lock_path)?;
+    let mut done = Vec::new();
+    for (name, entry) in &lock.modules {
+        let first_party = FIRST_PARTY.contains(&name.as_str())
+            && !entry.source.trim_end_matches('/').ends_with(".json");
+        let by_name = first_party || (upgrade && entry.community);
+        let reference = if by_name { name } else { &entry.source };
+        let version = if upgrade { cli_version } else { &entry.version };
+        let scope = if entry.global {
+            InstallScope::Global
+        } else {
+            InstallScope::Project
+        };
+        // A page's module stays a page's; any other is this machine's.
+        let platform = entry.asset.contains("-wasm32.").then_some("wasm32");
+        let pinned = (!upgrade).then_some(entry);
+        let result = install_as(cwd, reference, scope, version, platform, pinned);
+        let result = result.map_err(|e| match e.contains("`code upgrade`") || upgrade {
+            true => e,
+            false => format!("{e} (`code upgrade` takes the module from this release)"),
+        });
+        done.push((name.clone(), result));
+    }
+    Ok(done)
 }
 
 /// Uninstall `name` from `cwd`'s lockfile and delete its installed bytes in
@@ -1087,6 +1260,7 @@ mod tests {
                     other_classes: false,
                 }),
                 global: false,
+                community: false,
                 static_archive: None,
             },
         );
@@ -1119,6 +1293,7 @@ mod tests {
                 setup: None,
                 capabilities: None,
                 global: false,
+                community: false,
                 static_archive: None,
             },
         );

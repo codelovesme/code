@@ -26,20 +26,6 @@ loop v over values
     expected += part
 assert s = expected
 assert s = "-0,0,1,-123,9007199254740992,9007199254740994,1000000000000000000000,0.1,"
-big = 1
-i = 0
-loop
-    if i = 1100, break
-    big = big * 2
-    i += 1
-nan = big - big
-assert "$nan" = "NaN"
-assert "$big" = "inf"
-negative = -big
-assert "$negative" = "-inf"
-s = ""
-s += "$nan,$big,$negative"
-assert s = "NaN,inf,-inf"
 
 | Every value kind, in both assignment spellings and in a handler's loop.
 Append { count, item ∈ Any } =>
@@ -76,7 +62,7 @@ FailAppend {} =>
     old += "$number"
     return Unexpected {}
 emit FailAppend {} to this get failure
-assert failure ∈ Exception
+assert failure is Exception
 assert old = { x = 1 }
 assert failure.source = "core"
 assert failure.message = "cannot apply '+' to an object and a string"
@@ -90,18 +76,17 @@ assert kept.text = "é"
 plain = plain + plain[0]
 assert plain = "ééé"
 plain += true
-plain += null
 plain += -0
-assert plain = "ééétruenull-0"
+assert plain = "ééétrue-0"
 plain += ""
-assert plain = "ééétruenull-0"
+assert plain = "ééétrue-0"
 
 SnapshotText {} =>
     return TextSnapshot { value = plain }
 emit SnapshotText to this get snapshot
 plain += "!"
-assert snapshot.value = "ééétruenull-0"
-assert plain = "ééétruenull-0!"
+assert snapshot.value = "ééétrue-0"
+assert plain = "ééétrue-0!"
 
 | A right-hand error or invalid addition must leave the accumulator intact.
 FailTextRight {} =>
@@ -109,10 +94,10 @@ FailTextRight {} =>
 FailTextObject {} =>
     plain += { x = 1 }
 emit FailTextRight to this get right_failure
-assert right_failure ∈ Exception
+assert right_failure is Exception
 emit FailTextObject to this get object_failure
-assert object_failure ∈ Exception
-assert plain = "ééétruenull-0!"
+assert object_failure is Exception
+assert plain = "ééétrue-0!"
 
 | Generic fallback still prepends text to an array rather than rendering it.
 flexible ∈ Any = "prefix"

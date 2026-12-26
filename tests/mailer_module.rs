@@ -133,7 +133,7 @@ emit Send {
     text = "the body"
     cc = ["carbon@example.com"]
 } to mail get s
-assert s ∈ SendResult
+assert s is SendResult
 assert s.ok
 "#;
     with_smtp("send", program, |transcript| {
@@ -176,7 +176,7 @@ emit Send {
         "List-Unsubscribe-Post" = "List-Unsubscribe=One-Click"
     }
 } to mail get s
-assert s ∈ SendResult
+assert s is SendResult
 assert s.ok
 "#;
     with_smtp("newsletter", program, |transcript| {

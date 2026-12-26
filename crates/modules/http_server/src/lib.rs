@@ -73,7 +73,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -93,7 +93,10 @@ const DEFAULT_RESPONSE_TIMEOUT_SECONDS: f64 = 10.0;
 /// half here and blocks on the receiver; the reply from the program takes it
 /// out and sends. One slot rather than a map because the accept loop is
 /// serial — see the note at the top about why that is not a limitation.
-static PENDING: Mutex<Option<Sender<Reply>>> = Mutex::new(None);
+static PENDING: Mutex<Option<(u64, Sender<Reply>)>> = Mutex::new(None);
+
+/// The number the next request is pushed under, beside its particle.
+static REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
 /// One `Listen` per module, because there is one program to serve.
 static LISTENING: OnceLock<()> = OnceLock::new();
@@ -151,7 +154,7 @@ pub extern "C" fn code_module_abi_version() -> u32 {
 }
 
 declare_inbound!();
-declare_inbound_reply!(answered);
+declare_inbound_reply_to!(answered);
 
 /// The program's answer to a `Request` this module pushed — the handler's
 /// return value, or a null value when no handler matched.
@@ -168,17 +171,24 @@ declare_inbound_reply!(answered);
 /// An `Exception` is the handler having failed: a 500 with an empty body.
 /// What it says went wrong stays in the program — it is not something to
 /// hand to whoever sent the request.
-fn answered(particle: &CodeValue, result: &CodeValue) {
+///
+/// `to` is the number the request was pushed under (`code_abi.h` item 15).
+/// An answer goes to that request or to nobody: one that comes after its
+/// caller was told 504 must not reach the caller waiting now.
+fn answered(to: u64, _particle: &CodeValue, result: &CodeValue) {
     // Only replies to a `Request`. This module pushes `Log` and `Exception`
-    // too, and every push gets an answer — so without this check a `Log`
-    // whose answer found no pending request would log a warning, which is
+    // too, with no number, and every push gets an answer — so without this
+    // check a `Log` whose answer found no pending request would log a warning, which is
     // another push, which gets another answer: a feedback loop that spins the
     // program forever. Found by writing it.
-    if read_field_str(particle, "_class") != Some("Request") {
+    if to == 0 {
         return;
     }
-    let sender = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
-    let Some(sender) = sender else {
+    let sender = {
+        let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+        pending.take_if(|(id, _)| *id == to)
+    };
+    let Some((_, sender)) = sender else {
         // The request timed out and answered itself while the program was
         // still thinking. Late, not wrong.
         report_log("Warn", "an answer arrived after the request had timed out");
@@ -445,9 +455,20 @@ fn serve(mut stream: TcpStream, max_body: usize, response_timeout: f64) {
     };
 
     let (tx, rx) = channel();
-    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
+    let id = REQUEST_ID.fetch_add(1, Ordering::SeqCst);
+    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some((id, tx));
 
-    push_request(&request);
+    if !push_request(&request, id) {
+        *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        report_exception("this program was built by a `code` too old for this module");
+        write_response(
+            &mut stream,
+            503,
+            "text/plain; charset=utf-8",
+            b"the program cannot answer requests",
+        );
+        return;
+    }
 
     match rx.recv_timeout(Duration::from_secs_f64(response_timeout)) {
         Ok(reply) => write_response(&mut stream, reply.status, &reply.content_type, &reply.body),
@@ -556,6 +577,7 @@ fn write_response(stream: &mut TcpStream, status: u16, content_type: &str, body:
         400 => "Bad Request",
         404 => "Not Found",
         500 => "Internal Server Error",
+        503 => "Service Unavailable",
         504 => "Gateway Timeout",
         _ => "Status",
     };
@@ -582,7 +604,9 @@ fn write_response(stream: &mut TcpStream, status: u16, content_type: &str, body:
 /// Its keys are built at run time, which `code_object` has owned the bytes
 /// of since 2026-08-29; the same fix is what lets `http_client` grow
 /// response headers when it needs them.
-fn push_request(request: &Request) {
+///
+/// `false` when the host cannot carry the number the answer comes back with.
+fn push_request(request: &Request, id: u64) -> bool {
     let mut headers = CodeValue::zeroed();
     {
         let mut hbuf = SlotBuffer::new(request.headers.len());
@@ -609,8 +633,9 @@ fn push_request(request: &Request) {
     );
     buf.release_all();
     release(&mut headers);
-    emit_inbound(&particle);
+    let pushed = emit_inbound_to(id, &particle);
     release(&mut particle);
+    pushed
 }
 
 /// Push `Exception { source, message }` — the common particle. Best effort in
@@ -683,7 +708,7 @@ fn value_text(v: &CodeValue) -> String {
         Some(s) => s.to_string(),
         None => match read_number(v) {
             Some(n) if n.fract() == 0.0 && n.abs() < 1e15 => format!("{}", n as i64),
-            Some(n) => format!("{n}"),
+            Some(n) => number_text(n),
             None => match read_bool(v) {
                 Some(b) => b.to_string(),
                 None => String::new(),

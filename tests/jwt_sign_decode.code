@@ -4,20 +4,20 @@ link "native_modules/jwt.so" as jwt
 
 | No secret yet: Sign and Decode both refuse.
 emit Sign { sub = "u" } to jwt get early
-assert early ∈ Exception
+assert early is Exception
 emit Decode { token = "x.y.z" } to jwt get early2
-assert early2 ∈ Exception
+assert early2 is Exception
 
 emit Config { secret = "a-signing-secret", expires_in = 3600 } to jwt get s
-assert s ∈ ConfigResult
+assert s is ConfigResult
 assert s.ok
 
 emit Sign { sub = "user-42", role = "admin" } to jwt get signed
-assert signed ∈ SignResult
+assert signed is SignResult
 assert signed.token ≠ ""
 
 emit Decode { token = signed.token } to jwt get d
-assert d ∈ DecodeResult
+assert d is DecodeResult
 assert d.valid
 assert d.sub = "user-42"
 assert d.role = "admin"
@@ -44,9 +44,9 @@ assert wrongkey.valid = false
 
 | Missing / wrong-typed fields are an Exception, not a silent answer.
 emit Sign {} to jwt get m1
-assert m1 ∈ Exception
+assert m1 is Exception
 emit Decode {} to jwt get m2
-assert m2 ∈ Exception
+assert m2 is Exception
 
 | A class this module does not handle is null.
 emit Refresh {} to jwt get u
@@ -60,7 +60,7 @@ assert u = null
 | halves have to belong to each other and nobody should be assembling one out
 | of two commands' output.
 emit GenerateKeypair to jwt get pair
-assert pair ∈ Keypair
+assert pair is Keypair
 assert pair.private_key ≠ ""
 assert pair.public_key ≠ ""
 assert pair.private_key ≠ pair.public_key
@@ -69,7 +69,7 @@ emit Config { private_key = pair.private_key } to jwt get signer
 assert signer.ok
 
 emit Sign { sub = "user-42", role = "admin" } to jwt get ed
-assert ed ∈ SignResult
+assert ed is SignResult
 
 | The private key reads back its own, so one program can sign and verify
 | without holding the public half separately.
@@ -89,7 +89,7 @@ assert checked.sub = "user-42"
 | **And it cannot make one.** This is the whole point of the pair: a service
 | can be certain a token is genuine and still be unable to forge one.
 emit Sign { sub = "impostor", role = "admin" } to jwt get cannot
-assert cannot ∈ Exception
+assert cannot is Exception
 
 | Somebody else's pair does not verify.
 emit GenerateKeypair to jwt get other
@@ -114,8 +114,8 @@ assert hs_at_eddsa.valid = false
 | One key per Config, named. None, or two, is a deployment that means
 | something the module would have to guess at.
 emit Config {} to jwt get nothing
-assert nothing ∈ Exception
+assert nothing is Exception
 emit Config { secret = "s", public_key = pair.public_key } to jwt get both
-assert both ∈ Exception
+assert both is Exception
 emit Config { public_key = "not-base64!" } to jwt get garbled
-assert garbled ∈ Exception
+assert garbled is Exception

@@ -50,6 +50,9 @@ fn is_about_meaning(message: &str) -> bool {
         "is given twice",
         "is one of the six value kinds",
         "is one of the built-in types",
+        "is not a type",
+        "is a type, and 'is' asks for a class",
+        "a Number cannot hold",
         "'length' means the length",
         "is larger than a Number can hold",
         "levels deep",
@@ -142,6 +145,7 @@ link \"console.so\" as out
 type Person = { name ∈ String, … }
 Greet { who ∈ Person as person } =>
     emit Print { value = \"$person.name\\n\" } to out
+    assert person is not Exception
     return Greeted { n = 1 }
 ";
 
@@ -164,6 +168,9 @@ fn it_colours_what_a_word_is() {
         ("out", "module"),
         ("Greeted", "type"),
         ("1", "number"),
+        ("is", "keyword.operator"),
+        ("not", "keyword.operator"),
+        ("Exception", "type"),
     ] {
         let of_word: Vec<_> = colours.iter().filter(|(w, _)| w == word).collect();
         assert!(!of_word.is_empty(), "{word} has no colour");

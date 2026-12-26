@@ -19,7 +19,7 @@
       "name": "SplitByHeading",
       "fields": [
         {"wire_name": "src", "type": "String"},
-        {"wire_name": "level", "type": "Number"}
+        {"wire_name": "level", "type": "Number ∪ Null"}
       ],
       "result_class": "Chapters",
       "result_fields": [

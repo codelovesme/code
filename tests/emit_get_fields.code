@@ -27,4 +27,4 @@ assert none = 0
 emit Length { value = 5 } to length_arrays get { value as absent }
 assert absent = null
 emit Length { value = 5 } to length_arrays get whole
-assert whole ∈ Exception
+assert whole is Exception

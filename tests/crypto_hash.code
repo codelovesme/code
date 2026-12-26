@@ -3,13 +3,13 @@
 link "native_modules/crypto.so" as c
 
 emit Hash { password = "correct horse battery staple", cost = 4 } to c get h
-assert h ∈ HashResult
+assert h is HashResult
 assert h.hash ≠ ""
 
 | The right password verifies, a wrong one does not — and a wrong one is a
 | `false`, not an error.
 emit Verify { password = "correct horse battery staple", hash = h.hash } to c get yes
-assert yes ∈ VerifyResult
+assert yes is VerifyResult
 assert yes.valid
 
 emit Verify { password = "wrong", hash = h.hash } to c get no
@@ -23,22 +23,22 @@ assert a.hash ≠ b.hash
 | No `cost` uses the default of 12 — this module is stateless, there is
 | nothing to configure.
 emit Hash { password = "d" } to c get def
-assert def ∈ HashResult
+assert def is HashResult
 
 | A malformed hash string is a question the input can't answer → Exception.
 emit Verify { password = "x", hash = "not-bcrypt" } to c get bad
-assert bad ∈ Exception
+assert bad is Exception
 assert bad.source = "crypto"
 
 | Missing / wrong-typed fields are the same kind of failure.
 emit Hash {} to c get m1
-assert m1 ∈ Exception
+assert m1 is Exception
 emit Verify { password = "x" } to c get m2
-assert m2 ∈ Exception
+assert m2 is Exception
 
 | An out-of-range cost names the range rather than clamping silently.
 emit Hash { password = "x", cost = 99 } to c get badcost
-assert badcost ∈ Exception
+assert badcost is Exception
 
 | A class this module does not handle is null.
 emit Encrypt {} to c get u

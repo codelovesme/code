@@ -12,7 +12,6 @@ assert s[0] ∈ String
 | Out of range is null, exactly as an array's is.
 assert s[9] = null
 assert s[0 - 1] = null
-assert s[1.5] = null
 
 | Ranges, in the same interval notation.
 assert s[0, length) = "héllo"

@@ -124,7 +124,7 @@ same shape a C module uses than behind a leaky abstraction.
 
 **A module may never bring the application down.** Report a failure by
 returning an `Exception` — the program receives it as an ordinary value,
-tests it with `∈ Exception`, and may read `message` or ignore it entirely:
+tests it with `is Exception`, and may read `message` or ignore it entirely:
 
 ```rust
 exception(out, "mymodule", "cannot open the door");
@@ -210,6 +210,24 @@ dispatched between top-level statements. Two things worth knowing:
   to handle it. Since 2026-08-28 the outbound direction agrees: `emit ... to
   <anything>` with no matching handler is null, not an error.
 
+To hear what the program answered, `declare_inbound_reply!(answered)`. When
+somebody is waiting for each answer (a server's callers), push with a number
+beside the particle and hear the answer with it. The particle itself carries
+nothing extra:
+
+```rust
+code_native::declare_inbound!();
+code_native::declare_inbound_reply_to!(answered);
+
+fn answered(to: u64, _particle: &CodeValue, result: &CodeValue) {
+    // `to` is 0 for what `emit_inbound` pushed.
+}
+
+fn ask(number: u64, particle: &CodeValue) -> bool {
+    emit_inbound_to(number, particle) // false: the host is too old for it
+}
+```
+
 The queue is bounded at `CODE_INBOUND_CAPACITY` (256) per module, dropping
 the oldest, so a module that outruns the program costs bounded memory.
 
@@ -268,7 +286,8 @@ and this crate makes the runtime's heap its global allocator
 `Vec` a module builds lives in the one heap the page's values use. It also
 brings the panic handler; a panic ends the page's program, as there is no
 unwinding to catch (`guarded` just runs its body there). Inbound emissions
-and asking the base are machine-only. One module source then serves both
+are machine-only; asking the base (`ask_base`) works in both, and needs no
+`declare_base!` in a page. One module source then serves both
 places — export under the plain names on a machine and the prefixed ones in
 a page:
 
@@ -281,6 +300,12 @@ pub unsafe extern "C" fn code_module_dispatch(out: *mut CodeValue, particle: *co
 ```
 
 `math`, `strings`, `arrays` and `json` in the main repo are built this way.
+
+A module that cannot do without Rust's standard library turns on `wasm-std`
+beside `static-module` for its browser build. This crate then leaves out its
+own panic handler, which the standard library already has; the heap stays the
+runtime's. It costs tens of kilobytes in the page, so `no_std` stays the
+default. `interpreter` and `syntax` are built that way.
 
 `json_parse` and `json_text` are the runtime's JSON reader and writer (strict,
 at most 512 levels deep; `_class` left out and pretty-printing on request),

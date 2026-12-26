@@ -46,7 +46,7 @@ def main():
             return {p.name: (p.stat().st_ino, hashlib.sha256(p.read_bytes()).hexdigest())
                     for p in (cache / "run").glob("*") if p.is_file() and not p.suffix}
 
-        if run(["--version"], root).strip() != "Code v2.41.1":
+        if run(["--version"], root).split(" (")[0].strip() != "Code v2.41.1":
             raise SystemExit("Use the actual published v2.41.1 CLI")
         run(["init", "hello"], root)
         native = root / "hello"

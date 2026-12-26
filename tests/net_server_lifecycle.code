@@ -6,7 +6,7 @@ link "native_modules/net_server.so" as net
 
 | Stop before Listen is a mistake worth naming rather than a silent no-op.
 emit Stop {} to net get early
-assert early ∈ Exception
+assert early is Exception
 assert early.source = "net_server"
 
 emit Config { port = 0 } to net get c
@@ -22,7 +22,7 @@ assert not again.ok
 
 | Config after Listen would be a lie — the socket is bound.
 emit Config { port = 0 } to net get late
-assert late ∈ Exception
+assert late is Exception
 
 | And Stop lets the program end, which is the only reason it can finish here.
 emit Stop {} to net get s

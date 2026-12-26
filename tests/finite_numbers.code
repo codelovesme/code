@@ -1,0 +1,87 @@
+| Every Number is finite. An operation whose result is too large to hold fails,
+| as division by zero does, instead of making an infinity (or, from two of
+| those, a NaN) that no JSON could carry and nothing could compare.
+| One handler for each road an operation takes when it is compiled.
+big = 10000000000000000470601344959054695891559601407866630764278709534898249531392
+top = big * big * big * big * 10000
+said = "the result is not a finite number"
+
+Add { a, b } =>
+    return Sum { value = a + b }
+Sub { a, b } =>
+    return Sum { value = a - b }
+Mul { a, b } =>
+    return Sum { value = a * b }
+Div { a, b } =>
+    return Sum { value = a / b }
+Plain { n ∈ Number } =>
+    x = 1
+    loop i over [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        x = x * 10000000000000000303786028427003666890752
+    return Sum { value = x }
+Grow { by, times } =>
+    x = by
+    i = 0
+    loop
+        if i = times, break
+        x += x
+        i += 1
+    return Sum { value = x }
+Items { xs } =>
+    total = 0
+    loop x over xs
+        total += x
+    return Sum { value = total }
+Chain { a, b, c } =>
+    loop i over [1]
+        return Sum { value = a * b - a * b + c }
+Hidden { a, b } =>
+    loop i over [1]
+        return Sum { value = 1 / (a * b) }
+Unary { a, b } =>
+    return Sum { value = -(a * b) }
+Compare { a, b } =>
+    if a * b > 1, return Sum { value = 1 }
+    return Sum { value = 0 }
+Field { o } =>
+    o.n += o.n
+    return Sum { value = o.n }
+
+emit Add { a = top, b = top } to this get r1
+assert r1.message = said
+emit Sub { a = -top, b = top } to this get r2
+assert r2.message = said
+emit Mul { a = top, b = 10 } to this get r3
+assert r3.message = said
+emit Div { a = top, b = 0.01 } to this get r4
+assert r4.message = said
+emit Plain { n = 1 } to this get r5
+assert r5.message = said
+emit Grow { by = top, times = 3 } to this get r6
+assert r6.message = said
+emit Items { xs = [top, top, 1] } to this get r7
+assert r7.message = said
+emit Chain { a = top, b = 10, c = 1 } to this get r8
+assert r8.message = said
+| `1 / inf` would have been 0, an answer with nothing wrong to see.
+emit Hidden { a = top, b = 10 } to this get r9
+assert r9.message = said
+emit Unary { a = top, b = 10 } to this get r10
+assert r10.message = said
+emit Compare { a = top, b = 10 } to this get r11
+assert r11.message = said
+emit Field { o = { n = top } } to this get r12
+assert r12.message = said
+
+| The largest numbers there are, and the smallest, are numbers.
+emit Mul { a = top, b = 0.5 } to this get r13
+assert r13.value * 2 = top
+emit Sub { a = top, b = top } to this get r14
+assert r14.value = 0
+emit Grow { by = 1, times = 1000 } to this get r15
+assert r15.value > 1
+emit Div { a = 1, b = top } to this get r16
+assert r16.value > 0
+| Too small to hold is 0, as it was.
+emit Div { a = r16.value, b = top } to this get r17
+assert r17.value = 0

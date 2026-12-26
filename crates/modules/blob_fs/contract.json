@@ -6,7 +6,7 @@
       "fields": [
         {"wire_name": "bucket", "type": "String"},
         {"wire_name": "root", "type": "String"},
-        {"wire_name": "create", "type": "Boolean"}
+        {"wire_name": "create", "type": "Boolean ∪ Null"}
       ],
       "result_class": "ConfigResult",
       "result_fields": [
@@ -18,8 +18,8 @@
       "fields": [
         {"wire_name": "key", "type": "String"},
         {"wire_name": "data", "type": "String"},
-        {"wire_name": "content_type", "type": "String"},
-        {"wire_name": "base64", "type": "Boolean"}
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "base64", "type": "Boolean ∪ Null"}
       ],
       "result_class": "PutResult",
       "result_fields": [
@@ -31,8 +31,8 @@
       "fields": [
         {"wire_name": "key", "type": "String"},
         {"wire_name": "data", "type": "String"},
-        {"wire_name": "content_type", "type": "String"},
-        {"wire_name": "base64", "type": "Boolean"}
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "base64", "type": "Boolean ∪ Null"}
       ],
       "result_class": "PutResult",
       "result_fields": [
@@ -43,9 +43,9 @@
       "name": "Get",
       "fields": [
         {"wire_name": "key", "type": "String"},
-        {"wire_name": "base64", "type": "Boolean"},
-        {"wire_name": "start", "type": "Number"},
-        {"wire_name": "length", "type": "Number"}
+        {"wire_name": "base64", "type": "Boolean ∪ Null"},
+        {"wire_name": "start", "type": "Number ∪ Null"},
+        {"wire_name": "length", "type": "Number ∪ Null"}
       ],
       "result_class": "GetResult ∪ Archived",
       "result_fields": [
@@ -60,9 +60,9 @@
       "name": "Download",
       "fields": [
         {"wire_name": "key", "type": "String"},
-        {"wire_name": "base64", "type": "Boolean"},
-        {"wire_name": "start", "type": "Number"},
-        {"wire_name": "length", "type": "Number"}
+        {"wire_name": "base64", "type": "Boolean ∪ Null"},
+        {"wire_name": "start", "type": "Number ∪ Null"},
+        {"wire_name": "length", "type": "Number ∪ Null"}
       ],
       "result_class": "GetResult ∪ Archived",
       "result_fields": [
@@ -86,7 +86,7 @@
     {
       "name": "List",
       "fields": [
-        {"wire_name": "prefix", "type": "String"}
+        {"wire_name": "prefix", "type": "String ∪ Null"}
       ],
       "result_class": "ListResult",
       "result_fields": [
@@ -136,8 +136,8 @@
         {"wire_name": "key", "type": "String"},
         {"wire_name": "offset", "type": "Number"},
         {"wire_name": "data", "type": "String"},
-        {"wire_name": "base64", "type": "Boolean"},
-        {"wire_name": "sha256", "type": "String"}
+        {"wire_name": "base64", "type": "Boolean ∪ Null"},
+        {"wire_name": "sha256", "type": "String ∪ Null"}
       ],
       "result_class": "PartResult",
       "result_fields": [
@@ -160,9 +160,9 @@
       "name": "Seal",
       "fields": [
         {"wire_name": "key", "type": "String"},
-        {"wire_name": "size", "type": "Number"},
-        {"wire_name": "sha256", "type": "String"},
-        {"wire_name": "content_type", "type": "String"}
+        {"wire_name": "size", "type": "Number ∪ Null"},
+        {"wire_name": "sha256", "type": "String ∪ Null"},
+        {"wire_name": "content_type", "type": "String ∪ Null"}
       ],
       "result_class": "SealResult",
       "result_fields": [

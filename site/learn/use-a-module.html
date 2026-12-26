@@ -1,0 +1,23 @@
+<section aria-labelledby="module-install">
+  <h2 id="module-install">1. Install three modules.</h2>
+  <p>A module is a library with handlers of its own. The ones published here cover text, lists, files, HTTP, databases and more; <a href="__ROOT__catalog.html">the catalog</a> lists them all. This lesson uses the local setup and the <code>code_cli</code> variable from <a href="__ROOT__learn/first-program.html#linux-setup">lesson 1</a>.</p>
+  __PROJECT_SETUP__
+  <p>Each module is written into <code>.code/</code>, and its exact version into <code>.code/lock.json</code>. Commit that file: someone who clones the project gets the same modules with <code>code install</code>.</p>
+</section>
+<section aria-labelledby="module-emit">
+  <h2 id="module-emit">2. Send them particles.</h2>
+  <p>You already know how: a module is used the way your own handlers are, only the target changes. <code>link "strings" as strings</code> gives it a name, <code>to strings</code> sends to it, and <code>get items</code> keeps the answer.</p>
+  __PROJECT_SORT__
+  <p>Each answer is a particle. These three carry their result in <code>value</code>, so one answer feeds the next: <code>Split</code> makes a list, <code>Sort</code> orders it, <code>Join</code> makes one text of it.</p>
+</section>
+<section aria-labelledby="module-wrong">
+  <h2 id="module-wrong">3. Get a name wrong.</h2>
+  <p>The program is checked against what each module says it answers, before the first line runs.</p>
+  __PROJECT_TYPO__
+  <p>A field that is missing or misspelled is found the same way. Change it back before you go on.</p>
+</section>
+<section aria-labelledby="module-next">
+  <h2 id="module-next">Find the one you need.</h2>
+  <p>Every module has a page with its handlers, the fields each takes and what it answers. Try <code>Reverse</code> of <code>arrays</code>, or <code>Upper</code> of <code>strings</code>, in this program.</p>
+  <div class="section-links"><a href="__ROOT__catalog.html">All modules →</a><a href="__ROOT__modules.html">How modules work →</a></div>
+</section>

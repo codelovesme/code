@@ -3,16 +3,16 @@
 link "native_modules/mongodb_mock.so" as db
 
 emit Fetch { key = "k" } to db get early
-assert early ∈ Exception
+assert early is Exception
 assert early.source = "mongodb_mock"
 
 emit Config { url = "mock://localhost", database = "app" } to db get c
-assert c ∈ ConfigResult
+assert c is ConfigResult
 assert c.ok
 
 | Key/value: the value keeps its shape.
 emit Store { key = "settings", value = { theme = "dark", count = 3 } } to db get st
-assert st ∈ StoreResult
+assert st is StoreResult
 assert st.key = "settings"
 
 emit Fetch { key = "settings" } to db get f
@@ -34,7 +34,7 @@ assert d2.existed = false
 
 | Documents.
 emit Insert { collection = "events", doc = { kind = "signup", user = "u1" } } to db get i1
-assert i1 ∈ InsertResult
+assert i1 is InsertResult
 emit Insert { collection = "events", doc = { kind = "signup", user = "u2" } } to db
 emit Insert { collection = "events", doc = { kind = "login", user = "u1" } } to db
 
@@ -44,7 +44,7 @@ emit Count { collection = "events", filter = { kind = "signup" } } to db get sig
 assert signups.count = 2
 
 emit EnsureIndex { collection = "events", name = "owner_at", keys = { user = 1, at = -1 } } to db get indexed
-assert indexed ∈ EnsureIndexResult
+assert indexed is EnsureIndexResult
 assert indexed.ok
 emit ReplaceOne { collection = "events", filter = { kind = "signup", user = "u1" }, doc = { _id = i1.id, kind = "signup", user = "u1", note = "updated" } } to db get replaced
 assert replaced.matched = 1
@@ -97,7 +97,7 @@ assert window.items[0].at = 20
 
 | An operator the mock cannot honour is an error, not an empty answer.
 emit Find { collection = "readings", filter = { at = { "\$in" = [10, 20] } } } to db get unknown
-assert unknown ∈ Exception
+assert unknown is Exception
 
 emit Drop { collection = "readings" } to db
 

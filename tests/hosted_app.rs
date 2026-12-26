@@ -74,10 +74,12 @@ fn stderr_of(output: &std::process::Output) -> String {
 /// Runs `dir/main.code` both ways with the leak check on, and requires both
 /// to succeed. The program asserts for itself, so success is the whole
 /// result — and running it in both modes is what keeps the two backends'
-/// answers from drifting apart.
+/// answers from drifting apart. Unchecked, as `compile_file` below is: one of
+/// them asks for a handler that is not there, to see null.
 fn run_both_ways(dir: &Path, what: &str) {
     let interpreted = Command::new(env!("CARGO_BIN_EXE_code"))
         .arg("run")
+        .arg("--no-check")
         .arg("main.code")
         .current_dir(dir)
         .env("CODE_CHECK_LEAKS", "1")
@@ -590,7 +592,7 @@ Work { } =>
 Heard { } =>
     return Answer { heard = heard }
 
-Exception { source, message } =>
+Exception { source, message, … } =>
     heard = true
 "#,
         code::BuildTarget::Shared,
@@ -661,7 +663,7 @@ fn an_application_that_is_still_working_is_not_unloaded() {
         r#"| An application that owns a real door, and knows how to shut it.
 link "native_modules/net_server.so" as door
 
-Impulse { particle } =>
+Impulse { particle, … } =>
     return Pong { }
 
 | What a host says when it is stopping this application. Only this
@@ -904,7 +906,7 @@ fn a_held_guests_own_door_keeps_a_doorless_host_alive() {
         r#"link "native_modules/net_server.so" as door
 link "native_modules/console.so" as con
 
-Impulse { particle } =>
+Impulse { particle, … } =>
     return Pong { }
 
 emit Config { host = "127.0.0.1", port = 0 } to door get c
@@ -1098,8 +1100,8 @@ emit Hold { } to this
 emit Relay { app = "a" } to this get direct
 assert direct = null
 emit Module { app = "./a.so", name = "test_math", particle = Relay { app = "a" } } to this get relayed
-assert relayed ∈ Done
-assert relayed.noted ∈ Noted
+assert relayed is Done
+assert relayed.noted is Noted
 emit Notes { } to this get kept
 assert kept.notes = ["./a.so: working"]
 
@@ -1107,14 +1109,14 @@ assert kept.notes = ["./a.so: working"]
 | live `Module`, so the bound stops it — as an answer, not a crash — and
 | everything above unwinds with that answer inside.
 emit Module { app = "./a.so", name = "test_math", particle = Relay { app = "a", then = "b" } } to this get looped
-assert looped ∈ Bounced
+assert looped is Bounced
 walk = looped
 hops = 0
 loop
-    if walk ∉ Bounced, break
+    if walk is not Bounced, break
     walk = walk.back
     hops += 1
-assert walk ∈ Exception
+assert walk is Exception
 assert hops > 10
 
 emit Let { } to this

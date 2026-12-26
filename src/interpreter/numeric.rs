@@ -52,9 +52,14 @@ pub(super) fn index(state: &State, frame: usize, slot: usize, index: f64) -> Opt
         _ => None,
     }
 }
+/// A program never holds an infinity or NaN: its values are JSON's, which has
+/// no way to spell either. An operation whose result would be one fails, as
+/// division by zero does. Must match `runtime.c`'s `code_not_finite`.
+const NOT_FINITE: &str = "the result is not a finite number";
+
 #[inline]
 pub(super) fn arithmetic(op: NumberOp, lhs: f64, rhs: f64) -> Result<f64, String> {
-    Ok(match op {
+    let result = match op {
         NumberOp::Add => lhs + rhs,
         NumberOp::Sub => lhs - rhs,
         NumberOp::Mul => lhs * rhs,
@@ -64,7 +69,11 @@ pub(super) fn arithmetic(op: NumberOp, lhs: f64, rhs: f64) -> Result<f64, String
             }
             lhs / rhs
         }
-    })
+    };
+    if !result.is_finite() {
+        return Err(NOT_FINITE.into());
+    }
+    Ok(result)
 }
 #[inline]
 pub(super) fn compare(op: BinOp, lhs: f64, rhs: f64) -> bool {

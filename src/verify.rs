@@ -26,7 +26,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use crate::ast::{Body, EmitResult, EmitTarget, Expr, FieldKey, Program, Span, Stmt};
+use crate::ast::{Body, EmitResult, EmitTarget, Expr, FieldKey, Program, Span, Stmt, TypeName};
 use crate::diagnostics::{closest_name, Diagnostic, Severity};
 use crate::lexer::{Lexed, StringPart, Token};
 use crate::span::Origin;
@@ -63,8 +63,15 @@ pub fn verify_defined(program: &Program) -> Result<(), String> {
 /// cannot see the `link` (every file is parsed on its own), so the resolved
 /// tree is the earliest place the question is answerable.
 pub fn refusals(program: &Program) -> Vec<Diagnostic> {
+    refusals_and_labels(program).0
+}
+
+/// `refusals`, and every label a value that flows to it breaks. Those are
+/// `code check`'s to report: a program runs with a label it contradicts.
+pub(crate) fn refusals_and_labels(program: &Program) -> (Vec<Diagnostic>, Vec<Diagnostic>) {
     let mut checker = Checker {
         program,
+        types: crate::types::Types::of(program),
         found: Vec::new(),
         scopes: vec![HashSet::new()],
         natives: HashSet::new(),
@@ -84,14 +91,18 @@ pub fn refusals(program: &Program) -> Vec<Diagnostic> {
         twice.declared_at = first;
         checker.found.push(twice);
     }
+    checker.type_names(&program.type_names);
     checker.statements(&program.statements, &program.starts, checker.file.length, 0);
     checker.file = File::of(program.origin.as_ref());
     checker.duplicate_handlers(&program.statements, &program.starts, &mut HashMap::new());
     // A value keeps the type it first held (ticket 122): one given another
     // type, with no label saying it may be, is refused before it runs. Last:
     // a name bound twice looks like this too, and the name is the mistake.
-    checker.found.extend(crate::infer::kind_warnings(program));
-    checker.found
+    let (changes, labels) = crate::infer::kind_warnings(program)
+        .into_iter()
+        .partition::<Vec<_>, _>(|d| d.code == "type-change");
+    checker.found.extend(changes);
+    (checker.found, labels)
 }
 
 fn refusal(
@@ -114,6 +125,7 @@ fn refusal(
         span,
         origin,
         declared_at: None,
+        lacking: None,
     }
 }
 
@@ -316,6 +328,7 @@ impl File {
 
 struct Checker<'a> {
     program: &'a Program,
+    types: crate::types::Types,
     found: Vec<Diagnostic>,
     scopes: Vec<HashSet<String>>,
     natives: HashSet<String>,
@@ -339,6 +352,41 @@ impl Checker<'_> {
         let mut found = refusal(code, message, self.file.origin.clone(), at.or(stmt));
         found.handler = self.handler.clone();
         self.found.push(found);
+    }
+
+    /// Refuses a name written where a type belongs that is no type. It is
+    /// often a class, which `is` asks for.
+    fn type_names(&mut self, names: &[TypeName]) {
+        for TypeName { name, span, sign } in names {
+            if self.types.is_type(name) {
+                continue;
+            }
+            let near = similar(name, self.types.names());
+            let or = match sign {
+                Some(sign) => {
+                    let (sign, is) = if sign.negated {
+                        ('∉', "is not")
+                    } else {
+                        ('∈', "is")
+                    };
+                    format!("'{sign}' asks about a type. To ask for the class, write `{is} {name}`")
+                }
+                None => format!(
+                    "a label is a type. A particle of that class is `{{ _class ∈ \"{name}\", … }}`"
+                ),
+            };
+            let message = match &near {
+                Some(near) if sign.is_none() => {
+                    format!("no type is named '{name}' (try '{near}')")
+                }
+                Some(near) => format!("no type is named '{name}' (try '{near}') — {or}"),
+                None => format!("no type is named '{name}' — {or}"),
+            };
+            self.refuse("unknown-type", message, Some(*span), None);
+            if let Some(told) = self.found.last_mut() {
+                told.suggestion = near;
+            }
+        }
     }
 
     fn statements(&mut self, stmts: &[Stmt], starts: &[u32], end: u32, depth: usize) {
@@ -370,6 +418,7 @@ impl Checker<'_> {
                 fields,
                 body,
                 class_name,
+                ..
             } => {
                 let outer = self.handler.replace(class_name.clone());
                 // The bound name, not the wire field: `{ current as pw }`
@@ -419,6 +468,7 @@ impl Checker<'_> {
                 // One level further out in the module graph — where `to
                 // base` becomes legal, and where its parent lives.
                 let end = self.file.length;
+                self.type_names(&body.type_names);
                 self.statements(body, &body.starts, end, depth + 1);
                 self.file = file;
                 self.told = told;
@@ -555,7 +605,7 @@ impl Checker<'_> {
                             self.define(&entry.name);
                         }
                     }
-                    None => {}
+                    None | Some(EmitResult::Unwanted) => {}
                 }
             }
             Stmt::LinkRuntime { alias, path } => {
@@ -679,7 +729,8 @@ impl Checker<'_> {
             Expr::Field(value, _)
             | Expr::LengthOf(value)
             | Expr::Unary(_, value)
-            | Expr::Is(value, _) => self.expr(value, within),
+            | Expr::Is(value, _)
+            | Expr::Labelled(value, _) => self.expr(value, within),
             Expr::Slice { value, from, to } => {
                 self.expr(value, within);
                 self.expr(from, within);

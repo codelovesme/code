@@ -10,7 +10,7 @@ Count { node } =>
 leaf = { children = [] }
 tree = { children = [leaf, { children = [leaf, leaf, { children = [leaf] }] }, leaf] }
 emit Count { node = tree } to this get counted
-assert counted ∈ Counted
+assert counted is Counted
 assert counted.value = 8
 
 | Two handlers through each other, the classic way.
@@ -34,7 +34,7 @@ assert not seven.value
 Down { n } =>
     if n = 0, return Done { depth = 0 }
     emit Down { n = n - 1 } to this get inner
-    if inner ∈ Exception, return Done { depth = 0, stopped = inner }
+    if inner is Exception, return Done { depth = 0, stopped = inner }
     return Done { depth = inner.depth + 1, stopped = inner.stopped }
 
 emit Down { n = 30 } to this get shallow
@@ -42,6 +42,6 @@ assert shallow.depth = 30
 assert shallow.stopped = null
 
 emit Down { n = 1000 } to this get deep
-assert deep ∈ Done
-assert deep.stopped ∈ Exception
+assert deep is Done
+assert deep.stopped is Exception
 assert deep.depth = 63

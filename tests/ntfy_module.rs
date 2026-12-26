@@ -133,7 +133,7 @@ assert c.ok
 
 | The whole shape at once.
 emit Notify { message = "Bedroom sensor battery at 12%", title = "Change a battery", priority = "high", tags = ["battery", "warning"], click = "https://apps.codeloves.me/home" } to push get sent
-assert sent ∈ Notified
+assert sent is Notified
 assert sent.ok
 assert sent.id = "abc123"
 
@@ -144,7 +144,7 @@ assert again.ok
 
 | The server saying no is an Exception carrying its words.
 emit Notify { message = "hi", topic = "refused" } to push get no
-assert no ∈ Exception
+assert no is Exception
 assert no.source = "ntfy"
 "#
     .replace("PORT", &port.to_string())
@@ -275,11 +275,11 @@ assert fetched.ok
 
 | Not both; not a file that is not there; not a URL that is refused.
 emit Notify { message = "x", attach = "https://example.com/p.jpg", file = "seen.jpg" } to push get both
-assert both ∈ Exception
+assert both is Exception
 emit Notify { message = "x", file = "missing.jpg" } to push get missing
-assert missing ∈ Exception
+assert missing is Exception
 emit Notify { message = "x", file_url = "http://127.0.0.1:PORT/refused" } to push get unread
-assert unread ∈ Exception
+assert unread is Exception
 "#
         .replace("PORT", &port.to_string()),
     )

@@ -84,7 +84,7 @@ fn prepare(launch: &Value) -> Result<code::ast::Program, String> {
         std::env::set_current_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     }
     let program = code::loader::load(&path.display().to_string(), &FilesystemResolver)?;
-    code::verify::verify_defined(&program)?;
+    code::diagnostics::refuse_errors(&program)?;
     Ok(program)
 }
 

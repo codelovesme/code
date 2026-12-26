@@ -4,7 +4,7 @@ link "native_modules/process.so" as proc
 
 | Run: to completion, output captured, blocks until the child exits.
 emit Run { command = "echo", args = ["hello", "world"] } to proc get r
-assert r ∈ RunResult
+assert r is RunResult
 assert r.code = 0
 assert r.success
 assert r.stdout = "hello world\n"
@@ -27,14 +27,14 @@ assert p.stdout = "/\n"
 
 | A command that isn't there, or a missing `command`, is an Exception.
 emit Run { command = "no-such-binary-xyzzy" } to proc get missing
-assert missing ∈ Exception
+assert missing is Exception
 assert missing.source = "process"
 emit Run {} to proc get nocmd
-assert nocmd ∈ Exception
+assert nocmd is Exception
 
 | Spawn: tracked by a caller-chosen id.
 emit Spawn { id = "sleeper", command = "sleep", args = ["5"] } to proc get s
-assert s ∈ SpawnResult
+assert s is SpawnResult
 assert s.id = "sleeper"
 assert s.pid > 0
 
@@ -44,7 +44,7 @@ assert st.status = "running"
 
 | A second Spawn on a still-running id is refused.
 emit Spawn { id = "sleeper", command = "sleep", args = ["1"] } to proc get dup
-assert dup ∈ Exception
+assert dup is Exception
 
 emit List {} to proc get l
 assert l.count = 1
@@ -60,7 +60,7 @@ assert k2.killed = false
 
 | An unknown id is an Exception.
 emit Status { id = "ghost" } to proc get ghost
-assert ghost ∈ Exception
+assert ghost is Exception
 
 | Wait blocks until the child is done and reports its code.
 emit Spawn { id = "quick", command = "true" } to proc get q

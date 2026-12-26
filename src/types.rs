@@ -5,8 +5,9 @@
 //! just one value (`"red"`). `type Name = <label>` gives one a name, so a
 //! label can say `Color`, and a type can contain itself (`Element`'s
 //! children are elements). `Particle` is predefined: the objects with a
-//! `_class` field. A capitalised name no `type` declares is the particles of
-//! that class, which is what `r ∈ Exception` has always meant.
+//! `_class` field. A name no `type` declares is no type, and a program that
+//! writes one where a type belongs is refused (`verify.rs`): which class a
+//! particle has is `is`'s to ask.
 //!
 //! The names are the whole program's: a gene's `type` is its app's too.
 
@@ -123,6 +124,17 @@ impl Types {
         }
     }
 
+    /// Whether `name` is a type: one of the six, `Any`, `Particle`, or one the
+    /// program declares.
+    pub fn is_type(&self, name: &str) -> bool {
+        name == "Any" || ValueKind::parse(name).is_some() || self.defs.contains_key(name)
+    }
+
+    /// The names the program declares, and `Particle`.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.defs.keys().map(String::as_str)
+    }
+
     /// What a `type` name stands for, or `None` when no `type` declares it.
     pub fn get(&self, name: &str) -> Option<&Label> {
         self.defs.get(name)
@@ -159,7 +171,7 @@ impl Types {
                     Some(def) if seen.insert(name.clone()) => self.kind_within(def, seen),
                     // A type reached again inside itself adds nothing new.
                     Some(_) => None,
-                    None => Some(ValueKind::Object),
+                    None => None,
                 }
             }
             Label::Fields(_) | Label::Open(_) | Label::ObjectOf(_) => Some(ValueKind::Object),
@@ -175,18 +187,17 @@ impl Types {
         }
     }
 
-    /// Whether `value` is in the set `label` names — `∈` at run time. null
-    /// is in `Null` and `Any` only, as `x ∈ String` has always answered;
-    /// a part that is null (a field left out) fits whatever its label is.
-    pub fn contains(&self, label: &Label, value: &crate::value::Value) -> bool {
-        self.holds(label, value, false)
+    /// Whether `label` admits null, and so a field that has it may be left
+    /// out: `Null`, `Any`, or a union with one of them in it.
+    pub fn admits_null(&self, label: &Label) -> bool {
+        self.contains(label, &crate::value::Value::Null)
     }
 
-    fn holds(&self, label: &Label, value: &crate::value::Value, part: bool) -> bool {
+    /// Whether `value` is in the set `label` names — `∈` at run time. null
+    /// is in `Null` and `Any` only, on its own or as a part, and a field left
+    /// out is one that holds null.
+    pub fn contains(&self, label: &Label, value: &crate::value::Value) -> bool {
         use crate::value::Value;
-        if part && matches!(value, Value::Null) {
-            return true;
-        }
         match label {
             Label::Named(name) => match name.as_str() {
                 "Any" => true,
@@ -194,8 +205,8 @@ impl Types {
                     ValueKind::parse(name) == Some(value_kind(value))
                 }
                 _ => match self.defs.get(name) {
-                    Some(def) => self.holds(def, value, part),
-                    None => is_particle_of(value, name),
+                    Some(def) => self.contains(def, value),
+                    None => false,
                 },
             },
             Label::Value(expected) => match (expected, value) {
@@ -204,13 +215,13 @@ impl Types {
                 (LabelValue::Bool(a), Value::Bool(b)) => a == b,
                 _ => false,
             },
-            Label::Union(members) => members.iter().any(|m| self.holds(m, value, part)),
+            Label::Union(members) => members.iter().any(|m| self.contains(m, value)),
             Label::ArrayOf(element) => match value {
-                Value::Array(items) => items.iter().all(|item| self.holds(element, item, true)),
+                Value::Array(items) => items.iter().all(|item| self.contains(element, item)),
                 _ => false,
             },
             Label::ObjectOf(element) => match value {
-                Value::Object(fields) => fields.iter().all(|(_, v)| self.holds(element, v, true)),
+                Value::Object(fields) => fields.iter().all(|(_, v)| self.contains(element, v)),
                 _ => false,
             },
             Label::Fields(expected) | Label::Open(expected) => {
@@ -218,23 +229,88 @@ impl Types {
                     return false;
                 };
                 let closed = matches!(label, Label::Fields(_));
-                // A field the value leaves out is null, which fits — except
-                // a particle's class: a label that names `_class` is about
-                // particles, and an object without one is not a particle.
-                // A field the label does not name fits only an open label,
-                // or is the class, which is what a particle is, not a field.
-                let classed = !expected.iter().any(|(name, _)| name == "_class")
-                    || fields
-                        .iter()
-                        .any(|(key, v)| key == "_class" && !matches!(v, Value::Null));
-                classed
-                    && fields.iter().all(|(key, v)| {
-                        match expected.iter().find(|(name, _)| name == key) {
-                            Some((_, field_label)) => self.holds(field_label, v, true),
-                            None => !closed || key == "_class",
-                        }
-                    })
+                // A field the label does not name fits only an open label, or
+                // is the class, which is what a particle is, not a field.
+                expected.iter().all(|(name, field_label)| {
+                    let given = fields.iter().find(|(key, _)| key == name);
+                    self.contains(field_label, given.map_or(&Value::Null, |(_, v)| v))
+                }) && (!closed
+                    || fields.iter().all(|(key, _)| {
+                        key == "_class" || expected.iter().any(|(name, _)| name == key)
+                    }))
             }
+        }
+    }
+
+    /// Where in `value`, which is not in `label`, it goes wrong: the way in
+    /// from `field`, and what is there, `code_handler_takes`' words. `None`
+    /// when the value itself is what does not fit.
+    pub fn fault(&self, field: &str, label: &Label, value: &crate::value::Value) -> Option<String> {
+        use crate::value::Value;
+        let null = Value::Null;
+        let mut path = field.to_string();
+        let mut found = None;
+        let mut here = (label, value);
+        while let Some(inner) = self.inside(here.0, here.1) {
+            let value = here.1;
+            here = match (inner, value) {
+                (Label::ArrayOf(element), Value::Array(items)) => {
+                    let at = items.iter().position(|v| !self.contains(element, v))?;
+                    path.push_str(&format!("[{at}]"));
+                    (element, &items[at])
+                }
+                (Label::ObjectOf(element), Value::Object(fields)) => {
+                    let (key, v) = fields.iter().find(|(_, v)| !self.contains(element, v))?;
+                    path.push_str(&format!(".{key}"));
+                    (element, v)
+                }
+                (Label::Fields(expected) | Label::Open(expected), Value::Object(fields)) => {
+                    let given = |name: &str| {
+                        let field = fields.iter().find(|(key, _)| key == name);
+                        field.map_or(&null, |(_, v)| v)
+                    };
+                    let wrong = expected.iter().find(|(n, l)| !self.contains(l, given(n)));
+                    match wrong {
+                        Some((name, label)) => {
+                            path.push_str(&format!(".{name}"));
+                            (label, given(name))
+                        }
+                        None => {
+                            let named = |key: &str| expected.iter().any(|(name, _)| name == key);
+                            let (key, _) = fields
+                                .iter()
+                                .find(|(key, _)| *key != "_class" && !named(key))?;
+                            return Some(format!(
+                                "'{path}' has a field '{key}', which it does not name"
+                            ));
+                        }
+                    }
+                }
+                _ => break,
+            };
+            found = Some(match here.1 {
+                Value::Null => format!("'{path}' is missing"),
+                other => format!("'{path}' holds a {}", crate::interpreter::type_name(other)),
+            });
+        }
+        found
+    }
+
+    /// The part of `label` that says what is inside `value`: the only list,
+    /// or object, among what it may be. `None` when none does, or several.
+    fn inside<'a>(&'a self, label: &'a Label, value: &crate::value::Value) -> Option<&'a Label> {
+        use crate::value::Value;
+        match (label, value) {
+            (Label::Named(name), _) => self.inside(self.defs.get(name)?, value),
+            (Label::Union(members), _) => {
+                let mut fit = members.iter().filter_map(|m| self.inside(m, value));
+                fit.next().filter(|_| fit.next().is_none())
+            }
+            (Label::ArrayOf(_), Value::Array(_))
+            | (Label::ObjectOf(_) | Label::Fields(_) | Label::Open(_), Value::Object(_)) => {
+                Some(label)
+            }
+            _ => None,
         }
     }
 }
@@ -251,7 +327,8 @@ fn value_kind(value: &crate::value::Value) -> ValueKind {
     }
 }
 
-fn is_particle_of(value: &crate::value::Value, class: &str) -> bool {
+/// `value is class`.
+pub fn is_particle_of(value: &crate::value::Value, class: &str) -> bool {
     use crate::value::Value;
     let Value::Object(fields) = value else {
         return false;
@@ -283,9 +360,11 @@ mod tests {
         );
         assert_eq!(types.kind_of(&Label::Named("Fill".into())), None);
         assert_eq!(
-            types.kind_of(&Label::Named("Point".into())),
+            types.kind_of(&Label::Named("Particle".into())),
             Some(ValueKind::Object)
         );
+        // No type of that name, so nothing is said of it.
+        assert_eq!(types.kind_of(&Label::Named("Point".into())), None);
     }
 
     #[test]

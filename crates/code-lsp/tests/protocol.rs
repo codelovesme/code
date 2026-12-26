@@ -269,7 +269,7 @@ fn editor_checks_unsaved_programs_without_running_them() {
 
     client.change(&file, 3, "Greet { who ∈ String } => return Greeting { value = who }\nport ∈ Number = \"oops\"\nemit Grete { who = \"Ada\" } to this\nemit Greet { woh = \"Ada\" } to this\n");
     let errors = client.diagnostics(&file, Some(3), Some("expects Number"));
-    for code in ["type-mismatch", "unknown-handler", "unknown-field"] {
+    for code in ["type-mismatch", "unknown-handler", "missing-field"] {
         assert!(errors.iter().any(|d| d["code"] == code), "{errors:?}");
     }
     assert!(errors

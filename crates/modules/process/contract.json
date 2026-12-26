@@ -5,10 +5,10 @@
       "name": "Run",
       "fields": [
         {"wire_name": "command", "type": "String"},
-        {"wire_name": "args", "type": "Array of String"},
-        {"wire_name": "cwd", "type": "String"},
-        {"wire_name": "env", "type": "Object"},
-        {"wire_name": "stdin", "type": "String"}
+        {"wire_name": "args", "type": "Array of String ∪ Null"},
+        {"wire_name": "cwd", "type": "String ∪ Null"},
+        {"wire_name": "env", "type": "Object ∪ Null"},
+        {"wire_name": "stdin", "type": "String ∪ Null"}
       ],
       "result_class": "RunResult",
       "result_fields": [
@@ -23,9 +23,9 @@
       "fields": [
         {"wire_name": "id", "type": "String"},
         {"wire_name": "command", "type": "String"},
-        {"wire_name": "args", "type": "Array of String"},
-        {"wire_name": "cwd", "type": "String"},
-        {"wire_name": "env", "type": "Object"}
+        {"wire_name": "args", "type": "Array of String ∪ Null"},
+        {"wire_name": "cwd", "type": "String ∪ Null"},
+        {"wire_name": "env", "type": "Object ∪ Null"}
       ],
       "result_class": "SpawnResult",
       "result_fields": [

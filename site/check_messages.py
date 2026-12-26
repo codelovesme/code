@@ -40,7 +40,7 @@ def main():
                 assert result.stdout.strip() == expected, result.stdout
             return result
 
-        run(['--version'], root, 'Code v2.41.1')
+        assert run(['--version'], root).stdout.split(' (')[0].strip() == 'Code v2.41.1'
         run(['init', 'hello'], root)
         project = root / 'hello'
         run(['install', 'console'], project)
@@ -67,7 +67,7 @@ def main():
         invalid = project / 'empty-name.code'
         invalid.write_text('link "greeter"\nlink "console" as out\n'
                            'emit Greet { name = "" } to this get reply\n'
-                           'assert reply ∈ Exception\nassert reply.source = "greeter"\n'
+                           'assert reply is Exception\nassert reply.source = "greeter"\n'
                            'emit Print { value = reply.message } to out\n')
         run(['run', invalid.name, '--interpret'], project, 'Choose a name.')
         run(['build', invalid.name, '--release', '-o', 'build/empty-name'], project)

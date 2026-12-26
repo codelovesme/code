@@ -6,7 +6,7 @@ link "clipboard.a" as clip
 emit Copy { text = "the line to keep" } to clip get copied
 assert copied.ok
 
-CopyFailed { reason } =>
+CopyFailed { reason, … } =>
     | the browser said no after the fact — outside a click, or on an
     | insecure page
     return Noted {}
@@ -31,7 +31,7 @@ copies. A program that wants one links one.
 
 **A browser.** On a machine every handler answers an `Exception` saying so.
 The module is still linkable there, so one application can be built both
-ways and ask [`Linked`](../../../README.md#linked) which it is.
+ways and ask [`Linked`](../../../docs/reference/hosting.md#linked) which it is.
 
 For wasm it is built as an archive linked into the program:
 

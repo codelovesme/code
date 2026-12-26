@@ -4,7 +4,7 @@ link "native_modules/objects.so" as objects
 
 m = { a = 1, b = null, c = [2, 3] }
 emit Keys { value = m } to objects get keys
-assert keys ∈ KeysResult
+assert keys is KeysResult
 assert keys.value = ["a", "b", "c"]
 emit Values { value = m } to objects get values
 assert values.value = [1, null, [2, 3]]
@@ -26,7 +26,7 @@ emit Keys { value = {} } to objects get none
 assert none.value = []
 
 emit Keys { value = [1] } to objects get not_object
-assert not_object ∈ Exception
+assert not_object is Exception
 assert not_object.message = "Keys requires an object 'value'"
 emit Has { value = m, key = 1 } to objects get bad_key
 assert bad_key.message = "Has requires a text 'key'"

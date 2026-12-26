@@ -21,7 +21,7 @@ Particle { value ∈ Any } =>
 
 Outer {} =>
     emit Divide { by = 0 } to this get inner
-    if inner ∈ Exception
+    if inner is Exception
         return Seen { at = inner.at }
 
 Deep { left } =>
@@ -31,7 +31,7 @@ Deep { left } =>
     return r
 
 emit Divide { by = 0 } to this get r1
-assert r1 ∈ Exception
+assert r1 is Exception
 assert r1.source = "core"
 assert r1.at[length - 35, length) = "handler_failure_says_where.code:5:5"
 

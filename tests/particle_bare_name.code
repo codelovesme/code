@@ -5,12 +5,12 @@ Check {} =>
     return Checked
 
 emit Check to this get r
-assert r ∈ Checked
+assert r is Checked
 assert r = { _class = "Checked" }
 assert r = Checked {}
 
 | Anywhere an expression goes, not just after `emit` or `return`.
 ready = Ready
-assert ready ∈ Ready
+assert ready is Ready
 assert [Ready, Done] = [{ _class = "Ready" }, { _class = "Done" }]
-assert { state = Ready }.state ∈ Ready
+assert { state = Ready }.state is Ready

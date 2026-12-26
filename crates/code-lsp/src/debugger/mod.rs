@@ -232,9 +232,7 @@ fn listen(mut input: impl BufRead, shared: &Shared, to_program: &mpsc::Sender<Re
                 }
                 break;
             }
-            "launch" | "configurationDone" => {
-                let _ = to_program.send(request);
-            }
+            "launch" | "configurationDone" => pass(request, shared, to_program),
             "continue" | "next" | "stepIn" | "stepOut" | "stackTrace" | "scopes" | "variables"
             | "evaluate" => {
                 let goes_on = matches!(
@@ -249,7 +247,7 @@ fn listen(mut input: impl BufRead, shared: &Shared, to_program: &mpsc::Sender<Re
                 if !stopped {
                     shared.refuse(&request, "the program is running", false);
                 } else {
-                    let _ = to_program.send(request);
+                    pass(request, shared, to_program);
                 }
             }
             other => {
@@ -259,6 +257,12 @@ fn listen(mut input: impl BufRead, shared: &Shared, to_program: &mpsc::Sender<Re
         }
     }
     std::process::exit(0);
+}
+
+fn pass(request: Request, shared: &Shared, to_program: &mpsc::Sender<Request>) {
+    if let Err(mpsc::SendError(request)) = to_program.send(request) {
+        shared.refuse(&request, "the program has ended", false);
+    }
 }
 
 fn abilities() -> Value {

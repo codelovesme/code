@@ -146,7 +146,7 @@ emit Draw {
     ]
 } to canvas
 
-Touched { kind, points } =>
+Touched { kind, points, … } =>
     if kind = "line"
         emit Keep { into = "#sheet", name = "ink", add = true, commands = [{ op = "poly", xy = points, smooth = true, stroke = "#e5342b", line_width = 24 }] } to canvas
 ```

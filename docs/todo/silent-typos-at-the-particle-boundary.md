@@ -7,6 +7,9 @@ creation. Ordinary `run` and `build` remain permissive, and dynamic particles
 remain runtime-dispatched. This implements the opt-in strict form of option 1
 without changing the language's null-answer semantics.
 
+**The default since v3.0.0** (issue #159): plain `code run` and `code build`
+make the check, `--no-check` skips it and `--strict` is gone.
+
 The language is strict about names it can check and silent about the names
 that carry the most weight. Both halves are deliberate; together they put the
 strictness on the wrong side of the risk.

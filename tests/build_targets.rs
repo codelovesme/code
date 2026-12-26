@@ -337,7 +337,7 @@ fn wasm_deep_handler_chain_answers_instead_of_trapping() {
             "    emit H{} {{ n = n + 1 }} to this get r\n",
             k + 1
         ));
-        src.push_str("    if r ∈ Exception, return r\n");
+        src.push_str("    if r is Exception, return r\n");
         let parts: Vec<String> = (1..=32).map(|i| format!("a{i}")).collect();
         src.push_str(&format!(
             "    return Done {{ value = [{}] }}\n",
@@ -345,7 +345,7 @@ fn wasm_deep_handler_chain_answers_instead_of_trapping() {
         ));
     }
     src.push_str("emit H1 { n = 1 } to this get answer\n");
-    src.push_str("assert answer ∈ Exception\n");
+    src.push_str("assert answer is Exception\n");
     src.push_str("assert answer.source = \"runtime\"\n");
     let dir = temp_dir("wasm-deep-chain");
     let source = dir.join("chain.code");
@@ -654,10 +654,16 @@ fn wasm_appends_interpolations_with_the_same_answers() {
 fn wasm_asks_types_with_the_same_answers() {
     let dir = temp_dir("wasm-types");
     let out = dir.join("types.wasm");
-    code::compile_file(&fixture("types.code"), code::BuildTarget::Wasm, &out, false)
-        .expect("build types.code --target wasm");
-
-    run_wasm_under_node(&dir, &out);
+    // What a value's type is, and what a handler asks of what comes in.
+    for name in [
+        "types.code",
+        "rule_handler_looks_when_it_comes_in.code",
+        "rule_handler_field_list.code",
+    ] {
+        code::compile_file(&fixture(name), code::BuildTarget::Wasm, &out, false)
+            .unwrap_or_else(|e| panic!("build {name} --target wasm: {e}"));
+        run_wasm_under_node(&dir, &out);
+    }
     let _ = fs::remove_dir_all(&dir);
 }
 

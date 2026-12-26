@@ -1,0 +1,48 @@
+| A union of object types is each of them, not all of them at once: a value of
+| any member is in it, and a field several members have is what any of them
+| says it is.
+type Shape = Circle ∪ Square
+type Circle = { _class ∈ "Circle", r ∈ Number }
+type Square = { _class ∈ "Square", side ∈ Number }
+
+Area { shape ∈ Shape } =>
+    if shape is Circle, return Result { value = 3 * shape.r * shape.r }
+    return Result { value = shape.side * shape.side }
+
+total = 0
+loop shape over [Circle { r = 1 }, Square { side = 2 }]
+    emit Area { shape = shape } to this get area
+    total += area.value
+assert total = 7
+
+one ∈ Shape = Circle { r = 1 }
+one = Square { side = 1 }
+assert one is Square
+
+| The members stay the types they are.
+round ∈ Circle = Circle { r = 5 }
+one = round
+assert one.r = 5
+
+type Tree = Leaf ∪ Node
+type Leaf = { _class ∈ "Leaf", value ∈ Number }
+type Node = { _class ∈ "Node", left ∈ Tree, right ∈ Tree }
+
+Sum { tree ∈ Tree } =>
+    if tree is Leaf, return Result { value = tree.value }
+    emit Sum { tree = tree.left } to this get left
+    emit Sum { tree = tree.right } to this get right
+    return Result { value = left.value + right.value }
+
+leaves = Node { left = Leaf { value = 2 }, right = Leaf { value = 3 } }
+emit Sum { tree = Node { left = Leaf { value = 1 }, right = leaves } } to this get sum
+assert sum.value = 6
+
+type Setting = { key ∈ "size", value ∈ Number } ∪ { key ∈ "name", value ∈ String }
+setting ∈ Setting = { key = "size", value = 1 }
+setting = { key = "name", value = "ada" }
+assert setting.value = "ada"
+
+rows ∈ Array of Number ∪ Array of String = [1, 2]
+rows = ["a"]
+assert rows = ["a"]

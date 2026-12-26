@@ -4,10 +4,10 @@
     {
       "name": "Config",
       "fields": [
-        {"wire_name": "host", "type": "String"},
-        {"wire_name": "port", "type": "Number"},
-        {"wire_name": "max_body_bytes", "type": "Number"},
-        {"wire_name": "response_timeout_seconds", "type": "Number"}
+        {"wire_name": "host", "type": "String ∪ Null"},
+        {"wire_name": "port", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "response_timeout_seconds", "type": "Number ∪ Null"}
       ],
       "result_class": "ConfigResult",
       "result_fields": [

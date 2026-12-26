@@ -1,0 +1,18 @@
+| What may have more than its type names, and what has no type, may be asked
+| for anything: what is not there is null (#241).
+type Open = { x ∈ Number, y ∈ Number, … }
+o ∈ Open = { x = 1, y = 2 }
+plain = { x = 1, y = 2 }
+assert o.z = null
+assert plain.z = null
+o.z = 3
+plain.z = 3
+assert o = { x = 1, y = 2, z = 3 }
+assert plain.z = 3
+
+| Any particle may be asked its class.
+Show { point ∈ { x ∈ Number } } =>
+    return Seen { class = point._class }
+
+emit Show { point = Dot { x = 1 } } to this get seen
+assert seen.class = "Dot"

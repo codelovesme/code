@@ -1,5 +1,19 @@
 [
   {
+    "type": "block_statement",
+    "named": true,
+    "subtypes": [
+      {
+        "type": "if_statement",
+        "named": true
+      },
+      {
+        "type": "loop_statement",
+        "named": true
+      }
+    ]
+  },
+  {
     "type": "expression",
     "named": true,
     "subtypes": [
@@ -66,7 +80,7 @@
     ]
   },
   {
-    "type": "statement",
+    "type": "simple_statement",
     "named": true,
     "subtypes": [
       {
@@ -87,14 +101,6 @@
       },
       {
         "type": "emit_statement",
-        "named": true
-      },
-      {
-        "type": "if_statement",
-        "named": true
-      },
-      {
-        "type": "loop_statement",
         "named": true
       },
       {
@@ -426,11 +432,15 @@
       "required": true,
       "types": [
         {
+          "type": "block_statement",
+          "named": true
+        },
+        {
           "type": "link_statement",
           "named": true
         },
         {
-          "type": "statement",
+          "type": "simple_statement",
           "named": true
         }
       ]
@@ -438,11 +448,6 @@
   },
   {
     "type": "boolean",
-    "named": true,
-    "fields": {}
-  },
-  {
-    "type": "break_statement",
     "named": true,
     "fields": {}
   },
@@ -476,11 +481,6 @@
         }
       ]
     }
-  },
-  {
-    "type": "continue_statement",
-    "named": true,
-    "fields": {}
   },
   {
     "type": "emit_statement",
@@ -609,7 +609,7 @@
       },
       "type": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "type",
@@ -632,11 +632,15 @@
             "named": true
           },
           {
+            "type": "block_statement",
+            "named": true
+          },
+          {
             "type": "link_statement",
             "named": true
           },
           {
-            "type": "statement",
+            "type": "simple_statement",
             "named": true
           }
         ]
@@ -646,7 +650,7 @@
         "required": false,
         "types": [
           {
-            "type": "field_list",
+            "type": "handler_fields",
             "named": true
           }
         ]
@@ -664,6 +668,25 @@
     }
   },
   {
+    "type": "handler_fields",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "field",
+          "named": true
+        },
+        {
+          "type": "more_fields",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "if_statement",
     "named": true,
     "fields": {
@@ -676,11 +699,15 @@
             "named": true
           },
           {
+            "type": "block_statement",
+            "named": true
+          },
+          {
             "type": "link_statement",
             "named": true
           },
           {
-            "type": "statement",
+            "type": "simple_statement",
             "named": true
           }
         ]
@@ -768,6 +795,11 @@
     }
   },
   {
+    "type": "is not",
+    "named": false,
+    "fields": {}
+  },
+  {
     "type": "link_statement",
     "named": true,
     "fields": {
@@ -833,11 +865,15 @@
             "named": true
           },
           {
+            "type": "block_statement",
+            "named": true
+          },
+          {
             "type": "link_statement",
             "named": true
           },
           {
-            "type": "statement",
+            "type": "simple_statement",
             "named": true
           }
         ]
@@ -1184,6 +1220,10 @@
       "required": false,
       "types": [
         {
+          "type": "block_statement",
+          "named": true
+        },
+        {
           "type": "handler_definition",
           "named": true
         },
@@ -1192,7 +1232,7 @@
           "named": true
         },
         {
-          "type": "statement",
+          "type": "simple_statement",
           "named": true
         },
         {
@@ -1260,10 +1300,28 @@
     "type": "type_test",
     "named": true,
     "fields": {
+      "class": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "class_name",
+            "named": true
+          }
+        ]
+      },
       "operator": {
         "multiple": false,
         "required": true,
         "types": [
+          {
+            "type": "is",
+            "named": false
+          },
+          {
+            "type": "is not",
+            "named": false
+          },
           {
             "type": "∈",
             "named": false
@@ -1276,7 +1334,7 @@
       },
       "type": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "type",
@@ -1569,8 +1627,8 @@
     "named": true
   },
   {
-    "type": "break",
-    "named": false
+    "type": "break_statement",
+    "named": true
   },
   {
     "type": "class_name",
@@ -1582,8 +1640,8 @@
     "extra": true
   },
   {
-    "type": "continue",
-    "named": false
+    "type": "continue_statement",
+    "named": true
   },
   {
     "type": "core",
@@ -1620,6 +1678,10 @@
   {
     "type": "interpolation",
     "named": true
+  },
+  {
+    "type": "is",
+    "named": false
   },
   {
     "type": "link",

@@ -69,7 +69,7 @@
 // In a browser a module is linked into the page's program as a `no_std`
 // archive: `core` and `alloc`, with the runtime's heap as its allocator
 // (`wasm_heap` below). On a machine it has the standard library as before.
-#![cfg_attr(target_arch = "wasm32", no_std)]
+#![cfg_attr(all(target_arch = "wasm32", not(feature = "wasm-std")), no_std)]
 
 extern crate alloc;
 
@@ -256,6 +256,13 @@ extern "C" {
     fn code_str(out: *mut CodeValue, s: *const c_char);
     fn code_str_owned(out: *mut CodeValue, s: *const c_char);
     fn code_json_parse(text: *const c_char, len: i64, out: *mut CodeValue) -> i64;
+    fn code_json_parse_whole(
+        text: *const c_char,
+        len: i64,
+        out: *mut CodeValue,
+        as_text: c_int,
+    ) -> i64;
+    fn code_number_kept(digits: *const c_char, len: i64, held: f64) -> c_int;
     fn code_json_text(out: *mut CodeValue, v: *const CodeValue, flags: c_int);
     fn code_bool(out: *mut CodeValue, b: c_int);
     fn code_null(out: *mut CodeValue);
@@ -357,6 +364,46 @@ pub fn json_parse(out: &mut CodeValue, text: &str) -> Result<(), usize> {
     }
 }
 
+/// Why `json_parse_whole` read nothing.
+pub enum JsonRefusal {
+    /// Not JSON, from this byte on.
+    Malformed(usize),
+    /// The whole number at this byte is one no Number holds.
+    Wide(usize),
+}
+
+/// `json_parse` for text from anywhere: a whole number no Number holds is an
+/// identifier that would come out as another one, so it refuses the text, or
+/// arrives as a String of its digits when `wide_as_text`.
+pub fn json_parse_whole(
+    out: &mut CodeValue,
+    text: &str,
+    wide_as_text: bool,
+) -> Result<(), JsonRefusal> {
+    let (start, len) = (text.as_ptr().cast(), text.len() as i64);
+    match unsafe { code_json_parse_whole(start, len, out, c_int::from(wide_as_text)) } {
+        -1 => Ok(()),
+        at if at < 0 => Err(JsonRefusal::Wide((-2 - at) as usize)),
+        at => Err(JsonRefusal::Malformed(at as usize)),
+    }
+}
+
+/// Whether `held`, the nearest Number to the whole number `digits` spell (no
+/// sign), is that number.
+pub fn number_kept(digits: &str, held: f64) -> bool {
+    unsafe { code_number_kept(digits.as_ptr().cast(), digits.len() as i64, held) != 0 }
+}
+
+/// A Number as the language writes it: the shortest text that reads back as
+/// it, and a whole one in all its digits.
+pub fn number_text(n: f64) -> alloc::string::String {
+    if n.abs() >= 9007199254740992.0 {
+        alloc::format!("{n:.0}")
+    } else {
+        alloc::format!("{n}")
+    }
+}
+
 /// Write `v` as JSON text into `out`, through the runtime's writer: `pretty`
 /// indents two spaces a level, `without_class` leaves out every `_class`
 /// field at any depth.
@@ -405,7 +452,7 @@ pub fn retain(v: &CodeValue) {
 ///
 /// Total is where this differs from the language, and deliberately. `.code`
 /// source treats a non-Object operand as an *error* (`"abc".length` fails,
-/// which the README states as a rule), and `runtime.c` still has a
+/// which the reference states as a rule), and `runtime.c` still has a
 /// `code_field` that does exactly that — for the compiler. It is not in
 /// `code_abi.h`, and this no longer calls it.
 ///
@@ -710,6 +757,22 @@ mod inbound;
 #[cfg(not(target_arch = "wasm32"))]
 pub use inbound::*;
 
+/// Ask the program this module is linked into (`code_abi.h` item 14), as on
+/// a machine: `particle` goes to its handlers, nested, and `read` sees their
+/// answer, null when no handler takes it. A page's modules and its program
+/// share one runtime, so there is always a base, and nothing to declare.
+#[cfg(target_arch = "wasm32")]
+pub fn ask_base<R>(particle: &CodeValue, read: impl FnOnce(&CodeValue) -> R) -> Option<R> {
+    extern "C" {
+        fn code_base_ask(out: *mut CodeValue, particle: *const CodeValue);
+    }
+    let mut answer = CodeValue::zeroed();
+    unsafe { code_base_ask(&mut answer, particle) };
+    let kept = read(&answer);
+    release(&mut answer);
+    Some(kept)
+}
+
 // ===========================================================================
 // Failing without ending the program.
 // ===========================================================================
@@ -853,6 +916,8 @@ mod wasm_heap {
     static HEAP: RuntimeHeap = RuntimeHeap;
 
     /// A panic ends the page's program, as the runtime's own failures do.
+    /// The standard library brings this itself (`wasm-std`).
+    #[cfg(not(feature = "wasm-std"))]
     #[panic_handler]
     fn panic(_: &core::panic::PanicInfo) -> ! {
         core::arch::wasm32::unreachable()

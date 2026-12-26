@@ -1,0 +1,15 @@
+link "console" as out
+Average { numbers } =>
+    sum = 0
+    count = 0
+    loop number over numbers
+        sum += number
+        count += 1
+    if count = 0, return Exception { source = "average", message = "Give at least one number." }
+    return Result { value = sum / count }
+loop numbers over [[4, 8], [], [5]]
+    emit Average { numbers = numbers } to this get answer
+    if answer is Exception
+        emit Print { value = answer.message } to out
+        continue
+    emit Print { value = answer.value } to out

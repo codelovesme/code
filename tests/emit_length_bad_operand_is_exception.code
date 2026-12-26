@@ -16,18 +16,18 @@ link "native_modules/arrays.so" as length_arrays
 | keeps the two backends' wording identical for them, since it runs under
 | both.
 emit Length { value = 5 } to length_arrays get n
-assert n ∈ Exception
+assert n is Exception
 assert n.source = "arrays"
 assert n.message = "Length requires an array 'value'"
 
 emit Length { value = null } to length_arrays get a
 emit Length {} to length_arrays get b
-assert a ∈ Exception
-assert b ∈ Exception
+assert a is Exception
+assert b is Exception
 assert a.message = b.message
 assert a.message = "Length requires an array 'value'"
 
 | The working path is untouched.
 emit Length { value = [1, 2, 3] } to length_arrays get ok
-assert ok ∈ LengthResult
+assert ok is LengthResult
 assert ok.value = 3

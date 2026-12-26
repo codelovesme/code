@@ -1,0 +1,5 @@
+link "prices"
+link "console" as out
+
+emit Total { items = [{ count = 2, price = 5 }, { count = 1, price = 2 }] } to this get cart
+emit Print { value = "total: $cart.value" } to out

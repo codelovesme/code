@@ -31,14 +31,14 @@ try {
     assert.equal(await details.evaluate(el=>el.open),false);
     await details.locator('summary').focus(); await page.keyboard.press('Enter');
     assert.equal(await details.evaluate(el=>el.open),true);
-    assert.ok((await details.innerText()).includes('Euglena'));
+    assert.ok((await details.innerText()).includes('handlers'));
     await page.keyboard.press('Enter');
     assert.equal(await details.evaluate(el=>el.open),false);
   }
   assert.ok(previewBytes<200_000);
   assert.equal(await section.getByRole('link',{name:'Open Aquarium ↗',exact:true}).getAttribute('href'),'https://aqua.codeloves.me');
   assert.equal(await section.getByRole('link',{name:'Play Tic-Tac-Toe ↗',exact:true}).getAttribute('href'),'https://apps.codeloves.me/tictac');
-  assert.equal(await section.getByRole('link',{name:'Euglena ↗',exact:true}).getAttribute('href'),'https://github.com/codelovesme/euglena');
+  assert.ok(!(await page.locator('main').innerText()).includes('Euglena'));
   assert.ok((await section.locator('article').first().innerText()).includes('Sign-in required'));
   assert.ok((await section.locator('article').last().innerText()).includes('No account needed'));
   for (const width of [360,390,768,1440]) {
@@ -71,7 +71,7 @@ try {
   await plain.waitForTimeout(1000);
   await plain.locator('#tictac-details summary').click();
   assert.ok((await plain.locator('#tictac-details').innerText()).includes('storage'));
-  assert.equal(await plain.locator('#built-with-code a').count(),3);
+  assert.equal(await plain.locator('#built-with-code a').count(),2);
   await plainContext.close();
   console.log('Home apps: two canonical lazy previews, alt text/dimensions/budget, real links, keyboard/no-JS details and four widths passed; no app/engine/media loaded on Home');
 } finally {await browser.close();}

@@ -3,7 +3,7 @@
 link "native_modules/json.so" as j
 
 emit Parse { text = "42" } to j get n
-assert n ∈ ParseResult
+assert n is ParseResult
 assert n.value = 42
 
 emit Parse { text = "\"hi\"" } to j get s
@@ -22,21 +22,21 @@ assert whole.value = 1
 
 | Invalid JSON is a value the program can inspect, not a crash.
 emit Parse { text = "{ oops" } to j get bad
-assert bad ∈ Exception
+assert bad is Exception
 assert bad.source = "json"
 
 | JSON's grammar and nothing more: the reader is the runtime's own, the same
 | one a page uses, so these are refused on every backend alike.
 emit Parse { text = "01" } to j get leading_zero
-assert leading_zero ∈ Exception
+assert leading_zero is Exception
 emit Parse { text = "1." } to j get bare_point
-assert bare_point ∈ Exception
+assert bare_point is Exception
 emit Parse { text = "[1,]" } to j get trailing_comma
-assert trailing_comma ∈ Exception
+assert trailing_comma is Exception
 emit Parse { text = "[1] [2]" } to j get two_values
-assert two_values ∈ Exception
+assert two_values is Exception
 emit Parse { text = "\"a\tb\"" } to j get raw_tab
-assert raw_tab ∈ Exception
+assert raw_tab is Exception
 emit Parse { text = "  [1]\n" } to j get spaced
 assert spaced.value = [1]
 
@@ -58,13 +58,13 @@ loop
     if depth = 512
         break
 emit Parse { text = "$opens$closes" } to j get deepest
-assert deepest ∈ ParseResult
+assert deepest is ParseResult
 emit Parse { text = "[$opens$closes]" } to j get too_deep
-assert too_deep ∈ Exception
+assert too_deep is Exception
 
 | A missing / wrong-typed field is the same as any other bad input.
 emit Parse {} to j get missing
-assert missing ∈ Exception
+assert missing is Exception
 
 | A class this module does not handle is null.
 emit Encode {} to j get unknown

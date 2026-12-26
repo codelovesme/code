@@ -24,15 +24,15 @@ Module { app, name, particle } =>
 | An emit to a base module, from a handler and from the top level.
 counter = "start = 0\nemit Length { value = [1, 2] } to arrays get first\nstart = first.value\n\nMeasure { items } =>\n    emit Length { value = items } to arrays get size\n    return Measured { size = size.value, start = start }\n"
 emit Load { source = counter, name = "measurer", host = true } to plasmid get loaded
-assert loaded ∈ Loaded
+assert loaded is Loaded
 emit Send { id = loaded.id, particle = Measure { items = [1, 2, 3] } } to plasmid get measured
-assert measured ∈ Measured
+assert measured is Measured
 assert measured.size = 3
 assert measured.start = 2
 assert asked = ["measurer:arrays", "measurer:arrays"]
 
 | The base's Exception is the emit's answer, as anywhere.
-emit Load { source = "Try {} =>\n    emit Anything {} to failing get answer\n    return Tried { failed = answer ∈ Exception, message = answer.message }\n", name = "trier", host = true } to plasmid get trier
+emit Load { source = "Try {} =>\n    emit Anything {} to failing get answer\n    return Tried { failed = answer is Exception, message = answer.message }\n", name = "trier", host = true } to plasmid get trier
 emit Send { id = trier.id, particle = Try {} } to plasmid get tried
 assert tried.failed
 assert tried.message = "failing on purpose"
@@ -41,17 +41,38 @@ assert tried.message = "failing on purpose"
 | runs: its top level never reached the base.
 before = asked
 emit Load { source = "emit Length { value = [1] } to arrays get one\nemit Note {} to secrets get _\n", name = "greedy", host = true } to plasmid get greedy
-assert greedy ∈ Exception
+assert greedy is Exception
 assert greedy.message = "the host does not offer a module to this program: secrets"
 assert asked = before
 
 | Without `host`, a loaded program still links nothing, as before.
 emit Load { source = "Measure {} =>\n    emit Length { value = [1] } to arrays get size\n    return Measured { size = size.value }\n" } to plasmid get alone
-assert alone ∈ Exception
+assert alone is Exception
 
-| A hosted program still cannot link anything itself.
-emit Load { source = "link \"anything.so\" as x\n", host = true } to plasmid get linking
-assert linking ∈ Exception
+| A program that links by name links what its base offers under that name,
+| under an alias of its own, and the base is asked the same way.
+linked = "link \"arrays\" as lists\n\nMeasure { items } =>\n    emit Length { value = items } to lists get size\n    return Measured { size = size.value }\n"
+emit Load { source = linked, name = "linker", host = true } to plasmid get linker
+assert linker is Loaded
+emit Send { id = linker.id, particle = Measure { items = [1, 2] } } to plasmid get by_link
+assert by_link.size = 2
+emit Status { id = linker.id } to plasmid get reached
+assert reached.modules = ["arrays"]
+emit Check { source = "link \"secrets\" as s\n", name = "linker", host = true } to plasmid get checked
+assert not checked.ok
+assert checked.missing = ["secrets"]
+emit Unload { id = linker.id } to plasmid get _
+
+| It has no files: a path or a library's name is refused.
+loop path over ["anything.so", "./other", "folder/other", ".."]
+    emit Load { source = "link \"$path\" as x\n", host = true } to plasmid get linking
+    assert linking is Exception
+    assert linking.stage = "source"
+
+| What `code run` refuses before running, `Load` refuses too.
+emit Load { source = "Point = { x = 1 }\ny = Point.z\n" } to plasmid get proven
+assert proven is Exception
+assert proven.stage = "source"
 
 | What is loaded says which base modules each one reaches.
 emit Loaded {} to plasmid get listing

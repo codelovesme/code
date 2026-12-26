@@ -5,8 +5,8 @@
       "name": "Configure",
       "fields": [
         {"wire_name": "url", "type": "String"},
-        {"wire_name": "token", "type": "String"},
-        {"wire_name": "app", "type": "String"}
+        {"wire_name": "token", "type": "String ∪ Null"},
+        {"wire_name": "app", "type": "String ∪ Null"}
       ],
       "result_class": "ConfigureResult",
       "result_fields": [
@@ -16,9 +16,9 @@
     {
       "name": "Note",
       "fields": [
-        {"wire_name": "level", "type": "String"},
+        {"wire_name": "level", "type": "String ∪ Null"},
         {"wire_name": "message", "type": "String"},
-        {"wire_name": "kind", "type": "String"}
+        {"wire_name": "kind", "type": "String ∪ Null"}
       ],
       "result_class": "NoteResult",
       "result_fields": [

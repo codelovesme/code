@@ -1,0 +1,5 @@
+| A handler's field list is a type: `y` has a label, and is not there.
+Point { x ∈ Number, y ∈ Number } =>
+    return Ok
+
+emit Point { x = 1 } to this get a

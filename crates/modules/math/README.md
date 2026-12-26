@@ -45,8 +45,9 @@ is allowed. All zero results are normalized to positive zero.
 Parse accepts ASCII digits, an optional leading sign, an optional fractional
 part and optional `e`/`E` exponent (for example `-.5e2`). It consumes the whole
 string: whitespace, separators, hexadecimal, NaN and Infinity are rejected.
-Values use the language's f64 precision, including rounding beyond exact
-integers; this is not decimal or arbitrary-precision arithmetic.
+Values use the language's f64 precision; this is not decimal or
+arbitrary-precision arithmetic. A whole number that would come out as another
+one (`9007199254740993`) is refused, as it is in the source and by `json`.
 
 Div and Mod include negative divisors: Div(-7,3)=-3, Mod(-7,3)=2,
 Div(7,-3)=-3, Mod(7,-3)=-2. Mod starts with the floating remainder and adds

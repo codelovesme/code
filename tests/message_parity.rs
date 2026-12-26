@@ -54,6 +54,28 @@ const CASES: &[(&str, &str)] = &[
     // literals: these take the compiler's in-line paths (ticket 113), which
     // must leave every failure to the runtime function that words it.
     ("div_zero_literal", "x = 1 / 0\n"),
+    // Too large, and which of two failures in one expression is told.
+    ("too_large", "a = 10\nloop\n    a = a * a\n"),
+    (
+        "too_large_then_zero",
+        "a = 10\nz = 0\nloop i over [1, 2, 3, 4, 5, 6, 7, 8]\n    a = a * a\nx = (a * a) / z\n",
+    ),
+    (
+        "too_large_then_text",
+        "a = 10\nt = \"a\"\nloop i over [1, 2, 3, 4, 5, 6, 7, 8]\n    a = a * a\nx = a * a * t\n",
+    ),
+    (
+        "text_then_too_large",
+        "a = 10\nt = \"a\"\nloop i over [1, 2, 3, 4, 5, 6, 7, 8]\n    a = a * a\nx = t * (a * a)\n",
+    ),
+    (
+        "too_large_on_the_right_of_text",
+        "a = 10\nloop i over [1, 2, 3, 4, 5, 6, 7, 8]\n    a = a * a\nx = \"n\" + (a * a)\n",
+    ),
+    (
+        "too_large_into_text",
+        "a = 10\ns = \"n\"\nloop i over [1, 2, 3, 4, 5, 6, 7, 8]\n    a = a * a\ns += a * a\n",
+    ),
     ("mul_held_text", "a = \"a\"\nb = 2\nx = b * a\n"),
     ("sub_held_bool", "a = 1\nx = a - (a = 1)\n"),
     ("compare_held", "a = \"a\"\nb = 1\nx = b ≤ a\n"),
@@ -96,9 +118,36 @@ const CASES: &[(&str, &str)] = &[
     ),
     (
         "after_a_handler_that_failed",
-        "Bad { x } =>\n    return { _class = \"R\", v = 1 - x }\n\nemit Bad { x = \"a\" } to this get r\nassert r ∉ Exception\n",
+        "Bad { x } =>\n    return { _class = \"R\", v = 1 - x }\n\nemit Bad { x = \"a\" } to this get r\nassert r is not Exception\n",
     ),
     ("index_non_container", "a = 1\nb = a[0]\n"),
+    // No element is ever at a fraction, whatever reads it.
+    ("index_fraction", "xs = [1, 2]\nx = xs[1.5]\n"),
+    ("index_fraction_negative", "xs = []\nn = -1 / 3\nx = xs[n]\n"),
+    ("index_fraction_in_text", "x = \"héllo\"[1.5]\n"),
+    (
+        "index_fraction_operand",
+        "xs = [1, 2]\nn = 1 / 2\nx = xs[n] + 1\n",
+    ),
+    (
+        "index_fraction_in_a_loop",
+        "xs = [1, 2, 3]\nsum = 0\nn = 0\nloop\n    if n > 2\n        break\n    sum += \
+         xs[n]\n    n += 0.5\n",
+    ),
+    ("index_fraction_of_a_part", "o = { xs = [[1], [2]] }\nx = o.xs[0.5][0]\n"),
+    ("grow_at_fraction", "xs = [1, 2]\nxs[0.5] += 1\n"),
+    ("grow_list_at_fraction", "xs = [[1], [2]]\nxs[0.5] += [1]\n"),
+    // Nor does a range start or end at one, by whatever road it is cut.
+    ("range_from_fraction", "xs = [1, 2]\nx = xs[0.5, 2)\n"),
+    ("range_to_fraction", "xs = [1, 2]\nx = xs[0, 1.5)\n"),
+    ("range_negative_fraction", "xs = []\nx = xs[-0.5, 2)\n"),
+    ("range_fraction_to_end", "xs = [1, 2]\nx = xs[0.5, length)\n"),
+    ("range_fraction_in_text", "x = \"héllo\"[0.5, 2.5)\n"),
+    ("range_fraction_in_a_join", "s = \"héllo\"\nx = \"a\" + s[0, 2.5) + \"b\"\n"),
+    ("range_fraction_to_end_in_a_join", "s = \"héllo\"\nx = \"a\" + s[1.5, length) + \"b\"\n"),
+    ("range_fraction_cut_in_place", "xs = [1, 2, 3]\nxs = xs[0, length / 2)\n"),
+    ("range_to_fraction_closed", "xs = [1, 2]\nx = xs[0, 0.5]\n"),
+    ("range_two_wrong_bounds", "xs = [1, 2]\nx = xs[0.5, \"a\")\n"),
     ("emit_non_particle", "emit 5 to core get r\n"),
     ("emit_missing_class", "emit { value = 1 } to core get r\n"),
     ("set_part_of_number", "a = 1\na.x = 2\n"),
@@ -159,6 +208,7 @@ fn interpreted(name: &str, path: &Path) -> String {
     let output = Command::new(env!("CARGO_BIN_EXE_code"))
         .arg("run")
         .arg("--interpret")
+        .arg("--no-check")
         .arg(path)
         .output()
         .expect("run `code run` subprocess");

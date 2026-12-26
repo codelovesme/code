@@ -47,7 +47,7 @@ the browser remembers is per reader and per site, and lives as long as that
 reader lets it.
 
 The module is still linkable on a machine, so one application can be built
-both ways and ask [`Linked`](../../../README.md#linked) which it is.
+both ways and ask [`Linked`](../../../docs/reference/hosting.md#linked) which it is.
 
 For wasm it is built as an archive linked into the program:
 
@@ -55,5 +55,5 @@ For wasm it is built as an archive linked into the program:
 cargo rustc --target wasm32-unknown-unknown --release --crate-type staticlib
 ```
 
-Its page half is in [`web/host.mjs`](../../../web/host.mjs), with every other
-browser module's.
+Its page half is [`page.mjs`](page.mjs); `code build --target wasm` writes it
+into the `host.mjs` beside the program.

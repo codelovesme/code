@@ -7,14 +7,14 @@
 link "native_modules/tty.so" as tty
 
 emit Draw { rows = [[{ text = "hi", style = "plain" }]] } to tty get early
-assert early ∈ Exception
+assert early is Exception
 
 emit Stop {} to tty get stopped
-assert stopped ∈ StopResult
+assert stopped is StopResult
 assert stopped.ok = false
 
 emit Size {} to tty get size
-assert size ∈ SizeResult or size ∈ Exception
+assert size is SizeResult or size is Exception
 
 emit Whatever {} to tty get nothing
 assert nothing = null

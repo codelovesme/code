@@ -5,11 +5,11 @@ link "native_modules/oauth.so" as oauth
 
 | Nothing works before Config.
 emit AuthUrl { state = "s" } to oauth get early
-assert early ∈ Exception
+assert early is Exception
 assert early.source = "oauth"
 
 emit Config { client_id = "cid" } to oauth get short
-assert short ∈ Exception
+assert short is Exception
 
 emit Config {
     client_id = "my-client"
@@ -19,13 +19,13 @@ emit Config {
     token_url = "https://oauth2.example/token"
     scope = "openid email profile"
 } to oauth get c
-assert c ∈ ConfigResult
+assert c is ConfigResult
 assert c.ok
 
 | The authorization URL, exactly. `state` and every reserved character are
 | percent-encoded.
 emit AuthUrl { state = "abc/123" } to oauth get a
-assert a ∈ AuthUrlResult
+assert a is AuthUrlResult
 assert a.url = "https://accounts.example/o/oauth2/v2/auth?response_type=code&client_id=my-client&redirect_uri=https%3A%2F%2Fapp.example%2Fcallback&state=abc%2F123&scope=openid%20email%20profile"
 
 | `extra` appends provider-specific parameters in order.
@@ -34,9 +34,9 @@ assert g.url = "https://accounts.example/o/oauth2/v2/auth?response_type=code&cli
 
 | Missing required fields are Exceptions.
 emit AuthUrl {} to oauth get nostate
-assert nostate ∈ Exception
+assert nostate is Exception
 emit ExchangeCode {} to oauth get nocode
-assert nocode ∈ Exception
+assert nocode is Exception
 
 | ExchangeCode against a token endpoint nothing answers on: an Exception,
 | not a hang.
@@ -47,7 +47,7 @@ emit Config {
     token_url = "http://127.0.0.1:1/token"
 } to oauth
 emit ExchangeCode { code = "the-code" } to oauth get refused
-assert refused ∈ Exception
+assert refused is Exception
 
 | A class this module does not handle is null.
 emit Revoke {} to oauth get u

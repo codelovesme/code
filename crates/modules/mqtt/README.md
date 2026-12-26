@@ -6,12 +6,12 @@ link "mqtt.so" as bus
 emit Config { url = "mqtt://192.168.1.172:1883", username = "home", password = "…" } to bus
 emit Subscribe { topic = "zigbee2mqtt/#", then = "Spoke" } to bus
 
-Spoke { topic, payload, retained } =>
+Spoke { topic, payload, retained, … } =>
     | payload is text: `{"temperature":22.5,"humidity":48}` — Parse it.
     ...
 
 emit Publish { topic = "zigbee2mqtt/hall-light/set", payload = "{\"state\":\"ON\"}" } to bus get sent
-| sent ∈ Published, or an Exception when there is no connection to put it on
+| sent is Published, or an Exception when there is no connection to put it on
 ```
 
 ## The handlers

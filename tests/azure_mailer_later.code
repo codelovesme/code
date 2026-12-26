@@ -10,12 +10,12 @@ emit Config {
 assert c.ok
 
 arrived = []
-Exception { source, _request_id as id } =>
+Exception { source, message, _request_id as id } =>
     arrived += [{ source = source, id = id }]
     return Seen {}
 
 emit Send { recipient = "to@example.com", text = "hello", later = true } to mail get sent
-assert sent ∈ Sent
+assert sent is Sent
 assert sent.value ∈ Number
 
 | Port 1 refuses at once on Linux; Windows tries the connect again for

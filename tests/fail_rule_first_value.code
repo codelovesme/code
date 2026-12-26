@@ -1,0 +1,4 @@
+| The one rule: a name takes its type from the first value it is given, and
+| everything given to it afterwards must be in that type.
+x = 12
+x = "text"

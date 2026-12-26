@@ -9,10 +9,10 @@
 link "native_modules/telemetry.so" as telemetry
 
 emit Note { level = "error", message = "the upload was refused" } to telemetry get r
-assert r ∈ Exception
+assert r is Exception
 assert r.source = "telemetry"
 emit Configure { url = "/api/logs", token = "t" } to telemetry get c
-assert c ∈ Exception
+assert c is Exception
 
 | A class it does not handle is null, not an error.
 emit Whatever {} to telemetry get other

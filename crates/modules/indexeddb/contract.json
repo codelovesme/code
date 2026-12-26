@@ -38,7 +38,7 @@
     {
       "name": "Keys",
       "fields": [
-        {"wire_name": "prefix", "type": "String"}
+        {"wire_name": "prefix", "type": "String ∪ Null"}
       ],
       "result_class": "KeysResult",
       "result_fields": [

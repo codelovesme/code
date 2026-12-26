@@ -315,7 +315,7 @@ side of the network.
 
 **A browser.** On a machine every handler answers an `Exception` saying so.
 The module is still linkable there, so one application can be built both ways
-and ask [`Linked`](../../../README.md#linked) which it is.
+and ask [`Linked`](../../../docs/reference/hosting.md#linked) which it is.
 
 For wasm it is built as an archive linked into the program:
 

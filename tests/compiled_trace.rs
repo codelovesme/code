@@ -58,9 +58,12 @@ fn compiled_boundaries_match_and_replay() {
         .status
         .success());
     assert!(cli(&dir, &["replay", "trace.json"]).status.success());
-    assert!(cli(&dir, &["build", "main.code", "-o", "plain"])
-        .status
-        .success());
+    // Unchecked: `Missing` has no handler, which is part of what is traced.
+    assert!(
+        cli(&dir, &["build", "--no-check", "main.code", "-o", "plain"])
+            .status
+            .success()
+    );
     let plain = Command::new(dir.join("plain"))
         .env("CODE_TRACE_FILE", dir.join("off.json"))
         .output()
@@ -78,7 +81,7 @@ fn compiled_trace_errors_do_not_publish_a_successful_trace() {
     for source in [
         "emit 5 to this\n",
         "x = 1 / 0\n",
-        "emit RemovedLength to core\nx = 1 / 0\n",
+        "gone = RemovedLength\nemit gone to core\nx = 1 / 0\n",
     ] {
         fs::write(dir.join("main.code"), source).unwrap();
         for args in [vec!["trace"], vec!["trace", "--compiled"]] {
@@ -150,7 +153,8 @@ Again {} =>
     emit p to this get r
     return r
 Nested {} =>
-    emit RemovedLength to core
+    gone = RemovedLength
+    emit gone to core
     emit Packet { values = [1.25, -0.0, true, false, null, "é\n\t\"\\"] } to echo get a
     return a
 emit Fail to this

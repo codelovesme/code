@@ -24,21 +24,21 @@ Loopy { n } =>
 
 | Well within the bound: every frame answers.
 emit Loopy { n = 10 } to this get shallow
-assert shallow ∈ Ack
-assert shallow.inner.inner.inner ∈ Ack
+assert shallow is Ack
+assert shallow.inner.inner.inner is Ack
 
 | Past it: the deepest emit gets the Exception, and the outer invocations
 | ran to completion with it inside.
 emit Loopy { n = 100 } to this get deep
-assert deep ∈ Ack
+assert deep is Ack
 assert deep.n = 100
 walk = deep
 steps = 0
 loop
-    if walk ∉ Ack, break
+    if walk is not Ack, break
     walk = walk.inner
     steps += 1
-assert walk ∈ Exception
+assert walk is Exception
 assert walk.source = "core"
 assert walk.message = "handler 'Loopy' is already running 64 times — a handler that keeps re-entering itself is a loop"
 | 64 live invocations answered (n = 100 down to 37); the 65th was refused.

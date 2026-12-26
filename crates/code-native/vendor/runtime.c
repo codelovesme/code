@@ -1579,12 +1579,16 @@ static void fail_operand(const char *requirement, const CodeValue *v) {
 static void fail_binary(const char *op, const CodeValue *a, const CodeValue *b) {
     char msg[192];
     /* `<`, `>`, `≤`, `≥` are for numbers, and the one who meant texts is told
-     * what orders those. Matches interpreter.rs's `apply_binop`. */
+     * what orders those; null and a text do not join, and the one who meant
+     * to write it out is told how. Matches interpreter.rs's `instead`. */
     int orders = *op == '<' || *op == '>' || (unsigned char)*op == 0xE2;
     snprintf(msg, sizeof msg, "cannot apply '%s' to %s %s and %s %s%s", op, article_for(a),
              type_name(a), article_for(b), type_name(b),
              orders && a->tag == CODE_STR && b->tag == CODE_STR
                  ? " — to order two texts, use Compare of the strings module"
+             : *op == '+' && ((a->tag == CODE_STR && b->tag == CODE_NULL)
+                              || (a->tag == CODE_NULL && b->tag == CODE_STR))
+                 ? " — ask whether it is null first, or write it inside the text: \"$name\""
                  : "");
     fail(msg);
 }
@@ -1754,32 +1758,51 @@ static void text_range(const CodeValue *value, double from, double to, size_t *b
     *end = seek_char(text, n, *begin, &seen, hi);
 }
 
+/* Whether no part of `n` is lost as an index. Past 2^53 every double is
+ * whole; NaN and the infinities are not. */
+static int is_whole(double n) {
+    return n - n == 0 && (n <= -9007199254740992.0 || n >= 9007199254740992.0
+                          || (double)(long long)n == n);
+}
+
+/* A bound a range can be cut at: a whole number, or an infinity, which clamps
+ * as any number past the end does. */
+static int is_bound(const CodeValue *v) {
+    return v->tag == CODE_NUMBER
+           && (is_whole(v->number) || __builtin_isinf(v->number));
+}
+
+/* `is_bound`, failing with what is wrong when it is not. NaN orders with
+ * nothing, so no clamp gives it one answer; a fraction is not a place between
+ * two elements. Must match interpreter.rs's `range_bound`. */
+static int range_bound(const CodeValue *v, const char *which) {
+    if (is_bound(v)) {
+        return 1;
+    }
+    char msg[160];
+    if (v->tag != CODE_NUMBER) {
+        snprintf(msg, sizeof msg, "a range's %s must be a number, found %s %s", which,
+                 article_for(v), type_name(v));
+    } else if (v->number != v->number) {
+        snprintf(msg, sizeof msg, "a range's %s must be a number, found NaN (not a number)",
+                 which);
+    } else {
+        snprintf(msg, sizeof msg,
+                 "a range's %s must be a whole number, not a fraction (round it with Floor, "
+                 "Ceil or Round of the math module)",
+                 which);
+    }
+    fail(msg);
+    return 0;
+}
+
 /* `value[from, to]` — half-open, both bounds clamped. A single index past the
  * end already answers null, so a range past the end answers the part that is
  * there; `from` at or after `to` is the empty array. Must match
  * interpreter.rs's `Expr::Slice` arm. */
 void code_slice(CodeValue *out, const CodeValue *value, const CodeValue *from,
                 const CodeValue *to) {
-    if (from->tag != CODE_NUMBER) {
-        char msg[128];
-        snprintf(msg, sizeof msg, "a range's start must be a number, found %s %s",
-                 article_for(from), type_name(from));
-        fail(msg);
-        return;
-    }
-    if (to->tag != CODE_NUMBER) {
-        char msg[128];
-        snprintf(msg, sizeof msg, "a range's end must be a number, found %s %s",
-                 article_for(to), type_name(to));
-        fail(msg);
-        return;
-    }
-    /* NaN orders with nothing, so no clamp gives it one answer: refused,
-     * as interpreter.rs's `range_bound` refuses it. */
-    if (__builtin_isnan(from->number) || __builtin_isnan(to->number)) {
-        fail(__builtin_isnan(from->number)
-                 ? "a range's start must be a number, found NaN (not a number)"
-                 : "a range's end must be a number, found NaN (not a number)");
+    if (!range_bound(from, "start") || !range_bound(to, "end")) {
         return;
     }
     if (value->tag == CODE_STR) {
@@ -1855,6 +1878,29 @@ void code_slice_to_end(CodeValue *out, const CodeValue *value, const CodeValue *
     code_release(&to);
 }
 
+/* A list or a text has nothing at `n`: null when it could have had (past the
+ * end, below zero), an error when no element is ever there. Asked only once
+ * the read has missed, so a read that finds its element pays nothing. Must
+ * match interpreter.rs's `index_operand`, message included. */
+static void missed_index(CodeValue *out, double n);
+
+/* Read at an index of another kind: null, for the same reason a missing field
+ * is, but null itself is no index: a position nobody set. */
+static void wrong_index(CodeValue *out, const CodeValue *of, const CodeValue *index) {
+    code_null(out);
+    if (index->tag != CODE_NULL) {
+        return;
+    }
+    if (of->tag == CODE_OBJECT) {
+        fail("cannot read an object field by a null — a field is named by a string");
+        return;
+    }
+    char msg[112];
+    snprintf(msg, sizeof msg, "cannot read an element of %s %s by a null — an index is a number",
+             article_for(of), type_name(of));
+    fail(msg);
+}
+
 void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
     if (arr->tag == CODE_ARRAY) {
         if (index->tag == CODE_NUMBER) {
@@ -1864,10 +1910,10 @@ void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
                 code_copy(out, slot_at(ITEMS(arr), i));
                 return;
             }
+            missed_index(out, n);
+            return;
         }
-        /* An out-of-range or non-integer index is still null, for the same
-         * reason a missing field is. */
-        code_null(out);
+        wrong_index(out, arr, index);
         return;
     }
     if (arr->tag == CODE_OBJECT) {
@@ -1876,7 +1922,7 @@ void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
             code_copy(out, found);
             return;
         }
-        code_null(out);
+        wrong_index(out, arr, index);
         return;
     }
     if (arr->tag == CODE_STR) {
@@ -1898,8 +1944,10 @@ void code_index(CodeValue *out, const CodeValue *arr, const CodeValue *index) {
                     return;
                 }
             }
+            missed_index(out, n);
+            return;
         }
-        code_null(out);
+        wrong_index(out, arr, index);
         return;
     }
     char msg[112];
@@ -1979,11 +2027,18 @@ const CodeValue *code_index_ref(CodeValue *scratch, const CodeValue *arr, const 
             if ((double)i == n && i >= 0 && i < LEN(arr)) {
                 return slot_at(ITEMS(arr), i);
             }
+            missed_index(scratch, n);
+        } else {
+            wrong_index(scratch, arr, index);
         }
         return &no_value;
     }
     if (arr->tag == CODE_OBJECT) {
-        const CodeValue *found = index->tag == CODE_STR ? own_field(arr, index->str) : NULL;
+        if (index->tag != CODE_STR) {
+            wrong_index(scratch, arr, index);
+            return &no_value;
+        }
+        const CodeValue *found = own_field(arr, index->str);
         return found ? found : &no_value;
     }
     code_index(scratch, arr, index); /* a character, or the error */
@@ -2239,6 +2294,9 @@ typedef struct {
      * does not export `code_module_inbound_reply`, which is most of them: a
      * module that only announces things has no use for the answer. */
     CodeInboundReplyFn reply;
+    /* The same with the number the module pushed it under (item 15). A
+     * module that has this one is told through it, never through `reply`. */
+    CodeInboundReplyToFn reply_to;
     /* Optional: the module's exported variables (constants). NULL when the
      * module doesn't export `code_module_vars` (a Phase 1, handlers-only
      * module) — in which case `code_native_vars_object` binds an empty
@@ -2250,6 +2308,11 @@ typedef struct {
      * not grow the host's memory without bound, so the oldest entry is
      * dropped rather than the allocation growing. */
     CodeValue inbound[CODE_INBOUND_CAPACITY];
+    /* The number each was pushed under, 0 for none, and the one of the
+     * particle polled last: the answer given next is the answer to it, since
+     * a drain answers each particle before it takes another. */
+    uint64_t inbound_to[CODE_INBOUND_CAPACITY];
+    uint64_t answering;
     int inbound_head;
     int inbound_count;
     /* Guards the three fields above and the deep copy that fills a slot.
@@ -2307,6 +2370,11 @@ typedef struct {
     int closed;
 } NativeHandle;
 
+/* The interpreter's words for it, `src/native.rs`. */
+#define CODE_OTHER_RELEASE \
+    "native module '%s' is of another release of Code (ABI version %u, this one's is %u) — " \
+    "`code upgrade` brings a project's modules to the release it is run with"
+
 /* Shared by both native-module paths (`.so` here, `.a` in codegen's direct
  * calls — see `code_static_vars_object` below): aborts with a consistent
  * message if `version` (whatever a module's `code_module_abi_version`
@@ -2315,9 +2383,9 @@ typedef struct {
  * `.a`). */
 void code_static_module_check(uint32_t version, const char *what) {
     if (version != CODE_ABI_VERSION) {
-        char msg[256];
-        snprintf(msg, sizeof msg, "native module '%s' has ABI version %u (expected %u)", what,
-                 (unsigned)version, (unsigned)CODE_ABI_VERSION);
+        char msg[512];
+        snprintf(msg, sizeof msg, CODE_OTHER_RELEASE, what, (unsigned)version,
+                 (unsigned)CODE_ABI_VERSION);
         code_runtime_error(msg);
     }
 }
@@ -2325,6 +2393,7 @@ void code_static_module_check(uint32_t version, const char *what) {
 /* Defined below, next to `code_poll_inbound` — forward-declared so
  * `code_native_open` can hand its address to a module. */
 void code_emit_inbound(void *queue, const CodeValue *value);
+void code_emit_inbound_to(void *queue, const CodeValue *value, uint64_t to);
 
 /* ---- Being hosted -------------------------------------------------------
  *
@@ -2639,8 +2708,8 @@ static NativeHandle *open_native(const char *path, char *err, size_t errlen) {
     }
     uint32_t version = version_fn();
     if (version != CODE_ABI_VERSION) {
-        snprintf(err, errlen, "native module '%s' has ABI version %u (expected %u)", path,
-                 (unsigned)version, (unsigned)CODE_ABI_VERSION);
+        snprintf(err, errlen, CODE_OTHER_RELEASE, path, (unsigned)version,
+                 (unsigned)CODE_ABI_VERSION);
         dlclose(handle);
         return NULL;
     }
@@ -2678,6 +2747,7 @@ static NativeHandle *open_native(const char *path, char *err, size_t errlen) {
     nh->vars = (const CodeVarList *(*)(void))dlsym(handle, "code_module_vars");
     /* Also optional: only a module that wants an answer to what it pushed. */
     nh->reply = (CodeInboundReplyFn)dlsym(handle, "code_module_inbound_reply");
+    nh->reply_to = (CodeInboundReplyToFn)dlsym(handle, "code_module_inbound_reply_to");
     /* Optional too: a module that holds the program open while it works. */
     nh->serving = (int (*)(void))dlsym(handle, "code_module_serving");
     /* Optional as well, and only a `.code` library has one: the point at
@@ -2732,6 +2802,11 @@ static NativeHandle *open_native(const char *path, char *err, size_t errlen) {
         instance_set_inbound(nh->instance, nh, code_emit_inbound);
     } else if (set_inbound) {
         set_inbound(nh, code_emit_inbound);
+    }
+    void (*set_inbound_to)(void *, CodeEmitToFn) =
+        (void (*)(void *, CodeEmitToFn))dlsym(handle, "code_module_set_inbound_to");
+    if (set_inbound_to) {
+        set_inbound_to(nh, code_emit_inbound_to);
     }
     return nh;
 #endif
@@ -2916,6 +2991,12 @@ static unsigned long code_wakeups = 0;
 #endif
 
 void code_emit_inbound(void *queue, const CodeValue *value) {
+    code_emit_inbound_to(queue, value, 0);
+}
+
+/* The same, with a number of the module's own beside the particle
+ * (`code_abi.h` item 15). */
+void code_emit_inbound_to(void *queue, const CodeValue *value, uint64_t to) {
     if (!queue || !value) {
         return;
     }
@@ -2940,6 +3021,7 @@ void code_emit_inbound(void *queue, const CodeValue *value) {
         nh->inbound_count++;
     }
     code_native_copy_in(&nh->inbound[slot], value);
+    nh->inbound_to[slot] = to;
     code_mutex_unlock(&nh->lock);
 #ifndef CODE_WASM
     /* After the ring's own lock is released, never while holding it: the
@@ -3119,6 +3201,7 @@ int code_poll_inbound(void *queue, CodeValue *out) {
     }
     int slot = nh->inbound_head;
     code_copy(out, &nh->inbound[slot]);
+    nh->answering = nh->inbound_to[slot];
     code_release(&nh->inbound[slot]);
     memset(&nh->inbound[slot], 0, sizeof(CodeValue));
     nh->inbound_head = (nh->inbound_head + 1) % CODE_INBOUND_CAPACITY;
@@ -3127,11 +3210,14 @@ int code_poll_inbound(void *queue, CodeValue *out) {
     return 1;
 }
 
+static const char *not_taken(const CodeValue *particle, const CodeValue *answer);
+void code_say_dropped(const CodeValue *answer);
+
 /* Hands a module the answer to a particle it pushed: whatever the program's
  * handler returned, or null when nothing handled it. Called by the generated
  * drain after each dispatch (see codegen.rs's `gen_drain_body`), and a no-op
  * for the modules — most of them — that export no
- * `code_module_inbound_reply`.
+ * `code_module_inbound_reply`, except that a failure they do not hear is said.
  *
  * `particle` and `result` stay the host's. The module reads what it needs
  * during the call and copies it out; nothing is retained across the return,
@@ -3141,9 +3227,19 @@ void code_native_reply(void *handle, const CodeValue *particle, const CodeValue 
         return;
     }
     NativeHandle *nh = (NativeHandle *)handle;
-    if (nh->reply) {
+    if (nh->reply_to) {
+        nh->reply_to(nh->answering, particle, result);
+    } else if (nh->reply) {
         nh->reply(particle, result);
+    } else if (!not_taken(particle, result)) {
+        code_say_dropped(result);
     }
+}
+
+/* The number the particle polled last from this queue was pushed under. A
+ * `.a` hears its answers by a direct call, so generated code asks for it. */
+uint64_t code_inbound_answering(void *handle) {
+    return handle ? ((NativeHandle *)handle)->answering : 0;
 }
 
 /* Frees the small `NativeHandle` `code_native_open` allocated — called once
@@ -3316,6 +3412,12 @@ static long long runtime_module_cap = 0;
 static long long module_row(const CodeValue *address) {
     if (address->tag != CODE_OBJECT) {
         fail("expected a module address (from a 'link' inside a handler)");
+        return -1;
+    }
+    if (code_list_len(address) == 0) {
+        /* What `link "file" as name` binds (`interpreter.rs` says the same). */
+        fail("expected a module address (from a 'link' inside a handler), found an empty object "
+             "— a linked .code file's handlers are this program's own: send to `this`");
         return -1;
     }
     const CodeValue *row = find_field(address, CODE_MODULE_FIELD);
@@ -3951,9 +4053,19 @@ typedef struct {
     const char *end;
     int failed;
     int depth;
+    /* What a whole number no Number holds is: one of the three below. */
+    int wide;
+    const char *refused; /* where the one refused starts */
 } JsonReader;
 
+enum {
+    WIDE_ROUNDED, /* the nearest Number: events and answers, all Numbers once */
+    WIDE_REFUSED,
+    WIDE_TEXT, /* a text of its digits */
+};
+
 static int json_value(JsonReader *r, CodeValue *out);
+static long long json_parse(const char *text, long long len, CodeValue *out, int wide);
 
 static void json_space(JsonReader *r) {
     while (r->at < r->end && (*r->at == ' ' || *r->at == '\t' || *r->at == '\n' || *r->at == '\r')) {
@@ -4267,9 +4379,11 @@ static int json_value(JsonReader *r, CodeValue *out) {
          * number is the one value whose end is not marked by a character of
          * its own. */
         const char *start = r->at;
+        int whole = 1;
         if (*r->at == '-') {
             r->at++;
         }
+        const char *digits = r->at;
         /* JSON's own number grammar: an integer part with no leading zero,
          * then a fraction and an exponent each with at least one digit. */
         if (r->at < r->end && *r->at == '0') {
@@ -4284,6 +4398,7 @@ static int json_value(JsonReader *r, CodeValue *out) {
         }
         if (r->at < r->end && *r->at == '.') {
             r->at++;
+            whole = 0;
             if (r->at >= r->end || *r->at < '0' || *r->at > '9') {
                 r->failed = 1;
                 return 0;
@@ -4294,6 +4409,7 @@ static int json_value(JsonReader *r, CodeValue *out) {
         }
         if (r->at < r->end && (*r->at == 'e' || *r->at == 'E')) {
             r->at++;
+            whole = 0;
             if (r->at < r->end && (*r->at == '+' || *r->at == '-')) {
                 r->at++;
             }
@@ -4306,6 +4422,16 @@ static int json_value(JsonReader *r, CodeValue *out) {
             }
         }
         double number = number_parse(start, (size_t)(r->at - start));
+        if (whole && r->wide != WIDE_ROUNDED
+            && !code_number_kept(digits, (long long)(r->at - digits), number)) {
+            if (r->wide == WIDE_TEXT) {
+                str_owned_n(out, start, (size_t)(r->at - start));
+                return 1;
+            }
+            r->refused = start;
+            r->failed = 1;
+            return 0;
+        }
         if (!__builtin_isfinite(number)) {
             /* `1e999`: grammatical, but no Number holds it, and an infinity
              * is not a value JSON has. Refused rather than turned into one. */
@@ -4317,6 +4443,138 @@ static int json_value(JsonReader *r, CodeValue *out) {
     }
     r->failed = 1;
     return 0;
+}
+
+int code_is_particle(const CodeValue *a, const char *name);
+
+/* Why the handler for `particle` never started, or NULL when it did: its
+ * answer is then the refusal itself (`code_refuse_handler`), which names it
+ * and no place of its own. */
+static const char *not_taken(const CodeValue *particle, const CodeValue *answer) {
+    if (!code_is_particle(answer, "Exception") || find_field(answer, "at")) {
+        return NULL;
+    }
+    const CodeValue *handler = find_field(answer, "handler");
+    const CodeValue *message = find_field(answer, "message");
+    if (!handler || handler->tag != CODE_STR || !code_is_particle(particle, handler->str)) {
+        return NULL;
+    }
+    return message && message->tag == CODE_STR ? message->str : NULL;
+}
+
+/* ---- What nobody else would hear ----------------------------------------
+ *
+ * A failure is an answer, and an answer can be left where it is: the program
+ * goes on either way. These say it, on stderr, or on the console of the page:
+ * there the words wait until the program gives the page its turn back
+ * (`code_said_take`), each ended by a zero byte. The words are
+ * interpreter.rs's `say_not_taken` and `say_dropped`. */
+#ifdef CODE_WASM
+#define CODE_SAID_MAX 65536
+static char *said_text = NULL;
+static long long said_len = 0;
+static long long said_cap = 0;
+
+char *code_said_text(void) { return said_text; }
+
+/* How much there is to say; the next word starts over. */
+long long code_said_take(void) {
+    long long len = said_len;
+    said_len = 0;
+    return len;
+}
+#endif
+
+/* `where` is a place or a module's name, and may be empty. */
+static void say(const char *where, const char *what, const char *then) {
+    const char *colon = where[0] ? ": " : "";
+#ifndef CODE_WASM
+    fprintf(stderr, "warning: %s%s%s; %s\n", where, colon, what, then);
+#else
+    const char *parts[] = {where, colon, what, "; ", then};
+    long long len = 1;
+    for (int i = 0; i < 5; i++) {
+        len += (long long)strlen(parts[i]);
+    }
+    if (said_len + len > CODE_SAID_MAX) {
+        return;
+    }
+    if (said_len + len > said_cap) {
+        long long cap = 2 * (said_len + len);
+        char *grown = realloc(said_text, (size_t)cap);
+        if (!grown) {
+            return;
+        }
+        said_text = grown;
+        said_cap = cap;
+    }
+    for (int i = 0; i < 5; i++) {
+        size_t n = strlen(parts[i]);
+        memcpy(said_text + said_len, parts[i], n);
+        said_len += (long long)n;
+    }
+    said_text[said_len++] = 0;
+#endif
+}
+
+/* What a module or the page sent on its own and the handler for it did not
+ * take. */
+void code_say_not_taken(const CodeValue *particle, const CodeValue *answer) {
+    const char *why = not_taken(particle, answer);
+    if (why) {
+        say("", why, "what was sent is lost");
+    }
+}
+
+/* Whether `answer` cannot be an Exception, told without a search: every emit
+ * without `get` asks, and the class is nearly always the first key. */
+static int surely_no_failure(const CodeValue *answer) {
+    if (answer->tag != CODE_OBJECT || LEN(answer) == 0) {
+        return 1;
+    }
+    const char *key = KEYS(answer)[0];
+    if (key[0] != '_' || key[1] != 'c' || key[2] != 'l' || key[3] != 'a' || key[4] != 's'
+        || key[5] != 's' || key[6] != 0) {
+        return 0;
+    }
+    const CodeValue *class_val = slot_at(ITEMS(answer), 0);
+    return class_val->tag != CODE_STR || class_val->str[0] != 'E';
+}
+
+/* Apart from the question, which then needs no room of its own. */
+static __attribute__((noinline)) void say_failure(const CodeValue *answer) {
+    if (!code_is_particle(answer, "Exception")) {
+        return;
+    }
+    const CodeValue *message = find_field(answer, "message");
+    const CodeValue *where = find_field(answer, "at");
+    if (!where || where->tag != CODE_STR) {
+        where = find_field(answer, "source");
+        /* What `core` refuses says itself what it is about. */
+        if (where && where->tag == CODE_STR && strcmp(where->str, "core") == 0) {
+            where = NULL;
+        }
+    }
+    say(where && where->tag == CODE_STR ? where->str : "",
+        message && message->tag == CODE_STR ? message->str : "a failure without a message",
+        "nobody took the answer");
+}
+
+/* An answer no name was given to (`emit` without `get`), when it is a
+ * failure. */
+void code_say_dropped(const CodeValue *answer) {
+    if (!surely_no_failure(answer)) {
+        say_failure(answer);
+    }
+}
+
+/* The answer to something sent from outside, which hears none. */
+static void say_unheard(const CodeValue *particle, const CodeValue *answer) {
+    if (not_taken(particle, answer)) {
+        code_say_not_taken(particle, answer);
+    } else {
+        code_say_dropped(answer);
+    }
 }
 
 /* Reads the buffer into a particle, or answers zero.
@@ -4341,7 +4599,7 @@ static int code_event_read(long long len, CodeValue *out) {
     }
     code_event_buf[len] = 0;
 
-    JsonReader reader = {code_event_buf, code_event_buf + len, 0, 0};
+    JsonReader reader = {code_event_buf, code_event_buf + len, 0, 0, WIDE_ROUNDED, NULL};
     CodeValue particle = {0};
     if (!json_value(&reader, &particle) || reader.failed) {
         code_release(&particle);
@@ -4366,16 +4624,20 @@ static int code_event_read(long long len, CodeValue *out) {
  * of it the host wrote.
  *
  * The answer a handler returns is released rather than given back: an event
- * is told, not asked. `code_event_ask` is the other one. */
-void code_event_fire(long long len) {
+ * is told, not asked. `code_event_ask` is the other one. What it answers the
+ * host is whether the handler failed; why is said (`say_unheard`). */
+int code_event_fire(long long len) {
     CodeValue particle = {0};
     if (!code_event_read(len, &particle)) {
-        return;
+        return 0;
     }
     CodeValue answer = {0};
     code_program_dispatch(&answer, &particle);
+    say_unheard(&particle, &answer);
+    int failed = code_is_particle(&answer, "Exception");
     code_release(&answer);
     code_release(&particle);
+    return failed;
 }
 
 /* "What should I do about this?" The same particle in, and the handler's own
@@ -4697,10 +4959,22 @@ char *code_web_answer_text(void) { return code_web_answer_buf; }
  * the same reader the language uses, so one spelled by a page and one spelled
  * here agree. */
 long long code_json_parse(const char *text, long long len, CodeValue *out) {
+    return json_parse(text, len, out, WIDE_ROUNDED);
+}
+
+/* The same for text from anywhere, where a whole number no Number holds
+ * (`code_number_kept`) is an identifier about to become another one: a text
+ * of its digits when `as_text`, otherwise refused, answering -2 less the
+ * offset where it starts. */
+long long code_json_parse_whole(const char *text, long long len, CodeValue *out, int as_text) {
+    return json_parse(text, len, out, as_text ? WIDE_TEXT : WIDE_REFUSED);
+}
+
+static long long json_parse(const char *text, long long len, CodeValue *out, int wide) {
     if (!text || len < 0 || !out) {
         return 0;
     }
-    JsonReader reader = {text, text + len, 0, 0};
+    JsonReader reader = {text, text + len, 0, 0, wide, NULL};
     CodeValue value = {0};
     int read = json_value(&reader, &value) && !reader.failed;
     if (read) {
@@ -4709,6 +4983,9 @@ long long code_json_parse(const char *text, long long len, CodeValue *out) {
     }
     if (!read) {
         code_release(&value);
+        if (reader.refused) {
+            return -2 - (long long)(reader.refused - text);
+        }
         return (long long)(reader.at - text);
     }
     code_release(out);
@@ -5244,6 +5521,7 @@ void code_runtime_drain_speakers(void) {
 #ifndef CODE_WASM
                 code_flow_finish(flow, &answer);
 #endif
+                code_say_not_taken(&particle, &answer);
                 code_native_reply(nh, &particle, &answer);
                 code_release(&answer);
                 code_release(&particle);
@@ -5529,8 +5807,9 @@ static void text_push_str(TextBuf *t, const char *s) { text_push(t, s, strlen(s)
  * rounding to the shortest round-tripping length happens below. Verified
  * against Rust's own output over 205k values, random bit patterns included.
  *
- * Integral values short-circuit through a digit loop: it is the overwhelmingly
- * common case, and it is exact.
+ * Whole numbers are the exception: they are written in all their digits
+ * (`whole_digits`), which below 2^53 is the same thing and the overwhelmingly
+ * common case.
  *
  * The fractional path needs exactly two things a freestanding build cannot
  * compute for itself — the exact expansion, and reading a candidate back —
@@ -5584,12 +5863,62 @@ static double number_parse(const char *text, size_t len) {
 #endif
 }
 
+/* Every digit of a whole number that is not negative, written so that they
+ * end before `end`; answers where they start. At most 309 of them. Past 2^53
+ * too, where fewer digits would already read back as the same number: those
+ * would be another whole number than the one held, and one no Number holds is
+ * refused (`code_number_kept`), so this runtime could not read what it wrote.
+ * Rust's `{:.0}`. */
+static char *whole_digits(double whole, char *end) {
+    char *at = end;
+    if (whole < 18446744073709551616.0) {
+        unsigned long long left = (unsigned long long)whole;
+        do {
+            *--at = (char)('0' + left % 10);
+            left /= 10;
+        } while (left);
+        return at;
+    }
+    /* 53 bits doubled as often as the exponent says, nine digits to a limb. */
+    unsigned long long bits;
+    memcpy(&bits, &whole, sizeof bits);
+    int doublings = (int)(bits >> 52) - 1075;
+    unsigned long long carry = (bits & 0xFFFFFFFFFFFFFULL) | 0x10000000000000ULL;
+    unsigned int limbs[36];
+    int count = 0;
+    for (; carry; carry /= 1000000000) {
+        limbs[count++] = (unsigned int)(carry % 1000000000);
+    }
+    while (doublings > 0) {
+        int step = doublings > 29 ? 29 : doublings;
+        doublings -= step;
+        for (int i = 0; i < count; i++) {
+            carry += (unsigned long long)limbs[i] << step;
+            limbs[i] = (unsigned int)(carry % 1000000000);
+            carry /= 1000000000;
+        }
+        if (carry) {
+            limbs[count++] = (unsigned int)carry;
+            carry = 0;
+        }
+    }
+    for (int i = 0; i < count; i++) {
+        unsigned int limb = limbs[i];
+        /* Nine digits each, but none before the first of the last. */
+        for (int k = 0; k < 9 && (limb || i < count - 1); k++, limb /= 10) {
+            *--at = (char)('0' + limb % 10);
+        }
+    }
+    return at;
+}
+
 static void text_push_number(TextBuf *t, double d) {
     char tmp[512];
     if (d != d) { text_push_str(t, "NaN"); return; }
     if (d > 1.7976931348623157e308) { text_push_str(t, "inf"); return; }
     if (d < -1.7976931348623157e308) { text_push_str(t, "-inf"); return; }
-    if (d >= -9007199254740992.0 && d <= 9007199254740992.0 && d == (double)(long long)d) {
+    double size = d < 0 ? -d : d;
+    if (size >= 9007199254740992.0 || size == (double)(long long)size) {
         /* `(long long)-0.0` is 0, which would print an unsigned zero — but
          * Rust's `Display` keeps the sign. Tested by dividing rather than
          * with `signbit`, so the wasm build needs no `math.h`. */
@@ -5597,13 +5926,8 @@ static void text_push_number(TextBuf *t, double d) {
             text_push_str(t, "-0");
             return;
         }
-        unsigned long long magnitude = (unsigned long long)(d < 0 ? -d : d);
         char *end = tmp + sizeof tmp;
-        char *at = end;
-        do {
-            *--at = (char)('0' + magnitude % 10);
-            magnitude /= 10;
-        } while (magnitude);
+        char *at = whole_digits(size, end);
         if (d < 0) *--at = '-';
         text_push(t, at, (size_t)(end - at));
         return;
@@ -5742,15 +6066,8 @@ static void text_push_number(TextBuf *t, double d) {
     if (negative) {
         tmp[out++] = '-';
     }
-    if (exp10 >= (int)n - 1) {
-        /* Whole number: every digit, then zeros out to the decimal point. */
-        memcpy(tmp + out, m, n);
-        out += n;
-        for (int i = 0; i < exp10 - (int)n + 1; i++) {
-            tmp[out++] = '0';
-        }
-    } else if (exp10 >= 0) {
-        /* Point falls inside the digit run. */
+    if (exp10 >= 0) {
+        /* Point falls inside the digit run: a whole number left above. */
         memcpy(tmp + out, m, (size_t)exp10 + 1);
         out += (size_t)exp10 + 1;
         tmp[out++] = '.';
@@ -5873,6 +6190,40 @@ void code_to_text(CodeValue *out, const CodeValue *v) {
     TextBuf t = {NULL, 0, 0};
     render_text(&t, v);
     finish_text(out, &t, 0);
+}
+
+static void missed_index(CodeValue *out, double n) {
+    code_null(out);
+    if (is_whole(n)) {
+        return;
+    }
+    TextBuf t = {NULL, 0, 0};
+    text_push_str(&t, "cannot read that element — an index is a whole number, and ");
+    text_push_number(&t, n);
+    text_push_str(&t, " is not one (round it with Floor, Ceil or Round of the math module)");
+    CodeValue message = {0};
+    finish_text(&message, &t, 0);
+    fail(message.str);
+    code_release(&message);
+}
+
+/* Whether `held`, the nearest Number to the whole number `digits` spell (no
+ * sign), is that number. Must match lexer.rs's `held`. */
+int code_number_kept(const char *digits, long long len, double held) {
+    while (len > 1 && *digits == '0') {
+        digits++;
+        len--;
+    }
+    if (len < 16) {
+        return 1; /* below 2^53: every one is held */
+    }
+    if (!__builtin_isfinite(held)) {
+        return 0;
+    }
+    char exact[309];
+    char *end = exact + sizeof exact;
+    char *at = whole_digits(held < 0 ? -held : held, end);
+    return end - at == len && memcmp(at, digits, (size_t)len) == 0;
 }
 
 /* ---- JSON text, for the `json` module -------------------------------------
@@ -6044,13 +6395,26 @@ void code_text_parts(CodeValue *out, const CodeValue *const *parts, long long co
     finish_text(out, &t, 0);
 }
 
+/* A program never holds an infinity or NaN: its values are JSON's, which has
+ * no way to spell either. An operation whose result would be one fails, as
+ * division by zero does. Must match interpreter.rs's `NOT_FINITE`. */
+void code_not_finite(void) { fail("the result is not a finite number"); }
+
+static void number_result(CodeValue *out, double n) {
+    if (!__builtin_isfinite(n)) {
+        code_not_finite();
+        return;
+    }
+    code_number(out, n);
+}
+
 /* Operand-type rules below must match ast.rs's `BinOp`/`UnOp` doc comment
  * and interpreter.rs's `apply_binop`/`eval` exactly — this is the compiled
  * side of the same decisions, not an independent design. */
 
 void code_add(CodeValue *out, const CodeValue *a, const CodeValue *b) {
     if (a->tag == CODE_NUMBER && b->tag == CODE_NUMBER) {
-        code_number(out, a->number + b->number);
+        number_result(out, a->number + b->number);
         return;
     }
     if (a->tag == CODE_STR && b->tag == CODE_STR) {
@@ -6191,9 +6555,10 @@ void code_add(CodeValue *out, const CodeValue *a, const CodeValue *b) {
      * operand is rendered exactly as `code_to_text` (string interpolation)
      * renders it. The array branch above already returned for every
      * string-and-array pairing, and string-and-object stays a type error —
-     * both container kinds are excluded here and fall through to
-     * `fail_binary`. Mirrors interpreter.rs's `Str`-on-either-side arms. */
+     * both container kinds are excluded here, and null with them, and fall
+     * through to `fail_binary`. Mirrors interpreter.rs's `Str`-on-either-side arms. */
     if ((a->tag == CODE_STR || b->tag == CODE_STR)
+        && a->tag != CODE_NULL && b->tag != CODE_NULL
         && a->tag != CODE_ARRAY && b->tag != CODE_ARRAY
         && a->tag != CODE_OBJECT && b->tag != CODE_OBJECT) {
         CodeValue ta = {0};
@@ -6240,9 +6605,8 @@ void code_add(CodeValue *out, const CodeValue *a, const CodeValue *b) {
 void code_slice_piece(CodeValue *out, long long *bytes, const CodeValue *value,
                       const CodeValue *from, const CodeValue *to) {
     *bytes = -1;
-    if (value->tag == CODE_STR && from->tag == CODE_NUMBER
-        && __builtin_isfinite(from->number)
-        && (!to || (to->tag == CODE_NUMBER && __builtin_isfinite(to->number)))) {
+    if (value->tag == CODE_STR && from->tag == CODE_NUMBER && is_whole(from->number)
+        && (!to || (to->tag == CODE_NUMBER && is_whole(to->number)))) {
         double end_at = to ? to->number : (double)text_length(value);
         size_t begin, end;
         text_range(value, from->number, end_at, &begin, &end);
@@ -6276,7 +6640,7 @@ static CodeValue empty_of_kind(int tag) {
 /* One `+` of the chain, checked: `*kind` is the kind (a `CodeTag`) of
  * everything to its left (`first`: there is nothing to the left yet, and
  * `leaf` starts it).
- * Text and text, or text and a number, boolean or null, stay text with no
+ * Text and text, or text and a number or boolean, stay text with no
  * call; any other pair asks `code_add` itself, on empty stand-ins, so the
  * rules and the words are `code_add`'s own. */
 void code_join_check(int *kind, const CodeValue *leaf, int first) {
@@ -6285,8 +6649,8 @@ void code_join_check(int *kind, const CodeValue *leaf, int first) {
         return;
     }
     int a = *kind, b = (int)leaf->tag;
-    int scalar_a = a == CODE_NUMBER || a == CODE_BOOL || a == CODE_NULL;
-    int scalar_b = b == CODE_NUMBER || b == CODE_BOOL || b == CODE_NULL;
+    int scalar_a = a == CODE_NUMBER || a == CODE_BOOL;
+    int scalar_b = b == CODE_NUMBER || b == CODE_BOOL;
     if ((a == CODE_STR && (b == CODE_STR || scalar_b)) || (b == CODE_STR && scalar_a)) {
         *kind = CODE_STR;
         return;
@@ -6343,17 +6707,17 @@ static void join_build(CodeValue *out, const CodeValue *const *parts, const long
     finish_text(out, &t, 0);
 }
 
-/* A text, number, boolean or null: what joins a text and leaves a text. */
+/* A text, number or boolean: what joins a text and leaves a text. */
 static int texty(int tag) {
-    return tag == CODE_STR || tag == CODE_NUMBER || tag == CODE_BOOL || tag == CODE_NULL;
+    return tag == CODE_STR || tag == CODE_NUMBER || tag == CODE_BOOL;
 }
 
 /* The chain's value, every `+` already checked by `code_join_check`. Left to
  * right as `code_add` would go, but while the value so far is a text, each
- * text, number, boolean or null joining it is only noted. The text is built
+ * text, number or boolean joining it is only noted. The text is built
  * in one allocation when the chain ends, or when something else (a list)
- * joins it, which then goes through `code_add` as before. Numbers, booleans
- * and nulls are rendered as `code_add` renders them. */
+ * joins it, which then goes through `code_add` as before. Numbers and
+ * booleans are rendered as `code_add` renders them. */
 void code_join(CodeValue *out, const CodeValue *const *leaves, const long long *bytes,
                long long count) {
     CodeValue acc;
@@ -6724,7 +7088,7 @@ void code_add_into(CodeValue *dst, const CodeValue *b) {
      * including when the right operand is the destination itself. Keep the
      * same floating-point operation and operand order as code_add. */
     if (dst->tag == CODE_NUMBER && b->tag == CODE_NUMBER) {
-        dst->number = dst->number + b->number;
+        number_result(dst, dst->number + b->number);
         return;
     }
     if (b != dst) {
@@ -6798,8 +7162,7 @@ void code_append_text(CodeValue *dst, const CodeValue *const *parts, long long c
  * same answer as `code_slice`, which everything else (a shared list, a
  * string, a wrong kind) still goes to. */
 void code_slice_into(CodeValue *dst, const CodeValue *from, const CodeValue *to) {
-    if (dst->tag == CODE_ARRAY && held_alone(dst) && from->tag == CODE_NUMBER
-        && to->tag == CODE_NUMBER) {
+    if (dst->tag == CODE_ARRAY && held_alone(dst) && is_bound(from) && is_bound(to)) {
         double len = (double)LEN(dst);
         double lo = from->number < 0 ? 0 : (from->number > len ? len : from->number);
         double hi = to->number < 0 ? 0 : (to->number > len ? len : to->number);
@@ -7059,7 +7422,7 @@ void code_add_field(CodeValue *target, const CodeValue *const *keys, long long c
  * it. */
 void code_sub(CodeValue *out, const CodeValue *a, const CodeValue *b) {
     if (a->tag == CODE_NUMBER && b->tag == CODE_NUMBER) {
-        code_number(out, a->number - b->number);
+        number_result(out, a->number - b->number);
         return;
     }
     fail_binary("-", a, b);
@@ -7067,7 +7430,7 @@ void code_sub(CodeValue *out, const CodeValue *a, const CodeValue *b) {
 
 void code_mul(CodeValue *out, const CodeValue *a, const CodeValue *b) {
     if (a->tag == CODE_NUMBER && b->tag == CODE_NUMBER) {
-        code_number(out, a->number * b->number);
+        number_result(out, a->number * b->number);
         return;
     }
     fail_binary("*", a, b);
@@ -7081,7 +7444,7 @@ void code_div(CodeValue *out, const CodeValue *a, const CodeValue *b) {
             fail("division by zero");
             return;
         }
-        code_number(out, a->number / b->number);
+        number_result(out, a->number / b->number);
         return;
     }
     fail_binary("/", a, b);
@@ -7177,8 +7540,8 @@ unsigned int code_class_hash(const CodeValue *p) {
  * nodes (`codegen.rs`'s `type_node`): a type that contains itself — an
  * element whose children are elements — points back at its own node. Not in
  * `code_abi.h`: only generated code asks. Must answer as `types.rs`'s
- * `Types::contains` does: null is in `Null` and `Any` only, but a part that
- * is null (a field left out) fits whatever its label is. */
+ * `Types::contains` does: null is in `Null` and `Any` only, and a field left
+ * out is one that holds null. */
 enum {
     CODE_TYPE_ANY,
     CODE_TYPE_KIND,   /* `number` is the tag */
@@ -7202,10 +7565,9 @@ typedef struct CodeTypeNode {
     double number;
 } CodeTypeNode;
 
-static int type_holds(const CodeValue *v, const CodeTypeNode *t, int part) {
-    if (part && v->tag == CODE_NULL) {
-        return 1;
-    }
+static int type_holds(const CodeValue *v, const CodeTypeNode *t) {
+    static const CodeValue absent = {.tag = CODE_NULL};
+    long long next = 0, there = 0;
     switch (t->op) {
     case CODE_TYPE_ANY:
         return 1;
@@ -7219,7 +7581,7 @@ static int type_holds(const CodeValue *v, const CodeTypeNode *t, int part) {
         return v->tag == CODE_BOOL && (v->boolean != 0) == (t->number != 0);
     case CODE_TYPE_UNION:
         for (int i = 0; i < t->count; i++) {
-            if (type_holds(v, t->children[i], part)) {
+            if (type_holds(v, t->children[i])) {
                 return 1;
             }
         }
@@ -7231,7 +7593,7 @@ static int type_holds(const CodeValue *v, const CodeTypeNode *t, int part) {
             return 0;
         }
         for (long long i = 0; i < LEN(v); i++) {
-            if (!type_holds(slot_at(ITEMS(v), i), t->children[0], 1)) {
+            if (!type_holds(slot_at(ITEMS(v), i), t->children[0])) {
                 return 0;
             }
         }
@@ -7242,31 +7604,35 @@ static int type_holds(const CodeValue *v, const CodeTypeNode *t, int part) {
         if (v->tag != CODE_OBJECT) {
             return 0;
         }
-        /* A label that names `_class` is about particles: an object
-         * without one is not one (a field left out is otherwise null, which
-         * fits). */
+        /* A field left out is null, and fits what admits null. The fields are
+         * most often in the label's own order, so each is looked for first
+         * where the last one was found. */
         for (int f = 0; f < t->count; f++) {
-            if (strcmp(t->names[f], "_class") == 0) {
-                const CodeValue *class_val = find_field(v, "_class");
-                if (!class_val || class_val->tag == CODE_NULL) {
-                    return 0;
-                }
+            const char *name = t->names[f];
+            const CodeValue *part = NULL;
+            if (next < LEN(v) && strcmp(KEYS(v)[next], name) == 0) {
+                part = slot_at(ITEMS(v), next++);
+            } else {
+                part = find_field(v, name);
+                next = part ? part - slot_at(ITEMS(v), 0) + 1 : next;
             }
+            there += part != NULL;
+            if (!type_holds(part ? part : &absent, t->children[f])) {
+                return 0;
+            }
+        }
+        /* A closed label names every field there may be, and a particle's
+         * class is what it is, not one of them. */
+        if (t->op == CODE_TYPE_OPEN || there == LEN(v)) {
+            return 1;
         }
         for (long long i = 0; i < LEN(v); i++) {
             const char *key = KEYS(v)[i];
-            int found = -1;
-            for (int f = 0; f < t->count; f++) {
-                if (strcmp(t->names[f], key) == 0) {
-                    found = f;
-                    break;
-                }
+            int named = strcmp(key, "_class") == 0;
+            for (int f = 0; f < t->count && !named; f++) {
+                named = strcmp(t->names[f], key) == 0;
             }
-            if (found >= 0) {
-                if (!type_holds(slot_at(ITEMS(v), i), t->children[found], 1)) {
-                    return 0;
-                }
-            } else if (t->op == CODE_TYPE_FIELDS && strcmp(key, "_class") != 0) {
+            if (!named) {
                 return 0;
             }
         }
@@ -7279,7 +7645,281 @@ static int type_holds(const CodeValue *v, const CodeTypeNode *t, int part) {
 }
 
 int code_is_type(const CodeValue *v, const CodeTypeNode *t) {
-    return type_holds(v, t, 0);
+    return type_holds(v, t);
+}
+
+/* The part of `t` that says what is inside `v`: the only list, or object,
+ * among what it may be. NULL when none does, or several. */
+static const CodeTypeNode *type_inside(const CodeValue *v, const CodeTypeNode *t) {
+    const CodeTypeNode *fit = NULL;
+    switch (t->op) {
+    case CODE_TYPE_UNION:
+        for (int i = 0; i < t->count; i++) {
+            const CodeTypeNode *one = type_inside(v, t->children[i]);
+            if (one && fit) {
+                return NULL;
+            }
+            fit = one ? one : fit;
+        }
+        return fit;
+    case CODE_TYPE_ARRAY_OF:
+        return v->tag == CODE_ARRAY ? t : NULL;
+    case CODE_TYPE_OBJECT_OF:
+    case CODE_TYPE_FIELDS:
+    case CODE_TYPE_OPEN:
+        return v->tag == CODE_OBJECT ? t : NULL;
+    default:
+        return NULL;
+    }
+}
+
+/* Where in `v`, which is not in `t`, it goes wrong, in the words of
+ * `types.rs`'s `Types::fault`: the way in from `field` (`field_len` bytes),
+ * and what is there. NULL when `v` itself is what does not fit. Only a
+ * refusal asks. */
+static const char *type_fault(const CodeValue *v, const CodeTypeNode *t, const char *field,
+                              size_t field_len) {
+    static const CodeValue absent = {.tag = CODE_NULL};
+    static char *path = NULL, *said = NULL;
+    static size_t path_cap = 0, said_cap = 0;
+    size_t len = field_len;
+    int found = 0;
+    path = grow(path, &path_cap, len + 1, 1);
+    memcpy(path, field, len);
+    path[len] = '\0';
+    while ((t = type_inside(v, t)) != NULL) {
+        const CodeValue *part = NULL;
+        const char *name = NULL;
+        long long at = 0;
+        if (t->op == CODE_TYPE_ARRAY_OF || t->op == CODE_TYPE_OBJECT_OF) {
+            while (at < LEN(v) && type_holds(slot_at(ITEMS(v), at), t->children[0])) {
+                at++;
+            }
+            if (at == LEN(v)) {
+                break;
+            }
+            part = slot_at(ITEMS(v), at);
+            name = t->op == CODE_TYPE_OBJECT_OF ? KEYS(v)[at] : NULL;
+            t = t->children[0];
+        } else {
+            for (int f = 0; f < t->count && !part; f++) {
+                const CodeValue *given = find_field(v, t->names[f]);
+                given = given ? given : &absent;
+                if (!type_holds(given, t->children[f])) {
+                    part = given;
+                    name = t->names[f];
+                    at = f;
+                }
+            }
+            for (long long i = 0; !part && i < LEN(v); i++) {
+                int named = strcmp(KEYS(v)[i], "_class") == 0;
+                for (int f = 0; f < t->count && !named; f++) {
+                    named = strcmp(t->names[f], KEYS(v)[i]) == 0;
+                }
+                if (!named) {
+                    size_t need = len + strlen(KEYS(v)[i]) + 64;
+                    said = grow(said, &said_cap, need, 1);
+                    snprintf(said, need, "'%s' has a field '%s', which it does not name", path,
+                             KEYS(v)[i]);
+                    return said;
+                }
+            }
+            if (!part) {
+                break;
+            }
+            t = t->children[at];
+        }
+        size_t need = len + (name ? strlen(name) : 24) + 4;
+        path = grow(path, &path_cap, need, 1);
+        if (name) {
+            snprintf(path + len, need - len, ".%s", name);
+        } else {
+            snprintf(path + len, need - len, "[%lld]", at);
+        }
+        len += strlen(path + len);
+        v = part;
+        found = 1;
+    }
+    if (!found) {
+        return NULL;
+    }
+    size_t need = len + 64;
+    said = grow(said, &said_cap, need, 1);
+    if (v->tag == CODE_NULL) {
+        snprintf(said, need, "'%s' is missing", path);
+    } else {
+        snprintf(said, need, "'%s' holds a %s", path, type_name(v));
+    }
+    return said;
+}
+
+/* The answer of a taker that `asks` for a field in `t` and is given `v`. */
+static void refuse_part(CodeValue *out, const CodeValue *v, const CodeTypeNode *t,
+                        const char *handler, const char *asks, const char *field,
+                        size_t quoted) {
+    static char *message = NULL;
+    static size_t cap = 0;
+    const char *fault = v->tag == CODE_NULL ? NULL : type_fault(v, t, field, quoted);
+    size_t need = strlen(asks) + (fault ? strlen(fault) : 0) + 64;
+    message = grow(message, &cap, need, 1);
+    if (v->tag == CODE_NULL) {
+        snprintf(message, need, "%s, and the particle has none", asks);
+    } else if (fault) {
+        snprintf(message, need, "%s, and %s", asks, fault);
+    } else {
+        snprintf(message, need, "%s, and the %s it is given is not one", asks, type_name(v));
+    }
+    code_refuse_handler(out, message, handler);
+}
+
+/* The first field of the object `v` that `t` does not name, its class aside. */
+static const char *unnamed_field(const CodeValue *v, const CodeTypeNode *t) {
+    int next = 0;
+    for (long long i = 0; i < LEN(v); i++) {
+        const char *key = KEYS(v)[i];
+        /* Most often in the list's own order. */
+        if (next < t->count && strcmp(t->names[next], key) == 0) {
+            next++;
+            continue;
+        }
+        int named = strcmp(key, "_class") == 0;
+        for (int f = 0; f < t->count && !named; f++) {
+            named = strcmp(t->names[f], key) == 0;
+            next = named ? f + 1 : next;
+        }
+        if (!named) {
+            return key;
+        }
+    }
+    return NULL;
+}
+
+/* The answer of a `taker`, `handler 'Class'`, that is given a `field` its list
+ * does not name: `entry.rs`'s `takes_no`. */
+static void refuse_field(CodeValue *out, const char *taker, const char *field,
+                         const char *handler) {
+    static char *message = NULL;
+    static size_t cap = 0;
+    size_t need = strlen(taker) + strlen(field) + 32;
+    message = grow(message, &cap, need, 1);
+    snprintf(message, need, "%s takes no field '%s'", taker, field);
+    code_refuse_handler(out, message, handler);
+}
+
+/* A handler's field list is the type of what it takes: whether `v`, given for
+ * one of its labelled fields, is in the label. When it is not, `out` is the
+ * handler's answer, an Exception, and its body does not run. `asks` is
+ * `entry.rs`'s; must end it as interpreter.rs's `not_taken` does. */
+int code_handler_takes(CodeValue *out, const CodeValue *v, const CodeTypeNode *t,
+                       const char *handler, const char *asks) {
+    if (type_holds(v, t)) {
+        return 1;
+    }
+    /* `asks` is `handler 'Class' takes 'field' ∈ …`: past the third quote. */
+    const char *field = asks;
+    for (int quotes = 0; *field && quotes < 3; field++) {
+        quotes += *field == '\'';
+    }
+    size_t quoted = 0;
+    while (field[quoted] && field[quoted] != '\'') {
+        quoted++;
+    }
+    refuse_part(out, v, t, handler, asks, field, quoted);
+    return 0;
+}
+
+/* What a failed `v` says of itself: the message of an Exception, or NULL. */
+static const char *failed_with(const CodeValue *v) {
+    if (!v || !code_is_particle(v, "Exception")) {
+        return NULL;
+    }
+    const CodeValue *message = find_field(v, "message");
+    return message && message->tag == CODE_STR ? message->str : NULL;
+}
+
+/* A label holds for what is given to a name, a part of one or a field too:
+ * whether `v` is in it. When it is not, that is this statement's error.
+ * `says` is `'place' expects …`, and `answer`, or NULL, is what a `get { … }`
+ * list is read from. The words are held.rs's `refusal`. */
+int code_held(const CodeValue *v, const CodeTypeNode *t, const char *says, const char *named,
+              const CodeValue *answer) {
+    if (type_holds(v, t)) {
+        return 1;
+    }
+    static char *message = NULL;
+    static size_t cap = 0;
+    const char *failed = failed_with(answer);
+    const char *how = failed ? "and the answer is an Exception: " : NULL;
+    if (!failed && (failed = failed_with(v)) != NULL) {
+        how = "and it is given an Exception: ";
+    }
+    if (!failed && v->tag != CODE_NULL && (failed = type_fault(v, t, named, strlen(named)))) {
+        how = "and ";
+    }
+    size_t need = strlen(says) + (failed ? strlen(failed) : 0) + 64;
+    message = grow(message, &cap, need, 1);
+    if (failed) {
+        snprintf(message, need, "%s, %s%s", says, how, failed);
+    } else if (v->tag == CODE_NULL) {
+        snprintf(message, need, "%s, and it is given null", says);
+    } else {
+        snprintf(message, need, "%s, and the %s it is given is not one", says, type_name(v));
+    }
+    fail(message);
+    return 0;
+}
+
+/* A handler's list without `…` names every field there may be: whether `v`
+ * has none but those of `t`. When it has, `out` is the handler's answer. */
+int code_handler_names(CodeValue *out, const CodeValue *v, const CodeTypeNode *t,
+                       const char *handler) {
+    static char *taker = NULL;
+    static size_t cap = 0;
+    const char *more = v->tag == CODE_OBJECT ? unnamed_field(v, t) : NULL;
+    if (!more) {
+        return 1;
+    }
+    size_t need = strlen(handler) + 16;
+    taker = grow(taker, &cap, need, 1);
+    snprintf(taker, need, "handler '%s'", handler);
+    refuse_field(out, taker, more, handler);
+    return 0;
+}
+
+/* What the module of an alias takes, by its contract, of a particle sent to
+ * it as it came: `table` has four pointers for each class, its name, the type
+ * of what it takes, what it says of each field it asks for, and its own name
+ * in a sentence. A class it does not list is the module's to answer. The
+ * words are `code_handler_takes`' and `code_handler_names`'. */
+int code_module_takes(CodeValue *out, const CodeValue *v, const void *const *table, int count) {
+    static const CodeValue absent = {.tag = CODE_NULL};
+    const CodeValue *class = v->tag == CODE_OBJECT ? find_field(v, "_class") : NULL;
+    if (!class || class->tag != CODE_STR) {
+        return 1;
+    }
+    for (int i = 0; i < count; i++, table += 4) {
+        if (strcmp(table[0], class->str) != 0) {
+            continue;
+        }
+        const CodeTypeNode *t = table[1];
+        const char *const *asks = table[2];
+        for (int f = 0; f < t->count; f++) {
+            const CodeValue *part = find_field(v, t->names[f]);
+            part = part ? part : &absent;
+            if (!type_holds(part, t->children[f])) {
+                refuse_part(out, part, t->children[f], class->str, asks[f], t->names[f],
+                            strlen(t->names[f]));
+                return 0;
+            }
+        }
+        const char *more = t->op == CODE_TYPE_FIELDS ? unnamed_field(v, t) : NULL;
+        if (more) {
+            refuse_field(out, table[3], more, class->str);
+            return 0;
+        }
+        return 1;
+    }
+    return 1;
 }
 
 /* Used by `and`/`or`/`if` codegen to check an operand is actually a bool

@@ -1,6 +1,6 @@
 use crate::ast::{
     BinOp, Body, EmitResult, EmitTarget, Expr, Field, FieldKey, IsTest, Label, LabelValue,
-    LoopOver, Program, Span, Stmt, UnOp, ValueKind,
+    LoopOver, ObjectLiteral, Program, Sign, Span, Stmt, TypeName, UnOp, ValueKind,
 };
 use crate::lexer::{Lexed, StringPart, Token};
 use crate::span::Located;
@@ -19,6 +19,8 @@ pub fn parse(lexed: &Lexed) -> Result<Program, Located> {
 
 struct Parser<'a> {
     tokens: &'a [Token],
+    /// See `Program::type_names`.
+    type_names: Vec<TypeName>,
     /// Parallel to `tokens` — see `Lexed`. Only ever read by `locate`.
     starts: &'a [u32],
     /// Parallel to `tokens`; used to end the small set of AST spans the
@@ -75,6 +77,7 @@ impl<'a> Parser<'a> {
             block_depth: 0,
             in_handler: false,
             depth: 0,
+            type_names: Vec::new(),
         }
     }
 
@@ -221,6 +224,7 @@ impl<'a> Parser<'a> {
         Ok(Program {
             statements,
             starts,
+            type_names: std::mem::take(&mut self.type_names),
             // Filled in by `loader::load`, the only place that knows which
             // text and name these offsets belong to.
             origin: None,
@@ -309,13 +313,18 @@ impl<'a> Parser<'a> {
             let result = if matches!(self.peek(), Token::Get) {
                 self.advance();
                 if matches!(self.peek(), Token::LBrace) {
-                    Some(EmitResult::Fields(self.field_list()?))
+                    let (fields, open) = self.field_list()?;
+                    if open {
+                        return Err("'…' has no place after 'get': the answer's other fields \
+                                    are left where they are"
+                            .to_string());
+                    }
+                    Some(EmitResult::Fields(fields))
                 } else {
                     match self.advance() {
-                        // `get _`: the answer is not wanted — exactly no
-                        // `get` at all, so `_` binds nothing and may be
-                        // written on any number of lines.
-                        Token::Ident(name) if name == "_" => None,
+                        // `get _` binds nothing, and may be written on any
+                        // number of lines.
+                        Token::Ident(name) if name == "_" => Some(EmitResult::Unwanted),
                         Token::Ident(name) => {
                             reject_uppercase_binding(&name, "`get`")?;
                             reject_length_binding(&name, "`get`")?;
@@ -448,10 +457,10 @@ impl<'a> Parser<'a> {
                          dispatch is one program-wide table, not something a block adds to"
                     ));
                 }
-                let fields = if matches!(self.peek(), Token::LBrace) {
+                let (fields, open) = if matches!(self.peek(), Token::LBrace) {
                     self.field_list()?
                 } else {
-                    Vec::new()
+                    (Vec::new(), false)
                 };
                 match self.advance() {
                     Token::Arrow => {}
@@ -471,6 +480,7 @@ impl<'a> Parser<'a> {
                 return Ok(Stmt::HandlerDef {
                     class_name,
                     fields,
+                    open,
                     body,
                 });
             }
@@ -562,7 +572,7 @@ impl<'a> Parser<'a> {
                 // and `<=` are answered in `lexer.rs` and `comparison`.
                 if let Some(hint) = absent_construct(&name) {
                     self.err_pos = name_pos;
-                    return Err(hint.to_string());
+                    return Err(hint);
                 }
                 return Err(format!(
                     "expected '=' or '+=' after '{name}', found {other}"
@@ -680,7 +690,9 @@ impl<'a> Parser<'a> {
     /// these are the names being declared, not the strings being looked up,
     /// and every other binding form in the language (`let`, `loop`'s
     /// variables, `get`) declares with a bare name too.
-    fn field_list(&mut self) -> Result<Vec<Field>, String> {
+    ///
+    /// Whether it ends with `…` comes with the names: other fields too.
+    fn field_list(&mut self) -> Result<(Vec<Field>, bool), String> {
         match self.advance() {
             Token::LBrace => {}
             other => {
@@ -693,10 +705,20 @@ impl<'a> Parser<'a> {
         self.skip_newlines();
         if matches!(self.peek(), Token::RBrace) {
             self.advance();
-            return Ok(fields);
+            return Ok((fields, false));
         }
         loop {
             self.skip_newlines();
+            if matches!(self.peek(), Token::Ellipsis) {
+                self.advance();
+                self.skip_newlines();
+                return match self.advance() {
+                    Token::RBrace => Ok((fields, true)),
+                    other => Err(format!(
+                        "'…' is the last thing in a field list — expected '}}', found {other}"
+                    )),
+                };
+            }
             let field_start = self.pos;
             let field = match self.advance() {
                 Token::Ident(field) => field,
@@ -737,7 +759,7 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
-        Ok(fields)
+        Ok((fields, false))
     }
 
     /// A block's body: the indented run of lines under its header, or one
@@ -749,7 +771,7 @@ impl<'a> Parser<'a> {
     /// after it, so they take a comma — the same comma that separates two
     /// statements written on one line. That is what keeps the guard run
     /// writable, and with no `else` in the language a run of guards *is* the
-    /// multi-way conditional (see the README).
+    /// multi-way conditional (see docs/reference/control-flow.md).
     fn block(&mut self, after_arrow: bool) -> Result<Body, String> {
         let same_line = if matches!(self.peek(), Token::Comma) {
             self.advance();
@@ -769,9 +791,29 @@ impl<'a> Parser<'a> {
             self.block_depth += 1;
             let stmt = self.statement();
             self.block_depth -= 1;
+            let stmt = stmt?;
+            // A second one would read as part of the block and run outside
+            // it. A comma with nothing after it is `reject_redundant_comma`'s.
+            let next = self.tokens.get(self.pos + 1);
+            if matches!(self.peek(), Token::Comma)
+                && !matches!(
+                    next,
+                    None | Some(Token::Newline | Token::Dedent | Token::Eof)
+                )
+            {
+                self.advance();
+                self.err_here();
+                return Err(
+                    "a block on its header's line takes one statement, and this is a second — \
+                     to have both in the block, indent them on lines below the header; to have \
+                     this one after it, start a new line"
+                        .to_string(),
+                );
+            }
             return Ok(Body {
-                statements: vec![stmt?],
+                statements: vec![stmt],
                 starts: vec![start],
+                type_names: Vec::new(),
             });
         }
 
@@ -808,7 +850,11 @@ impl<'a> Parser<'a> {
         }
         self.block_depth -= 1;
         self.advance(); // Dedent (or Eof, which the lexer always dedents before)
-        Ok(Body { statements, starts })
+        Ok(Body {
+            statements,
+            starts,
+            type_names: Vec::new(),
+        })
     }
 
     /// A statement ends at a separator, at end of input, or at the `Dedent`
@@ -823,21 +869,17 @@ impl<'a> Parser<'a> {
         match self.peek() {
             Token::Newline | Token::Eof => Ok(()),
             // Two statements on one line, joined by the same comma that
-            // joins two of an object's fields. A block written this way
-            // still takes exactly one statement: `if x, a = 1, b = 2` runs
-            // `b = 2` whether or not `x` was true, which is what a reader of
-            // the newline form would see too.
+            // joins two of an object's fields. After a block written this
+            // way there is no second one: `block_body` refuses it.
             Token::Comma => self.reject_redundant_comma(),
             Token::Dedent if self.block_depth > 0 => Ok(()),
             // `else` lands here rather than at the start of a statement,
             // because the dedent it follows has already closed the `if` body.
-            // Worth naming for the same reason the others are: the README
+            // Worth naming for the same reason the others are: the reference
             // says to write a second `if`, and nothing at the point of the
             // mistake said so.
             Token::Ident(name) if name == "else" => {
-                let msg = "there is no `else` — write a second `if`, or fall through to what \
-                     follows the first"
-                    .to_string();
+                let msg = absent_construct(name).unwrap_or_default();
                 self.err_here();
                 Err(msg)
             }
@@ -936,50 +978,93 @@ impl<'a> Parser<'a> {
         Ok(Expr::Binary(Box::new(e), op, Box::new(rhs)))
     }
 
-    /// `expr is ClassName` — the type test (see `Expr::Is`). Sits between
-    /// comparison and additive on the ladder, so `t is TimestampResult and
-    /// t.value ≥ 0` reads left-to-right without parentheses, and `1 + x is
-    /// Foo` groups as `(1 + x) is Foo`. Non-looping, like comparison:
-    /// `a is B is C` falls out as "expected end of statement", which is
-    /// fine — chaining tests is nonsense anyway.
+    /// `value ∈ Label` and `value is Name` (see `Expr::Is`). Sits between
+    /// comparison and additive on the ladder, so `t is Reply and t.value ≥ 0`
+    /// reads left-to-right without parentheses, and `1 + x ∈ Number` groups
+    /// as `(1 + x) ∈ Number`. Non-looping, like comparison: `a ∈ B ∈ C`
+    /// falls out as "expected end of statement".
     fn is_expr(&mut self) -> Result<Expr, String> {
         let e = self.additive()?;
-        if matches!(self.peek(), Token::Is) {
-            self.err_here();
-            return Err(
-                "the membership operator is '∈' — `is` was its spelling until 2026-08-29"
-                    .to_string(),
-            );
-        }
-        let negated = match self.peek() {
-            Token::In => false,
-            Token::NotIn => true,
+        let at = self.pos;
+        let (test, negated) = match self.peek() {
+            Token::Is => {
+                self.advance();
+                let negated = matches!(self.peek(), Token::Not);
+                if negated {
+                    self.advance();
+                }
+                (IsTest::Class(self.asked_class(negated)?), negated)
+            }
+            Token::In => (self.asked_type(at, false)?, false),
+            Token::NotIn => (self.asked_type(at, true)?, true),
             _ => return Ok(e),
         };
-        self.advance();
-        let spelling = if negated { '∉' } else { '∈' };
-        // What follows is a label — the set the value is asked to be in.
-        let test = match self
-            .label()
-            .map_err(|e| e.replace("after '∈'", &format!("after '{spelling}'")))?
-        {
-            Label::Named(name) if name == "Null" => IsTest::Kind(ValueKind::Null),
-            Label::Named(name) => match ValueKind::parse(&name) {
-                Some(kind) => IsTest::Kind(kind),
-                None if name == "Any" => IsTest::Label(Label::Named(name)),
-                None => IsTest::Class(name),
-            },
-            label => IsTest::Label(label),
-        };
-        // `∉` is `not (… ∈ …)` and nothing more, built here so both backends
-        // inherit `∈`'s answer instead of carrying a second rule that could
-        // drift from it.
+        // `∉` and `is not` are `not (…)` and nothing more, built here so both
+        // backends inherit the answer instead of carrying a second rule that
+        // could drift from it.
         let test = Expr::Is(Box::new(e), test);
         Ok(if negated {
             Expr::Unary(UnOp::Not, Box::new(test))
         } else {
             test
         })
+    }
+
+    /// The label after the `∈` or `∉` at `sign`: the set the value is asked
+    /// to be in.
+    fn asked_type(&mut self, sign: usize, negated: bool) -> Result<IsTest, String> {
+        self.advance();
+        let spelling = if negated { '∉' } else { '∈' };
+        let label = self
+            .label()
+            .map_err(|e| e.replace("after '∈'", &format!("after '{spelling}'")))?;
+        let Label::Named(name) = label else {
+            return Ok(IsTest::Label(label));
+        };
+        // The name just read is the whole of what is asked.
+        if let Some(read) = self.type_names.last_mut() {
+            read.sign = Some(Sign {
+                span: Span::new(self.starts[sign], self.ends[sign]),
+                negated,
+            });
+        }
+        Ok(match ValueKind::parse(&name) {
+            Some(kind) => IsTest::Kind(kind),
+            None if name == "Null" => IsTest::Kind(ValueKind::Null),
+            None => IsTest::Label(Label::Named(name)),
+        })
+    }
+
+    /// The class after `is` or `is not`.
+    fn asked_class(&mut self, negated: bool) -> Result<String, String> {
+        let sign = if negated { '∉' } else { '∈' };
+        match self.peek().clone() {
+            Token::Ident(name) if ValueKind::parse(&name).is_some() => {
+                self.err_here();
+                Err(format!(
+                    "'{name}' is a type, and 'is' asks for a class: write `{sign} {name}`"
+                ))
+            }
+            Token::Ident(name) if starts_uppercase(&name) => {
+                self.advance();
+                Ok(name)
+            }
+            Token::Null => {
+                self.err_here();
+                let equals = if negated { '≠' } else { '=' };
+                Err(format!(
+                    "null is a value, and 'is' asks for a class: write `{equals} null`"
+                ))
+            }
+            other => {
+                self.err_here();
+                Err(format!(
+                    "expected a class after 'is', found {other} — 'is' asks which class a \
+                     particle has (`r is Exception`), '∈' whether a value is in a type \
+                     (`n ∈ Number`), '=' whether two values are the same"
+                ))
+            }
+        }
     }
 
     fn additive(&mut self) -> Result<Expr, String> {
@@ -1148,9 +1233,16 @@ impl<'a> Parser<'a> {
                     let mut fields = if matches!(self.peek(), Token::LBrace) {
                         self.object_fields()?
                     } else {
-                        Vec::new()
+                        ObjectLiteral::default()
                     };
-                    fields.insert(
+                    for (at, _) in &mut fields.labels {
+                        *at += 1;
+                    }
+                    // The short form states the class: `Circle { }` is
+                    // `{ _class ∈ "Circle" = "Circle" }`.
+                    let class = Label::Value(LabelValue::Str(name.clone()));
+                    fields.labels.insert(0, (0, class));
+                    fields.fields.insert(
                         0,
                         (FieldKey::Literal("_class".to_string()), Expr::Str(name)),
                     );
@@ -1215,13 +1307,13 @@ impl<'a> Parser<'a> {
     /// while the program runs when the quotes contain an interpolation
     /// (`"$header"`). The last is why a key is a `FieldKey` rather than a
     /// `String`.
-    fn object_fields(&mut self) -> Result<Vec<(FieldKey, Expr)>, String> {
+    fn object_fields(&mut self) -> Result<ObjectLiteral, String> {
         self.advance(); // '{'
         self.skip_newlines();
-        let mut fields = Vec::new();
+        let mut literal = ObjectLiteral::default();
         if matches!(self.peek(), Token::RBrace) {
             self.advance();
-            return Ok(fields);
+            return Ok(literal);
         }
         loop {
             let key = match self.advance() {
@@ -1247,7 +1339,9 @@ impl<'a> Parser<'a> {
                     ))
                 }
             };
-            let _ = self.parse_annotation()?;
+            if let Some(label) = self.parse_annotation()? {
+                literal.labels.push((literal.fields.len(), label));
+            }
             match self.advance() {
                 Token::Equals => {}
                 // Every program written before 2026-08-29 hits exactly this,
@@ -1263,12 +1357,12 @@ impl<'a> Parser<'a> {
             }
             self.skip_newlines();
             let value = self.expr()?;
-            fields.push((key, value));
+            literal.fields.push((key, value));
             if self.list_separator(&Token::RBrace, "}")? {
                 break;
             }
         }
-        Ok(fields)
+        Ok(literal)
     }
 }
 
@@ -1303,60 +1397,83 @@ fn refuse_repeated_field(fields: &[(FieldKey, Expr)]) -> Result<(), String> {
 /// The message for a word that names a construct this language does not
 /// have, or `None` for an ordinary identifier.
 ///
-/// These are the absences `README.md` lists under "What the language
-/// deliberately does not have" — argued for there, and until now answered at
+/// These are the absences `docs/reference/left-out.md` lists under "What the
+/// language deliberately does not have" — argued for there, and until now answered at
 /// the point of use by a message about a missing `=`. Someone who reads the
-/// README start to finish is well served; someone who scaffolds a project and
+/// reference start to finish is well served; someone who scaffolds a project and
 /// starts typing was told they mistyped an assignment.
 ///
 /// A list of English words in a parser is a real if small ugliness. It is the
 /// same one `!`'s error already accepted, for the same reason: these are not
 /// hypothetical strings, they are what people type first.
-fn absent_construct(name: &str) -> Option<&'static str> {
-    match name {
-        "fn" | "func" | "fun" | "def" | "function" | "lambda" => Some(
+fn absent_construct(name: &str) -> Option<String> {
+    let (hint, section) = match name {
+        "fn" | "func" | "fun" | "def" | "function" | "lambda" => (
             "there are no functions — a handler answers a particle, and is the only \
              call-like thing here:\n  Name { field } =>\n      return Result { ... }\n\
              reached with `emit Name { field = x } to this get r`",
+            "a-function",
         ),
         // `else` reads as a statement now that a block is an indented run
         // rather than something a `}` closes, so it arrives here with the
         // rest of them instead of at the end of the `if` it followed.
-        "else" => Some(
+        "else" => (
             "there is no `else` — write a second `if`, or fall through to what follows \
              the first",
+            "if-and-else",
         ),
         // Both removed 2026-09-09. `let` went with the shadowing rule that
         // made it necessary; `export` went after a survey of both
         // repositories found no program that read another's exported name.
-        "let" | "var" | "const" => Some(
+        "let" | "var" | "const" => (
             "there is no `let` — `name = value` both assigns and declares, and cannot \
              be ambiguous because nothing may shadow a name already in scope",
+            "smaller-things",
         ),
-        "export" => Some(
+        "export" => (
             "there is no `export` — a module answers particles, and its names are its \
              own. Reach it with `emit ... to this`, or through the handlers it defines",
+            "import",
         ),
-        "while" => Some("there is no `while` — a bare `loop` with `break` is the unbounded loop"),
-        "for" | "foreach" => {
-            Some("there is no `for` — `loop item over container` iterates an Array or an Object")
-        }
-        "class" | "struct" | "interface" | "enum" => Some(
+        "while" => (
+            "there is no `while` — a bare `loop` with `break` is the unbounded loop",
+            "while",
+        ),
+        "for" | "foreach" => (
+            "there is no `for` — `loop item over container` iterates an Array or an Object",
+            "for-over-a-list-or-an-object",
+        ),
+        "try" | "catch" | "except" => (
+            "there is no `try` — a handler that fails answers an `Exception`, and the \
+             program goes on:\n  emit Name { ... } to this get r\n  \
+             if r is Exception, ...",
+            "try-and-catch",
+        ),
+        "class" | "struct" | "interface" | "enum" => (
             "there are no class declarations — a particle is an Object with a `_class` \
              field, written `Name { field = value }`; a data type is named with \
              `type Name = <label>`",
+            "a-function",
         ),
-        "import" | "require" | "use" | "include" => {
-            Some("there is no `import` — `link \"module.so\" as name` is how a module is reached")
-        }
-        "print" | "println" | "echo" | "puts" => Some(
+        "import" | "require" | "use" | "include" => (
+            "there is no `import` — `link \"module.so\" as name` is how a module is reached",
+            "import",
+        ),
+        "print" | "println" | "echo" | "puts" => (
             "there is no print statement — writing output is a module's job:\n  \
              code install console\n  link \"console.so\" as term\n  \
              emit Print { value = \"hello\" } to term",
+            "print",
         ),
-        _ => None,
-    }
+        _ => return None,
+    };
+    Some(format!("{hint}\nsee {FROM_ANOTHER_LANGUAGE}#{section}"))
 }
+
+/// The page that shows each familiar form beside its Code:
+/// `docs/reference/from-another-language.md`.
+const FROM_ANOTHER_LANGUAGE: &str =
+    "https://codelovesme.github.io/code/reference/from-another-language.html";
 
 /// An uppercase-first name is a particle wherever it is read, so binding one
 /// would create a name nothing could ever name back. Refused at each binder
@@ -1429,6 +1546,27 @@ fn reject_kind_as_class(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A variable where a type belongs: `3 ∈ xs`, or `x ∈ number`.
+fn not_a_type(name: &str) -> String {
+    let mut letters = name.chars();
+    let capital: String = letters
+        .next()
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .chain(letters)
+        .collect();
+    let meant = if ValueKind::parse(&capital).is_some() || capital == "Any" {
+        format!(" (try '{capital}')")
+    } else {
+        String::new()
+    };
+    format!(
+        "'{name}' is not a type{meant} — '∈' asks whether a value is in a type, and a type's \
+         name starts with a capital. Whether a list holds a value is `Contains` of the \
+         arrays module; whether an object has a field is `obj.name ≠ null`"
+    )
+}
+
 /// A label written on its own, `Array of { x ∈ Number }` — what
 /// `code check --write-types --observed` reads back from `CODE_OBSERVE`.
 pub fn parse_label(text: &str) -> Result<Label, String> {
@@ -1488,6 +1626,16 @@ impl Parser<'_> {
                         Label::ObjectOf(inner)
                     });
                 }
+                // `_` is what `code check --write-types` could not tell.
+                if name != "_" && name.starts_with(|c: char| c == '_' || c.is_lowercase()) {
+                    return Err(not_a_type(&name));
+                }
+                let at = self.pos - 1;
+                self.type_names.push(TypeName {
+                    name: name.clone(),
+                    span: Span::new(self.starts[at], self.ends[at]),
+                    sign: None,
+                });
                 Ok(Label::Named(name))
             }
             Token::Null => Ok(Label::Named("Null".to_string())),
@@ -1542,13 +1690,14 @@ impl Parser<'_> {
                             return Err(format!("expected a field name in a label, found {other}"))
                         }
                     };
-                    if !matches!(self.advance(), Token::In) {
-                        return Err(format!(
-                            "field '{name}' in a label needs one too — `{name} ∈ Number`; a \
-                             label says what is inside, to the last field"
-                        ));
-                    }
-                    let label = self.label()?;
+                    // With no label it may hold anything, as a handler's may.
+                    let label = match self.peek() {
+                        Token::In => {
+                            self.advance();
+                            self.label()?
+                        }
+                        _ => Label::Named("Any".to_string()),
+                    };
                     if fields.iter().any(|(existing, _)| *existing == name) {
                         return Err(format!("field '{name}' is listed twice in a label"));
                     }

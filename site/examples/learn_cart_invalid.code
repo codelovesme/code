@@ -10,9 +10,9 @@ items = [
 total = 0
 loop item over items
     emit LineTotal { item = item } to this get line
-    if line ∈ Exception
+    if line is Exception
         emit Print { value = "skipped: $line.message" } to out
-    if line ∈ Line
+    if line is Line
         total += line.value
         emit Print { value = "$line.name: $line.value" } to out
 emit Print { value = "total: $total" } to out

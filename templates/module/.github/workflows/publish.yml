@@ -47,19 +47,9 @@ jobs:
     name: Dogfood (code run + code build)
     needs: build-linux-x86_64
     runs-on: ubuntu-latest
-    env:
-      LLVM_SYS_170_PREFIX: /usr/lib/llvm-17
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Install LLVM 17
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y llvm-17 llvm-17-dev libpolly-17-dev
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-      - name: Build the code compiler
-        run: cargo install --git https://github.com/codelovesme/code --locked code
+      - uses: codelovesme/code/setup@v2.41.2
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: module-linux-x86_64

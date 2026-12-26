@@ -38,7 +38,7 @@ fn crud_round_trip_against_a_real_mongodb() {
         r#"link "mongodb.so" as db
 
 emit Config {{ url = "{uri}", database = "{db}" }} to db get c
-assert c ∈ ConfigResult
+assert c is ConfigResult
 assert c.ok
 
 emit Drop {{ collection = "users" }} to db

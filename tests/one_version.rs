@@ -100,3 +100,25 @@ fn every_published_artifact_shares_the_repository_version() {
         wrong.join("\n  ")
     );
 }
+
+/// Whoever copies the workflow from the page, or the module template, gets the
+/// release they were reading about.
+#[test]
+fn the_action_and_the_image_are_named_by_this_release() {
+    let expected = env!("CARGO_PKG_VERSION");
+    for (file, names) in [
+        ("docs/reference/pipelines.md", 4),
+        ("templates/module/.github/workflows/publish.yml", 1),
+    ] {
+        let text = fs::read_to_string(repo(file)).expect(file);
+        let found: Vec<&str> = ["code/setup@v", "`setup@v", "codelovesme/code:"]
+            .iter()
+            .flat_map(|name| text.split(name).skip(1))
+            .map(|rest| {
+                let end = rest.find(|c: char| !c.is_ascii_digit() && c != '.');
+                &rest[..end.unwrap_or(rest.len())]
+            })
+            .collect();
+        assert_eq!(found, vec![expected; names], "{file}");
+    }
+}

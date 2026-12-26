@@ -48,13 +48,16 @@ fn doubler_module(env: &mut Environment, name: &str) {
 /// shortcut stopped working. Sending a real particle is what a JS module
 /// receives anyway.
 fn double_particle(n: f64) -> Expr {
-    Expr::Object(vec![
-        (
-            FieldKey::Literal("_class".to_string()),
-            Expr::Str("Double".to_string()),
-        ),
-        (FieldKey::Literal("value".to_string()), Expr::Number(n)),
-    ])
+    Expr::Object(
+        vec![
+            (
+                FieldKey::Literal("_class".to_string()),
+                Expr::Str("Double".to_string()),
+            ),
+            (FieldKey::Literal("value".to_string()), Expr::Number(n)),
+        ]
+        .into(),
+    )
 }
 
 #[test]
@@ -352,7 +355,7 @@ fn numeric_index_reads_guard_host_replacements_and_resume_at_the_next_action() {
         (
             "index",
             Value::Number(0.5),
-            Err("cannot apply '*' to a null and a number"),
+            Err("cannot read that element — an index is a whole number, and 0.5 is not one (round it with Floor, Ceil or Round of the math module)"),
         ),
         (
             "index",
@@ -362,12 +365,12 @@ fn numeric_index_reads_guard_host_replacements_and_resume_at_the_next_action() {
         (
             "index",
             Value::Number(f64::NAN),
-            Err("cannot apply '*' to a null and a number"),
+            Err("cannot read that element — an index is a whole number, and NaN is not one (round it with Floor, Ceil or Round of the math module)"),
         ),
         (
             "index",
             Value::Number(f64::INFINITY),
-            Err("cannot apply '*' to a null and a number"),
+            Err("cannot read that element — an index is a whole number, and inf is not one (round it with Floor, Ceil or Round of the math module)"),
         ),
         (
             "index",

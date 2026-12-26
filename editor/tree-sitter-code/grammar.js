@@ -19,6 +19,28 @@ const listed = ($, item) =>
     ),
   );
 
+// The same, where `…` may come last or stand alone.
+const openly_listed = ($, item) =>
+  choice(
+    seq(
+      optional($._break),
+      optional(
+        seq(
+          item,
+          repeat(seq(choice($._break, seq(optional($._break), ",")), item)),
+          optional(
+            seq(
+              choice($._break, seq(optional($._break), ",")),
+              $.more_fields,
+            ),
+          ),
+          optional($._break),
+        ),
+      ),
+    ),
+    seq(optional($._break), $.more_fields, optional($._break)),
+  );
+
 const LETTER = "\\p{L}\\p{Nl}_";
 const NAME = `[${LETTER}][${LETTER}\\p{N}]*`;
 
@@ -42,24 +64,36 @@ module.exports = grammar({
 
   word: ($) => $.identifier,
 
-  supertypes: ($) => [$.expression, $.statement, $.type],
+  supertypes: ($) => [
+    $.expression,
+    $.simple_statement,
+    $.block_statement,
+    $.type,
+  ],
 
-  inline: ($) => [$._name, $._body, $._statement_end, $._type_name],
+  inline: ($) => [
+    $._name,
+    $._body,
+    $._statement_end,
+    $._type_name,
+    $._inside_simple,
+  ],
 
   rules: {
     source_file: ($) =>
       repeat(
         choice(
-          $.statement,
+          seq($.simple_statement, $._statement_end),
+          $.block_statement,
           $.handler_definition,
-          $.type_definition,
-          $.link_statement,
+          seq($.type_definition, $._statement_end),
+          seq($.link_statement, $._statement_end),
         ),
       ),
 
     // ---- statements ----
 
-    statement: ($) =>
+    simple_statement: ($) =>
       choice(
         $.assignment,
         $.assert_statement,
@@ -68,20 +102,20 @@ module.exports = grammar({
         $.break_statement,
         $.continue_statement,
         $.unlink_statement,
-        $.if_statement,
-        $.loop_statement,
       ),
+
+    block_statement: ($) => choice($.if_statement, $.loop_statement),
 
     _statement_end: ($) => choice($._newline, ","),
 
     handler_definition: ($) =>
       seq(
         field("name", $.class_name),
-        optional(field("fields", $.field_list)),
+        optional(field("fields", $.handler_fields)),
         "=>",
         choice(
           field("body", $.block),
-          seq(optional(","), field("body", $._inner_statement)),
+          seq(optional(","), field("body", $._on_one_line)),
         ),
       ),
 
@@ -92,7 +126,6 @@ module.exports = grammar({
         "=",
         optional($._break),
         field("type", $.type),
-        $._statement_end,
       ),
 
     link_statement: ($) =>
@@ -100,7 +133,6 @@ module.exports = grammar({
         "link",
         field("path", $.string),
         optional(seq("as", field("alias", $._name))),
-        $._statement_end,
       ),
 
     // Inside a handler the path is any value, and what it opens has a name.
@@ -110,18 +142,24 @@ module.exports = grammar({
         field("path", $.expression),
         "as",
         field("alias", $._name),
-        $._statement_end,
       ),
 
-    _inner_statement: ($) =>
-      choice($.statement, alias($._link_inside, $.link_statement)),
+    _inside_simple: ($) =>
+      choice($.simple_statement, alias($._link_inside, $.link_statement)),
 
-    block: ($) => seq($._indent, repeat1($._inner_statement), $._dedent),
+    _inside: ($) =>
+      choice(seq($._inside_simple, $._statement_end), $.block_statement),
+
+    // A block on its header's line is one statement: no comma after it.
+    _on_one_line: ($) =>
+      choice(seq($._inside_simple, $._newline), $.block_statement),
+
+    block: ($) => seq($._indent, repeat1($._inside), $._dedent),
 
     _body: ($) =>
       choice(
         field("body", $.block),
-        seq(",", field("body", $._inner_statement)),
+        seq(",", field("body", $._on_one_line)),
       ),
 
     if_statement: ($) =>
@@ -153,7 +191,6 @@ module.exports = grammar({
         ),
         field("operator", choice("=", "+=")),
         field("right", $.expression),
-        $._statement_end,
       ),
 
     // `type` is a word of the language only before a type's name.
@@ -179,15 +216,15 @@ module.exports = grammar({
         "]",
       ),
 
-    assert_statement: ($) => seq("assert", $.expression, $._statement_end),
+    assert_statement: ($) => seq("assert", $.expression),
 
-    return_statement: ($) => seq("return", $.expression, $._statement_end),
+    return_statement: ($) => seq("return", $.expression),
 
-    break_statement: ($) => seq("break", $._statement_end),
+    break_statement: ($) => "break",
 
-    continue_statement: ($) => seq("continue", $._statement_end),
+    continue_statement: ($) => "continue",
 
-    unlink_statement: ($) => seq("unlink", $.expression, $._statement_end),
+    unlink_statement: ($) => seq("unlink", $.expression),
 
     emit_statement: ($) =>
       seq(
@@ -198,15 +235,17 @@ module.exports = grammar({
         optional(
           seq("get", field("result", choice($.identifier, $.field_list))),
         ),
-        $._statement_end,
       ),
 
     core: (_) => "core",
     this: (_) => "this",
     base: (_) => "base",
 
-    // The fields a handler takes, or an `emit` reads out of its answer.
+    // The fields an `emit` reads out of its answer.
     field_list: ($) => seq("{", listed($, $.field), "}"),
+
+    // The fields a handler takes; `…` at the end lets in others.
+    handler_fields: ($) => seq("{", openly_listed($, $.field), "}"),
 
     field: ($) =>
       seq(
@@ -244,9 +283,16 @@ module.exports = grammar({
     type_test: ($) =>
       seq(
         field("value", $._sum),
-        field("operator", choice("∈", "∉")),
-        field("type", $.type),
+        choice(
+          seq(field("operator", choice("∈", "∉")), field("type", $.type)),
+          seq(
+            field("operator", choice("is", alias($._is_not, "is not"))),
+            field("class", $.class_name),
+          ),
+        ),
       ),
+
+    _is_not: (_) => seq("is", "not"),
 
     _sum: ($) =>
       choice(alias($._sum_binary, $.binary_expression), $._product),
@@ -388,43 +434,15 @@ module.exports = grammar({
     parenthesized_type: ($) =>
       seq("(", optional($._break), $.type, optional($._break), ")"),
 
-    object_type: ($) =>
-      seq(
-        "{",
-        choice(
-          seq(
-            optional($._break),
-            optional(
-              seq(
-                $.field_type,
-                repeat(
-                  seq(
-                    choice($._break, seq(optional($._break), ",")),
-                    $.field_type,
-                  ),
-                ),
-                optional(
-                  seq(
-                    choice($._break, seq(optional($._break), ",")),
-                    $.more_fields,
-                  ),
-                ),
-                optional($._break),
-              ),
-            ),
-          ),
-          seq(optional($._break), $.more_fields, optional($._break)),
-        ),
-        "}",
-      ),
+    object_type: ($) => seq("{", openly_listed($, $.field_type), "}"),
 
     more_fields: (_) => "…",
 
     field_type: ($) =>
       seq(
         field("name", choice($._field_name, alias($._plain_string, $.string))),
-        "∈",
-        field("type", $.type),
+        // With no type it may hold anything.
+        optional(seq("∈", field("type", $.type))),
       ),
 
     // ---- words and values ----

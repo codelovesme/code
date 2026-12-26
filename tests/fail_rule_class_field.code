@@ -1,0 +1,3 @@
+| `_class` is a field like any other, and its type here is `"Circle"`.
+a = Circle { r = 1 }
+a._class = "Other"

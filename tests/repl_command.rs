@@ -47,7 +47,7 @@ fn a_session_goes_on_after_an_error() {
     assert_eq!(shown, "21\nDoubled { n = 40 }\n[1, 20]\n");
     assert_eq!(wrong.matches("error: ").count(), 2, "{wrong}");
     assert!(
-        wrong.contains("undefined variable 'nope'\n --> session:1:5"),
+        wrong.contains("undefined variable 'nope' [undefined-variable]\n --> session:1:5"),
         "{wrong}"
     );
 }
@@ -67,14 +67,15 @@ fn a_linked_module_answers_and_is_heard() {
     let mut next = || shown.next().unwrap().unwrap();
     stdin
         .write_all(
-            b"link \"strings.so\" as s\n\
+            "link \"strings.so\" as s\n\
               emit Upper { value = \"abc\" } to s get { value }\n\
               value\n\
               link \"console.so\" as console\n\
               link \"timer.so\" as timer\n\
               Fired =>\n    emit Print { value = \"fired\" } to console\n\
               emit Delay { ms = 20, then = { _class = \"Fired\" } } to timer get started\n\
-              emit Delay { ms = 60000, then = { _class = \"Fired\" } } to timer get later\n",
+              emit Delay { ms = 60000, then = { _class = \"Fired\" } } to timer get later\n"
+                .as_bytes(),
         )
         .unwrap();
     assert_eq!(next(), "\"ABC\"");
