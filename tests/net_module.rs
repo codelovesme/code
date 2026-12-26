@@ -17,8 +17,10 @@
 mod cpu;
 #[path = "support/modules.rs"]
 mod modules;
+#[path = "support/ports.rs"]
+mod ports;
+use ports::free_port;
 
-use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -27,15 +29,6 @@ use std::{fs, thread};
 /// Build one module and return its `.so`.
 fn build_module(name: &str) -> PathBuf {
     modules::build_so(name)
-}
-
-/// A port nothing is listening on: bind zero, read what the OS chose, let go.
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .expect("bind loopback")
-        .local_addr()
-        .expect("read bound port")
-        .port()
 }
 
 /// A directory with both modules in it, ready for `link "<name>.so"`.

@@ -78,8 +78,10 @@ The rest of the rules:
 - **`return` must yield a particle**, so every result has a class to ask
   about with `is`. A body that never returns yields null, which is fine: plenty of
   handlers exist for their effect rather than their answer.
-- **No matching handler is null**, not an error — the same answer `to core`
-  and a native module give. Emitting is not a demand: whether to act on a
+- **No matching handler is null** while a program runs, not an error — the
+  same answer `to core` and a native module give. Where the class is written
+  out, `code check` says it first (`unknown-handler`): `to this`, `to core`,
+  and `to` a module that comes with its contract. Emitting is not a demand: whether to act on a
   particle is the recipient's business, so a class nothing handles simply
   produces nothing. This reversed on 2026-08-28; see
   [`docs/todo/errors-as-particles.md`](../../docs/todo/errors-as-particles.md) for

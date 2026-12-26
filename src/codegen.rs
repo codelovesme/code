@@ -808,6 +808,16 @@ pub(crate) fn compile_to_object_traced(
         ),
         None,
     );
+    let fn_say_not_taken = module.add_function(
+        "code_say_not_taken",
+        void_ty.fn_type(&[i8_ptr_ty.into(), i8_ptr_ty.into()], false),
+        None,
+    );
+    let fn_say_dropped = module.add_function(
+        "code_say_dropped",
+        void_ty.fn_type(&[i8_ptr_ty.into()], false),
+        None,
+    );
     // The failure channel (see `runtime.c`'s "The failure channel"). A helper
     // that cannot do its work now returns normally with `code_failed` set,
     // instead of ending the process from inside itself — so the generated
@@ -1227,6 +1237,8 @@ pub(crate) fn compile_to_object_traced(
         fn_native_serving,
         fn_host_park,
         fn_native_reply,
+        fn_say_not_taken,
+        fn_say_dropped,
         fn_emit_inbound_to,
         fn_inbound_answering,
         fn_str_text,
@@ -1842,6 +1854,8 @@ struct Gen<'a, 'm> {
     /// `runtime.c`'s `code_native_reply` — hands a `.so` the answer to a
     /// particle it pushed. A `.a`'s reply is called directly instead.
     fn_native_reply: FunctionValue<'a>,
+    fn_say_not_taken: FunctionValue<'a>,
+    fn_say_dropped: FunctionValue<'a>,
     /// `code_emit_inbound_to`, handed to an archive by address, and
     /// `code_inbound_answering`: `code_abi.h` item 15.
     fn_emit_inbound_to: FunctionValue<'a>,
@@ -3328,6 +3342,9 @@ impl<'a, 'm> Gen<'a, 'm> {
             if let Some(id) = flow_id {
                 self.flow_call("code_flow_finish", &[id.into(), result.into()], false)?;
             }
+            self.builder
+                .build_call(self.fn_say_not_taken, &[particle.into(), result.into()], "")
+                .map_err(|e| e.to_string())?;
             match static_reply {
                 Some(StaticReply::Numbered(reply)) => {
                     let to = self
@@ -5491,7 +5508,13 @@ impl<'a, 'm> Gen<'a, 'm> {
                     self.bind(&entry.name, permanent);
                 }
             }
-            None => {}
+            Some(EmitResult::Unwanted) => {}
+            // Left where it is: nobody hears of a failure unless it is said.
+            None => {
+                self.builder
+                    .build_call(self.fn_say_dropped, &[temp.into()], "")
+                    .map_err(|e| e.to_string())?;
+            }
         }
         Ok(())
     }

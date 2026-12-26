@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 
 use super::{At, Look, Sign};
 use crate::ast::{
-    in_a_sentence, BinOp, EmitResult, EmitTarget, Expr, FieldKey, IsTest, Label, Stmt, UnOp,
+    in_a_sentence, BinOp, EmitResult, EmitTarget, Expr, FieldKey, IsTest, Label, Span, Stmt, UnOp,
     ValueKind,
 };
 use crate::diagnostics::{spelled, Diagnostic, Severity};
@@ -22,6 +22,10 @@ use crate::entry::own_class;
 
 /// The places known to hold a value, as they are written: `n`, `p.name`.
 type Asked = BTreeSet<String>;
+
+/// How far down a value handed on whole is looked at. Types that hold each
+/// other go down for ever.
+const DEEPEST: usize = 4;
 
 /// The end of a body: what is known there, or nothing runs after it.
 type After = Option<Asked>;
@@ -31,6 +35,9 @@ pub(super) struct Walk<'w, 'a> {
     pub(super) found: &'w mut Vec<Diagnostic>,
     /// What is known where each loop around is left with a `break`.
     pub(super) left: Vec<Vec<Asked>>,
+    /// The names the loops around give one element of a labelled list at a
+    /// time, each with the label that list has for it.
+    pub(super) elements: Vec<(&'a str, Option<Label>)>,
 }
 
 impl<'a> Walk<'_, 'a> {
@@ -107,6 +114,8 @@ impl<'a> Walk<'_, 'a> {
             Stmt::Loop { over, body } => {
                 if let Some(over) = over {
                     self.uses(&over.iterable, at, &mut asked);
+                    let needs = "`loop … over` needs a list or an object";
+                    self.used(&over.iterable, needs, Sign::Statement, at, &mut asked);
                 }
                 // The second time round, what the first one did has been done.
                 changed(body, &mut asked);
@@ -114,8 +123,17 @@ impl<'a> Walk<'_, 'a> {
                     forget(&mut asked, &over.value);
                     over.key.iter().for_each(|key| forget(&mut asked, key));
                 }
+                if let Some(over) = over {
+                    let element = self
+                        .label(&over.iterable, at)
+                        .and_then(|of| self.element(&of));
+                    self.elements.push((&over.value, element));
+                }
                 self.left.push(Vec::new());
                 self.body((body, &body.starts), at, asked.clone());
+                if over.is_some() {
+                    self.elements.pop();
+                }
                 let mut ways = self.left.pop().unwrap_or_default();
                 if over.is_some() {
                     ways.push(asked);
@@ -156,7 +174,7 @@ impl<'a> Walk<'_, 'a> {
                         let names = fields.iter().map(|field| &field.name);
                         names.for_each(|name| forget(&mut asked, name));
                     }
-                    None => {}
+                    None | Some(EmitResult::Unwanted) => {}
                 }
             }
             Stmt::LinkRuntime { path: value, .. } | Stmt::Unlink(value) => {
@@ -257,10 +275,62 @@ impl<'a> Walk<'_, 'a> {
                     self.given(item, element, &format!("{to}[…]"), at, asked);
                 }
             }
-            _ if !self.look.types.admits_null(label) => {
-                let label = in_a_sentence(&label.spelling());
-                let needs = format!("'{to}' expects {label}");
-                self.used(value, &needs, Sign::Statement, at, asked);
+            // `m += [n]`: what joins a list is held to it too.
+            (Expr::Binary(left, BinOp::Add, right), Label::ArrayOf(_)) => {
+                self.given(left, label, to, at, asked);
+                self.given(right, label, to, at, asked);
+            }
+            _ => {
+                if !self.look.types.admits_null(label) {
+                    let expects = in_a_sentence(&label.spelling());
+                    let needs = format!("'{to}' expects {expects}");
+                    self.used(value, &needs, Sign::Statement, at, asked);
+                }
+                self.parts(value, label, to, at, asked);
+            }
+        }
+    }
+
+    /// The same for a value handed on whole: each part that its own label
+    /// says may be null, where the part it is given to may not.
+    fn parts(&mut self, value: &Expr, label: &Label, to: &str, at: &At<'_>, asked: &mut Asked) {
+        let Some(own) = place(value).and_then(|_| self.label(value, at)) else {
+            return;
+        };
+        let (Some(own), Some(label)) = (self.value(&own), self.value(label)) else {
+            return;
+        };
+        // A type is never wider than itself, and one that holds itself has
+        // no end to look for.
+        if own == label || to.matches('.').count() > DEEPEST {
+            return;
+        }
+        match (&own, &label) {
+            (
+                Label::Fields(own) | Label::Open(own),
+                Label::Fields(fields) | Label::Open(fields),
+            ) => {
+                for (key, label) in fields {
+                    if own.iter().any(|(field, _)| field == key) {
+                        let part = Expr::Field(Box::new(value.clone()), key.clone());
+                        self.given(&part, label, &format!("{to}.{key}"), at, asked);
+                    }
+                }
+            }
+            (Label::ArrayOf(own), Label::ArrayOf(element)) => {
+                let types = self.look.types;
+                let null = self
+                    .kinds(own)
+                    .is_some_and(|own| own.contains(&ValueKind::Null));
+                if null && !types.admits_null(element) {
+                    let name = spelled(value);
+                    let message = format!(
+                        "'{name}' may have null in it, and '{to}' expects {} — take what \
+                         is not null into a list of its own first",
+                        in_a_sentence(&label.spelling())
+                    );
+                    self.tell(message, &name, at.place, at);
+                }
             }
             _ => {}
         }
@@ -278,7 +348,7 @@ impl<'a> Walk<'_, 'a> {
         let label = in_a_sentence(&label.spelling());
         let message = format!(
             "'{name}' ∈ {label} may be null here, and {needs} — ask first: \
-             `if {name} = null, …`"
+             `if {name} = null, …`, or `assert {name} ≠ null` where it never is"
         );
         let span = at.place.map(|place| {
             let sign = match sign {
@@ -287,11 +357,15 @@ impl<'a> Walk<'_, 'a> {
             };
             sign.unwrap_or(place)
         });
+        self.tell(message, &name, span, at);
+    }
+
+    fn tell(&mut self, message: String, name: &str, span: Option<Span>, at: &At<'_>) {
         self.found.push(Diagnostic {
-            severity: Severity::Warning,
+            severity: Severity::Error,
             ..self
                 .look
-                .doubt("unasked-null", message, Some(&name), None, span, at)
+                .doubt("unasked-null", message, Some(name), None, span, at)
         });
     }
 
@@ -317,17 +391,34 @@ impl<'a> Walk<'_, 'a> {
     /// The label written for `expr`: on the name, or in that label for a part.
     fn label(&self, expr: &Expr, at: &At<'_>) -> Option<Label> {
         match expr {
-            Expr::Ident(name) => self.look.written.label(name, at.function).cloned(),
-            Expr::Field(of, name) => {
-                let (of, _) = self.label(of, at)?.without_null();
-                let of = of?;
-                match self.look.types.resolve(&of) {
-                    Label::Fields(fields) | Label::Open(fields) => {
-                        Some(fields.iter().find(|(field, _)| field == name)?.1.clone())
-                    }
-                    _ => None,
+            Expr::Ident(name) => {
+                let mut around = self.elements.iter().rev();
+                match around.find(|(element, _)| element == name) {
+                    Some((_, label)) => label.clone(),
+                    None => self.look.written.label(name, at.function).cloned(),
                 }
             }
+            Expr::Field(of, name) => match self.value(&self.label(of, at)?)? {
+                Label::Fields(fields) | Label::Open(fields) => {
+                    Some(fields.into_iter().find(|(field, _)| field == name)?.1)
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// What `label` says of a value that is not null.
+    fn value(&self, label: &Label) -> Option<Label> {
+        let types = self.look.types;
+        let (value, _) = types.resolve(label).clone().without_null();
+        value.map(|value| types.resolve(&value).clone())
+    }
+
+    /// The label a list in `label` has for each of its elements.
+    fn element(&self, label: &Label) -> Option<Label> {
+        match self.value(label)? {
+            Label::ArrayOf(element) => Some(*element),
             _ => None,
         }
     }
