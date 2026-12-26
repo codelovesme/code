@@ -9,6 +9,7 @@ be ahead of the newest release.
 **Start here**
 
 - [Installing Code](install.md): one line, a first program, and the other platforms.
+- [Why Code](why.md): what is different, what it costs, and the questions people ask.
 - [Coming from another language](from-another-language.md): a function, an `else`, a `while` or a `try`, and what to write instead.
 - [Versions](versions.md): the two numbers, what will not change under you, and moving to a new release.
 - [Testing and building in a pipeline](pipelines.md): an action for GitHub, and a container image for the rest.
