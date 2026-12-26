@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A release on disk: a directory laid out as `releases/download/v<version>/`,
 //! which `code install` reads through `CODE_MODULE_RELEASE` and `file://`.
 //!

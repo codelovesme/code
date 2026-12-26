@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A render that drops, swaps or adds a child does not move the kept
 //! children after it. A browser takes focus from a node that is moved, so an
 //! open dialog after a notice that went used to lose its caret mid-typing.

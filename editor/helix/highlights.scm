@@ -1,3 +1,4 @@
+; Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 ; `../tree-sitter-code/queries/highlights.scm` with the names Helix has for the
 ; same things. Of two patterns that match one word, the later decides.
 

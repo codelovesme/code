@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Stdio LSP: shared non-executing source checks, semantic tokens, formatting,
 //! and what an editor asks of a place in a program (`features.rs`).
 //! Open buffers override disk. No program or native module is executed.

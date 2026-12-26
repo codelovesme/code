@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A module that pushes particles *into* the program rather than only
 //! answering it — the inbound half of the boundary (see
 //! `docs/todo/inbound-emissions-from-native-modules.md`).

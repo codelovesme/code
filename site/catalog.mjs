@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The module catalog: every module of the newest release, from the
 // modules-index.json the release itself published (copied in when the site
 // is built). Nothing is asked of anyone while the page is open.

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `tty` native module — the terminal as a screen. Machine only.
 //!
 //! Handlers:

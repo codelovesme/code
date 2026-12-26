@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Which memory a generated load or store touches, told to LLVM (ticket 122
 //! stage C).
 //!

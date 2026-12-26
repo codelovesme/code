@@ -9,7 +9,7 @@ name = "objects"
 version = "2.41.2"
 edition = "2021"
 description = "Object (map) utilities for Code — Keys, Values, Has, Delete — with native and browser implementations."
-license = "GPL-3.0"
+license-file = "../../../LICENSE"
 repository = "https://github.com/codelovesme/code"
 
 [lib]

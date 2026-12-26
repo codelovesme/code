@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A module somebody else publishes installs by name: `code install` finds it
 //! in the community index, takes only the manifest that was reviewed, and the
 //! lock says where it came from. The index and the release are on disk.

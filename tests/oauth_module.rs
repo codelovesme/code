@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `oauth` module, against a fake provider.
 //!
 //! `AuthUrl` is pure and covered by `tests/oauth_auth_url.code`. The

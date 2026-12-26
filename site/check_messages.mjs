@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // Lesson 3: actual browser requests/results and explicitly local source files.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

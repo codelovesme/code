@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Optional metadata-dispatch wire types; mirrored in code-native/vendor.
 use core::ffi::c_void;
 

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `code build` has to be safe to run concurrently, including several builds
 //! sharing one output directory — a `make -j`, or a test harness compiling
 //! fixtures in parallel.

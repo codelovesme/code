@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """The browser backend against the interpreter.
 
     scripts/fuzz/wasm.py CODE_BIN START COUNT [--release] [--out DIR]

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `oauth_mock` native module — a drop-in for `oauth` that talks to no
 //! provider, for the Code programming language, written in Rust on
 //! [`code-native`].

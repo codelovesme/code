@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The page's half of `timer`: a particle, later.
 (ctx) => {
   // Kept so `Cancel` has something to name. A fired delay drops out of it —

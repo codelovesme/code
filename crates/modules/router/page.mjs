@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The page's half of `router`: where in the application the reader is.
 (ctx) => {
   // The hash, because a page served as a file has nothing else it can change

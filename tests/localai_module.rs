@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `localai` module, against a fake OpenAI-compatible endpoint.
 //!
 //! The guard paths are pure and covered by `tests/localai_error_paths.code`.

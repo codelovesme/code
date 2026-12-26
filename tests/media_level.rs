@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `media`'s page half says how loud a recording is when asked: with
 //! `level_every_ms` it fires `Level { value }` that often, 0 for a quiet
 //! room and higher for a voice; unasked it fires none; and a level-only

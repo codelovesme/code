@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """Broken input must be refused, never crash the tools.
 
     scripts/fuzz/crash.py CODE_BIN START COUNT [--out DIR]

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `code check` on what a program sends a linked module (`check_with` in
 //! `src/diagnostics.rs`), against the contract in the module's manifest.
 //! Nothing here is run: a module is a marker file and its real contract.

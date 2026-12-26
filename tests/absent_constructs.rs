@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! What this language answers when someone reaches for a construct it does
 //! not have.
 //!

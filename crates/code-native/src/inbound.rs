@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Inbound emissions and asking the base — the machine side's links from a
 //! module back to its host. Split out of `lib.rs` so a browser build, which
 //! has no threads and no host to link back to, leaves them out.

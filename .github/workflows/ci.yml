@@ -79,6 +79,9 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_*.py'
           python3 scripts/promise.py --fetch
 
+      - name: Every source file says whose it is
+        run: python3 scripts/notices.py --check
+
       # A module somebody else publishes, by name: only what this change adds is
       # fetched, so a release that went away stops nobody else's change.
       - name: The community modules

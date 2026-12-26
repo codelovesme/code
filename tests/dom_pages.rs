@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `Render { page }`: a page just opened starts at its top, one returned to is
 //! where the reader left it, and a redraw of the same page moves nothing.
 

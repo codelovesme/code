@@ -4,7 +4,7 @@ version = "2.41.2"
 edition = "2021"
 homepage = "https://codelovesme.github.io/code/"
 description = "Language Server Protocol implementation for codelovesme code, the Code programming language — diagnostics, completion, navigation, rename and formatting over the language engine."
-license = "GPL-3.0"
+license-file = "../../LICENSE"
 repository = "https://github.com/codelovesme/code"
 publish = false
 

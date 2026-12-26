@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `code repl`, with its lines from a pipe.
 
 #[path = "support/modules.rs"]

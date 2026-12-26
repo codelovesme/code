@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The characters of the language a keyboard may not have, put in as they are
 // typed. `src/symbols.rs` has the same list, for `code format`, and a test
 // there holds the two together. The playground loads this very file.

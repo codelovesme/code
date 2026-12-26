@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Nothing a module can call is allowed to fail.
 //!
 //! Since phase 3 of `docs/todo/errors-as-particles.md`, a runtime failure in

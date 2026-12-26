@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // Home application previews: real assets, accessible details and bounded loading.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

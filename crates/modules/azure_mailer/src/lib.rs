@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `azure_mailer` native module — send email through Azure Communication
 //! Services, for the Code programming language, written in Rust on
 //! [`code-native`].

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `code build --target ...` — phase 1 of `docs/todo/build-targets.md`.
 //!
 //! The fixture suite (`run_language_tests.rs`) covers *behaviour* under the

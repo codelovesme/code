@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Which variables only ever hold a number, or only ever a boolean (ticket
 //! 113). Such a variable needs no `CodeValue` slot: codegen keeps it in a
 //! plain `double` (or flag) on the stack, which LLVM puts in a register, and

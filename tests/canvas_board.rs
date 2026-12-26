@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `canvas`'s board: a picture held, a line painted under the finger and heard
 //! of once it is finished, two fingers looking closer, what is rubbed out, and
 //! a file of the drawing — whole, or in strips when one canvas cannot hold it.

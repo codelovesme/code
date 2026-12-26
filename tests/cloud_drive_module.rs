@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `cloud_drive` module, against a fake Google Drive.
 //!
 //! `AuthUrl` and the guard paths are pure and covered by

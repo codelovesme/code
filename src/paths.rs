@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A path made whole, as `fs::canonicalize` makes it, but in the form a
 //! person writes it.
 //!

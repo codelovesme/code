@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `net_server` native module — particles in, particles out, no protocol.
 //!
 //! The other half of [`net_client`](../net_client). Where `http_server`

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `dom`'s page half: a map or a timeline carried, pinched and wheeled
 //! (`viewport`), and a photo chosen in a file box saying when and where it
 //! was taken (`file.photo`) and when the file was last changed

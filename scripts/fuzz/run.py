@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """Differential fuzzing: random programs (gen.py) run interpreted and compiled.
 
     scripts/fuzz/run.py CODE_BIN START COUNT [--release] [--out DIR]

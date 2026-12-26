@@ -1,3 +1,4 @@
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """Has the author of a pull request agreed to CLA.md?
 
 Run by .github/workflows/cla.yml, from `main` and never from the pull request.

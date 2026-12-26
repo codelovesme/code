@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `indexeddb`'s page half keeps values and says so only once they are
 //! kept: `Put` answers at once with a number, `DbStored` follows when the
 //! transaction has committed; `Get`, `Keys` and `Delete` answer the same

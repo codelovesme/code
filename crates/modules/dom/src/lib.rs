@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `dom` native module — putting a tree of nodes on the page.
 //!
 //! Handlers:

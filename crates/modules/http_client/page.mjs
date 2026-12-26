@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The page's half of `http_client`: public HTTP from a browser.
 //
 // The machine half is synchronous and returns HttpResponse directly. A page

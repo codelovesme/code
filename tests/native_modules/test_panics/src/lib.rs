@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A module that is wrong on purpose.
 //!
 //! Every handler here panics the way real Rust code panics — `unwrap` on

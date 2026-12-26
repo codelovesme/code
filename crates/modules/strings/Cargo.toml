@@ -9,7 +9,7 @@ name = "strings"
 version = "2.41.2"
 edition = "2021"
 description = "The `strings` native module for the Code programming language — Shout, Echo, Split, Join, Trim, Upper, Lower, Length. Written in Rust on code-native; the first first-party module to take that path."
-license = "GPL-3.0"
+license-file = "../../../LICENSE"
 repository = "https://github.com/codelovesme/code"
 
 [lib]

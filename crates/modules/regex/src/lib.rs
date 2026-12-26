@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `regex` native module (ticket 103): text by pattern.
 //!
 //! The engine is Rust's `regex` crate: time linear in the text, whatever the

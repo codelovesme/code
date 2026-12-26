@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Safe(r) Rust bindings for writing a native module — `.so` or `.a` — for
 //! the [Code programming language](https://github.com/codelovesme/code).
 //!

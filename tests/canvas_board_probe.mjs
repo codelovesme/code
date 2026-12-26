@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The probe for tests/canvas_board.rs: a board under node, with a canvas that
 // records what was painted — the line under a finger, closer by two fingers,
 // what is rubbed out, and a file written in strips.

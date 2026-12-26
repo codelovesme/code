@@ -1,3 +1,4 @@
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """scripts/module-index.py: one file saying what a release's modules are.
 
 Run against the real module sources here, with release-shaped module.json

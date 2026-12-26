@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 # Builds one native module the way a release publishes it:
 #
 #   scripts/build-module.sh <module> [out-dir]   (default dist/)

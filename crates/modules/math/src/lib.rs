@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Stateless numeric utilities. See ../README.md for contracts and errors.
 //!
 //! The rules are written once (`rules`) and one dispatch answers with them

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `csv` native module (ticket 103): rows of text in, rows of text out.
 //!
 //! - `Parse { value, header?, separator? }` → `ParseResult { value }`. With a

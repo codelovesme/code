@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The page's half of `canvas`: a bounded command list painted to Canvas 2D.
 (ctx) => {
   const { doc, fire } = ctx;

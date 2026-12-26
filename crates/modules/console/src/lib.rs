@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `console` native module — printing a line to wherever this program's
 //! output goes, written in Rust on [`code-native`].
 //!

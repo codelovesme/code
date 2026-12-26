@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """No workflow names an outside step by tag or branch.
 
 Whoever can move a tag of an action can run what they like in the jobs that

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The standard streams, taken for the protocol. The program that is debugged
 //! runs in this process and prints as it always does, a linked module too, so
 //! what this process calls its output is another stream from then on: one that

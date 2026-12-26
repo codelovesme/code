@@ -232,6 +232,15 @@ node smoke-test.mjs          # run the actual packaged artifact, not just build 
 
 ## License
 
-GPL-3.0-or-later — see [LICENSE](./LICENSE). Source:
+[Code Language License](./LICENSE). You may use this package in any page or
+application; the one condition is this credit, where you list other people's
+software:
+
+```text
+Includes Code, https://github.com/codelovesme/code.
+Copyright 2026 codelovesme. Code Language License.
+```
+
+Source:
 [github.com/codelovesme/code](https://github.com/codelovesme/code),
 under `crates/code-wasm`.

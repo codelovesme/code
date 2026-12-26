@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The in-place runtime shortcut must match generic addition even for IEEE
 //! values whose sign cannot be distinguished by Code equality, and must fail
 //! where it fails: a sum too large for a Number is no Number.

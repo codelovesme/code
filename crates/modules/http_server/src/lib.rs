@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `http_server` native module — the other half of `http_client`.
 //!
 //! Modelled on `euglena-language`'s `server` organelle, which settled the

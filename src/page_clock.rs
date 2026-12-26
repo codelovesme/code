@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The clock of a wasm32 build. There is none in the platform, so somebody
 //! else has to be asked, and who that is depends on what the interpreter was
 //! built into.

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Stateless clock queries, separate from timer's pending callbacks.
 #![cfg_attr(target_arch = "wasm32", no_std)]
 

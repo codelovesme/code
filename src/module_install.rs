@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Module installation: the manifest, the lockfile, and the
 //! download-and-verify flow behind `code install` / `remove` / `ls`.
 //!

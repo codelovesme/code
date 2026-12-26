@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! What a handler's labels ask of a particle, and which of it is known
 //! before the program runs (#244).
 //!

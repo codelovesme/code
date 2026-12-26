@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The grammar, for a Rust program that reads Code with tree-sitter.
 
 use tree_sitter_language::LanguageFn;

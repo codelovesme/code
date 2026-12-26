@@ -10,7 +10,7 @@ name = "http_client"
 version = "2.41.2"
 edition = "2021"
 description = "The `http_client` native module for the Code programming language — Get, Post, Put, Patch, Delete, Head and Options over HTTP(S). Written in Rust on code-native."
-license = "GPL-3.0"
+license-file = "../../../LICENSE"
 repository = "https://github.com/codelovesme/code"
 
 [lib]

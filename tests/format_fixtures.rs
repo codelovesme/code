@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `code format` is checkable rather than trustworthy, and this is the check.
 //!
 //! The formatter only ever moves whitespace *between* tokens it sliced out of

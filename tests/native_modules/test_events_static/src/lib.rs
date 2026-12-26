@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A `.a` static module that pushes particles into the program.
 //!
 //! `test_events` proves the inbound half of the boundary for a `.so`. This

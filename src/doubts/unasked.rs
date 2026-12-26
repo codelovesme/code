@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A value whose own label says it may be null, used where null cannot be,
 //! with nothing before it that asked: `n ∈ Number ∪ Null` and then `n + 1`.
 //! The label says both, so the program answers for both (#216).

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Records the real loader inputs, including locks and resolution candidates.
 use crate::loader::{FilesystemResolver, LinkPolicy, ModuleResolver, ResolvedModule};
 use crate::run_cache::{absolute, context, stamp, Inputs};

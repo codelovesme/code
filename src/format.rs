@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! One canonical layout for `.code` source.
 //!
 //! Formats the **token stream**, not the AST, and that is the decision the

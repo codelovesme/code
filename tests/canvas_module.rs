@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The browser half paints bounded frames into the selected canvas and maps
 //! pointer clicks back into logical scene coordinates.
 

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `jwt` native module — HS256 and EdDSA JSON Web Tokens, for the Code
 //! programming language, written in Rust on [`code-native`].
 //!

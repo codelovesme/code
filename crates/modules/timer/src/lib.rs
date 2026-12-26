@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `timer` native module — a particle, later. In a browser and on a machine.
 //!
 //! Handlers:

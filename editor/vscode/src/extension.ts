@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // Client side of the `code` editor integration.
 //
 // This extension is deliberately a thin wrapper over `code-lsp`, the official

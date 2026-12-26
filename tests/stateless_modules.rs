@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A module that keeps no state is loaded once, however often it is linked
 //! (`code_abi.h` item 12, ticket 177); one that does not say so still gets
 //! its own copy per link (`link_names_one_module.code` keeps that half).

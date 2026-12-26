@@ -1,3 +1,4 @@
+/* Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License. */
 /* Shared navigation/footer only, also used by the comparison page. */
 .site-nav {
   position: sticky; top: 0; z-index: 50; width: 100%; max-width: 1120px;

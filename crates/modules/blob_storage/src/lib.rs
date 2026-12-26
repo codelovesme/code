@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `blob_storage` native module — S3-compatible object storage, for the
 //! Code programming language, written in Rust on [`code-native`] over
 //! `rust-s3`.

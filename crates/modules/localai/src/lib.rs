@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `localai` native module — chat completions and audio transcription
 //! over an OpenAI-compatible endpoint, for the Code programming language,
 //! written in Rust on [`code-native`] over `ureq`.

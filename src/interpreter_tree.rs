@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The interpreter's executable tree. Names are resolved once, after verification.
 //! Lexical blocks share their function's frame; only file and handler calls
 //! switch frames. The parsed AST stays untouched for checking and compilation.

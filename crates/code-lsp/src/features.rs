@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! What an editor asks about a place in a program: what may be written there,
 //! what is written there, where else it is, and what renaming it changes.
 //!

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `media`'s page half says where the device is: `Locate` answers at once,
 //! `Located` follows from the browser's fix; a person saying no is
 //! `Denied`, no fix is `Unavailable`, and a browser with no geolocation at

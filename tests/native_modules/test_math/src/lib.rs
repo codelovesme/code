@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The fixture harness's general-purpose test double.
 //!
 //! Covers the shapes a real module needs: a Number result (`Double`), a

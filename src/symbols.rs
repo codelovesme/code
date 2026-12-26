@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The characters of the language a keyboard may not have, and what is typed
 //! for them. A file holds the characters: the editor and the playground put
 //! them in as they are typed (`editor/vscode/src/symbols.js`, the same list),

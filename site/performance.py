@@ -1,3 +1,4 @@
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """Render same-page comparison charts from the verified public-release report."""
 import html
 import json

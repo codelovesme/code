@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 #[cfg(feature = "llvm")]
 mod alias;
 /// What a program means, apart from which build this is: it moves only in a

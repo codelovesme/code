@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `blob_storage` module, against a real S3-compatible store.
 //!
 //! `tests/blob_storage_error_paths.code` covers everything that needs no

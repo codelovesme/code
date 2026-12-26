@@ -6,7 +6,7 @@ name = "test_math_static"
 version = "0.1.0"
 edition = "2021"
 description = "The fixture harness's `.a` static-module double — the other half of the ABI, where the module links into the host binary rather than being dlopen'd."
-license = "GPL-3.0"
+license-file = "../../../LICENSE"
 
 [lib]
 crate-type = ["staticlib"]

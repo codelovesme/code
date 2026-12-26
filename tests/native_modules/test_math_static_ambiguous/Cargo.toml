@@ -6,7 +6,7 @@ name = "test_math_static_ambiguous"
 version = "0.1.0"
 edition = "2021"
 description = "An archive whose author picked two prefixes by mistake — the fixture for loader.rs's uniqueness check."
-license = "GPL-3.0"
+license-file = "../../../LICENSE"
 
 [lib]
 crate-type = ["staticlib"]

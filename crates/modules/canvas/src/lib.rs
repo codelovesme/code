@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `canvas` module — draw bounded 2D command frames into a browser page.
 //!
 //! `Draw { into?, width, height, commands, event? } → CanvasResult { ok,

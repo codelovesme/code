@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // Direct host-value edge cases supplement the actual wasm/native fixtures.
 // math, strings and arrays have no page half: their edge cases run on every
 // backend (tests/utility_edges.code) and as Rust tests in their crates.

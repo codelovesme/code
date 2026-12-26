@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The page's half never reads 2 GiB through one `TextDecoder`: Safari 18
 //! counts what a decoder has read over its whole life and then refuses every
 //! text with "Bad value", until the page is reloaded.

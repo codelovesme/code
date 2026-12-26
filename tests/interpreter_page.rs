@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `interpreter` and `syntax` in a page: a program built for the browser
 //! loads another one from its source, furnishes what it links, and hears what
 //! it printed. The machine's side is `tests/interpreter_host.code`; what is

@@ -9,7 +9,7 @@ name = "clipboard"
 version = "2.41.2"
 edition = "2021"
 description = "The `clipboard` native module for the Code programming language — what the reader copies. Written in Rust on code-native."
-license = "GPL-3.0"
+license-file = "../../../LICENSE"
 repository = "https://github.com/codelovesme/code"
 
 [lib]

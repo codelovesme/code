@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """The editor's server must outlive any document.
 
     scripts/fuzz/lsp.py LSP_BIN START COUNT

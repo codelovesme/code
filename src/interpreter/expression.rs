@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Register code for a pure expression. Reads borrow the state or constants;
 //! values constructed here own their temporaries. Nothing borrows a temporary
 //! register, so growing or clearing the register array cannot invalidate a read.

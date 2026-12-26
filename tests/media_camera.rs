@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `media`'s camera: it opens at the most pixels the camera has (not the
 //! browser's 640×480), says which cameras there are so one can be picked,
 //! zooms by a pinch on the viewfinder (the camera's own zoom, or a crop when

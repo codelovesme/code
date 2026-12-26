@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Shipped as `code` beside the full `code-driver`. A warm run never loads
 //! LLVM; all other commands and misses exec the full driver unchanged.
 #[allow(dead_code)]

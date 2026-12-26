@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `http_server` module, answered by a real client.
 //!
 //! A `.code` fixture cannot test this. The program has to still be running

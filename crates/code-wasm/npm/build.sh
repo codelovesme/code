@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 # Builds code-wasm for wasm32 (release) and runs wasm-bindgen to produce the
 # npm-publishable glue into ./dist (gitignored build output — see
 # .gitignore). Mirrors .github/workflows/pages.yml's own build steps

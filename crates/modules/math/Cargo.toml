@@ -9,7 +9,7 @@ name = "math"
 version = "2.41.2"
 edition = "2021"
 description = "Numeric utilities for Code: arithmetic, rounding, parsing and transcendental functions."
-license = "GPL-3.0"
+license-file = "../../../LICENSE"
 repository = "https://github.com/codelovesme/code"
 
 [lib]

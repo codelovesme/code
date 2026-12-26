@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """The modules other people publish: community/modules.json.
 
     scripts/community.py add <manifest-url> ["What it does."]

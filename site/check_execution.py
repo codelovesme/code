@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """Verify run/cache/interpret/native/WASM with published Linux Code v2.41.1.
 
 Usage: python3 site/check_execution.py /path/to/code /new/browser-output-dir

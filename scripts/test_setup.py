@@ -1,3 +1,4 @@
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """setup/install.sh, against a release page made up here."""
 
 import http.server

@@ -1,3 +1,4 @@
+/* Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License. */
 /* Runtime support linked into every compiled program. Mirrors src/value.rs's
  * `Value` (the six JSON-shaped kinds) so a compiled program manipulates values
  * identically to the interpreter. Programs themselves are silent unless they

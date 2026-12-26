@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Guards against `crates/code-native/vendor/{code_abi.h,runtime.c}` (a
 //! verbatim copy, kept so the crate can build standalone in `cargo
 //! publish`'s isolated environment — see `crates/code-native/vendor/README.md`)

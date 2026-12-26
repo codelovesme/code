@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The page's half of `media`: the microphone, the camera and the speaker.
 //
 // A particle in, a particle out — but the interesting answers cannot be the

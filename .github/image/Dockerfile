@@ -12,6 +12,6 @@ COPY code/ /opt/code/
 RUN ln -s /opt/code/code /usr/local/bin/code
 LABEL org.opencontainers.image.source=https://github.com/codelovesme/code \
       org.opencontainers.image.description="The Code language" \
-      org.opencontainers.image.licenses=GPL-3.0
+      org.opencontainers.image.licenses=LicenseRef-Code-Language-License
 WORKDIR /work
 CMD ["code", "--help"]

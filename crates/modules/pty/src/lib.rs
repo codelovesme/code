@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `pty` native module — a shell in a pseudo-terminal. Machine only.
 //!
 //! What an editor's integrated terminal is made of: a program (a shell, by

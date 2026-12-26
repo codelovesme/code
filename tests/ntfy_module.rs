@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `ntfy` module against a server — a few lines of HTTP written here,
 //! since a test that needs ntfy.sh is a test that fails on a train. The
 //! server records the one request and answers as ntfy does, with the

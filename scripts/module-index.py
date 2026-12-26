@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """One file that says what a release's modules are: modules-index.json.
 
 Usage: module-index.py <dist-dir> <repo-root> > modules-index.json

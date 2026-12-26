@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Machine code on every core (ticket 116).
 //!
 //! In a large program almost all of a build is LLVM's backend — instruction

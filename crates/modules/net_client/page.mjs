@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The page's half of `net_client`: one POST, and the answer as a particle.
 //
 // `Send` cannot answer with the reply here — waiting means blocking, and

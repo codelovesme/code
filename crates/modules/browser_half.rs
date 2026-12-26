@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The default wasm half of a browser module whose work is the page's (dom,
 // storage, timer, …). A module whose work is pure (math, strings, arrays) has
 // no page half: its Rust answers in wasm over `code-native`, as on a machine.

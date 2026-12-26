@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Non-executing source analysis. Open buffers override disk; native targets
 //! remain opaque aliases, never dlopened or inspected with external tools.
 use std::cell::RefCell;

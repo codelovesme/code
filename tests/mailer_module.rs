@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `mailer` module, against a real SMTP server.
 //!
 //! A `.code` fixture can only reach `mailer`'s error paths

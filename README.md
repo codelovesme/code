@@ -7,7 +7,7 @@ messages. Use the interpreter, compile to native code, or target WebAssembly.
 
 [![Release](https://img.shields.io/github/v/release/codelovesme/code)](https://github.com/codelovesme/code/releases/latest)
 [![CI](https://github.com/codelovesme/code/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/codelovesme/code/actions/workflows/ci.yml?query=branch%3Amain)
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+[![License: Code Language License](https://img.shields.io/badge/license-Code%20Language%20License-blue)](LICENSE)
 
 ```code
 link "console.so" as term
@@ -90,7 +90,31 @@ refcounting rules.
 
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE). An earlier, different language that shared the
-name is archived on the
+Code is under the [Code Language License](LICENSE). In plain words:
+
+- **What you write in Code is yours.** Ship it closed or open, free or paid. The
+  same goes for the modules you write.
+- **Code may go with it.** Put any part of Code inside what you build, or pass
+  its releases on as they are: in an image, a package, a site that teaches it.
+
+| Copy of Code | Where it may go |
+|---|---|
+| Unchanged | anywhere, under the name Code |
+| Changed | inside an application that is not itself a programming language or a developer tool |
+| A changed module of this repository | published as a module for Code, under a name of your own |
+
+The one condition is this credit, where you list other people's software:
+
+```text
+Includes Code, https://github.com/codelovesme/code.
+Copyright 2026 codelovesme. Code Language License.
+```
+
+**What it does not allow** is republishing Code: as your own, under another name,
+as a changed language or developer tool, or its source in another place. A fork
+on GitHub to prepare a contribution is fine.
+
+The releases up to v2.41.2 were published under GPL-3.0 and stay available under
+it. An earlier, different language that shared the name is archived on the
 [`archive-old-language`](https://github.com/codelovesme/code/tree/archive-old-language/old)
-branch.
+branch, also under GPL-3.0.

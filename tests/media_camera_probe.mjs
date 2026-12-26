@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // The probe for tests/media_camera.rs: `media`'s camera under node, against
 // a stand-in phone with three cameras (front, rear, rear wide), a
 // viewfinder the probe pinches, and a canvas that records what was drawn.

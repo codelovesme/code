@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Semantic token classification for `.code` source.
 //!
 //! Built on the real lexer (`code::lexer::tokenize`) rather than a second,

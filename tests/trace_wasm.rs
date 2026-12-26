@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Browser tracing uses the same opt-in and particle shape as native tracing.
 //! Node covers actual wasm/codegen; the apps suite covers Chromium hosting.
 #![cfg(feature = "llvm")]

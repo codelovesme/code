@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `media`'s page half plays a sound the program holds and says when it
 //! ended: `Play` answers at once, `Played` follows from the element's own
 //! `ended`; a second `Play` replaces the first without letting it speak;

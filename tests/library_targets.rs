@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `--target shared|static` produces a module another `.code` program can
 //! link — the "format determines content" decision in
 //! `docs/todo/build-targets.md`.

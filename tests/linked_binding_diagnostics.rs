@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A scope error should identify a linked source file owning the name.
 #![cfg(feature = "llvm")]
 use std::{fs, path::Path};

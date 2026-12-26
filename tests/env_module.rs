@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `env` module against variables that are actually set.
 //!
 //! `env_basic.code` covers what can be asserted with nothing arranged — an

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 """Check lesson 3's two local files and error semantics with public v2.41.1.
 
 Usage: python3 site/check_messages.py /path/to/public/code /path/to/built-site

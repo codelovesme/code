@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `media`'s page half can end a recording itself: with `until_silence_ms`
 //! it waits for speech, then for that much quiet, and only then fires
 //! `Recorded`; quiet with no speech fires nothing; `max_ms` caps it either

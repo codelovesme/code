@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The program: starting it, deciding where it stops, and answering for it
 //! while it is.
 

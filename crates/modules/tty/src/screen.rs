@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Rows of styled spans, as what the terminal is sent — pure, tested
 //! without one.
 //!

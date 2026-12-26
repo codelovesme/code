@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! What a label asks for and a value never gives it, however the value got
 //! there: `emit p to this`, where `p` is only ever a `Point { x = 1 }`.
 //!

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `blob_storage_mock` native module — a drop-in for `blob_storage`
 //! backed by an in-memory map, for the Code programming language, written in
 //! Rust on [`code-native`].

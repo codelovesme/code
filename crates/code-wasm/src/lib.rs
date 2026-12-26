@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Thin browser bridge around the interpreter (LLVM/`code build` is
 //! native-only — see the root crate's `llvm` feature — so this only ever
 //! wraps the interpreter). Powers `site/`'s playground and, via

@@ -1,3 +1,4 @@
+; Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 ; The later of two patterns that match one word decides, in Neovim, Helix and
 ; Zed alike.
 

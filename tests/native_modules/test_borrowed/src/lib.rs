@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 use code_native::{borrowed::*, *};
 
 #[no_mangle]

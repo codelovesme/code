@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! `telemetry`'s page half keeps a page's trouble and sends it: an
 //! application's `Note`, a request `net_client` never got an answer to, and
 //! a script error nothing caught all land in one collector, each naming its

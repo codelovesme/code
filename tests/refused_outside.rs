@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 #![cfg(feature = "llvm")]
 //! What nobody else would hear is said, on stderr or the page's console, and
 //! the program goes on: what a module or a page sends on its own and the

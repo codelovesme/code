@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! A key, as the `tty` module names it, as the bytes a terminal sends for
 //! it — what a shell or a full-screen program in the terminal reads. Pure.
 //!

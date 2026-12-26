@@ -6,7 +6,7 @@ name = "code"
 version = "2.41.2"
 edition = "2021"
 description = "The Code programming language — interpreter and compiler."
-license = "GPL-3.0"
+license-file = "LICENSE"
 
 [lib]
 name = "code"

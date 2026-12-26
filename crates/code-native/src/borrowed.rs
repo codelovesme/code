@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! Optional, synchronous metadata-only dispatch (ABI 2, extension version 1).
 //! No pointer obtained here may be retained after dispatch or passed to a
 //! CodeValue constructor/release function. Hosts may decline this extension;

@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 // Functional smoke test for the *published* npm package artifact — run
 // against the actual built dist/code_wasm.js + dist/code_wasm_bg.wasm, not
 // just a build-only check. A build succeeding says nothing about whether

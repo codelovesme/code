@@ -1,3 +1,4 @@
+// Code, https://github.com/codelovesme/code. Copyright 2026 codelovesme. Code Language License.
 //! The `mongodb` module, against a real database.
 //!
 //! `tests/mongodb_error_paths.code` covers everything that needs no server.
