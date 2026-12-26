@@ -553,7 +553,7 @@ fn a_value_that_may_be_null_is_asked_about_first() {
     let point =
         "type Pt = { x ∈ Number, y ∈ Number ∪ Null }\n\nPut { m ∈ Number } =>\n    return Ok\n\n";
     let body = |lines: &str| {
-        format!("{point}Use {{ n ∈ Number ∪ Null, p ∈ Pt ∪ Null, b ∈ Boolean ∪ Null, s ∈ String ∪ Null, xs ∈ Array of Number, k }} =>\n    {lines}\n    return Ok\n")
+        format!("{point}Use {{ n ∈ Number ∪ Null, p ∈ Pt ∪ Null, b ∈ Boolean ∪ Null, s ∈ String ∪ Null, xs ∈ Array of Number, q ∈ Array of Number ∪ Null, ns ∈ Array of (Number ∪ Null), k }} =>\n    {lines}\n    return Ok\n")
     };
     for (lines, line, words) in [
         (
@@ -588,6 +588,42 @@ fn a_value_that_may_be_null_is_asked_about_first() {
             10,
             "'n'",
         ),
+        ("loop x over q, k = x", 7, "`loop … over` needs a list"),
+        ("loop x over ns, k = x + 1", 7, "'x' ∈ Number ∪ Null"),
+        // What joins a list, and a value handed on whole.
+        (
+            "m ∈ Array of Number = []\n    m += [n]",
+            8,
+            "'m[…]' expects Number",
+        ),
+        (
+            "m ∈ Array of Number = [1]\n    m[0] = n",
+            8,
+            "'m[0]' expects Number",
+        ),
+        ("m ∈ Array of Number = ns", 7, "'ns' may have null in it"),
+        (
+            "if p = null, return Ok\n    m ∈ { x ∈ Number, y ∈ Number } = p",
+            8,
+            "'p.y' ∈ Number ∪ Null may be null here, and 'm.y' expects Number",
+        ),
+        // An assert answers for what follows it, until the name is given anew.
+        (
+            "assert n ≠ null\n    n = xs[0]\n    n = null\n    x = n + 1",
+            10,
+            "'n'",
+        ),
+        (
+            "m ∈ Number = n\n    assert n ≠ null",
+            7,
+            "`assert n ≠ null`",
+        ),
+        ("if k, assert n ≠ null\n    m ∈ Number = n", 8, "'n'"),
+        (
+            "assert p ≠ null\n    m ∈ Number = p.y",
+            8,
+            "'p.y' ∈ Number ∪ Null",
+        ),
         // Told once: past the first, it was no null.
         ("x = n + 1\n    x = n + 2", 7, "'n'"),
     ] {
@@ -603,6 +639,14 @@ fn a_value_that_may_be_null_is_asked_about_first() {
         "if n = 3, x = n + 1",
         "if n = null, n = 0\n    x = n + 1",
         "assert n ≠ null\n    x = n + 1",
+        "assert n ≠ null\n    m ∈ Number = n",
+        "assert n ≠ null\n    n = 2\n    m ∈ Number = n",
+        "assert n ≠ null and s ≠ null\n    m ∈ Number = n\n    x = \"a\" + s",
+        "assert n ≠ null\n    emit Put { m = n } to this",
+        "assert n ≠ null\n    m ∈ Array of Number = [n]",
+        "assert p ≠ null\n    assert p.y ≠ null\n    m ∈ Number = p.y",
+        "assert p ≠ null and p.y ≠ null\n    m ∈ { x ∈ Number, y ∈ Number } = p",
+        "loop x over ns\n        assert x ≠ null\n        m ∈ Number = x",
         "n = 1\n    x = n + 1",
         "if b = true, x = 1",
         "x = \"a$s\"",
@@ -612,12 +656,58 @@ fn a_value_that_may_be_null_is_asked_about_first() {
         "loop\n        if n ≠ null, break\n        n = 1\n    x = n + 1",
         "loop x over xs\n        if n = null, continue\n        x = n + 1",
         "o = { n = n }",
+        // Where null may be, it goes on unasked.
+        "m ∈ Number ∪ Null = n",
+        "m ∈ Any = n",
+        "m = [n]",
+        "m ∈ Pt ∪ Null = p",
+        "m ∈ Array of (Number ∪ Null) = ns",
+        "if p = null or p.y = null, return Ok\n    m ∈ { x ∈ Number, y ∈ Number } = p",
+        "m ∈ Array of Number = []\n    loop x over ns\n        if x ≠ null, m += [x]",
         // Null past the end, and with no label, are nobody's promise.
         "x = xs[5] + 1",
         "x = k + 1",
     ] {
         assert_eq!(said(&body(lines)), [], "{lines}");
     }
+}
+
+/// It is refused, not only told of, wherever the program is run from.
+#[test]
+fn a_program_that_uses_a_null_it_named_does_not_start() {
+    let source = "Use { n ∈ Number ∪ Null } =>\n    return Ok { m = n + 1 }\n\nemit Use { n = 1 } to this get r\n";
+    let mut program = code::parser::parse(&code::lexer::tokenize(source).unwrap()).unwrap();
+    program.origin = Some(Origin {
+        file: "main.code".into(),
+        source: source.into(),
+    });
+    let refused = code::diagnostics::refuse_errors(&program);
+    assert!(refused.unwrap_err().to_string().contains("[unasked-null]"));
+}
+
+/// Two types that hold each other are looked at only so far down.
+#[test]
+fn types_that_hold_each_other_come_to_an_end() {
+    let found = said(
+        "type A = { v ∈ Number ∪ Null, next ∈ B } ∪ Null\ntype B = { v ∈ Number, next ∈ A } ∪ Null\n\nPut { b ∈ B } =>\n    return Ok\n\nUse { a ∈ A } =>\n    emit Put { b = a } to this\n    return Ok\n",
+    );
+    assert!(found[0].1.contains("'a.v' ∈ Number ∪ Null"), "{found:?}");
+}
+
+/// `{ _class = "Dot", … }` is a Dot where a label asks for one, whatever its
+/// other fields are.
+#[test]
+fn a_class_written_by_hand_fits_the_label_that_names_it() {
+    let dot = "type Dot = { _class ∈ \"Dot\" ∪ \"Spot\", x ∈ Number }\n\nUse { n ∈ Number, s ∈ String } =>\n";
+    for class in ["\"Dot\"", "\"Spot\"", "s"] {
+        let source = format!("{dot}    d ∈ Dot = {{ _class = {class}, x = n }}\n    return d\n");
+        assert_eq!(said(&source), [], "{source}");
+    }
+    one(
+        &format!("{dot}    d ∈ Dot = {{ _class = \"Line\", x = n }}\n    return d\n"),
+        4,
+        "'d._class' expects \"Dot\" ∪ \"Spot\"",
+    );
 }
 
 /// A field with no label may hold anything, as a handler's may.

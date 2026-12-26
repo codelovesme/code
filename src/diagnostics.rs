@@ -190,7 +190,7 @@ fn check(program: &Program, contracts: Option<&Contracts>) -> Vec<Diagnostic> {
     let doubts = crate::doubts::found(program, contracts, &known.handlers, &defs);
     // One of the whole statement repeats the error found in a part of it.
     let repeats = |d: &Diagnostic| {
-        (d.severity == Severity::Error || d.code == "unasked-null")
+        d.severity == Severity::Error
             && d.span.is_some_and(|all| {
                 refused.iter().any(|(at, origin)| {
                     at.is_some_and(|at| all.start <= at.start && at.end <= all.end)

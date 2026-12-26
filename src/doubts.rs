@@ -1,6 +1,7 @@
 //! What `code check` finds by following values through a file, beside what
-//! labels and contracts say: an operation that cannot succeed (#216), which is
-//! an error, and four doubts, which never refuse a program. Those are a field
+//! labels and contracts say: an operation that cannot succeed (#216) and a
+//! value that may be null where null cannot be (`unasked`), which are errors,
+//! and four doubts, which never refuse a program. Those are a field
 //! that is not there (#198), a class that nothing has, one letter away from
 //! one that something does (#224), a change to a copy nobody reads (#200), and
 //! a question that a handler's own label has answered. All four are allowed
@@ -369,11 +370,19 @@ impl<'a> Look<'a> {
         }
     }
 
-    /// Values that may be null, by their label, used with nobody asking.
+    /// Values that may be null, by their label, used with nobody asking: an
+    /// error, as any other value is that its place does not take.
     fn unasked(&self, body: (&'a [Stmt], &'a [u32]), at: &At<'a>, found: &mut Vec<Diagnostic>) {
         let left = Vec::new();
         let look = self;
-        unasked::Walk { look, found, left }.body(body, at, BTreeSet::new());
+        let elements = Vec::new();
+        unasked::Walk {
+            look,
+            found,
+            left,
+            elements,
+        }
+        .body(body, at, BTreeSet::new());
     }
 
     /// Where `statement`, which starts at `start`, is written.
