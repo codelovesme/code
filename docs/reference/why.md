@@ -59,8 +59,9 @@ cannot end your program.
 
 *Elsewhere* it is thrown past every caller until one catches it.
 
-*The cost:* nothing makes you look. A failure you ignore stays quiet, and the
-program goes on. At the top of a program, outside every handler, an error does
+*The cost:* nothing makes you look, and the program goes on. An answer nobody
+took is said in one line when it is a failure; one that you took and did not
+check stays quiet. At the top of a program, outside every handler, an error does
 end it.
 
 ### One program, the same behaviour three ways
@@ -85,7 +86,7 @@ module, which may be there for only some of them.
 ```code
 link "console.so" as term
 
-Trace { steps } =>
+Trace { steps, … } =>
     loop step over steps
         emit Print { value = "$step.id, inside $step.parent: $step.class" } to term
 
@@ -242,7 +243,8 @@ The handler that did it asks `timer` for the next one, as `Tick` does above.
 
 ### With no `try`, how do I catch an error? What if I do not look?
 
-`if answer is Exception`. If you do not look, nothing happens: a field you read
+`if answer is Exception`. If you do not take the answer at all, a failure is said
+in one line. If you take it and do not look, nothing happens: a field you read
 from it is null, and the program goes on. That is the price of errors as values,
 and the thing to be careful about here.
 
