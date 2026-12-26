@@ -596,7 +596,7 @@ fn walk<'a>(
                         }
                     }
                 }
-                None => {}
+                None | Some(EmitResult::Unwanted) => {}
             },
             Stmt::Import { alias, .. } | Stmt::Link { alias, .. } => {
                 if let Some(alias) = alias {

@@ -605,7 +605,7 @@ impl Checker<'_> {
                             self.define(&entry.name);
                         }
                     }
-                    None => {}
+                    None | Some(EmitResult::Unwanted) => {}
                 }
             }
             Stmt::LinkRuntime { alias, path } => {

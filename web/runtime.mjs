@@ -425,14 +425,21 @@ export function createHost({
       // and keeps writing JSON.
       wireBinary = typeof e.code_web_wire === "function" && e.code_web_wire(1) === 1;
 
+      // A failure nobody took, and what a handler did not take, are said on
+      // the console: the program goes on either way, and nobody else hears.
+      const tell = () => {
+        const n = Number(e.code_said_take?.() ?? 0);
+        if (n) for (const said of str(e.code_said_text(), n - 1).split("\0")) console.warn(`[code] ${said}`);
+      };
+
       // The particle goes into a buffer the runtime owns, as JSON — one
-      // that grows to fit, so a recording arrives whole.
-      fire = (particle) => {
+      // that grows to fit, so a recording arrives whole. True when the
+      // handler did not fail.
+      const rawFire = (particle) => {
         const { n } = writeEvent(e, JSON.stringify(particle));
-        // What the handler did not take never happened, for the program, and
-        // nobody waits for an answer: the console is where it is said.
-        const why = Number(e.code_event_fire(BigInt(n)) ?? 0);
-        if (why) console.warn(`[code] ${str(e.code_event_text(), why)}; what was sent is lost`);
+        try {
+          return !e.code_event_fire(BigInt(n));
+        } finally { tell(); }
       };
 
       // The other kind. `fire` tells — a click has happened whether or not
@@ -441,7 +448,10 @@ export function createHost({
       // something. Null when nothing answered.
       rawAsk = (particle) => {
         const { n, cap } = writeEvent(e, JSON.stringify(particle));
-        const back = Number(e.code_event_ask(BigInt(n)));
+        let back;
+        try {
+          back = Number(e.code_event_ask(BigInt(n)));
+        } finally { tell(); }
         // Nested events update eventAt themselves. Only an answer larger
         // than the incoming capacity can move it without a JS writeEvent.
         // Avoid an extra wasm call on every quiet, ordinary-sized answer.
@@ -451,26 +461,28 @@ export function createHost({
 
       // An incoming page event is a root. A guest asking its host while
       // already running is a child under the guest's currently open step.
-      const tracedAsk = (particle, from = program ? "host" : "page") => {
-        if (graph.delivering || (!flowsOn && !flowParent?.owner() && !graph.active)) return rawAsk(particle);
-        if (flowsOn && !handled.has(particle?._class)) return rawAsk(particle);
+      const traced = (send, went, from) => (particle) => {
+        if (graph.delivering || (!flowsOn && !flowParent?.owner() && !graph.active)) return send(particle);
+        if (flowsOn && !handled.has(particle?._class)) return send(particle);
         const id = beginFlow("this", particle?._class ?? "", particle, from);
         try {
-          const answer = rawAsk(particle);
-          finishFlow(id, answer?._class !== "Exception");
+          const answer = send(particle);
+          finishFlow(id, went(answer));
           return answer;
         } catch (e) { finishFlow(id, false); throw e; }
       };
       enableFlowEvents = () => {
-        ask = tracedAsk;
-        fire = (particle) => { tracedAsk(particle, "page"); };
+        ask = traced(rawAsk, (answer) => answer?._class !== "Exception", program ? "host" : "page");
+        fire = traced(rawFire, (went) => went, "page");
       };
       // A quiet standalone program uses the original raw paths. main's
       // flow_on import installs the traced paths before any statements run.
+      fire = rawFire;
       ask = rawAsk;
       if (flowParent?.owner()) enableFlowEvents();
-      const started = e.main();
-      return started;
+      try {
+        return e.main();
+      } finally { tell(); }
     },
 
     /// Lets the instance go. Nothing told or asked of it afterwards reaches

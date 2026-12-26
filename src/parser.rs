@@ -322,10 +322,9 @@ impl<'a> Parser<'a> {
                     Some(EmitResult::Fields(fields))
                 } else {
                     match self.advance() {
-                        // `get _`: the answer is not wanted — exactly no
-                        // `get` at all, so `_` binds nothing and may be
-                        // written on any number of lines.
-                        Token::Ident(name) if name == "_" => None,
+                        // `get _` binds nothing, and may be written on any
+                        // number of lines.
+                        Token::Ident(name) if name == "_" => Some(EmitResult::Unwanted),
                         Token::Ident(name) => {
                             reject_uppercase_binding(&name, "`get`")?;
                             reject_length_binding(&name, "`get`")?;

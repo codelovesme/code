@@ -64,6 +64,50 @@ included: a value that is any type on purpose, like a sensor reading. `of`
 means this only after `Array` or `Object` in a label; it is an ordinary name
 everywhere else.
 
+**A value that may be null goes where null may**, and nowhere else until it is
+asked about. Which of the two a place is, its own label says:
+
+```code fails
+Double { n ∈ Number } =>
+    return Answer { value = n * 2 }
+
+Keep { n ∈ Number ∪ Null } =>
+    return Answer { value = n }
+
+Use { n ∈ Number ∪ Null } =>
+    emit Keep { n = n } to this get kept        | fine: Keep takes null too
+    emit Double { n = n } to this get refused   | 'Double.n' expects Number
+    if n = null, return kept
+    emit Double { n = n } to this get doubled   | fine: n is a Number from here
+    return doubled
+```
+
+The refusal comes before the program runs. An operator is such a place as well
+(`n + 1`), and so are an `if`, a `loop … over`, a variable, an element of a
+list and a part of an object that is handed on whole. `if n ≠ null` answers for
+what is under it, `if n = null, return …` for all that follows, and
+`if n = null, n = 0` puts a value there.
+
+Where null would be a mistake and not a case, say that it is not there:
+
+```code
+type Person = { name ∈ String, address ∈ String ∪ Null }
+
+Label { person ∈ Person } =>
+    assert person.address ≠ null
+    address ∈ String = person.address       | a String from here on
+    return Answer { value = person.name + ", " + address }
+
+emit Label { person = { name = "Ada", address = "Delft" } } to this get label
+assert label.value = "Ada, Delft"
+emit Label { person = { name = "Alan", address = null } } to this get refused
+assert refused is Exception
+```
+
+An `assert` that does not hold ends the handler with an `Exception`, like any
+other failure. It answers for the rest of the body, until the name is given
+another value that may be null.
+
 ## Data types
 
 One rule says what a name may be given, and every case is that rule applied:
@@ -266,7 +310,11 @@ a variable the check has seen every value of, or a labelled field. Nothing is
 said of null, of `Any`, or of what a module answered.
 
 What is given to a label has one code for each mistake, wherever it is found:
-`missing-field`, `unknown-field` for one too many, and `type-mismatch`.
+`missing-field`, `unknown-field` for one too many, and `type-mismatch`. A value
+whose own label says it may be null, in a place that does not take null and
+with nothing before it that asked, is an `unasked-null`. Null read past the end
+of a list, or from a value with no label, is nobody's promise and is not told
+of.
 
 And it warns of what is allowed and is most likely a slip. Nothing is refused
 for a warning:
@@ -274,7 +322,6 @@ for a warning:
 | `code` | Pointed out |
 |---|---|
 | `absent-field` | a field read from a value written out in the file that never has it, or taken from the answer of a handler that never gives it: `user.nmae` reads as null |
-| `unasked-null` | `n + 1`, `if n`, `n.x` or a place that wants a value, given `n ∈ Number ∪ Null`, where nothing before it asked. `if n = null, return …` answers for all that follows, `if n ≠ null` for what is under it |
 | `unread-change` | `fish.x = 99` in `loop fish over fishes`, or on a handler's field, when nothing reads `fish` after it: it is a copy that changes, and `fishes[i].x = 99` is what was meant |
 | `unknown-class` | `r is Quotiant`, where nothing is one and something is a `Quotient`. A class that is near no other is left alone, since it may come from anywhere |
 

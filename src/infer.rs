@@ -812,6 +812,11 @@ impl Infer<'_> {
             (Shape::Classes(_), Shape::Scalar(ValueKind::String)) if label_b.is_some() => {
                 Shape::Scalar(ValueKind::String)
             }
+            // `{ _class = "Circle", … }` where a label wants a Circle: which
+            // text it is, the label asks of the value.
+            (Shape::Classes(x), Shape::Scalar(ValueKind::String)) if label_a.is_some() => {
+                Shape::Classes(x)
+            }
             (sa, sb) => {
                 let (ka, kb) = (kinds_of(&sa), kinds_of(&sb));
                 let joined = {
@@ -1458,7 +1463,7 @@ impl Infer<'_> {
                             self.assign(&field.name, var);
                         }
                     }
-                    None => {}
+                    None | Some(EmitResult::Unwanted) => {}
                 }
             }
             Stmt::Return { value, span } => {
