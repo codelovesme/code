@@ -33,6 +33,13 @@ in a log. A module's own Exception has neither. Passed on as it is, an
 something you emitted to returns an `Exception` and you do not look, you carry
 on from where you were.
 
+**One nobody took is said.** An emit without `get` leaves its answer where it
+is, and when that is an `Exception` nobody would know: it is said on stderr, or
+on the console of the page, as `warning: main.code:4:5: cannot apply '+' to a
+number and a null; nobody took the answer`. So is the failure of a handler that
+a module or the page called on its own. `get _` is how a program says it does
+not want to know. It is a warning and no more: the program carries on.
+
 ```code
 link "console.so" as term
 

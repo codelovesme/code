@@ -18,9 +18,12 @@
 mod cpu;
 #[path = "support/modules.rs"]
 mod modules;
+#[path = "support/ports.rs"]
+mod ports;
+use ports::free_port;
 
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -29,18 +32,6 @@ use std::{fs, thread};
 /// Build the module and return the `.so`'s path.
 fn build_module() -> PathBuf {
     modules::build_so("http_server")
-}
-
-/// A port nothing is listening on: bind zero, read what the OS chose, let go.
-/// The window between letting go and the program binding it is a race in
-/// principle; in practice the program `assert`s that its `Listen` succeeded,
-/// so losing that race is a loud failure rather than a confusing one.
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .expect("bind loopback")
-        .local_addr()
-        .expect("read bound port")
-        .port()
 }
 
 /// One request, one response, spoken by hand — a dependency-free client for a
