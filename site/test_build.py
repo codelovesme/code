@@ -345,7 +345,7 @@ class SiteBuild(unittest.TestCase):
                 shutil.copyfile(fixture, repo / 'tests' / fixture.name)
             shutil.copytree(ROOT / 'docs/reference', repo / 'docs/reference')
             shutil.copytree(ROOT / 'skills', repo / 'skills')
-            for filename in ['.github/workflows/pages.yml', 'community/modules.json', 'editor/vscode/src/symbols.js', COMPARISON['comparison'], COMPARISON['history']]:
+            for filename in ['.github/workflows/pages.yml', 'community/modules.json', COMPARISON['comparison'], COMPARISON['history']]:
                 destination = repo / filename
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / filename, destination)

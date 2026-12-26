@@ -1,65 +1,70 @@
 <header class="page-intro playground-intro"><div class="overline">Playground</div><h1>Try a change.</h1><p>Code in your browser. No installation needed.</p></header>
+  __PLAYGROUND_FILES__
+  <noscript><style>.pg-featured { display: none; }</style></noscript>
   <section id="playground">
-    <div id="featured-examples" class="pg-featured" role="group" aria-label="Featured examples"></div>
-    <div class="pg-context"><div><h2 id="example-title">Say hello</h2><p id="example-description">Change world to your name, then press Run.</p></div><div id="expected-panel"><span class="pg-expected-label">Original example output</span><pre id="expected-output">hello, world</pre></div></div>
-    <p class="pg-help" id="playground-static-note">This is the original example and its expected result. Enable JavaScript to edit and run it, or <a href="learn.html">follow the lessons</a>.</p>
-    <p class="pg-help" id="editor-help"><b>Ctrl/⌘ + Enter</b> runs. <b>Escape</b> or <b>Shift + Tab</b> leaves the editor. <a href="#output">View result ↓</a></p>
-    <div class="pg-workspace">
-      <div class="pg-toolbar">
-        <div class="row">
-          <div class="badge"><span class="dot"></span> Browser interpreter · __ENGINE_VERSION__</div>
+    <div>
+      <form action="playground.html#playground"><div id="featured-examples" class="pg-featured" role="group" aria-label="Featured examples">__FEATURED__</div></form>
+      <div class="pg-context"><div><h2 id="example-title">Say hello</h2><p id="example-description">Change world to your name, then press Run.</p></div><div id="expected-panel"><span class="pg-expected-label">Original example output</span><pre id="expected-output">hello, world</pre></div></div>
+      <p class="pg-help" id="editor-help">This is the original example and its expected result. Enable JavaScript to edit and run it, or <a href="learn.html">follow the lessons</a>.</p>
+      <div class="pg-workspace">
+        <div class="pg-toolbar">
+          <div class="row">
+            <div class="badge"><span class="dot"></span> Browser interpreter · __ENGINE_VERSION__</div>
+            <span class="spacer"></span>
+            <button type="button" class="tool-btn pill" id="reset" title="Restore the current example">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>
+              Reset
+            </button>
+          </div>
+        </div>
+        <div class="pg-actions">
+          <label class="switch" title="Run automatically as you type">
+            <input type="checkbox" id="live" disabled />
+            <span class="track"></span>
+            <span class="switch-label">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
+              auto-run
+            </span>
+          </label>
           <span class="spacer"></span>
-          <button class="tool-btn pill" id="reset" title="Restore the current example">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>
-            Reset
+          <span class="status" id="status" role="status">Not running</span>
+          <button type="button" class="tool-btn run" id="run" disabled>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            Run
           </button>
         </div>
-      </div>
-      <div class="pg-actions">
-        <label class="switch" title="Run automatically as you type">
-          <input type="checkbox" id="live" disabled />
-          <span class="track"></span>
-          <span class="switch-label">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
-            auto-run
-          </span>
-        </label>
-        <span class="spacer"></span>
-        <span class="status" id="status" role="status">Not running</span>
-        <button class="tool-btn run" id="run" disabled>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-          Run
-        </button>
-      </div>
-      <div class="pg-grid">
-        <div class="pane">
-          <div class="pane-head"><span class="t">Source</span><span class="t" id="line-count"></span></div>
-          <div class="editor-wrap">
-            <pre aria-hidden="true"><code id="hl"></code></pre>
-            <textarea id="source" readonly spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-label="code source" aria-describedby="editor-help">__HOME_CODE__</textarea>
+        <div class="pg-grid">
+          <div class="pane">
+            <div class="pane-head"><span class="t">Source</span><span class="t" id="line-count"></span></div>
+            <div class="editor-wrap">
+              <div class="editor-lay">
+                <pre aria-hidden="true"><code id="hl"></code></pre>
+                <textarea id="source" readonly spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-label="code source" aria-describedby="editor-help">__HOME_CODE__</textarea>
+              </div>
+            </div>
+          </div>
+          <div class="pane">
+            <div class="pane-head">
+              <span class="t">Result</span>
+              <button type="button" class="mini" id="copy-out" aria-label="Copy result" title="Copy result" disabled>copy</button>
+            </div>
+            <pre id="output" tabindex="0" role="region" aria-label="Program output" aria-live="polite">__HOME_OUTPUT__</pre>
+            <p class="pg-result-copy-status" id="result-copy-status" role="status"></p>
           </div>
         </div>
-        <div class="pane">
-          <div class="pane-head">
-            <span class="t">Result</span>
-            <button class="mini" id="copy-out" aria-label="Copy result" title="Copy result" disabled>copy</button>
-          </div>
-          <pre id="output" tabindex="0" role="region" aria-label="Program output" aria-live="polite">__HOME_OUTPUT__</pre>
-          <p class="pg-result-copy-status" id="result-copy-status" role="status"></p>
-        </div>
       </div>
-
     </div>
   </section>
   <section id="examples" class="pg-library-section">
     <p class="module-note">This page supplies the <code>console</code> module for browser interpretation. <a href="modules.html">Installing native modules and reusing separate files →</a> · <a href="learn.html">Start learning →</a></p>
-    <details id="all-examples" class="module-details pg-library">
-      <summary>All __EXAMPLE_COUNT__ language examples · advanced collection</summary>
-      <p id="collection-static-note">Enable JavaScript to browse these examples, or <a href="docs.html#language-reference">read the language reference</a>.</p>
-      <p>Explore the complete browser-compatible collection. Language fixtures check assertions and are usually silent; printing examples use this page’s console.</p>
-      <label class="pg-search">Find an example<input id="example-search" type="search" disabled placeholder="Name or description" /></label>
-      <div class="chips" id="chips" role="group" aria-label="filter examples by category"></div>
-      <div class="pg-pagination"><button class="tool-btn" id="previous-examples" disabled>Previous</button><span id="example-range" role="status"></span><button class="tool-btn" id="next-examples" disabled>Next</button></div>
-      <div class="ex-grid" id="ex-grid"></div>
+    <div id="collection">
+      <details id="all-examples" class="module-details pg-library">
+        <summary>All __EXAMPLE_COUNT__ language examples · advanced collection</summary>
+        <p>Enable JavaScript to browse these examples, or <a href="docs.html#language-reference">read the language reference</a>.</p>
+      </details>
+    </div>
+    <details class="module-details pg-built">
+      <summary>How this playground is built</summary>
+      <p>In Code. The editor, the examples and the runs are handlers in <a href="https://github.com/codelovesme/code/blob/main/site/playground.code">one Code program</a>, compiled to WebAssembly with <code>code build --target wasm</code>. Three of its <a href="catalog.html">modules</a> do the special work: <code>dom</code> draws the page, <code>syntax</code> colours the source with the language’s own lexer, and <code>interpreter</code> runs what you write as a program inside this one.</p>
     </details>
   </section>

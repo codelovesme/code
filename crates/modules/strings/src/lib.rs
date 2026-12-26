@@ -26,6 +26,7 @@
 //! - `Slice` — scalar-indexed, clamped range
 //! - `Compare` — which of two texts comes first
 //! - `Pad` — bounded scalar-width padding
+//! - `EncodeUri` / `DecodeUri` — text as one part of an address, and back
 //!
 //! See README.md for fields, defaults and exact separator/index contracts.
 //!
@@ -131,6 +132,8 @@ mod handlers {
                 "Replace" => replace(out, particle),
                 "Slice" => slice(out, particle),
                 "Pad" => pad(out, particle),
+                "EncodeUri" => encode_uri(out, particle),
+                "DecodeUri" => decode_uri(out, particle),
                 // A class this module does not handle answers null — whether to
                 // act on a particle is the recipient's business.
                 _ => {
@@ -287,6 +290,49 @@ mod handlers {
             },
             |slot| owned_str(slot, &converted),
         );
+        Ok(())
+    }
+
+    /// The characters JavaScript's `encodeURIComponent` leaves alone; every
+    /// other one becomes `%XX` for each byte of its UTF-8.
+    fn encode_uri(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
+        let value = require_string(particle, "EncodeUri")?;
+        let mut encoded = String::with_capacity(value.len());
+        for byte in value.bytes() {
+            if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+                encoded.push(byte as char);
+            } else {
+                encoded.push('%');
+                for digit in [byte >> 4, byte & 15] {
+                    encoded.push(b"0123456789ABCDEF"[digit as usize] as char);
+                }
+            }
+        }
+        make_result(out, c"EncodeUriResult", |slot| owned_str(slot, &encoded));
+        Ok(())
+    }
+
+    /// The other way. `+` stays a plus: it means a space only in a form's
+    /// query, which is not what `EncodeUri` writes.
+    fn decode_uri(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> {
+        let value = require_string(particle, "DecodeUri")?;
+        let refused = || String::from("DecodeUri requires '%' to start two hex digits of UTF-8");
+        let mut bytes = Vec::with_capacity(value.len());
+        let mut rest = value.bytes();
+        while let Some(byte) = rest.next() {
+            if byte != b'%' {
+                bytes.push(byte);
+                continue;
+            }
+            let mut digit = || {
+                rest.next()
+                    .and_then(|b| (b as char).to_digit(16))
+                    .ok_or_else(refused)
+            };
+            bytes.push((digit()? * 16 + digit()?) as u8);
+        }
+        let decoded = String::from_utf8(bytes).map_err(|_| refused())?;
+        make_result(out, c"DecodeUriResult", |slot| owned_str(slot, &decoded));
         Ok(())
     }
 

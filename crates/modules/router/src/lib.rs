@@ -3,13 +3,13 @@
 //! Handlers:
 //!
 //! - `Route { mode? }` — answers `RouteResult { value }`, the path shown now.
-//! - `Navigate { path, mode? }` — goes there, and answers `NavigateResult { ok }`.
+//! - `Navigate { path, mode?, replace?, search? }` — goes there, and answers `NavigateResult { ok }`.
 //!   The page's history gains an entry, so Back means what a reader expects.
 //! - `Watch { then, mode? }` — answers `WatchResult { ok }`, and from then on every
 //!   change of the path — a link, Back, Forward, an address typed by hand —
 //!   arrives as a particle of class `then`, carrying the new path as
 //!   `path`.
-//! - `Where {}` — answers `WhereResult { origin, protocol, hostname, port }`:
+//! - `Where {}` — answers `WhereResult { origin, protocol, hostname, port, search }`:
 //!   what this page was served from. `origin` is null where there is none
 //!   (a file opened straight off disk, `file://`).
 //! - `Segment { path, at }` — answers `SegmentResult { value }`, the `at`-th

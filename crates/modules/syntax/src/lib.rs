@@ -10,6 +10,10 @@
 //!   of `comment string number keyword class property variable operator`.
 //!   What no span covers is plain.
 //!
+//! - `Symbol { before }` — answers `SymbolResult { typed, symbol }`: what the
+//!   end of `before`, a line up to the cursor, was typed for (`!=` for `≠`),
+//!   both null when for nothing.
+//!
 //! An editor asks for the lines it shows, and gets back only those — the
 //! whole source is lexed every time (the lexer is fast; a line's colour can
 //! depend on lines far above it), but only the visible part crosses back.
@@ -275,6 +279,26 @@ fn handle_highlight(out: &mut CodeValue, particle: &CodeValue) {
     answer(out, &highlight(source, from, to));
 }
 
+fn handle_symbol(out: &mut CodeValue, particle: &CodeValue) {
+    let Some(before) = read_field_str(particle, "before") else {
+        return exception(out, "syntax", "Symbol needs `before`, a String");
+    };
+    let mut buf = SlotBuffer::new(3);
+    borrowed_str(buf.slot_mut(0), c"SymbolResult");
+    match code::symbols::typed(before) {
+        Some((typed, symbol)) => {
+            owned_str(buf.slot_mut(1), typed);
+            owned_str(buf.slot_mut(2), &symbol.to_string());
+        }
+        None => {
+            null(buf.slot_mut(1));
+            null(buf.slot_mut(2));
+        }
+    }
+    object(out, &[c"_class", c"typed", c"symbol"], &mut buf);
+    buf.release_all();
+}
+
 #[cfg_attr(not(target_arch = "wasm32"), export_name = "code_module_abi_version")]
 #[cfg_attr(
     target_arch = "wasm32",
@@ -294,6 +318,7 @@ pub unsafe extern "C" fn code_module_dispatch(out: *mut CodeValue, particle: *co
     let particle = &*particle;
     guarded(&mut *out, "syntax", |out| match read_field_str(particle, "_class") {
         Some("Highlight") => handle_highlight(out, particle),
+        Some("Symbol") => handle_symbol(out, particle),
         _ => null(out),
     })
 }

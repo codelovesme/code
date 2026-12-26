@@ -14,6 +14,7 @@ emit Highlight { source = text, from = 10, until = 50 } to syntax get h
 
 ```
 Highlight { source, from?, until? }  → Highlighted { lines }
+Symbol { before }                    → SymbolResult { typed, symbol }
 ```
 
 - `lines` has one entry per source line from `from` (default 0) up to, not
@@ -28,6 +29,12 @@ Highlight { source, from?, until? }  → Highlighted { lines }
   lexed on its own, and a line that still fails is scanned by hand, asking
   the lexer whether each word is a keyword. Colours go from exact to close,
   never out.
+
+`Symbol` is for the characters a keyboard may not have. `before` is a line up
+to the cursor; `typed` is what its end was typed for and `symbol` the character
+that takes its place, `{ typed = "!=", symbol = "≠" }`. Both are null when it
+was typed for nothing, which everything in a text or a comment is. With `dom`'s
+`caret` and `Type` that is the whole of an editor's `!=` becoming `≠`.
 
 ## Where it works
 

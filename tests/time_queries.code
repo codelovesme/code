@@ -23,3 +23,10 @@ ClockSnapshot =>
     emit Timestamp to time get module_time
     emit TimezoneOffset to time get offset
     return Snapshot { core_value = core_time.value, value = module_time.value, offset = offset.value }
+
+| A clock for how long something took: it never goes back.
+emit Elapsed to time get started
+emit Elapsed to time get ended
+assert started is ElapsedResult
+assert started.value ≥ 0
+assert ended.value ≥ started.value

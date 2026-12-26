@@ -71,6 +71,44 @@ try {
   await page.locator('#reset').click();
   assert.equal(await page.locator('#output').textContent(), 'hello, world');
 
+  // What a keyboard lacks appears as it is typed, and undo gives back the typing.
+  await page.locator('#source').fill('');
+  await page.locator('#source').focus();
+  await page.keyboard.type('if a != 1, b = "!=" | !=');
+  assert.equal(await page.locator('#source').inputValue(), 'if a ≠ 1, b = "!=" | !=');
+  await page.locator('#source').fill('');
+  await page.keyboard.type('a <=');
+  assert.equal(await page.locator('#source').inputValue(), 'a ≤');
+  await page.keyboard.press('Control+z');
+  assert.equal(await page.locator('#source').inputValue(), 'a <=');
+
+  // The colours lie exactly under what is typed, also in a long program with
+  // long lines, and the caret stays in view.
+  const long = Array.from({ length: 120 }, (_, i) => `x${i} = "${'word '.repeat(i % 40)}\\n" | é 🙂`).join('\n');
+  await page.locator('#source').fill(long);
+  assert.equal(await page.locator('#hl').evaluate(el => el.textContent), long + '\n');
+  await page.keyboard.press('Control+Home'); await page.keyboard.press('Control+End'); await page.keyboard.type('!');
+  const lay = await page.evaluate(() => {
+    const box = document.getElementById('source'), under = document.querySelector('.editor-lay > pre'), wrap = document.querySelector('.editor-wrap');
+    const rect = el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); };
+    return { box: rect(box), under: rect(under), hidden: box.scrollHeight - box.clientHeight, left: wrap.scrollHeight - wrap.clientHeight - wrap.scrollTop };
+  });
+  assert.deepEqual(lay.box, lay.under);
+  assert.ok(lay.hidden <= 1 && lay.left < 40, JSON.stringify(lay));
+  assert.ok((await page.locator('#hl .tok-e').first().textContent()) === '\\n');
+  await page.locator('#reset').click();
+
+  // The page before its program has arrived is the same page: nothing moves.
+  const outline = await page.evaluate(async () => {
+    const shape = el => [el.tagName, el.id, el.className, [...el.children].filter(c => c.tagName !== 'B' && c.tagName !== 'A').map(shape)];
+    const served = new DOMParser().parseFromString(await (await fetch('playground.html')).text(), 'text/html');
+    served.getElementById('source').className = 'highlighted';
+    const clean = root => { root.querySelectorAll('#hl, #output').forEach(el => el.replaceChildren()); return JSON.stringify(shape(root)); };
+    return [clean(served.querySelector('#playground > div')), clean(document.querySelector('#playground > div').cloneNode(true))];
+  });
+  assert.equal(outline[0], outline[1]);
+  assert.ok(await page.getByText('How this playground is built').isVisible());
+
   // Explicit named sources and share links still win over that saved draft.
   await page.goto(url('playground.html?example=value_snapshot#playground'), { waitUntil: 'networkidle' });
   assert.equal(await page.locator('#output').textContent(), featured.find(example => example.name === 'value_snapshot').output);
@@ -143,7 +181,7 @@ try {
   assert.deepEqual(lifecycleErrors, []);
   await loadingContext.close();
 
-  for (const blockedPattern of ['**/*.wasm', '**/pkg/code_wasm.js']) {
+  for (const blockedPattern of ['**/*.wasm', '**/host.mjs']) {
     const broken = await browser.newPage();
     const brokenErrors = [];
     broken.on('pageerror', error => brokenErrors.push(error.message));

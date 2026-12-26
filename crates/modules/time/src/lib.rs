@@ -28,6 +28,7 @@ mod machine {
                 "TimezoneOffset" => {
                     make_result(out, c"TimezoneOffsetResult", |v| number(v, offset()))
                 }
+                "Elapsed" => make_result(out, c"ElapsedResult", |v| number(v, elapsed())),
                 "DaysFromDate" => match days_from_date(particle) {
                     Ok(days) => make_result(out, c"DaysFromDateResult", |v| number(v, days as f64)),
                     Err(message) => exception(out, "time", &message),
@@ -102,6 +103,16 @@ mod machine {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs() as f64
+    }
+
+    /// Milliseconds since the first time this was asked.
+    fn elapsed() -> f64 {
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        START
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_secs_f64()
+            * 1000.0
     }
 
     #[cfg(unix)]

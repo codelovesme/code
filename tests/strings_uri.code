@@ -1,0 +1,25 @@
+link "native_modules/strings.so" as strings
+| Text as one part of an address, and back: `encodeURIComponent`'s rules.
+
+loop pair over [
+    ["plain-Text_1.!~*'()", "plain-Text_1.!~*'()"]
+    ["a b/c?d=e&f#g+h%", "a%20b%2Fc%3Fd%3De%26f%23g%2Bh%25"]
+    ["ç 🙂 \n", "%C3%A7%20%F0%9F%99%82%20%0A"]
+    ["", ""]
+]
+    emit EncodeUri { value = pair[0] } to strings get encoded
+    assert encoded.value = pair[1]
+    emit DecodeUri { value = pair[1] } to strings get decoded
+    assert decoded.value = pair[0]
+
+| Small hex digits read too, and a plus is a plus.
+emit DecodeUri { value = "%c3%a7+%2b" } to strings get mixed
+assert mixed.value = "ç++"
+
+loop broken over ["%", "%4", "%zz", "100% sure", "%C3", "%FF"]
+    emit DecodeUri { value = broken } to strings get refused
+    assert refused is Exception
+    assert refused.source = "strings"
+
+emit EncodeUri { value = 5 } to strings get number
+assert number is Exception

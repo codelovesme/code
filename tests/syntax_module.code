@@ -29,3 +29,11 @@ assert broken.lines[1][2].kind = "string"
 
 emit Highlight {} to syntax get missing
 assert missing is Exception
+
+| What a keyboard lacks: the character the end of a line was typed for.
+emit Symbol { before = "if a !=" } to syntax get typed
+assert typed = SymbolResult { typed = "!=", symbol = "≠" }
+emit Symbol { before = "say = \"a !=" } to syntax get said
+assert said.symbol = null
+emit Symbol {} to syntax get nothing_before
+assert nothing_before is Exception

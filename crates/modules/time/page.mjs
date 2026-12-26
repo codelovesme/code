@@ -30,6 +30,7 @@
     switch (particle._class) {
       case "Timestamp": return { _class: "TimestampResult", value: Math.floor(Date.now() / 1000) };
       case "TimezoneOffset": return { _class: "TimezoneOffsetResult", value: -new Date().getTimezoneOffset() || 0 };
+      case "Elapsed": return { _class: "ElapsedResult", value: performance.now() };
       case "DaysFromDate": try { return { _class: "DaysFromDateResult", value: daysFromDate(particle) || 0 }; } catch (e) { return fail(e); }
       case "DateFromDays": try { const days = whole(particle, "days", "DateFromDays", 1e11); return { _class: "DateFromDaysResult", ...dateFromDays(days) }; } catch (e) { return fail(e); }
       default: return null;

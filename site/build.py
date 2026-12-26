@@ -147,6 +147,48 @@ def module_index() -> bytes:
     return data
 
 
+# The playground is a Code program, `playground.code`; this starts it, with the
+# `host.mjs` that `code build` writes beside it. Everything else on the page is
+# the program's.
+PLAYGROUND_START = """\
+const say = (id, text) => { document.getElementById(id).textContent = text; };
+say("status", "loading…");
+say("editor-help", "The editor opens in a moment.");
+say("output", "Loading the browser interpreter…");
+try {
+  const { runWasm } = await import("./host.mjs");
+  await runWasm("playground.wasm");
+} catch (error) {
+  say("status", "failed to load engine");
+  say("editor-help", "The editor could not be opened.");
+  document.getElementById("status").classList.add("err");
+  say("output", "error: Could not load the browser interpreter. Check your connection and reload the page.\\n" + error);
+}
+"""
+
+
+def build_playground(site_dir: Path, dist_dir: Path) -> str:
+    """Compile `playground.code` into the site, and answer what asks for its
+    files early: the page's start would ask for one after the other.
+
+    PLAYGROUND_CODE names the `code` that does it, a release's: its modules are
+    looked for where any build looks, CODE_MODULE_PATH among them. Without one
+    the site is built all the same, and its playground says it cannot load.
+    """
+    code = os.environ.get("PLAYGROUND_CODE")
+    if not code:
+        print("No PLAYGROUND_CODE: the playground is left out")
+        return ""
+    subprocess.run(
+        [code, "build", str(site_dir / "playground.code"), "--target", "wasm", "-o", str(dist_dir / "playground.wasm")],
+        check=True,
+    )
+    return (
+        '<link rel="modulepreload" href="host.mjs">'
+        '<link rel="preload" href="playground.wasm" as="fetch" crossorigin>'
+    )
+
+
 def community_modules(repo_root: Path) -> list[dict]:
     """The modules other people publish, in the shape the catalog draws."""
     listed = json.loads((repo_root / "community/modules.json").read_text())["modules"]
@@ -246,8 +288,8 @@ def main() -> None:
     # The playground's own examples come first, because they are the only
     # ones that *say* anything: every fixture in tests/ is silent, since
     # printing needs a module and a fixture that links one is held back
-    # below. These link `console`, which the page supplies (see playground.mjs's
-    # `consoleModule`) — so they are playground-only by nature, not by
+    # below. These link `console`, which the page supplies (`Module` in
+    # playground.code) — so they are playground-only by nature, not by
     # exception, and `site/check_examples.mjs` runs them like the rest.
     for path in sorted(site_dir.glob("examples/*.code")):
         source = path.read_text()
@@ -365,6 +407,7 @@ def main() -> None:
     for _, listed in groups:
         for name, label, what in listed:
             pages[f"reference/{name}"] = ("docs", f"{label} — the Code reference", what[0].upper() + what[1:].replace("`", ""))
+    playground_files = build_playground(site_dir, dist_dir)
     lesson_examples = []
     assets = lesson_assets(site_dir, home["code"], plan)
     for filename, (page, title, description) in pages.items():
@@ -403,7 +446,7 @@ def main() -> None:
                 + examples_json
                 + '</script>\n<script id="featured-data" type="application/json">'
                 + json.dumps(previews).replace("</", "<\\/")
-                + '</script>\n<script type="module" src="playground.mjs"></script>'
+                + '</script>\n<script type="module">\n' + PLAYGROUND_START + '</script>'
             )
         replacements = {
             "__NAVIGATION__": nav, "__FOOTER__": footer,
@@ -412,6 +455,12 @@ def main() -> None:
             "__CANONICAL__": address(filename + ".html"),
             "__ENGINE_VERSION__": html.escape(version),
             "__EXAMPLE_COUNT__": str(len(examples)),
+            "__PLAYGROUND_FILES__": playground_files,
+            "__FEATURED__": "".join(
+                f'<button type="submit" name="example" value="{html.escape(preview["name"])}" class="pg-feature" '
+                f'data-example="{html.escape(preview["name"])}" aria-pressed="false">{html.escape(preview["title"])}</button>'
+                for preview in previews
+            ),
             "__HOME_CODE__": html.escape(home["code"].strip()),
             "__HOME_OUTPUT__": html.escape(home["output"]),
             "__FAILURE_CODE__": reference.coloured(failure["code"].strip()),
@@ -464,9 +513,7 @@ def main() -> None:
         f"- [The language in one file]({SITE}agents.md): enough to write correct programs\n"
         + "".join(f"- [{label}]({SITE}reference/{name}.html): {what}\n" for _, pages in groups for name, label, what in pages)
     )
-    # The characters a keyboard lacks: the editor extension's own file.
-    shutil.copyfile(repo_root / "editor/vscode/src/symbols.js", dist_dir / "symbols.js")
-    for name in ["site.css", "navigation.css", "navigation.js", "playground.mjs", "lesson.mjs", "catalog.mjs"]:
+    for name in ["site.css", "navigation.css", "navigation.js", "lesson.mjs", "catalog.mjs"]:
         shutil.copyfile(site_dir / name, dist_dir / name)
     for asset in sorted(site_dir.glob("*.png")):
         shutil.copyfile(asset, dist_dir / asset.name)

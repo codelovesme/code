@@ -15,7 +15,9 @@
       "name": "Navigate",
       "fields": [
         {"wire_name": "path", "type": "String"},
-        {"wire_name": "mode", "type": "String ∪ Null"}
+        {"wire_name": "mode", "type": "String ∪ Null"},
+        {"wire_name": "replace", "type": "Boolean ∪ Null"},
+        {"wire_name": "search", "type": "String ∪ Null"}
       ],
       "result_class": "NavigateResult",
       "result_fields": [
@@ -41,7 +43,8 @@
         {"wire_name": "origin", "type": "String"},
         {"wire_name": "protocol", "type": "String"},
         {"wire_name": "hostname", "type": "String"},
-        {"wire_name": "port", "type": "String"}
+        {"wire_name": "port", "type": "String"},
+        {"wire_name": "search", "type": "String"}
       ]
     },
     {

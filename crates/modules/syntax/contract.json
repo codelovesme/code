@@ -12,6 +12,17 @@
       "result_fields": [
         {"wire_name": "lines", "type": "Array"}
       ]
+    },
+    {
+      "name": "Symbol",
+      "fields": [
+        {"wire_name": "before", "type": "String"}
+      ],
+      "result_class": "SymbolResult",
+      "result_fields": [
+        {"wire_name": "typed", "type": "String ∪ Null"},
+        {"wire_name": "symbol", "type": "String ∪ Null"}
+      ]
     }
   ]
 }

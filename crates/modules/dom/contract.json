@@ -47,6 +47,38 @@
       "result_fields": [
         {"wire_name": "existed", "type": "Boolean"}
       ]
+    },
+    {
+      "name": "Read",
+      "fields": [
+        {"wire_name": "from", "type": "String"}
+      ],
+      "result_class": "ReadResult",
+      "result_fields": [
+        {"wire_name": "text", "type": "String ∪ Null"}
+      ]
+    },
+    {
+      "name": "Type",
+      "fields": [
+        {"wire_name": "into", "type": "String"},
+        {"wire_name": "text", "type": "String"},
+        {"wire_name": "replace", "type": "Number ∪ Null"}
+      ],
+      "result_class": "TypeResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Select",
+      "fields": [
+        {"wire_name": "from", "type": "String"}
+      ],
+      "result_class": "SelectResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
     }
   ]
 }

@@ -12,12 +12,15 @@ emit TimezoneOffset to time get local
 |---|---|---|
 | Timestamp {} | TimestampResult { value } | Whole Unix seconds |
 | TimezoneOffset {} | TimezoneOffsetResult { value } | Minutes east of UTC, now |
+| Elapsed {} | ElapsedResult { value } | Milliseconds, with a fraction, from a start of its own |
 | DaysFromDate { year, month, day } | DaysFromDateResult { value } | Days since 1970-01-01 |
 | DateFromDays { days } | DateFromDaysResult { year, month, day, weekday } | weekday 0 = Sunday |
 
 For example, an offset of +120 means add two hours to UTC to get local time.
 The offset includes the running system/browser's current daylight-saving
 rules. Timestamp is wall-clock time, not a monotonic duration clock.
+Elapsed is that clock: it never goes back, and one answer says nothing by
+itself. Ask before and after, and subtract, for how long something took.
 Unknown classes answer null. No Config, pending work or serving lifecycle.
 
 Native timezone queries use the same localtime_r convention as core on Unix;
