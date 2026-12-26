@@ -1458,7 +1458,7 @@ impl Infer<'_> {
                             self.assign(&field.name, var);
                         }
                     }
-                    None => {}
+                    None | Some(EmitResult::Unwanted) => {}
                 }
             }
             Stmt::Return { value, span } => {

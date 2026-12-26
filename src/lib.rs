@@ -1245,6 +1245,8 @@ mod compile {
                 // entries and nothing else.
                 .arg("--export=code_web_instance")
                 .arg("--export=code_event_fire")
+                .arg("--export=code_said_take")
+                .arg("--export=code_said_text")
                 .arg("--export=code_event_ask")
                 .arg("--export=code_event_text")
                 .arg("--export=code_event_text_capacity")

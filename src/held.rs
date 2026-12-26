@@ -182,6 +182,7 @@ fn in_effect<'a>(
             } => {
                 let here = scopes.last_mut().expect("a scope");
                 match result {
+                    EmitResult::Unwanted => {}
                     EmitResult::Whole(name) => {
                         here.insert(name, None);
                     }
