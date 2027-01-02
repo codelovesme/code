@@ -24,6 +24,14 @@ Look at what the build makes, not at the files here: they are parts of pages.
   `CODE_MODULE_PATH` names. Without it the page says that it could not load its
   interpreter.
 
+## What is tested
+
+A change to `site/`, `docs/`, `skills/` or `README.md` alone runs the site's
+tests, every example in the engine, and the tests that read a page; the
+compiler's own are left out (`scripts/pages_only.py`). No job opens the pages in
+a browser: after a change to the home page, run `site/check_home.mjs` with the
+address of a built site.
+
 ## Where a page comes from
 
 | Page | Made from |
