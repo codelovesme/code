@@ -1,0 +1,127 @@
+name: LLVM for Windows
+
+# LLVM publishes no Windows package with the libraries of 17, so this builds
+# one and keeps it as a release of its own, which
+# `.github/actions/llvm17-windows` downloads. Building it takes some 80 minutes,
+# and the Actions cache drops what it has no room for.
+#
+# A new one: push a tag `llvm-<version>-windows-<n>`, then give the action that
+# tag and the sums this prints.
+on:
+  push:
+    tags: ["llvm-*-windows-*"]
+  # The action as a build uses it, whenever it changes.
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/actions/llvm17-windows/**
+      - .github/workflows/llvm-windows.yml
+
+permissions:
+  contents: read
+
+jobs:
+  use:
+    name: Use it (${{ matrix.runner }})
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/llvm17-windows
+      - shell: bash
+        run: test "$("$LLVM_SYS_170_PREFIX/bin/llvm-config.exe" --version)" = 17.0.6
+
+  build:
+    name: Build (${{ matrix.arch }})
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, arch: x86_64, vcvars: x64 }
+          - { runner: windows-11-arm, arch: aarch64, vcvars: arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      # The C library is linked in statically (/MT), as `code` itself is.
+      - shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+          VCVARS: ${{ matrix.vcvars }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:GITHUB_REF_NAME -replace '^llvm-([0-9.]+)-windows-[0-9]+$', '$1'
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" $env:VCVARS && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { Set-Item "env:$($matches[1])" $matches[2] }
+          }
+          Set-Location $env:RUNNER_TEMP
+          # Windows' own: Git's takes `C:` for a machine. Whether it packs is
+          # asked now, and not after the build.
+          $tar = "$env:SystemRoot\System32\tar.exe"
+          Set-Content probe.txt probe
+          & $tar -cJf probe.tar.xz probe.txt
+          if ($LASTEXITCODE -ne 0) { throw "tar cannot write .xz" }
+          $src = "llvm-project-$version.src"
+          curl.exe -sSfL -o llvm.tar.xz "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/$src.tar.xz"
+          if ($LASTEXITCODE -ne 0) { throw "no source for $version" }
+          # Only what LLVM itself needs: the rest of the tree has links
+          # Windows' tar cannot make.
+          & $tar -xf llvm.tar.xz "$src/llvm" "$src/cmake" "$src/third-party"
+          if ($LASTEXITCODE -ne 0) { throw "tar failed" }
+          cmake -S "$src/llvm" -B llvm-build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_INSTALL_PREFIX=C:\llvm-17 `
+            -DCMAKE_POLICY_DEFAULT_CMP0091=NEW `
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded `
+            "-DLLVM_TARGETS_TO_BUILD=X86;AArch64;WebAssembly" `
+            -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF `
+            -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_DOCS=OFF `
+            -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF `
+            -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_DIA_SDK=OFF `
+            -DLLVM_ENABLE_BINDINGS=OFF
+          if ($LASTEXITCODE -ne 0) { throw "cmake configure failed" }
+          cmake --build llvm-build --target install
+          if ($LASTEXITCODE -ne 0) { throw "LLVM build failed" }
+          # The tools are not needed, only llvm-config.
+          Get-ChildItem C:\llvm-17\bin -Filter *.exe | Where-Object { $_.Name -ne 'llvm-config.exe' } | Remove-Item
+          Copy-Item "$src\llvm\LICENSE.TXT" C:\llvm-17\
+          & $tar -cJf "$env:GITHUB_WORKSPACE\llvm-$version-$env:ARCH-windows.tar.xz" -C C:\ llvm-17
+          if ($LASTEXITCODE -ne 0) { throw "tar failed" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: llvm-${{ matrix.arch }}
+          path: llvm-*.tar.xz
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: llvm-*
+          merge-multiple: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: "*.tar.xz"
+      # Never the latest release: that one is Code itself.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum -- *.tar.xz | tee -a "$GITHUB_STEP_SUMMARY"
+          version="${GITHUB_REF_NAME#llvm-}"; version="${version%-windows-*}"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --prerelease --latest=false --title "LLVM $version for building Code on Windows" \
+            --notes "LLVM's libraries and llvm-config, built from [LLVM $version](https://github.com/llvm/llvm-project/releases/tag/llvmorg-$version) as it is, by \`llvm-windows.yml\`. Code's own builds use them. Nobody needs them to use Code. LLVM's license is in each archive." \
+            ./*.tar.xz

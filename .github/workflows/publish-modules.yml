@@ -95,7 +95,7 @@ jobs:
           previous=""
           if [[ "${{ inputs.rebuild_all }}" != "true" ]]; then
             previous="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 20 \
-              --json tagName -q '.[].tagName' | grep -vx "$GITHUB_REF_NAME" | head -n1 || true)"
+              --json tagName -q '.[].tagName|select(test("^v[0-9.]+$"))' | grep -vx "$GITHUB_REF_NAME" | head -n1 || true)"
           fi
           old='{}'
           assets=''
