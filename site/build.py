@@ -12,6 +12,7 @@ Usage: build.py <repo-root> <dist-dir>
 import gzip
 import hashlib
 import html
+import itertools
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import contents
@@ -90,6 +92,35 @@ try {
 """
 
 
+POND_PARTS = ("eyespot", "flagellum", "chloroplast", "nucleus")
+
+
+def build_pond(code: str, site_dir: Path, live: Path) -> None:
+    """Build the home page's cell once for every choice of parts: `pond.code`
+    with that many of its `link` lines. `pond-1010.wasm` has the first and the
+    third. A visitor's page runs the one they have put together.
+    """
+    source = (site_dir / "pond/pond.code").read_text()
+    with tempfile.TemporaryDirectory() as made:
+        shutil.copytree(site_dir / "pond", made, dirs_exist_ok=True)
+        (Path(made) / ".code").symlink_to((site_dir / ".code").resolve())
+
+        def build(choice: tuple[bool, ...]) -> None:
+            text = source
+            for part, there in zip(POND_PARTS, choice):
+                line = f'link "{part}"\n'
+                if line not in text:
+                    raise SystemExit(f"build.py: pond.code does not link {part}")
+                if not there:
+                    text = text.replace(line, "")
+            name = "pond-" + "".join("1" if there else "0" for there in choice)
+            (Path(made) / f"{name}.code").write_text(text)
+            subprocess.run([code, "build", f"{made}/{name}.code", "--target", "wasm", "-o", str(live / f"{name}.wasm")], check=True)
+
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(build, itertools.product((False, True), repeat=len(POND_PARTS))))
+
+
 def build_playground(site_dir: Path, dist_dir: Path) -> str:
     """Compile `playground.code` into the site, and answer what asks for its
     files early: the page's start would ask for one after the other.
@@ -106,11 +137,20 @@ def build_playground(site_dir: Path, dist_dir: Path) -> str:
         [code, "build", str(site_dir / "playground.code"), "--target", "wasm", "-o", str(dist_dir / "playground.wasm")],
         check=True,
     )
-    # The home page's three, by themselves: a visitor there downloads no playground.
+    # The home page's, by themselves: a visitor there downloads no playground.
     live = dist_dir / "live"
-    live.mkdir(exist_ok=True)
-    for name, source in (("game", "game.code"), ("home", "home.code"), ("pizza", "pizza/table.code")):
-        subprocess.run([code, "build", str(site_dir / source), "--target", "wasm", "-o", str(live / f"{name}.wasm")], check=True)
+    shutil.rmtree(live, ignore_errors=True)
+    live.mkdir(parents=True)
+    # Every build writes the page's `host.mjs` beside the program, with what
+    # that program links in it. The page has one, of `bench.code`, which links
+    # what the others need.
+    with tempfile.TemporaryDirectory() as made:
+        build_pond(code, site_dir, Path(made))
+        for name in ("lab", "quiz"):
+            subprocess.run([code, "build", str(site_dir / f"{name}/{name}.code"), "--target", "wasm", "-o", f"{made}/{name}.wasm"], check=True)
+        for built in Path(made).glob("*.wasm"):
+            shutil.move(built, live)
+    subprocess.run([code, "build", str(site_dir / "pond/bench.code"), "--target", "wasm", "-o", str(live / "bench.wasm")], check=True)
     return (
         '<link rel="modulepreload" href="host.mjs">'
         '<link rel="preload" href="playground.wasm" as="fetch" crossorigin>'
@@ -174,7 +214,7 @@ SITE = "https://code.codeloves.me/"
 
 
 # The files of ours that the pages load.
-PAGE_FILES = ["site.css", "navigation.css", "navigation.js", "lesson.mjs", "catalog.mjs", "home.mjs"]
+PAGE_FILES = ["site.css", "navigation.css", "navigation.js", "lesson.mjs", "catalog.mjs", "home.mjs", "learn.mjs"]
 
 
 def with_marks(page: str, marks: dict) -> str:
@@ -392,22 +432,30 @@ def main() -> None:
         }
         if filename in ("compare", "index"):
             replacements.update(render_performance(repo_root))
+        def source(path: str) -> str:
+            return file_text((site_dir / path).read_text()).strip()
+
+        if filename == "learn":
+            replacements.update({
+                "__QUESTION__": reference.coloured(source("quiz/question-1.code")),
+                "__QUESTIONS__": "".join(f'<pre id="question-{n}">{html.escape(source(f"quiz/question-{n}.code"))}</pre>' for n in (1, 2, 3)),
+            })
+            output = output.replace("__SCRIPTS__", '<script type="module" src="learn.mjs"></script>')
         if filename == "index":
-            first = next(demo for demo in demos if demo["name"] == "emit_pizza")
-            # Without its comment: the page says what it is.
-            shown = first["code"].split("\n", 1)[1].strip()
-            game = (site_dir / "game.code").read_text().strip()
-            built = dist_dir / "live/game.wasm"
-            size = f"{round(len(gzip.compress(built.read_bytes(), 9)) / 1024)} KB" if built.is_file() else "a small file"
             install = (repo_root / "docs/reference/install.md").read_text()
             commands = {name: re.search(rf"^## {name}\n.*?^```\w+\n(.*?)\n```", install, re.M | re.S)[1] for name in ("Linux", "macOS", "Windows")}
+            # A link line is shown while the part is pressed.
+            pond = reference.coloured(source("pond/pond.code"))
+            for part in POND_PARTS:
+                line = reference.coloured(f'link "{part}"') + "\n"
+                if line not in pond:
+                    raise SystemExit(f"build.py: pond.code does not link {part}")
+                pond = pond.replace(line, f'<span data-link="{part}">{line}</span>')
             replacements.update({
-                "__TRY_CODE__": html.escape(shown), "__TRY_COLOURED__": reference.coloured(shown),
-                "__TRY_OUTPUT__": html.escape(first["output"]),
-                "__GAME_CODE__": reference.coloured(game), "__GAME_LINES__": str(len(game.splitlines())), "__GAME_SIZE__": size,
-                **{f"__PIZZA_{path.stem.upper()}__": reference.coloured(file_text(path.read_text()).strip()) for path in (site_dir / "pizza").glob("*.code")},
+                "__POND__": pond,
+                **{f"__{part.upper()}__": reference.coloured(source(f"pond/{part}.code")) for part in POND_PARTS},
+                "__GENES__": html.escape(source("lab/genes.code")), "__GENES_COLOURED__": reference.coloured(source("lab/genes.code")),
                 **{f"__INSTALL_{name.upper()}__": html.escape(command) for name, command in commands.items()},
-                "__MODULE_CHIPS__": "".join(f'<li><a href="catalog.html#{m["name"]}">{m["name"]}</a></li>' for m in index["modules"] if not m["name"].endswith("_mock")),
             })
             scripts = '<script type="module" src="home.mjs"></script>'
             output = output.replace("__SCRIPTS__", scripts)

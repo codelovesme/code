@@ -1,65 +1,159 @@
 // Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
-// The home page: a program changed and run, a game played, a pizza and who
-// gets a slice, the install line, and the page without scripts.
+// The home page: a cell put together part by part, bacteria stopped with a gene
+// changed, the questions of the Learn page, the race, the install line, a phone, and the page
+// without scripts.
 import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
 const home = new URL('index.html', process.argv[2]).href;
 const browser = await chromium.launch({ headless: true, channel: 'chromium' });
-const eaten = 'Ada has ["cheese","tomato","mushroom"]\nI have ["cheese","tomato"]';
-const watched = async page => {
+const watched = async (page, path = 'index.html') => {
   const wrong = [];
   page.on('pageerror', error => wrong.push(error.message));
+  page.on('console', line => { if (['error', 'warning'].includes(line.type())) wrong.push(line.text()); });
   page.on('response', response => { if (response.status() >= 400) wrong.push(response.url()); });
-  await page.goto(home, { waitUntil: 'networkidle' });
+  await page.goto(new URL(path, home).href);
   return wrong;
 };
-async function desk() {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const desk = async () => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(home).origin });
-  const page = await context.newPage(), wrong = await watched(page);
-  const source = page.locator('#try-source'), output = page.locator('#try-output');
-  await page.locator('#try-source:not([readonly])').waitFor();
-  assert.equal(await output.innerText(), eaten);
-  const program = await source.inputValue();
-  await source.fill(program.replace('"mushroom"', '"basil"'));
-  await output.filter({ hasText: '"basil"' }).waitFor();
-  await source.fill('send Pri');
-  await output.filter({ hasText: "expected 'to'" }).waitFor();
-  await source.fill(program);
-  await output.filter({ hasText: '"mushroom"' }).waitFor();
+  return context.newPage();
+};
+const says = (page, text) => page.locator('.pond p', { hasText: text }).waitFor();
 
-  // One emit, heard by two files, and each has changed only its own.
-  const toppings = who => page.locator(`.pizza-card #${who} li`).allInnerTexts();
-  await page.locator('#pizza').scrollIntoViewIfNeeded();
-  const serve = page.locator('.pizza-menu button:enabled');
-  for (let times = 0; times < 2; times++) {
-    await serve.click();
-    await page.locator('#ben li').nth(2).waitFor();
-    assert.deepEqual(await Promise.all(['ada', 'ben', 'table'].map(toppings)), [['cheese', 'tomato', 'mushroom'], ['cheese', 'tomato', 'olives'], ['cheese', 'tomato']]);
+// It has a size, and something bright in it.
+const drawn = (page, canvas) => page.waitForFunction(name => {
+  const seen = document.querySelector(name);
+  if (!seen || seen.width < 300) return false;
+  const dots = seen.getContext('2d').getImageData(0, 0, seen.width, seen.height).data;
+  return dots.some((value, at) => at % 4 === 1 && value > 180);
+}, canvas);
+
+// Every part that is linked changes what the cell does, and the line stays.
+async function cell() {
+  const page = await desk(), wrong = await watched(page);
+  await says(page, 'Touch the water');
+  const links = () => page.locator('.pond-code.pond-file [data-link]:visible').allInnerTexts();
+  assert.deepEqual((await links()).map(line => line.trim()), ['link "eyespot"']);
+  const water = await page.locator('.pond canvas').boundingBox();
+  const touch = (x, y) => page.mouse.click(water.x + x, water.y + y);
+  await touch(330, 180);
+  await says(page, 'I cannot swim yet');
+  for (const [part, next] of [['flagellum', 'cannot eat light yet'], ['chloroplast', 'cannot divide yet'], ['nucleus', 'Now we are 2']]) {
+    await page.locator(`.parts .next[data-part=${part}]`).click();
+    await says(page, next);
   }
-  for (const file of ['ada', 'ben', 'plate', 'table']) {
-    await page.locator(`.pizza-files label.${file}`).click();
-    assert.equal(await page.locator('.pizza-code:visible').count(), 1);
-    assert.ok(await page.locator(`.pizza-code.${file}`).isVisible());
+  assert.equal((await links()).length, 4);
+  assert.equal(await page.locator('.pond canvas').count(), 1);
+  await page.reload();
+  await says(page, 'touch one of us');
+  await page.locator('.parts .on[data-part=eyespot]').click();
+  await says(page, 'cannot see light yet');
+  for (const file of ['eyespot', 'flagellum', 'chloroplast', 'nucleus']) {
+    await page.locator(`.bench label.${file}`).click();
+    assert.equal(await page.locator('.pond-code:visible').count(), 1);
+    assert.ok(await page.locator(`.pond-code.${file}`).isVisible());
   }
+  await page.getByRole('button', { name: 'Start over' }).click();
+  await says(page, 'Touch the water');
+  // Pressed faster than they can come, they all come.
+  for (const part of ['flagellum', 'chloroplast', 'nucleus']) await page.locator(`.parts [data-part=${part}]`).click();
+  await page.waitForFunction(() => document.querySelectorAll('.parts .on').length === 4);
+  // Out of sight, it waits.
+  await page.locator('.land-install').scrollIntoViewIfNeeded();
+  await page.locator('.pond.unseen').waitFor();
+  await page.waitForTimeout(600);
+  await page.locator('.pond').scrollIntoViewIfNeeded();
+  await drawn(page, '#water');
+  await page.locator('#water').click({ position: { x: 300, y: 200 } });
+  // A part taken away has it written down where everyone is.
+  await page.evaluate(() => localStorage.removeItem('home.pond'));
+  await page.locator('.parts .on[data-part=nucleus]').click();
+  await says(page, 'I cannot divide yet');
+  const swims = JSON.parse(await page.evaluate(() => localStorage.getItem('home.pond'))).cells;
+  assert.ok(swims.length && swims.every(one => one.x > 30), 'it was moved while nobody saw it');
+  assert.deepEqual(wrong, []);
+}
 
-  // Three in a column for the page, which takes the middle and then stops X.
-  const squares = page.locator('.board button'), said = page.locator('.game p');
-  await page.locator('#game').scrollIntoViewIfNeeded();
-  await page.locator('.board button:enabled').first().waitFor();
-  await squares.nth(0).click();
-  assert.deepEqual(await squares.allInnerTexts(), ['X', '', '', '', 'O', '', '', '', '']);
-  await squares.nth(1).click();
-  assert.equal(await squares.nth(2).innerText(), 'O');
-  await squares.nth(3).click();
-  assert.equal(await said.innerText(), 'The page wins.');
-  assert.equal(await page.locator('.board .won').count(), 3);
-  await squares.nth(8).click();
-  assert.equal(await squares.nth(8).innerText(), '');
-  await page.getByRole('button', { name: 'New game' }).click();
-  assert.equal(await said.innerText(), 'Your move.');
+async function bacteria() {
+  const page = await desk(), wrong = await watched(page);
+  await page.locator('.play-box').scrollIntoViewIfNeeded();
+  const source = page.locator('#genes-source'), note = page.locator('.genes-note');
+  await note.waitFor();
+  const own = await source.inputValue();
+  await source.fill('Genes => retur');
+  await page.locator('.genes-note.failed', { hasText: 'expected' }).waitFor();
+  await source.fill(own.replace('0.45', '"all"'));
+  await page.locator('.genes-note.failed').waitFor();
+  await source.fill(own);
+  await page.locator('.genes-note:not(.failed)').waitFor();
+  const edits = page.locator('.genes-edits button');
+  for (let at = 0; at < 3; at++) {
+    await edits.nth(at).click();
+    await page.waitForFunction(count => document.querySelectorAll('.genes-edits .on').length === count, at + 1);
+  }
+  assert.match(await source.inputValue(), /divides_every = 6, resists = 0 \}[^]*speed = 0 \}/);
+  await page.locator('#dish-below button', { hasText: 'Start' }).click();
+  const dish = await page.locator('#dish').boundingBox(), part = dish.width / 340;
+  const done = page.locator('#dish-says', { hasText: 'Cured. Good work' });
+  // Over the whole dish, again and again, until nothing is left in it.
+  for (let round = 0; round < 6 && !await done.count(); round++)
+    for (let y = 30; y < 340; y += 38) for (let x = 30; x < 340; x += 38)
+      if ((x - 170) ** 2 + (y - 170) ** 2 < 155 ** 2) await page.mouse.click(dish.x + x * part, dish.y + y * part);
+  await done.waitFor();
+  await page.locator('.tally', { hasText: 'Cured 1' }).waitFor();
+  assert.deepEqual(wrong, []);
+}
 
-  assert.equal(await page.locator('.comparison-chart').count(), 2);
+// What is right is what the program prints when it is run.
+async function questions() {
+  const page = await desk(), wrong = await watched(page, 'learn.html');
+  await page.locator('#quiz').scrollIntoViewIfNeeded();
+  for (const [at, [pick, right, says]] of [[0, '["algae","yeast"]', 'Not in Code'], [2, 'No cells yet.\nStill alive.', 'Right'], [1, 'Back to swimming.\nTwo cells now.', 'That makes 2 of 3']].entries()) {
+    await page.locator('.quiz-box h3', { hasText: `Question ${at + 1}` }).waitFor();
+    await page.locator('.quiz-answers button').nth(pick).click();
+    await page.locator('.quiz-why', { hasText: says }).waitFor();
+    assert.equal(await page.locator('.quiz-answers .right').textContent(), right);
+    await page.locator('.quiz-why button').click();
+  }
+  await page.locator('.quiz-box h3', { hasText: 'Question 1' }).waitFor();
+  assert.deepEqual(wrong, []);
+}
+
+async function race() {
+  const page = await desk(), wrong = await watched(page);
+  await page.locator('.race-box').scrollIntoViewIfNeeded();
+  await drawn(page, '#race');
+  await page.locator('#race-below button').click();
+  await page.locator('#race-below', { hasText: 'Code won. Python is' }).waitFor();
+  assert.match(await page.locator('.land-race').textContent(), /Code 6\.5 ms.*multiplied by 154/);
+  await page.locator('#race-below button', { hasText: 'Again' }).click();
+  await page.locator('#race-below', { hasText: 'Off they go' }).waitFor();
+  assert.deepEqual(wrong, []);
+}
+
+// Each difference shows one thing elsewhere and in Code, and goes back.
+async function differences() {
+  const page = await desk(), wrong = await watched(page);
+  await page.locator('.three-grid').scrollIntoViewIfNeeded();
+  await page.locator('.three-grid .stage').nth(5).waitFor();
+  for (const card of await page.locator('.three-grid article').all()) {
+    const before = await card.locator('.halves').innerText();
+    await card.locator('button').click();
+    await card.locator('button', { hasText: 'Put it back' }).waitFor();
+    assert.notEqual(await card.locator('.halves').innerText() + await card.locator('.good').count(), before + 0);
+    assert.ok(await card.locator('.good').count());
+    await card.locator('button').click();
+    await card.locator('button:not(:text("Put it back"))').waitFor();
+    assert.equal(await card.locator('.halves').innerText(), before);
+  }
+  assert.deepEqual(wrong, []);
+}
+
+async function install() {
+  const page = await desk(), wrong = await watched(page);
+  assert.equal(await page.locator('.three-grid article').count(), 6);
+  assert.equal(await page.locator('.ideas a').count(), 8);
   for (const [system, says] of [['linux', /^curl .*sh -s code$/], ['macos', /^curl .*sh -s code$/], ['windows', /^irm /]]) {
     await page.locator(`.systems-box label.${system}`).click();
     assert.equal(await page.locator('.system:visible').count(), 1);
@@ -71,34 +165,46 @@ async function desk() {
   }
   assert.deepEqual(wrong, []);
 }
+
 async function phone() {
-  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 800 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 800 } });
   const page = await context.newPage(), wrong = await watched(page);
-  await page.locator('#try-source:not([readonly])').waitFor();
-  for (const control of await page.locator('.roads-pick label, .pizza-menu button, .board button').all()) assert.ok((await control.boundingBox()).height >= 44);
-  assert.equal(await page.locator('#try-source').evaluate(el => getComputedStyle(el).fontSize), '16px');
-  await page.locator('.board button:enabled').first().waitFor({ timeout: 100 }).catch(() => {});
+  await says(page, 'Touch the water');
+  const water = await page.locator('.pond canvas').boundingBox();
+  await page.touchscreen.tap(water.x + 60, water.y + 80);
+  await says(page, 'cannot swim');
+  const words = await page.locator('.pond p span').boundingBox();
+  assert.ok(words.y + words.height <= (await page.locator('.pond canvas').boundingBox()).y, 'the words are over the water');
+  await page.locator('.play-box').scrollIntoViewIfNeeded();
+  await page.locator('.genes-edits').waitFor();
+  for (const control of await page.locator('.roads-pick label, .parts button, .genes-edits button, #dish-below button, #race-below button').all()) assert.ok((await control.boundingBox()).height >= 44);
+  assert.equal(await page.locator('#genes-source').evaluate(el => getComputedStyle(el).fontSize), '16px');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page is wider than the phone');
+  // Nothing that is cut off at its side can be scrolled there by accident.
+  assert.ok(await page.locator('.bench').evaluate(el => el.scrollWidth <= el.clientWidth));
   assert.deepEqual(wrong, []);
 }
+
 // The visitor's own system is the one shown.
 async function systems() {
   for (const [agent, system] of [['X11; Linux x86_64', 'linux'], ['Macintosh; Intel Mac OS X 10_15_7', 'macos'], ['Windows NT 10.0; Win64; x64', 'windows']]) {
     const page = await (await browser.newContext({ userAgent: `Mozilla/5.0 (${agent})` })).newPage();
     await page.goto(home);
-    assert.ok(await page.locator(`.system.${system}`).isVisible());
+    await page.locator(`.system.${system}`).waitFor();
   }
 }
+
 async function plain() {
   const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
   await page.goto(home);
-  assert.match(await page.locator('#try-source').inputValue(), /emit Served/);
-  assert.equal(await page.locator('#try-output').textContent(), eaten);
-  assert.match(await page.locator('.play-code').textContent(), /Winning/);
-  await page.locator('.pizza-files label.ada').click();
-  assert.ok(await page.locator('.pizza-code.ada').isVisible());
+  assert.match(await page.locator('.pond-code.pond-file').textContent(), /emit Light/);
+  assert.match(await page.locator('#genes-source').inputValue(), /Medicine/);
+  await page.locator('.bench label.nucleus').click();
+  assert.ok(await page.locator('.pond-code.nucleus').isVisible());
   assert.ok(await page.locator('.system.linux').isVisible());
 }
+
 try {
-  await Promise.all([desk(), phone(), systems(), plain()]);
-  console.log('Home: a changed program and a wrong one, a pizza each file changes for itself, a game played to its end, the line to install on each system, a phone and no scripts passed');
+  await Promise.all([cell(), bacteria(), questions(), race(), differences(), install(), phone(), systems(), plain()]);
+  console.log('Home: a cell built part by part, bacteria and their genes, the questions, the race, the line to install on each system, a phone and no scripts passed');
 } finally { await browser.close(); }

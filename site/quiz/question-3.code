@@ -1,0 +1,8 @@
+link "console" as out
+
+Divided =>
+    emit Print { value = "Two cells now." } to out
+    return Done
+
+emit Divided
+emit Print { value = "Back to swimming." } to out

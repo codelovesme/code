@@ -1,0 +1,304 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+| A dish of bacteria, and medicine to drop on them. How fast they divide, how
+| much they resist and whether they flee is not written here: it is asked of
+| `genes.code`, a program that the visitor changes while this one runs it.
+
+link "../colours" as colouring
+link "arrays" as arrays
+link "canvas" as canvas
+link "dom" as page
+link "interpreter" as programs
+link "math" as math
+link "strings" as texts
+link "timer" as clock
+
+type Germ = {
+    x ∈ Number
+    y ∈ Number
+    ahead_x ∈ Number
+    ahead_y ∈ Number
+    push_x ∈ Number
+    push_y ∈ Number
+    | It divides at 1.
+    age ∈ Number
+}
+
+too_many = 80
+middle = 170
+
+germs ∈ Array of Germ = []
+drops ∈ Array of { x ∈ Number, y ∈ Number, age ∈ Number } = []
+playing = false
+seconds = 0
+last ∈ Number ∪ Null = null
+cured = 0
+overrun = 0
+seed = 11
+said = ""
+
+source = ""
+genes_id ∈ Any = null
+divides_every = 2.4
+resists = 0.45
+broken = ""
+
+edits = [
+    { was = "divides_every = 2.4", now = "divides_every = 6", does = "Slow them down" }
+    { was = "resists = 0.45 }", now = "resists = 0 }", does = "Lose the resistance" }
+    { was = "speed = 110 }", now = "speed = 0 }", does = "Forget how to flee" }
+]
+
+Chance =>
+    send Mod { value = seed * 16807, by = 2147483647 } to math get next
+    seed = next.value
+    return Chance { value = seed / 2147483647 }
+
+Born { x ∈ Number, y ∈ Number, age ∈ Number } =>
+    send Chance to this get a
+    send Sin { value = a.value * 6.283 } to math get up
+    send Cos { value = a.value * 6.283 } to math get along
+    return Born { x = x, y = y, ahead_x = along.value, ahead_y = up.value, push_x = 0, push_y = 0, age = age }
+
+Fill =>
+    germs = []
+    drops = []
+    send Range { until = 16 } to arrays get turns
+    loop turn over turns.value
+        send Sqrt { value = turn + 0.6 } to math get out
+        send Sin { value = turn * 2.4 } to math get up
+        send Cos { value = turn * 2.4 } to math get along
+        send Chance to this get age
+        send Born { x = middle + along.value * out.value * 26, y = middle + up.value * out.value * 26, age = age.value } to this get germ
+        germs += germ as Germ
+    return Done
+
+Said { text ∈ String } =>
+    if text = said, return Done
+    said = text
+    send Render { into = "#dish-says", tree = { tag = "span", children = [text] } } to page
+    return Done
+
+Below =>
+    label = "Start"
+    if cured + overrun > 0, label = "Again"
+    under ∈ Array of Any = [{ tag = "button", attrs = { type = "button", class = "btn btn-primary" }, on = { click = "Start" }, children = [label] }]
+    if playing, under = [{ tag = "p", children = ["Touch the dish."] }]
+    send Render { into = "#dish-below", tree = { tag = "div", children = under + [{ tag = "p", attrs = { class = "tally" }, children = ["Cured $cured · Overrun $overrun"] }] } } to page
+    return Done
+
+Start =>
+    send Fill to this
+    playing = true
+    send Below to this
+    return Done
+
+Ended { won ∈ Boolean } =>
+    playing = false
+    words = "Overrun. Change their genes?"
+    if not won, overrun += 1
+    if won
+        cured += 1
+        words = "Cured, by hand. Impressive."
+        loop edit over edits
+            send Contains { value = source, search = edit.was } to texts get same
+            if not same.value, words = "Cured. Good work on the genes."
+    emit Said { text = words } to this
+    send Below to this
+    return Done
+
+| A drop of medicine: who is under it dies, or resists. Who is near is asked
+| what it does.
+Dropped { x ∈ Number, y ∈ Number, … } =>
+    if not playing, return Done
+    drops += { x = x, y = y, age = 0 }
+    left ∈ Array of Germ = []
+    loop germ over germs
+        off_x = germ.x - x
+        off_y = germ.y - y
+        send Sqrt { value = off_x * off_x + off_y * off_y + 0.01 } to math get far
+        if far.value < 28
+            send Chance to this get luck
+            if luck.value ≥ resists, continue
+        if far.value < 95
+            send Send { id = genes_id, particle = Medicine { distance = far.value } } to programs get does
+            if does ∈ { _class ∈ "Flee", speed ∈ Number, … }
+                germ.push_x += off_x / far.value * does.speed
+                germ.push_y += off_y / far.value * does.speed
+        left += germ
+    germs = left
+    if germs[0] = null, send Ended { won = true } to this
+    return Done
+
+DishTick =>
+    send DishScene to this get scene
+    send Draw { into = "#dish", width = 340, height = 340, event = "Dropped", commands = scene.commands } to canvas get drawn
+    if drawn.view_width = null or drawn.time = null or drawn.view_width < 50
+        last = null
+        send Delay { ms = 400, then = "DishTick" } to clock
+        return Done
+    passed = 0
+    if last ≠ null, passed = (drawn.time - last) / 1000
+    if passed > 0.05, passed = 0.05
+    last = drawn.time
+    seconds += passed
+    send Live { time = passed } to this
+    send Delay { ms = 12, then = "DishTick" } to clock
+    return Done
+
+Live { time ∈ Number } =>
+    born ∈ Array of Germ = []
+    slow = 1 - time * 3.6
+    loop at, germ over germs
+        send Sin { value = seconds * 1.3 + at * 2 } to math get sway
+        turn = sway.value * time
+        new_x = germ.ahead_x - germ.ahead_y * turn
+        new_y = germ.ahead_y + germ.ahead_x * turn
+        send Sqrt { value = new_x * new_x + new_y * new_y } to math get long
+        germ.ahead_x = new_x / long.value
+        germ.ahead_y = new_y / long.value
+        germ.x += (germ.ahead_x * 7 + germ.push_x) * time
+        germ.y += (germ.ahead_y * 7 + germ.push_y) * time
+        germ.push_x = germ.push_x * slow
+        germ.push_y = germ.push_y * slow
+        loop other_at, other over germs
+            if other_at = at, continue
+            gap_x = germ.x - other.x
+            gap_y = germ.y - other.y
+            far = gap_x * gap_x + gap_y * gap_y
+            if far < 289 and far > 0
+                send Sqrt { value = far } to math get gap
+                push = (17 - gap.value) * time * 5 / gap.value
+                germ.x += gap_x * push
+                germ.y += gap_y * push
+        out_x = germ.x - middle
+        out_y = germ.y - middle
+        if out_x * out_x + out_y * out_y > 21025
+            send Sqrt { value = out_x * out_x + out_y * out_y } to math get far
+            germ.x = middle + out_x / far.value * 145
+            germ.y = middle + out_y / far.value * 145
+            germ.ahead_x = 0 - out_x / far.value
+            germ.ahead_y = 0 - out_y / far.value
+        if playing
+            germ.age += time / divides_every
+            if germ.age ≥ 1
+                send Chance to this get wait
+                germ.age = wait.value * 0.25 - 0.15
+                twin = germ
+                twin.x += germ.ahead_x * 9
+                twin.y += germ.ahead_y * 9
+                send Chance to this get longer
+                twin.age = longer.value * 0.25 - 0.15
+                born += twin
+        germs[at] = germ
+    germs += born
+    falling ∈ Array of { x ∈ Number, y ∈ Number, age ∈ Number } = []
+    loop drop over drops
+        drop.age += time * 2.2
+        if drop.age < 1, falling += drop
+    drops = falling
+    if not playing, return Done
+    count = 0
+    loop germ over germs
+        count += 1
+    emit Said { text = "$count of them" } to this
+    if count ≥ too_many, send Ended { won = false } to this
+    return Done
+
+DishScene =>
+    commands ∈ Array of Any = [{ op = "use", name = "glass" }]
+    loop germ over germs
+        grown = germ.age
+        if grown < 0, grown = 0
+        long = 0.72 + 0.5 * grown
+        commands += { op = "use", name = "germ", transform = [germ.ahead_x * long, germ.ahead_y * long, 0 - germ.ahead_y, germ.ahead_x, germ.x, germ.y] }
+    loop drop over drops
+        size = drop.age * 56
+        if size > 28, size = 28
+        commands += { op = "ellipse", x = drop.x, y = drop.y, rx = size, ry = size, fill = "#5eead4", alpha = 0.45 * (1 - drop.age) }
+    return Scene { commands = commands }
+
+Paint =>
+    send Keep { into = "#dish", name = "glass", commands = [
+        { op = "ellipse", x = 170, y = 170, rx = 164, ry = 164, stroke = "#58706f", line_width = 4, fill = { type = "radial", x0 = 140, y0 = 120, r0 = 20, x1 = 170, y1 = 170, r1 = 170, stops = [{ at = 0, color = "#26363a" }, { at = 1, color = "#101a1f" }] } }
+        { op = "ellipse", x = 170, y = 170, rx = 157, ry = 157, stroke = "rgba(200,240,235,.14)", line_width = 2 }
+    ] } to canvas
+    send Keep { into = "#dish", name = "germ", commands = [
+        { op = "poly", xy = [-8, 0, 8, 0], stroke = "rgba(244,114,182,.22)", line_width = 18 }
+        { op = "poly", xy = [-8, 0, 8, 0], stroke = "#f472b6", line_width = 10 }
+        { op = "poly", xy = [-6, -2, 3, -2], stroke = "#ffd3e8", line_width = 2.6 }
+    ] } to canvas
+    return Done
+
+| The genes as the visitor has them now. What does not hold up is said, and the
+| bacteria keep the genes they had.
+Learn =>
+    broken = ""
+    send Load { source = source, name = "genes" } to programs get loaded
+    if loaded ∈ Exception
+        broken = loaded.message
+        return Done
+    send Send { id = loaded.id, particle = Genes } to programs get born
+    if born ∉ { divides_every ∈ Number, resists ∈ Number, … }
+        broken = "Genes has to answer with divides_every and resists, two numbers."
+        send Unload { id = loaded.id } to programs
+        return Done
+    if genes_id ≠ null, send Unload { id = genes_id } to programs
+    genes_id = loaded.id
+    resists = born.resists
+    divides_every = born.divides_every
+    if divides_every < 0.3, divides_every = 0.3
+    return Done
+
+Typed { value ∈ String, before ∈ String ∪ Null, … } =>
+    if value = source, return Done
+    source = value
+    send Learn to this
+    send DrawGenes to this
+    return Done
+
+Edit { was ∈ String, now ∈ String } =>
+    send Replace { value = source, search = was, replacement = now } to texts get changed
+    source = changed.value
+    send Learn to this
+    send DrawGenes to this
+    return Done
+
+DrawGenes =>
+    send Coloured { code = source } to colouring get colours
+    buttons ∈ Array of Any = []
+    loop edit over edits
+        send Contains { value = source, search = edit.was } to texts get plain
+        send Contains { value = source, search = edit.now } to texts get changed
+        if changed.value
+            buttons += { tag = "button", attrs = { type = "button", class = "on", "aria-pressed" = "true" }, on = { click = Edit { was = edit.now, now = edit.was } }, children = [edit.does] }
+            continue
+        if plain.value, buttons += { tag = "button", attrs = { type = "button", "aria-pressed" = "false" }, on = { click = Edit { was = edit.was, now = edit.now } }, children = [edit.does] }
+    note = "Or write in it: they change as you type."
+    class = "genes-note"
+    if broken ≠ ""
+        send Split { value = broken, separator = "\n" } to texts get lines
+        note = lines.value[0]
+        class = "genes-note failed"
+    send Render { into = "#genes", tree = { tag = "div", children = [
+        { tag = "div", attrs = { class = "editor-wrap" }, children = [{ tag = "div", attrs = { class = "editor-lay" }, children = [
+            { tag = "pre", attrs = { "aria-hidden" = "true" }, children = [{ tag = "code", children = colours.items + ["\n"] }] }
+            {
+                tag = "textarea"
+                attrs = { id = "genes-source", class = "highlighted", spellcheck = "false", autocomplete = "off", autocorrect = "off", autocapitalize = "off", "aria-label" = "Their genes, a program you can change", value = source }
+                caret = true
+                on = { input = "Typed" }
+            }
+        ] }] }
+        { tag = "div", attrs = { class = "genes-edits" }, children = buttons }
+        { tag = "p", attrs = { class = class, role = "status" }, children = [note] }
+    ] } } to page
+    return Done
+
+send Read { from = "#genes-source" } to page get first
+if first.text ≠ null, source = first.text
+send Learn to this
+send DrawGenes to this
+send Fill to this
+send Paint to this
+send Below to this
+emit DishTick to this

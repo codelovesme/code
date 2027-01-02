@@ -1,77 +1,80 @@
 <header class="land-hero" id="top">
   <div>
     <h1>Say it once. <span>Everything reacts.</span> <small>And your values stay yours.</small></h1>
-    <p><code>emit</code> says what happened. Every file and module that cares hears it, and gets a value of its own to change. Nobody subscribes, and nobody waits. One small language, compiled to native code and WebAssembly.</p>
+    <p>Build a living cell. Each part you add is one small file of Code, and hears <code>Light</code> by itself. The line that says it never changes.</p>
     <div class="cta"><a class="btn btn-primary" href="reference/install.html">Install Code</a><a class="btn btn-ghost" href="reference/why.html">Why Code</a></div>
   </div>
-  <figure class="demo-window land-try">
-    <figcaption><span>pizza.code</span><span>Change it. It runs as you type.</span></figcaption>
-    <div id="try"><div class="editor-wrap"><div class="editor-lay"><pre aria-hidden="true"><code>__TRY_COLOURED__
-</code></pre><textarea id="try-source" class="highlighted" readonly spellcheck="false" aria-label="A program you can change">__TRY_CODE__</textarea></div></div><pre id="try-output" role="region" aria-label="What it prints">__TRY_OUTPUT__</pre></div>
-  </figure>
+  <div class="bench">
+    <div class="pond"><div id="pond-a"></div><div id="pond-b"></div><div id="pond-again"></div></div>
+    <div id="parts"></div>
+    <fieldset class="roads-pick"><legend class="visually-hidden">Which file to read</legend><label class="pond-file"><input type="radio" name="pond-file" value="pond" checked />pond.code</label><label class="eyespot"><input type="radio" name="pond-file" value="eyespot" />eyespot.code</label><label class="flagellum"><input type="radio" name="pond-file" value="flagellum" />flagellum.code</label><label class="chloroplast"><input type="radio" name="pond-file" value="chloroplast" />chloroplast.code</label><label class="nucleus"><input type="radio" name="pond-file" value="nucleus" />nucleus.code</label></fieldset>
+    <pre class="codeblock pond-code pond-file" tabindex="0" aria-label="The source of pond.code"><code>__POND__</code></pre><pre class="codeblock pond-code eyespot" tabindex="0" aria-label="The source of eyespot.code"><code>__EYESPOT__</code></pre><pre class="codeblock pond-code flagellum" tabindex="0" aria-label="The source of flagellum.code"><code>__FLAGELLUM__</code></pre><pre class="codeblock pond-code chloroplast" tabindex="0" aria-label="The source of chloroplast.code"><code>__CHLOROPLAST__</code></pre><pre class="codeblock pond-code nucleus" tabindex="0" aria-label="The source of nucleus.code"><code>__NUCLEUS__</code></pre>
+  </div>
 </header>
 
-<section class="land-pizza" aria-labelledby="pizza-title">
-  <h2 id="pizza-title">One <span>emit</span>. Everyone gets a slice.</h2>
-  <p class="land-lead">Serve the pizza. Ada and Ben both hear <code>Served</code>, and each puts something on it. Each changes only their own, and yours stays as it was.</p>
-  <div class="pizza-box">
-    <div class="pizza-live" id="pizza">
-      <div class="pizza-menu" id="menu"><button class="btn btn-primary" disabled>Serve pizza</button></div>
-      <p class="pizza-says"><code>emit Served</code></p>
-      <div class="pizza-cards" aria-live="polite"><div class="pizza-card"><h3>Ada</h3><div id="ada"><p>Waiting for a slice</p></div></div><div class="pizza-card"><h3>Ben</h3><div id="ben"><p>Waiting for a slice</p></div></div><div class="pizza-card yours"><h3>Your pizza</h3><div id="table"><ul><li>cheese</li><li>tomato</li></ul></div><p>Unchanged</p></div></div>
-    </div>
-    <div class="pizza-files">
-      <fieldset class="roads-pick"><legend class="visually-hidden">Which file to read</legend><label class="table"><input type="radio" name="pizza-file" value="table" checked />table.code</label><label class="ada"><input type="radio" name="pizza-file" value="ada" />ada.code</label><label class="ben"><input type="radio" name="pizza-file" value="ben" />ben.code</label><label class="plate"><input type="radio" name="pizza-file" value="plate" />plate.code</label></fieldset>
-      <pre class="codeblock pizza-code table" tabindex="0" aria-label="The source of table.code"><code>__PIZZA_TABLE__</code></pre><pre class="codeblock pizza-code ada" tabindex="0" aria-label="The source of ada.code"><code>__PIZZA_ADA__</code></pre><pre class="codeblock pizza-code ben" tabindex="0" aria-label="The source of ben.code"><code>__PIZZA_BEN__</code></pre><pre class="codeblock pizza-code plate" tabindex="0" aria-label="The source of plate.code"><code>__PIZZA_PLATE__</code></pre>
-    </div>
-  </div>
-  <p class="land-note">This is the whole program, running in this page. Everyone who hears an <code>emit</code> gets a value of their own; in many languages all three would hold one list, and each change would reach the others. <a href="reference/particles.html#emit">How emit works →</a> <a href="reference/why.html#values-are-yours">Why values are yours →</a></p>
-</section>
-
 <section class="land-play" aria-labelledby="play-title">
-  <h2 id="play-title">This game is __GAME_LINES__ lines of Code.</h2>
-  <p class="land-lead">You are X. The game is running in this page, __GAME_SIZE__ of it, and its whole source is beside it.</p>
+  <h2 id="play-title">Stop them. Or edit their genes.</h2>
+  <p class="land-lead">These bacteria divide, dodge and resist. Touch the dish to drop medicine. Too many? Their genes are a few lines of Code, and you can change them.</p>
   <div class="play-box">
-    <div id="game"><div class="game"><p role="status">Your move.</p><div class="board"><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button></div><button class="btn btn-ghost" disabled>New game</button></div></div>
-    <pre class="codeblock play-code" tabindex="0" aria-label="The game's source"><code>__GAME_CODE__</code></pre>
+    <div class="dish"><p id="dish-says" role="status">Sixteen of them, so far.</p><div class="dish-view"><canvas id="dish" width="340" height="340" aria-label="A dish of bacteria. Touch it to drop medicine."></canvas><div id="dish-below"></div></div></div>
+    <figure class="demo-window genes">
+      <figcaption><span>genes.code</span></figcaption>
+      <div id="genes"><div class="editor-wrap"><div class="editor-lay"><pre aria-hidden="true"><code>__GENES_COLOURED__
+</code></pre><textarea id="genes-source" class="highlighted" readonly spellcheck="false" aria-label="Their genes, a program you can change">__GENES__</textarea></div></div></div>
+    </figure>
   </div>
 </section>
 
-<section class="land-speed" aria-labelledby="speed-title">
-  <h2 id="speed-title">Run it like a script. Get compiled speed.</h2>
-  <div class="speed-box">
-    <div><p class="speed-big">__SCRIPT_TIMES__</p><h3>as fast as Python, from the second run on</h3>__HOME_RUN__</div>
-    <div><p class="speed-big">__COPIED_TIMES__</p><h3>less memory than full copies, by itself</h3>__HOME_MEMORY__</div>
+<section class="land-make" aria-labelledby="make-title">
+  <h2 id="make-title">What will you make?</h2>
+  <p class="land-lead">One language for all of it. __MODULE_COUNT__ modules are ready to link, so you start with the fun part.</p>
+  <div class="land-aquarium">
+    <a href="https://aqua.codeloves.me"><img src="app-aquarium.png" width="800" height="500" loading="lazy" decoding="async" alt="Colorful fish swimming above layered sand, plants and coral in Aquarium." /></a>
+    <div>
+      <h3>An aquarium</h3>
+      <p>The fish, the plants, every wave: one Code program in your browser. Add fish and coral of your own. No account needed.</p>
+      <div class="cta"><a class="btn btn-primary" href="https://aqua.codeloves.me">Open the aquarium ↗</a></div>
+    </div>
   </div>
-  <p class="land-note">A shorter bar is better. Built ahead of time, that loop takes __BUILT_CODE__ ms, and __BUILT_C__ ms in C. Results vary by program: in five others, __BROADER_SHORT__. <a href="compare.html">Every measurement, and how it was made →</a></p>
+  <ul class="ideas">
+    <li style="--need: var(--teal)"><a href="catalog.html#canvas"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 10.5v4M5 12.5h4M15.5 11.5h.01M18 13.5h.01"/></svg><h3>A game</h3><p>Draw it, move it, touch it.</p></a></li>
+    <li style="--need: var(--violet)"><a href="catalog.html#dom"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M6 6.5h.01M9 6.5h.01"/></svg><h3>A web page</h3><p>Words, buttons, and what they do.</p></a></li>
+    <li style="--need: var(--amber)"><a href="catalog.html#http_server"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M12 7.5h5M12 16.5h5"/></svg><h3>A server</h3><p>The world asks, your program answers.</p></a></li>
+    <li style="--need: var(--pink)"><a href="catalog.html#localai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4zM9 10.5h.01M12 10.5h.01M15 10.5h.01"/></svg><h3>A chat with an AI</h3><p>One that runs on your own computer.</p></a></li>
+    <li style="--need: var(--amber)"><a href="catalog.html#mqtt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4zM9.5 20v-5h5v5"/></svg><h3>A smart home</h3><p>Lamps and sensors that listen to you.</p></a></li>
+    <li style="--need: var(--teal)"><a href="catalog.html#ntfy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v5M12 15h.01"/></svg><h3>A word to your phone</h3><p>The moment something happens.</p></a></li>
+    <li style="--need: var(--pink)"><a href="catalog.html#window"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><h3>A desktop window</h3><p>Your own, with your keys.</p></a></li>
+    <li style="--need: var(--violet)"><a href="catalog.html#tty"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg><h3>A tool for the terminal</h3><p>One file you can give to anyone.</p></a></li>
+  </ul>
+  <p class="land-next"><a href="catalog.html">All __MODULE_COUNT__ modules →</a><a href="showcase.html">Made with Code →</a></p>
+</section>
+
+<section class="land-race" aria-labelledby="race-title">
+  <h2 id="race-title">Race them.</h2>
+  <p class="land-lead">The same work for all three. If Code took one second, how long would the others take?</p>
+  <div class="race-box"><canvas id="race" role="img" aria-label="__RACE_WORDS__">__RACE_WORDS__</canvas><div id="race-below"></div></div>
+  <p class="land-note">Measured: one loop of ten million steps, started from its source file. __RACE_WORDS__. The race shows the same runs in slow motion, every time multiplied by __RACE_SCALE__.</p>
+  <div class="speed-box">
+    <div><p class="speed-big">__SCRIPT_TIMES__</p><h3>as fast as Python, from the second run on</h3><p>The first run compiles too, and takes __FIRST_RUN__ ms.</p></div>
+    <div><p class="speed-big">__COPIED_TIMES__</p><h3>less memory than full copies, by itself</h3><p>Keeping 65 versions of one configuration.</p></div>
+  </div>
+  <p class="land-note">Built ahead of time, that loop takes __BUILT_CODE__ ms, and __BUILT_C__ ms in C. Results vary by program: in five others, __BROADER_SHORT__.</p>
+  <div class="cta race-more"><a class="btn btn-ghost" href="compare.html">See every measurement →</a></div>
+  <div hidden id="race-times">__RACE_TIMES__</div>
 </section>
 
 <section class="land-three" aria-labelledby="three-title">
   <h2 id="three-title">Six things you stop worrying about.</h2>
+  <p class="land-lead">Press each one. See what happens elsewhere, and what happens in Code.</p>
   <div class="three-grid">
-    <a href="reference/why.html#values-are-yours"><img src="reference/images/why-values.svg" width="800" height="330" loading="lazy" alt="Elsewhere two names hold one list. In Code each name has its own." /><h3>Who else changed it</h3><p>A value changes only where you name it.</p></a>
-    <a href="reference/why.html#a-failure-is-a-value"><img src="reference/images/why-failure.svg" width="800" height="330" loading="lazy" alt="Elsewhere a failure flies past its callers. In Code it comes back to the next line." /><h3>Where it blew up</h3><p>A failure comes back to the next line, as a value.</p></a>
-    <a href="reference/why.html#a-program-can-watch-itself"><img src="reference/images/why-trace.svg" width="800" height="330" loading="lazy" alt="Elsewhere all you know is that Tea took 5 minutes. In Code you also see that Boil took 4 of them and Pour 1." /><h3>Why it was slow</h3><p>Add one handler, and the program says where its time went.</p></a>
-    <a href="reference/why.html#one-program-the-same-behaviour-three-ways"><img src="reference/images/why-same.svg" width="800" height="330" loading="lazy" alt="Interpreted, built and in a browser, one third is the same number to the last digit." /><h3>Whether it runs the same there</h3><p>Interpreted, built or in a browser: the same answers.</p></a>
-    <a href="reference/why.html#one-way-to-write-each-thing"><img src="reference/images/why-one-way.svg" width="800" height="330" loading="lazy" alt="for, while, forEach, map, else and switch are crossed out. loop and if remain." /><h3>Which style to follow</h3><p>One loop, one if. Read one program and you can read the next.</p></a>
-    <a href="reference/why.html#modules-are-instances-behind-a-wall"><img src="reference/images/why-wall.svg" width="800" height="330" loading="lazy" alt="A message enters the counter and an answer comes out. Reaching for its variable stops at the wall." /><h3>Who reaches into your module</h3><p>Messages go through the wall. Nothing else does.</p></a>
+    <article><h3>Who else changed it</h3><p>A value changes only where you name it.</p><div class="try" id="try-values"><img src="reference/images/why-values.svg" width="800" height="330" loading="lazy" alt="Elsewhere two names hold one list. In Code each name has its own." /></div></article>
+    <article><h3>Where it blew up</h3><p>A failure comes back to the next line, as a value.</p><div class="try" id="try-failure"><img src="reference/images/why-failure.svg" width="800" height="330" loading="lazy" alt="Elsewhere a failure flies past its callers. In Code it comes back to the next line." /></div></article>
+    <article><h3>Why it was slow</h3><p>Add one handler, and the program says where its time went.</p><div class="try" id="try-slow"><img src="reference/images/why-trace.svg" width="800" height="330" loading="lazy" alt="Elsewhere all you know is that Tea took 5 minutes. In Code you also see that Boil took 4 of them and Pour 1." /></div></article>
+    <article><h3>Whether it runs the same there</h3><p>Interpreted, built or in a browser: the same answers.</p><div class="try" id="try-same"><img src="reference/images/why-same.svg" width="800" height="330" loading="lazy" alt="Interpreted, built and in a browser, one third is the same number to the last digit." /></div></article>
+    <article><h3>Which style to follow</h3><p>One loop, one if. Read one program and you can read the next.</p><div class="try" id="try-style"><img src="reference/images/why-one-way.svg" width="800" height="330" loading="lazy" alt="for, while, forEach, map, else and switch are crossed out. loop and if remain." /></div></article>
+    <article><h3>Who reaches into your module</h3><p>Messages go through the wall. Nothing else does.</p><div class="try" id="try-wall"><img src="reference/images/why-wall.svg" width="800" height="330" loading="lazy" alt="A message enters the counter and an answer comes out. Reaching for its variable stops at the wall." /></div></article>
   </div>
-  <p class="land-next"><a href="reference/why.html">Why Code, and what each of these costs →</a></p>
-</section>
-
-<section class="land-aquarium" aria-labelledby="aquarium-title">
-  <a href="https://aqua.codeloves.me"><img src="app-aquarium.png" width="800" height="500" loading="lazy" decoding="async" alt="Colorful fish swimming above layered sand, plants and coral in Aquarium." /></a>
-  <div>
-    <h2 id="aquarium-title">Code keeps these fish alive.</h2>
-    <p class="land-lead">The fish, the plants, every wave: one Code program in your browser. Add fish and coral of your own. No account needed.</p>
-    <div class="cta"><a class="btn btn-primary" href="https://aqua.codeloves.me">Open the aquarium ↗</a><a class="btn btn-ghost" href="showcase.html">More made with Code</a></div>
-  </div>
-</section>
-
-<section class="land-modules" aria-labelledby="modules-title">
-  <h2 id="modules-title">__MODULE_COUNT__ modules, ready to link.</h2>
-  <p class="land-lead">Files, servers, databases, drawing, sound, local AI. Each one answers messages, like everything else.</p>
-  <ul class="module-chips">__MODULE_CHIPS__<li><a href="catalog.html">all of them →</a></li></ul>
+  <p class="land-next"><a href="reference/why.html">Why Code, and what each of these costs →</a><a href="reference/particles.html#emit">How emit works →</a></p>
 </section>
 
 <section class="land-install" aria-labelledby="install-title">

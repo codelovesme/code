@@ -1,0 +1,7 @@
+link "console" as out
+
+sample = ["algae", "yeast"]
+copy = sample
+sample += "virus"
+
+emit Print { value = "$copy" } to out

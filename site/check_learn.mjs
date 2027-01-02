@@ -16,7 +16,7 @@ try {
   let staticPage = true;
   page.on('pageerror', error => errors.push(error.message));
   page.on('response', response => { if (response.status() >= 400) missing.push(response.url()); });
-  page.on('request', request => { if (staticPage && /\/pkg\/|\.wasm/.test(request.url())) engineRequests.push(request.url()); });
+  page.on('request', request => { if (staticPage && /\/pkg\/|\.wasm/.test(request.url()) && !request.url().endsWith('/quiz.wasm')) engineRequests.push(request.url()); });
   await page.goto(url('docs.html'), { waitUntil: 'networkidle' });
   await page.locator('.site-nav').getByRole('link', { name: 'Learn', exact: true }).click();
   await page.waitForURL('**/learn.html');

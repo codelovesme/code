@@ -81,8 +81,6 @@ def render(repo_root):
         ('Code cold run', 'Code · cold', 'Compilation + native run'),
         ('Code interpret', 'Code · interpreted', 'Forced bytecode interpreter'),
         ('Node/V8', 'JavaScript', 'Node / V8 · JIT'), ('Python', 'Python', 'CPython')]]
-    # The home page leaves the forced interpreter to the comparison page.
-    launched = [entry for entry in source if entry[2] != 'Code interpret']
     compilers = [('compile', 'sum_squares', mode, label, detail) for mode, label, detail in [
         ('Code release', 'Code', 'Release build'), ('C O2', 'C · O2', 'Compile + link'),
         ('C O3', 'C · O3', 'Compile + link'), ('Rust O3', 'Rust', 'O3 · rustc')]]
@@ -170,6 +168,10 @@ def render(repo_root):
                      "explicitly shared C is shown too. Code provides sharing automatically rather than requiring a shared representation in application code.")
     warm = value(rows['source', 'sum_squares', 'Code warm run'], 'time')
     script_times = value(rows['source', 'sum_squares', 'Python'], 'time') / warm
+    racers = [{'name': name, 'ms': time, 'as': swimmer} for name, time, swimmer in [
+        ('Code', warm, 'euglena'),
+        ('JavaScript', value(rows['source', 'sum_squares', 'Node/V8'], 'time'), 'paramecium'),
+        ('Python', value(rows['source', 'sum_squares', 'Python'], 'time'), 'amoeba')]]
     copied_times = value(deep, 'rss') / value(automatic, 'rss')
     document = rows['history', 'document_1m', 'Code automatic']
     rust_document = rows['history', 'document_1m', 'Rust shared']
@@ -199,12 +201,14 @@ def render(repo_root):
         '__HISTORY_ALL__': ''.join(history_results),
         '__PERF_NATIVE__': chart('compiled-runtime', 'Prebuilt program runtime', native, 'time', 15),
         '__PERF_SOURCE__': chart('source-runtime', 'Source-run program runtime', source, 'time', 1200),
-        '__HOME_RUN__': chart('home-runtime', 'Ten million steps, run from source', launched, 'time', 750),
-        '__HOME_MEMORY__': chart('home-memory', '65 versions of one configuration', sharing, 'rss', 280),
+        '__RACE_TIMES__': html.escape(json.dumps(racers)),
+        '__RACE_WORDS__': ', '.join(f"{one['name']} {one['ms']:.1f} ms" for one in racers),
+        '__RACE_SCALE__': f'{1000 / warm:.0f}',
+        '__FIRST_RUN__': f"{value(rows['source', 'sum_squares', 'Code cold run'], 'time'):.0f}",
         '__SCRIPT_TIMES__': f'{script_times:.0f}×',
-        '__COPIED_TIMES__': f'{copied_times:.0f}×',
         '__BUILT_CODE__': number('prebuilt', 'sum_squares', 'Code release'),
         '__BUILT_C__': number('prebuilt', 'sum_squares', 'C O2'),
+        '__COPIED_TIMES__': f'{copied_times:.0f}×',
         '__PERF_COMPILE__': chart('compile', 'Compile and link time', compilers, 'time', 80),
         '__PERF_MEMORY__': chart('memory', 'Application peak resident memory', memory, 'rss', 55),
         '__PERF_SNAPSHOTS__': chart('snapshot-memory', 'Retained snapshot memory', snapshots, 'rss', 280),

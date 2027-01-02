@@ -1,0 +1,7 @@
+| What they are born with.
+Genes =>
+    return Genes { divides_every = 2.4, resists = 0.45 }
+
+| Medicine fell near them. What do they do?
+Medicine { distance ∈ Number } =>
+    return Flee { speed = 110 }
