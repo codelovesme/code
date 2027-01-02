@@ -242,6 +242,21 @@ async function install() {
   assert.deepEqual(wrong, []);
 }
 
+async function asked() {
+  const page = await desk(), wrong = await watched(page);
+  const box = page.locator('.asking'), high = (await box.boundingBox()).height;
+  for (const [name, command] of [['right', 'check'], ['happened', 'trace'], ['broke', 'replay'], ['can', 'handlers']]) {
+    await box.locator(`label:has([value=${name}])`).click();
+    assert.equal(await box.locator('.asked > div:visible').count(), 1);
+    assert.match(await box.locator(`.${name} .said figcaption`).textContent(), new RegExp(`code ${command} `));
+    assert.equal((await box.boundingBox()).height, high, 'it moved');
+  }
+  await page.locator('.give button').click();
+  await page.locator('.give button', { hasText: 'Copied' }).waitFor();
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^Read https:\S+agents\.md first/);
+  assert.deepEqual(wrong, []);
+}
+
 async function phone() {
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 800 } });
   const page = await context.newPage(), wrong = await watched(page);
@@ -283,6 +298,6 @@ async function plain() {
 }
 
 try {
-  await Promise.all([briefing(), cell(), bacteria(), questions(), race(), differences(), install(), phone(), systems(), plain()]);
-  console.log('Home: what Code is, a cell built part by part, bacteria and their genes, the questions, the race, the line to install on each system, a phone and no scripts passed');
+  await Promise.all([briefing(), cell(), bacteria(), questions(), race(), differences(), asked(), install(), phone(), systems(), plain()]);
+  console.log('Home: what Code is, a cell built part by part, bacteria and their genes, the questions, the race, what an AI asks, the line to install on each system, a phone and no scripts passed');
 } finally { await browser.close(); }

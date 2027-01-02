@@ -18,8 +18,3 @@ for (const box of document.querySelectorAll(".pond, .race-box")) shown.observe(b
 // The visitor's own system first; Linux where it is none of the three.
 const system = /Windows/.test(navigator.userAgent) ? "windows" : /Macintosh/.test(navigator.userAgent) ? "macos" : "linux";
 document.querySelector(`[name=system][value=${system}]`).checked = true;
-
-for (const button of document.querySelectorAll("[data-copies]")) button.addEventListener("click", async () => {
-  const text = document.getElementById(button.dataset.copies).textContent;
-  try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; } catch { getSelection().selectAllChildren(document.getElementById(button.dataset.copies)); }
-});

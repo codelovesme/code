@@ -311,9 +311,9 @@
     background: rgba(0,0,0,0.32); border: 1px solid var(--border); border-radius: 9px;
     white-space: pre-wrap; word-break: break-word; color: var(--text);
   }
-  pre.codeblock .cm { color: var(--muted-2); font-style: italic; }
-  pre.codeblock .kw { color: var(--violet); }
-  pre.codeblock .st { color: var(--green); }
+  pre.codeblock .cm, .asked .cm { color: var(--muted-2); font-style: italic; }
+  pre.codeblock .kw, .asked .kw { color: var(--violet); }
+  pre.codeblock .st, .asked .st { color: var(--green); }
   pre.codeblock .fn { color: var(--teal); }
   .pkg-links { display: flex; gap: 0.7rem; flex-wrap: wrap; margin-top: auto; padding-top: 0.35rem; }
   .pkg-links a {
@@ -445,6 +445,7 @@
 .module-number { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border: 1px solid var(--border-2); border-radius: 50%; color: var(--teal); font: .8rem var(--mono); }
 .module-panel .module-filename, .module-filename { font: .8rem/1.6 var(--mono); color: var(--muted); margin: 0 0 .8rem; }
 .module-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+.module-pair.one { grid-template-columns: minmax(0, 1fr); }
 .module-output { margin: .5rem 0 0; color: var(--green); font: .85rem/1.7 var(--mono); white-space: pre-wrap; }
 .module-output span { display: block; color: var(--muted); font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; }
 .module-result { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; margin: 1rem 0; }
@@ -1072,6 +1073,47 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 .install-line { display: flex; gap: .8rem; align-items: stretch; }
 .install-line pre { flex: 1; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1rem; }
 .install-line .btn { flex: none; align-items: center; }
+/* What an AI asks, and what Code answers. */
+.asking { border: 1px solid var(--border); border-radius: 18px; background: var(--bg-2); overflow: hidden; }
+.asking fieldset { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; border: 0; border-bottom: 1px solid var(--border); }
+.asking label { position: relative; display: grid; place-items: center; min-height: 56px; padding: .8rem .5rem; text-align: center; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; }
+.asking label:hover { color: var(--text); }
+.asking input { position: absolute; opacity: 0; }
+.asking label:has(:checked) { color: var(--teal); background: #0f2b28; border-color: var(--teal); }
+.asking label:has(:focus-visible) { outline: 2px solid var(--text); outline-offset: -4px; }
+/* All in one place, so that the box is as high as the longest. */
+.asking .asked { display: grid; }
+.asking .asked > div { grid-area: 1 / 1; visibility: hidden; display: grid; grid-template: 1fr auto / repeat(2, minmax(0, 1fr)); }
+.asking:has([value=can]:checked) .can, .asking:has([value=right]:checked) .right, .asking:has([value=happened]:checked) .happened, .asking:has([value=broke]:checked) .broke { visibility: visible; }
+.asking .asked p { grid-column: 1 / -1; margin: 0; padding: 1rem 1.3rem; border-top: 1px solid var(--border); }
+.asked figure { margin: 0; padding: 1.1rem 1.3rem; min-width: 0; }
+.asked .said { border-left: 1px solid var(--border); background: #07090f; }
+.asked figcaption { margin-bottom: .8rem; font: .82rem var(--mono); color: var(--muted); }
+.asked .said figcaption { color: var(--text); }
+.asked figcaption span { color: var(--teal); }
+.asked pre { margin: 0; padding: 0; border: 0; background: none; font: .86rem/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.asked .key { color: #7dd3fc; }
+.asked mark, .asked mark span { color: #0a0c12; }
+.asked mark { padding: 0 .2em; background: #fbbf24; border-radius: 4px; }
+article.asked { margin-top: 2.2rem; }
+article.asked > h3 { margin: 0; font-size: 1.35rem; }
+article.asked > p { margin: .3rem 0 .9rem; color: var(--muted); }
+article.asked > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: 18px; background: var(--bg-2); overflow: hidden; }
+.give { display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; margin-top: 1rem; padding: 1.2rem 1.4rem; background: #0f2b28; border: 1px solid #1f5a52; border-radius: 18px; }
+.give strong { display: block; margin: 0 0 .3rem; font-size: 1.15rem; }
+.give p { margin: 0; color: var(--muted); }
+.give .btn { flex: none; }
+.page-intro .give { margin-top: 1.8rem; }
+@media (max-width: 760px) {
+  .asking fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .asking .asked > div { grid-template: auto 1fr auto / minmax(0, 1fr); }
+  article.asked > div { grid-template-columns: minmax(0, 1fr); }
+  .asked .said { border-left: 0; border-top: 1px solid var(--border); }
+  .asked figure, .asking .asked p { padding: .9rem 1rem; }
+  .asked pre { font-size: .8rem; }
+  .give { flex-direction: column; align-items: stretch; }
+  .give .btn { justify-content: center; }
+}
 .land-next { display: flex; flex-wrap: wrap; gap: .7rem 2rem; margin: 1.6rem 0 0; }
 @media (max-width: 900px) {
   .land-hero, .play-box, .quiz-box, .land-aquarium { grid-template-columns: minmax(0, 1fr); }

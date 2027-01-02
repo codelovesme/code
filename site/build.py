@@ -24,6 +24,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import ask
 import contents
 import reference
 from performance import render as render_performance
@@ -115,7 +116,8 @@ def build_pond(code: str, site_dir: Path, live: Path) -> None:
                     text = text.replace(line, "")
             name = "pond-" + "".join("1" if there else "0" for there in choice)
             (Path(made) / f"{name}.code").write_text(text)
-            subprocess.run([code, "build", f"{made}/{name}.code", "--target", "wasm", "-o", str(live / f"{name}.wasm")], check=True)
+            # Named from where it stands: a program knows its files by what it was given.
+            subprocess.run([os.path.abspath(code), "build", f"{name}.code", "--target", "wasm", "-o", str(live.resolve() / f"{name}.wasm")], cwd=made, check=True)
 
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(build, itertools.product((False, True), repeat=len(POND_PARTS))))
@@ -329,6 +331,10 @@ def main() -> None:
             "docs", "Code memory and values — share storage, preserve snapshots",
             "See independent value updates, automatic reference counting and copy-on-write in a short runnable Code example.",
         ),
+        "ai": (
+            "docs", "Code for AI — a language your AI can ask",
+            "One page teaches it the language. Then it asks the program what it can do, whether it is right, what happened and what a change broke.",
+        ),
         "compare": (
             "performance", "Code comparison — runtime, compilation and memory",
             "Compare Code v3.0.1 with C, Rust, JavaScript and Python through runtime, compile-time and memory charts, with complete measured results.",
@@ -423,6 +429,7 @@ def main() -> None:
                 for preview in previews
             ),
             "__HOME_CODE__": html.escape(home["code"].strip()),
+            "__GIVE__": ask.GIVE,
             "__HOME_OUTPUT__": html.escape(home["output"]),
             "__FAILURE_CODE__": reference.coloured(failure["code"].strip()),
             "__FAILURE_OUTPUT__": html.escape(failure["output"]),
@@ -471,6 +478,10 @@ def main() -> None:
             })
             scripts = '<script type="module" src="home.mjs"></script>'
             output = output.replace("__SCRIPTS__", scripts)
+            replacements["__ASK__"] = ask.box(source)
+        if filename == "ai":
+            replacements["__ASK_ROWS__"] = ask.rows(source)
+            replacements["__GENE_CODE__"] = reference.coloured(source("ai/gene.code"))
         if filename == "modules":
             replacements.update({
                 f"__MODULE_{name}__": html.escape(file_text((site_dir / "module-examples" / path).read_text()))
@@ -510,6 +521,7 @@ def main() -> None:
     (dist_dir / "llms.txt").write_text(
         "# Code\n\n> A small programming language made to be read: programs are handlers that answer messages.\n\n"
         f"- [The language in one file]({SITE}agents.md): enough to write correct programs\n"
+        f"- [Code for AI]({SITE}ai.html): what to ask of a program, and how Code answers\n"
         + "".join(f"- [{label}]({SITE}reference/{name}.html): {what}\n" for _, pages in groups for name, label, what in pages)
     )
     for name in PAGE_FILES:
