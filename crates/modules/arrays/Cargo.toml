@@ -6,7 +6,7 @@
 
 [package]
 name = "arrays"
-version = "3.0.1"
+version = "3.0.2"
 edition = "2021"
 description = "Array utilities for Code, with native and browser implementations."
 license-file = "../../../LICENSE"

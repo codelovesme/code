@@ -1,6 +1,6 @@
 [package]
 name = "code-lsp"
-version = "3.0.1"
+version = "3.0.2"
 edition = "2021"
 homepage = "https://code.codeloves.me/"
 description = "Language Server Protocol implementation for codelovesme code, the Code programming language — diagnostics, completion, navigation, rename and formatting over the language engine."

@@ -2,7 +2,7 @@
 
 [package]
 name = "api_registry"
-version = "3.0.1"
+version = "3.0.2"
 edition = "2021"
 description = "Cached public OpenAPI registry search for the Code programming language"
 license-file = "../../../LICENSE"
