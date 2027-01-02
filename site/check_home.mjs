@@ -242,6 +242,22 @@ async function install() {
   assert.deepEqual(wrong, []);
 }
 
+// Nothing above changes its height while somebody scrolls past it: what they read would jump.
+async function steady() {
+  await Promise.all([[home, 414], [home, 1280], [new URL('showcase.html', home).href, 414], [new URL('learn.html', home).href, 414]].map(async ([there, width]) => {
+    const page = await browser.newPage({ viewport: { width, height: 800 } });
+    await page.goto(there);
+    const high = () => page.evaluate(() => document.documentElement.scrollHeight);
+    const first = await high();
+    for (let at = 0; at < first; at += 400) {
+      await page.evaluate(top => scrollTo({ top, behavior: 'instant' }), at);
+      await page.waitForTimeout(150);
+      assert.equal(await high(), first, `${there} at ${width} px is another height at ${at}`);
+    }
+    await page.close();
+  }));
+}
+
 async function asked() {
   const page = await desk(), wrong = await watched(page);
   const box = page.locator('.asking'), high = (await box.boundingBox()).height;
@@ -298,6 +314,6 @@ async function plain() {
 }
 
 try {
-  await Promise.all([briefing(), cell(), bacteria(), questions(), race(), differences(), asked(), install(), phone(), systems(), plain()]);
+  await Promise.all([briefing(), cell(), bacteria(), questions(), race(), differences(), asked(), steady(), install(), phone(), systems(), plain()]);
   console.log('Home: what Code is, a cell built part by part, bacteria and their genes, the questions, the race, what an AI asks, the line to install on each system, a phone and no scripts passed');
 } finally { await browser.close(); }
