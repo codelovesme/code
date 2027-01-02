@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "code"
-version = "3.0.2"
+version = "3.1.0"
 dependencies = [
  "base64",
  "cc",
@@ -129,11 +129,11 @@ dependencies = [
 
 [[package]]
 name = "code-launcher"
-version = "3.0.2"
+version = "3.1.0"
 
 [[package]]
 name = "code-lsp"
-version = "3.0.2"
+version = "3.1.0"
 dependencies = [
  "code",
  "libc",
@@ -144,14 +144,14 @@ dependencies = [
 
 [[package]]
 name = "code-native"
-version = "3.0.2"
+version = "3.1.0"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "code-wasm"
-version = "3.0.2"
+version = "3.1.0"
 dependencies = [
  "code",
  "js-sys",
