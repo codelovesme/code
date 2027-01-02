@@ -35,7 +35,7 @@ const where = (m) => {
 };
 
 // A README's Markdown, drawn with the few shapes module READMEs use:
-// headings, fenced code, lists, tables as text, paragraphs, `code`,
+// headings, fenced code, lists of handlers, lists, tables, paragraphs, `code`,
 // **bold**, [links](…). Built from nodes, never from HTML strings.
 const inline = (text) => {
   const out = [];
@@ -57,6 +57,87 @@ const inline = (text) => {
   return out;
 };
 
+// A module's handlers, as its README lists them: one to an entry, what it takes
+// before the arrow and what it answers after, lined up with spaces for a wide
+// page. Answers the entries, or null for a block that is something else.
+const contract = (lines) => {
+  const entries = [];
+  for (const line of lines) {
+    if (line.trim() === "") continue;
+    if (/^[A-Z]/.test(line)) entries.push(line.trim());
+    else if (entries.length === 0) return null;
+    else {
+      // A note that goes on repeats its bar on the next line.
+      const goesOn = /[,;]$/.test(entries.at(-1));
+      entries.push(entries.pop() + " " + (goesOn ? line.trim().replace(/^\|\s*/, "") : line.trim()));
+    }
+  }
+  if (entries.length === 0 || !entries.every((entry) => entry.includes("→"))) return null;
+  return entries.map((entry) => {
+    const text = entry.replace(/\s+/g, " ");
+    const arrow = text.indexOf("→");
+    const answer = text.slice(arrow + 1).trim();
+    const end = answerEnd(answer);
+    // A bar or a dot before a remark only kept it apart from the answer; a bar
+    // before another particle with fields, or an Exception, says "or".
+    const note = answer.slice(end).trim()
+      .replace(/^\|\s*(?=Exception\b|[A-Z]\w* \{ )/, "or ")
+      .replace(/^[·|]\s*/, "");
+    return { takes: text.slice(0, arrow).trim(), answers: answer.slice(0, end).trim(), note };
+  });
+};
+
+// Where the answer's own particle ends: at the brace that closes it, or, for
+// one written without fields, at the first remark.
+const answerEnd = (answer) => {
+  if (/^[A-Z]\w*( \/ [A-Z]\w*)* \{/.test(answer)) {
+    let depth = 0;
+    for (let i = 0; i < answer.length; i++) {
+      if (answer[i] === "{") depth++;
+      if (answer[i] === "}" && --depth === 0) return i + 1;
+    }
+  }
+  const remark = answer.search(/ [|·] /);
+  return remark < 0 ? answer.length : remark;
+};
+
+// A particle's name, its fields, and the mark of a field that may be left out.
+// The last field keeps the closing brace with it, on whichever line it lands.
+const particle = (text) => {
+  const last = text.match(/\S+ \}$/);
+  return last
+    ? [...pieces(text.slice(0, last.index)), el("span", { class: "contract-field" }, pieces(last[0]))]
+    : pieces(text);
+};
+
+const pieces = (text) =>
+  text.split(/(\b[A-Z]\w*(?= \{)|^[A-Z]\w*|\w+\?)/).filter(Boolean).map((piece) => {
+    if (/^[A-Z]\w*$/.test(piece)) return el("span", { class: "contract-name" }, piece);
+    if (/^\w+\?$/.test(piece)) return el("span", { class: "contract-field" }, piece.slice(0, -1), el("span", { class: "contract-optional" }, "?"));
+    return piece;
+  });
+
+const contractList = (entries) => [
+  el("ul", { class: "catalog-contract" }, entries.map(({ takes, answers, note }) =>
+    el("li", {},
+      el("code", { class: "contract-takes" }, particle(takes)),
+      el("code", { class: "contract-answers" }, el("span", { class: "contract-arrow" }, "→ "), particle(answers)),
+      note ? el("span", { class: "contract-note" }, note) : null,
+    ))),
+  entries.some(({ takes }) => /\w\?/.test(takes)) ? el("p", { class: "contract-key" }, el("span", { class: "contract-optional" }, "?"), " may be left out") : null,
+].filter(Boolean);
+
+const cells = (row) =>
+  row.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll("\\|", "|"));
+
+const table = (rows) => {
+  const [head, , ...body] = rows.map(cells);
+  return el("div", { class: "catalog-table", tabindex: "0" }, el("table", {},
+    el("thead", {}, el("tr", {}, head.map((cell) => el("th", { scope: "col" }, inline(cell))))),
+    el("tbody", {}, body.map((row) => el("tr", {}, row.map((cell) => el("td", {}, inline(cell)))))),
+  ));
+};
+
 const markdown = (source) => {
   const root = el("div", { class: "catalog-readme" });
   const lines = source.split("\n");
@@ -68,7 +149,9 @@ const markdown = (source) => {
       i++;
       while (i < lines.length && !lines[i].startsWith("```")) code.push(lines[i++]);
       i++;
-      root.append(el("pre", { class: "codeblock" }, el("code", {}, code.join("\n"))));
+      const entries = line.trim() === "```" ? contract(code) : null;
+      if (entries) root.append(...contractList(entries));
+      else root.append(el("pre", { class: "codeblock" }, el("code", {}, code.join("\n"))));
       continue;
     }
     const heading = line.match(/^(#{1,4})\s+(.*)$/);
@@ -92,7 +175,8 @@ const markdown = (source) => {
     if (line.startsWith("|")) {
       const rows = [];
       while (i < lines.length && lines[i].startsWith("|")) rows.push(lines[i++]);
-      root.append(el("pre", { class: "codeblock" }, el("code", {}, rows.join("\n"))));
+      if (rows.length > 2 && /^[|\s:-]+$/.test(rows[1])) root.append(table(rows));
+      else root.append(el("pre", { class: "codeblock" }, el("code", {}, rows.join("\n"))));
       continue;
     }
     if (line.trim() === "") {
