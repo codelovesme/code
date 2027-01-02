@@ -39,7 +39,7 @@ answer, and `false` would be a lie.
 
 ## Randomness
 
-`RandomCode` draws from `rand::thread_rng()` — a ChaCha CSPRNG seeded from
+`RandomCode` draws from `rand::rng()` — a ChaCha CSPRNG seeded from
 the operating system — with rejection sampling over the 62-character
 alphabet, so every position is uniform (no modulo bias). It is suitable for
 verification codes, tokens, and salts; it is not a KDF.
