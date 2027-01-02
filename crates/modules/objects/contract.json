@@ -1,0 +1,63 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Keys",
+      "fields": [
+        {"wire_name": "value", "type": "Object"}
+      ],
+      "answers": [
+        {
+          "name": "KeysResult",
+          "fields": [
+            {"wire_name": "value", "type": "Array of String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Values",
+      "fields": [
+        {"wire_name": "value", "type": "Object"}
+      ],
+      "answers": [
+        {
+          "name": "ValuesResult",
+          "fields": [
+            {"wire_name": "value", "type": "Array"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Has",
+      "fields": [
+        {"wire_name": "value", "type": "Object"},
+        {"wire_name": "key", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "HasResult",
+          "fields": [
+            {"wire_name": "value", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Delete",
+      "fields": [
+        {"wire_name": "value", "type": "Object"},
+        {"wire_name": "key", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "DeleteResult",
+          "fields": [
+            {"wire_name": "value", "type": "Object"}
+          ]
+        }
+      ]
+    }
+  ]
+}

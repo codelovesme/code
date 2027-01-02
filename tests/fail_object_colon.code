@@ -1,0 +1,3 @@
+| `{ "a": 1 }` is how JSON writes it. The error says what to write here,
+| rather than what it found.
+old = { "a": 1 }

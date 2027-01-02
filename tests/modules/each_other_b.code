@@ -1,0 +1,6 @@
+link "each_other_a.code" as a
+
+IsOdd { n ∈ Number } =>
+    if n = 0, return Answer { yes = false }
+    send IsEven { n = n - 1 } to a get answer
+    return answer

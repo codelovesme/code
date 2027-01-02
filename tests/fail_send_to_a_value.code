@@ -1,0 +1,5 @@
+| Another file's module has the name too, and the value of this file comes first.
+link "native_modules/math.so" as tool
+link "modules/own_value.code" as own_value
+
+send Told to own_value

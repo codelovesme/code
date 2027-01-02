@@ -1,0 +1,6 @@
+| One handler per class in a file. A second definition is an error rather than
+| a silent override or a stacked second body. Another file may have its own.
+Dup =>
+    return Ack {}
+Dup =>
+    return Ack {}

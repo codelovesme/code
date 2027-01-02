@@ -1,0 +1,172 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Open",
+      "fields": [
+        {"wire_name": "title", "type": "String ∪ Null"},
+        {"wire_name": "app_id", "type": "String ∪ Null"},
+        {"wire_name": "cols", "type": "Number ∪ Null"},
+        {"wire_name": "rows", "type": "Number ∪ Null"},
+        {"wire_name": "font", "type": "String ∪ Null"},
+        {"wire_name": "bold_font", "type": "String ∪ Null"},
+        {"wire_name": "font_size", "type": "Number ∪ Null"},
+        {"wire_name": "headless", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "WindowOpened",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "cols", "type": "Number"},
+            {"wire_name": "rows", "type": "Number"},
+            {"wire_name": "cell_width", "type": "Number"},
+            {"wire_name": "cell_height", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Draw",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "rows", "type": "Array ∪ Null"},
+        {"wire_name": "overlays", "type": "Array of Object ∪ Null"},
+        {"wire_name": "cursor_row", "type": "Number ∪ Null"},
+        {"wire_name": "cursor_col", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "Drawn",
+          "fields": [
+            {"wire_name": "id", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Title",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "text", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "Titled",
+          "fields": [
+            {"wire_name": "id", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Font",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "size", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "FontSized",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "cell_width", "type": "Number"},
+            {"wire_name": "cell_height", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Size",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "WindowSize",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "cols", "type": "Number"},
+            {"wire_name": "rows", "type": "Number"},
+            {"wire_name": "cell_width", "type": "Number"},
+            {"wire_name": "cell_height", "type": "Number"},
+            {"wire_name": "width", "type": "Number"},
+            {"wire_name": "height", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Text",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "WindowText",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "rows", "type": "Array of String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Pixel",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "x", "type": "Number ∪ Null"},
+        {"wire_name": "y", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "WindowPixel",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "rgb", "type": "Array of Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Close",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "Closed",
+          "fields": [
+            {"wire_name": "id", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Copy",
+      "fields": [
+        {"wire_name": "text", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "Copied",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Paste",
+      "fields": [],
+      "answers": [
+        {
+          "name": "Pasted",
+          "fields": [
+            {"wire_name": "text", "type": "String"}
+          ]
+        }
+      ]
+    }
+  ]
+}

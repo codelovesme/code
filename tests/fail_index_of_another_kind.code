@@ -1,0 +1,3 @@
+| An element is at a number: nothing could ever have been there.
+xs = [1]
+x = xs["0"]

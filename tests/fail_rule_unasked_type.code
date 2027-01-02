@@ -1,0 +1,9 @@
+| One of two types, where only one of them is taken.
+Twice { of ∈ Number } =>
+    return Sum { value = of * 2 }
+
+Pass { it ∈ Number ∪ String } =>
+    send Twice { of = it } to this get r
+    return r
+
+send Pass { it = 4 } to this

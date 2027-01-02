@@ -1,0 +1,15 @@
+| The name a file gives to a module is its own: two files may call two modules by
+| one name.
+link "modules/own_tool.code" as own_tool
+link "native_modules/math.so" as tool
+link "modules/tool_too.code" as tool_too
+
+send Doubled { value = 4 } to own_tool get a
+send HasValues to own_tool get b
+assert a.value = 8 and b.some = true
+send Floor { value = 1.5 } to tool get c
+assert c.value = 1
+
+| Two names of one module are one module, whoever gives them.
+send SameAs { value = 9 } to tool_too get d
+assert d.value = 3

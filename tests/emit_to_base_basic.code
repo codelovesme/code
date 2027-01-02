@@ -1,0 +1,20 @@
+| `emit … to base` tells whoever links a file, with no name for them. It is
+| heard as any event is: once the job that emitted it is done.
+told = []
+
+Ping { value ∈ Number } =>
+    told += value
+    return Done
+
+link "modules/base_child"
+assert told = []
+
+| Nobody who links it takes this one, which is nothing wrong.
+link "modules/base_handler_child" as h
+send Lost to h
+send Ask to h
+
+emit Last
+Last =>
+    assert told = [1, 2, 3]
+    return Done

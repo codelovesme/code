@@ -1,0 +1,4 @@
+| A label is never switched off: it is checked at every assignment.
+x ∈ Number ∪ String = 12
+x = "text"
+x = true

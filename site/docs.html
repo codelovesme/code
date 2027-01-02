@@ -1,0 +1,265 @@
+<header class="page-intro">
+  <h1>Look it up.</h1>
+  <p>Every rule of the language, each with an example that runs. New here? <a href="learn.html">Start with Learn →</a></p>
+</header>
+
+<section class="module-section" id="features">
+  <h2>The language, in one look.</h2>
+  <div class="docs-glance">
+    <pre class="codeblock" tabindex="0"><code>__GLANCE_CODE__</code></pre>
+    <div>
+      <pre class="module-output"><span>Output</span>__GLANCE_OUTPUT__</pre>
+      <p>That is most of it: values, one loop, one <code>if</code>, handlers, and two words to reach them. <code>send</code> asks and waits. <code>emit</code> tells and goes on.</p>
+      <a class="btn btn-primary" href="playground.html?example=language_at_a_glance#playground">Change it and run it →</a>
+    </div>
+  </div>
+</section>
+
+<section class="module-section" id="language-reference">
+  <h2>Every rule.</h2>
+  <p class="module-intro">Each example on these pages is run by the tests, so none of them is out of date.</p>
+  __REFERENCE__
+</section>
+
+<section class="module-section" id="modules">
+  <h2>How it works inside.</h2>
+  <ul class="reference-list">
+    <li><a href="execution.html">Execution</a><p>Run it, build it, or put it in a page.</p></li>
+    <li><a href="memory.html">Memory and values</a><p>Change one, keep the other.</p></li>
+    <li><a href="compare.html">Comparison</a><p>Speed and memory next to other languages, measured.</p></li>
+    <li><a href="modules.html">Using modules</a><p>Install, link, and what runs where.</p></li>
+  </ul>
+</section>
+
+<section class="module-section" id="packages">
+  <h2>Take it further.</h2>
+  <p class="module-intro">Working with a coding agent? Give it <a href="agents.md">the whole language in one short file</a>, or <a href="https://github.com/codelovesme/code/tree/main/skills/code-language">the same as a skill ↗</a>.</p>
+  <div class="docs-tools">
+    <article class="docs-tool" id="cli">
+      <h3>The command line</h3>
+      <p>Run, check, format, test and build, from one program.</p>
+      <details class="module-details"><summary>How</summary>
+        <div class="pkg-body">
+          <div>
+            <div class="step-label"><span class="num">1</span> get the CLI</div>
+            <p class="pkg-desc">One line for each system: <a href="reference/install.html">Install Code →</a> It is called <code>cdlvsm-code</code> then.</p>
+          </div>
+          <div>
+            <div class="step-label"><span class="num">2</span> make a project and run it</div>
+<pre class="codeblock">cdlvsm-code init demo
+cd demo
+cdlvsm-code run
+cdlvsm-code build --release</pre>
+          </div>
+          <div>
+            <div class="step-label"><span class="num">3</span> keep it checked</div>
+<pre class="codeblock">cdlvsm-code check
+cdlvsm-code format --check .
+mkdir tests
+cp main.code tests/start.code
+cdlvsm-code test</pre>
+          </div>
+          <p class="pkg-note">The first build is part of the first run. Small programs build optimized immediately; larger ones can start on a quick build while the optimized one is prepared. Mistakes that can be proven are refused before anything runs.</p>
+          <div class="pkg-links"><a href="reference/command.html">CLI docs →</a></div>
+        </div>
+      </details>
+    </article>
+    <article class="docs-tool" id="applications">
+      <h3>An application, with Euglena</h3>
+      <p>A manifest that says what the application is made of. Euglena puts it together.</p>
+      <details class="module-details"><summary>How</summary>
+        <div class="pkg-body">
+          <p class="pkg-desc">A manifest describes the app’s dependencies and configuration; Euglena assembles its entry program and delegates language work to code. The language stays small, while the app layer handles how the pieces are wired.</p>
+          <p class="pkg-note">Use the language by itself for a script or module, or use Euglena when the application needs that extra structure.</p>
+          <div class="pkg-links"><a href="https://github.com/codelovesme/euglena" target="_blank" rel="noopener">Euglena ↗</a><a href="https://github.com/codelovesme/euglena#usage" target="_blank" rel="noopener">app workflow ↗</a></div>
+        </div>
+      </details>
+    </article>
+    <article class="docs-tool" id="embedding">
+      <h3>Code inside your page</h3>
+      <p>The whole language as a package for JavaScript: one call runs a program.</p>
+      <details class="module-details"><summary>How</summary>
+        <div class="pkg-body">
+          <div>
+            <div class="step-label"><span class="num">1</span> install</div>
+<pre class="codeblock"><span class="cm"># bundler (Vite, webpack, Rollup…)</span>
+npm install code-wasm@3.0.0
+
+<span class="cm"># …or straight from a CDN, no build step</span>
+import init, { run, run_with_modules } from "https://esm.sh/code-wasm@3.0.0";</pre>
+          </div>
+          <div>
+            <div class="step-label"><span class="num">2</span> run programs</div>
+<pre class="codeblock"><span class="kw">await</span> init();
+console.log(run(<span class="st">"a = 5\nassert a = 5\n"</span>));
+<span class="cm">// "" — success is the empty string; a failed assert or parse</span>
+<span class="cm">// error returns "error: ..." instead. No core I/O means no dump</span>
+<span class="cm">// of bindings — a program's output is whatever it sends itself.</span></pre>
+          </div>
+          <div>
+            <div class="step-label"><span class="num">3</span> link modules from your app</div>
+<pre class="codeblock"><span class="kw">const</span> modules = {
+  math: {
+    dispatch(particleJson) {
+      <span class="kw">const</span> p = JSON.parse(particleJson);
+      <span class="kw">if</span> (p._class === <span class="st">"Double"</span>)
+        <span class="kw">return</span> JSON.stringify({ _class: <span class="st">"DoubleResult"</span>, value: p.value * 2 });
+      <span class="kw">throw new</span> Error(<span class="st">"unknown handler"</span>);
+    },
+  },
+};
+run_with_modules(
+  <span class="st">'link "math" as m\nsend Double { value = 21 } to m get r\n'</span> +
+  <span class="st">"assert r.value = 42\n"</span>,
+  modules,
+);</pre>
+          </div>
+          <p class="pkg-note">
+            Everything crosses that boundary as JSON strings — a module backed by
+            a plain function works exactly like one backed by a real
+            <code>.wasm</code> file. For <code>run_with_modules</code>, provide
+            every module up front; this JS bridge does not load native libraries.
+          </p>
+          <div class="pkg-links">
+            <a href="https://www.npmjs.com/package/code-wasm" target="_blank" rel="noopener">npm ↗</a>
+            <a href="https://github.com/codelovesme/code/blob/main/crates/code-wasm/npm/README.md" target="_blank" rel="noopener">full docs ↗</a>
+          </div>
+        </div>
+      </details>
+    </article>
+    <article class="docs-tool" id="code-modules">
+      <h3>A module, written in Code</h3>
+      <p>A file with handlers, built into a library others link.</p>
+      <details class="module-details"><summary>How</summary>
+        <div class="pkg-body">
+          <div>
+            <div class="step-label"><span class="num">1</span> write it</div>
+<pre class="codeblock"><span class="cm">| greet.code</span>
+Greet { who ∈ String } =&gt;
+    <span class="kw">return</span> Reply { text = <span class="st">"hello "</span> + who }</pre>
+          </div>
+          <div>
+            <div class="step-label"><span class="num">2</span> build it as a library</div>
+<pre class="codeblock">code build greet.code --target shared -o libgreet.so
+<span class="cm"># --target static -o libgreet.a for an archive instead</span></pre>
+          </div>
+          <div>
+            <div class="step-label"><span class="num">3</span> link it from another program</div>
+<pre class="codeblock">link <span class="st">"libgreet.so"</span> <span class="kw">as</span> g
+send Greet { who = <span class="st">"ada"</span> } <span class="kw">to</span> g <span class="kw">get</span> r
+assert r.text = <span class="st">"hello ada"</span></pre>
+          </div>
+          <p class="pkg-note">
+            A link reaches the file's handlers; its top-level names stay private,
+            the same rule a source <code>link</code> follows. The
+            result works from <code>code run</code> or <code>code build</code> on the
+            consuming side, no different from a module written in Rust or C.
+          </p>
+          <div class="pkg-links">
+            <a href="reference/modules.html">docs →</a>
+          </div>
+        </div>
+      </details>
+    </article>
+    <article class="docs-tool" id="native-modules">
+      <h3>A module, written in Rust</h3>
+      <p>For what Code cannot reach by itself: a device, a protocol, a system call.</p>
+      <details class="module-details"><summary>How</summary>
+        <div class="pkg-body">
+          <div>
+            <div class="step-label"><span class="num">1</span> set up the crate</div>
+<pre class="codeblock"><span class="cm"># Cargo.toml</span>
+[lib]
+crate-type = [<span class="st">"cdylib"</span>]
+
+[dependencies]
+code-native = <span class="st">"3.0.0"</span></pre>
+          </div>
+          <div>
+            <div class="step-label"><span class="num">2</span> implement two exports</div>
+<pre class="codeblock"><span class="kw">use</span> code_native::*;
+
+#[no_mangle]
+pub <span class="kw">extern</span> <span class="st">"C"</span> <span class="kw">fn</span> code_module_abi_version() -&gt; u32 {
+    CODE_ABI_VERSION
+}
+
+#[no_mangle]
+pub <span class="kw">unsafe extern</span> <span class="st">"C"</span> <span class="kw">fn</span> code_module_dispatch(out: *mut CodeValue, particle: *<span class="kw">const</span> CodeValue) {
+    guarded(&amp;<span class="kw">mut</span> *out, <span class="st">"mymodule"</span>, |out| <span class="kw">match</span> read_field_str(&amp;*particle, <span class="st">"_class"</span>) {
+        Some(<span class="st">"Double"</span>) =&gt; {
+            <span class="kw">let</span> v = read_field_number(&amp;*particle, <span class="st">"value"</span>).unwrap_or(0.0);
+            make_result(out, c<span class="st">"DoubleResult"</span>, |slot| number(slot, v * 2.0));
+        }
+        _ =&gt; null(out),
+    });
+}</pre>
+          </div>
+          <div>
+            <div class="step-label"><span class="num">3</span> build &amp; link it from code</div>
+<pre class="codeblock">cargo build --release   <span class="cm"># → target/release/libmymodule.so</span>
+
+<span class="cm">| my_script.code</span>
+link <span class="st">"libmymodule.so"</span> <span class="kw">as</span> m
+send Double { value = 21 } <span class="kw">to</span> m <span class="kw">get</span> result
+assert result.value = 42</pre>
+          </div>
+          <p class="pkg-note">
+            An optional third export, <code>code_module_vars</code>, makes
+            <code>m.someConst</code> work alongside <code>send</code>. C (and anything else that
+            produces a C-ABI shared library) uses <code>src/code_abi.h</code> directly —
+            modules are distributed through release assets and installed with <code>code install</code>.
+          </p>
+          <div class="pkg-links">
+            <a href="https://crates.io/crates/code-native" target="_blank" rel="noopener">crates.io ↗</a>
+            <a href="https://github.com/codelovesme/code/blob/main/crates/code-native/README.md" target="_blank" rel="noopener">full docs ↗</a>
+          </div>
+        </div>
+      </details>
+    </article>
+    <article class="docs-tool" id="publishing">
+      <h3>A module for everybody</h3>
+      <p>A template with its tests and the release already set up. Nobody to ask.</p>
+      <details class="module-details"><summary>How</summary>
+        <div class="pkg-body">
+          <div>
+            <div class="step-label"><span class="num">1</span> start from the template</div>
+<pre class="codeblock"><span class="cm"># templates/module/ in the repo</span>
+cp -r code/templates/module my-module
+<span class="kw">cd</span> my-module &amp;&amp; cargo build --release</pre>
+          </div>
+          <div>
+            <div class="step-label"><span class="num">2</span> prove it in both output modes</div>
+<pre class="codeblock">cp target/release/libgreet.so tests/greet.so
+code run   tests/greet.code
+code build tests/greet.code -o /tmp/g &amp;&amp; CODE_CHECK_LEAKS=1 /tmp/g</pre>
+          </div>
+          <div>
+            <div class="step-label"><span class="num">3</span> tag it</div>
+<pre class="codeblock">git tag v1.0.0 &amp;&amp; git push --tags</pre>
+            <p class="pkg-desc">
+              CI builds the artifact, checks it loads through both modes,
+              writes the <code>module.json</code> that <code>code install</code>
+              reads, and attaches it all to a GitHub Release. Share the URL.
+            </p>
+          </div>
+          <p class="pkg-desc">
+            <strong>Your module is yours</strong>, under any license you choose.
+            It carries a little of Code inside it, so it owes one line of
+            credit; the template has it.
+          </p>
+          <div class="pkg-links">
+            <a href="https://github.com/codelovesme/code/tree/main/templates/module" target="_blank" rel="noopener">the template ↗</a>
+            <a href="https://github.com/codelovesme/code/blob/main/templates/module/README.md" target="_blank" rel="noopener">publishing guide ↗</a>
+          </div>
+        </div>
+      </details>
+    </article>
+  </div>
+  <p class="plat-note">
+        <b>Platform:</b> the playground and <code>code-wasm</code> run anywhere.
+        The prebuilt <code>code</code> CLI and native module assets are for
+        <b>Linux</b> (x86_64, ARM64). The newest ones for <b>macOS</b> on Apple
+        silicon and <b>Windows</b> (x86_64, ARM64) are in <a href="https://github.com/codelovesme/code/releases/tag/v3.0.0">v3.0.0</a>. Browser modules also have <b>wasm32</b> archives. Building the CLI from source needs Rust and LLVM&nbsp;17.
+      </p>
+</section>

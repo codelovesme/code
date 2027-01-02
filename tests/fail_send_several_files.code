@@ -1,0 +1,8 @@
+| Two linked files handle it and this one does not: neither is `this`.
+link "modules/events_stock.code"
+link "modules/events_mail.code"
+
+send Stocked to this get answer
+
+Heard { by ∈ String } =>
+    return Done

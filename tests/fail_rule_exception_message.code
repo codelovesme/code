@@ -1,0 +1,5 @@
+| Whoever takes a failure relies on its message.
+Fail {} =>
+    return Exception { code = 404 }
+
+send Fail {} to this

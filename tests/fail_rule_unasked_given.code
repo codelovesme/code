@@ -1,0 +1,9 @@
+| It is no value for a place that takes numbers.
+Twice { of ∈ Number } =>
+    return Sum { value = of * 2 }
+
+Pass { it ∈ Any } =>
+    send Twice { of = it } to this get r
+    return r
+
+send Pass { it = 4 } to this

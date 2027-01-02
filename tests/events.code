@@ -1,0 +1,66 @@
+| `emit` is an event: the code after it goes on, and it is heard once the whole
+| job is done, in the order emitted, by everyone who handles it.
+link "modules/events_listener.code" as events_listener
+
+seen = []
+next = 0
+
+Cook { item ∈ String } =>
+    emit Cooked { item = item }
+    seen += "cook $item done"
+    return Meal { item = item }
+
+Cooked { item ∈ String } =>
+    seen += "heard $item"
+    if item = "soup", emit Cooked { item = "bread" }
+    return Done
+
+| What fails in a listener goes to the program's own handler, and the others
+| still hear theirs.
+Fails =>
+    return Exception { source = "test", message = "no" }
+
+| What it emitted before it failed goes out all the same.
+Breaks =>
+    emit Cooked { item = "before it broke" }
+    return Exception { source = "test", message = "broke" }
+
+| More than one, to see that they keep their order.
+Many =>
+    loop ten over [0, 1, 2, 3]
+        loop one over [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+            emit One { i = ten * 10 + one }
+    return Done
+
+One { i ∈ Number } =>
+    assert i = next
+    next += 1
+    return Done
+
+Exception { message ∈ String, … } =>
+    seen += "failed: $message"
+    return Done
+
+| Each round of a loop at the top level is a job of its own.
+loop i over [1, 2]
+    emit Cooked { item = "in loop $i" }
+    seen += "round $i"
+
+send Cook { item = "soup" } to this get meal
+emit Fails
+emit Many
+emit Breaks
+emit Finish to this
+| Heard by nobody, which is nothing wrong.
+emit Nobody { x = 1 }
+seen += "top done"
+
+Finish =>
+    send Look { seen = seen } to events_listener
+    return Done
+
+Last =>
+    assert seen = ["round 1", "heard in loop 1", "round 2", "heard in loop 2", "cook soup done", "top done", "heard soup", "failed: no", "failed: broke", "heard bread", "heard before it broke"]
+    assert next = 40
+    seen += "last"
+    return Done

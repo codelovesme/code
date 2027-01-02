@@ -1,0 +1,68 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "secret", "type": "String ∪ Null"},
+        {"wire_name": "private_key", "type": "String ∪ Null"},
+        {"wire_name": "public_key", "type": "String ∪ Null"},
+        {"wire_name": "expires_in", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "ConfigResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Sign",
+      "fields": [
+        {"wire_name": "sub", "type": "String"},
+        {"wire_name": "role", "type": "String ∪ Null"},
+        {"wire_name": "expires_in", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "SignResult",
+          "fields": [
+            {"wire_name": "token", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Decode",
+      "fields": [
+        {"wire_name": "token", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "DecodeResult",
+          "fields": [
+            {"wire_name": "valid", "type": "Boolean"},
+            {"wire_name": "sub", "type": "String"},
+            {"wire_name": "role", "type": "String"},
+            {"wire_name": "exp", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GenerateKeypair",
+      "fields": [],
+      "answers": [
+        {
+          "name": "Keypair",
+          "fields": [
+            {"wire_name": "private_key", "type": "String"},
+            {"wire_name": "public_key", "type": "String"}
+          ]
+        }
+      ]
+    }
+  ]
+}

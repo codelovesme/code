@@ -1,0 +1,5 @@
+| What came in as `Any` is asked about before it is used.
+Twice { of ∈ Any } =>
+    return Sum { value = of * 2 }
+
+send Twice { of = 4 } to this

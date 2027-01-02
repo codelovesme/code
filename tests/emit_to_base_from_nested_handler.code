@@ -1,0 +1,19 @@
+| The module's handler is asked from inside a handler of another file, and its
+| `to base` is still for who links it, not for who asked: this file and the
+| one between both link it, and each hears it once.
+here = 0
+
+Ping { value ∈ Number } =>
+    here += value
+    return Done
+
+link "modules/base_handler_child" as h
+link "modules/base_between" as between
+
+send Through to between
+
+emit Last
+Last =>
+    send Heard to between get there
+    assert here = 3 and there.total = 3
+    return Done

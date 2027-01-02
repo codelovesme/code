@@ -1,0 +1,4 @@
+| A name is one thing: what a link is called is no variable.
+link "native_modules/math.so" as tool
+
+tool = 1

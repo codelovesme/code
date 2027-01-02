@@ -1,0 +1,8 @@
+| Only some Spots have a `z`, so it may be null.
+Find { at ∈ Number } =>
+    if at = 1, return Spot { x = 1, y = 2 }
+    if at = 2, return Spot { x = 1, y = 2, z = 3 }
+    return Nowhere { at = at }
+
+send Find { at = 1 } to this get r
+if r ∈ Spot, assert r.z + 1 > 0

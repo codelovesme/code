@@ -1,0 +1,10 @@
+link "counter.code" as counter
+
+AddTogether { by ∈ Number } =>
+    send Counted { by = by } to counter get count
+    return count
+
+| The class of what is sent is not written out here.
+AddAny { what ∈ Any } =>
+    send what to counter get count
+    return count

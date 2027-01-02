@@ -1,0 +1,82 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Route",
+      "fields": [
+        {"wire_name": "mode", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "RouteResult",
+          "fields": [
+            {"wire_name": "value", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Navigate",
+      "fields": [
+        {"wire_name": "path", "type": "String"},
+        {"wire_name": "mode", "type": "String ∪ Null"},
+        {"wire_name": "replace", "type": "Boolean ∪ Null"},
+        {"wire_name": "search", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "NavigateResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Watch",
+      "fields": [
+        {"wire_name": "then", "type": "String"},
+        {"wire_name": "mode", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "WatchResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Where",
+      "fields": [],
+      "answers": [
+        {
+          "name": "WhereResult",
+          "fields": [
+            {"wire_name": "origin", "type": "String ∪ Null"},
+            {"wire_name": "protocol", "type": "String ∪ Null"},
+            {"wire_name": "hostname", "type": "String ∪ Null"},
+            {"wire_name": "port", "type": "String ∪ Null"},
+            {"wire_name": "search", "type": "String ∪ Null"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Segment",
+      "fields": [
+        {"wire_name": "path", "type": "String ∪ Null"},
+        {"wire_name": "at", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "SegmentResult",
+          "fields": [
+            {"wire_name": "value", "type": "String"}
+          ]
+        }
+      ]
+    }
+  ]
+}

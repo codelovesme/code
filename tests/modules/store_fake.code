@@ -1,0 +1,2 @@
+Set { key ∈ String, value ∈ Number } =>
+    return Kept { where = "nowhere" }

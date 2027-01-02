@@ -1,0 +1,43 @@
+| The cycle a static pass cannot see: the particle comes from a variable, so
+| nothing at the call site names the handler it will reach.
+| `handlers::check_cycles` lets this through, and the runtime depth guard
+| catches it instead — which is why both halves exist.
+|
+| The guard answers with an Exception instead of ending the program. Re-entry
+| is the *emit's* failure, so the frame that tried to go deeper gets it back,
+| and one that asks about it carries on and decides for itself.
+|
+| Depth is bounded, not forbidden. A handler may be on the stack more than once — a base module
+| asks a linked module, which asks back — and only past sixty-four live
+| invocations is the emit refused. So this handler recurses 63 times and
+| every one is answered up to the bound; the one past it is the Exception, and it comes
+| back up through each frame as a value.
+Loopy { n ∈ Number } =>
+    if n = 0
+        return Bottom {}
+    again = Loopy { n = n - 1 }
+    send again to this get r
+    if r ∈ Exception, return Ack { inner = r, n = n }
+    return Ack { inner = r, n = n }
+
+| Well within the bound: every frame answers.
+send Loopy { n = 10 } to this get shallow
+assert shallow ∈ Ack
+assert ((shallow.inner as Ack).inner as Ack).inner ∈ Ack
+
+| Past it: the deepest emit gets the Exception, and the outer invocations
+| ran to completion with it inside.
+send Loopy { n = 100 } to this get deep
+assert deep ∈ Ack
+assert deep.n = 100
+walk ∈ Particle = deep
+steps = 0
+loop
+    if walk ∉ Ack, break
+    walk = walk.inner as Particle
+    steps += 1
+assert walk ∈ Exception
+assert walk.source = "core"
+assert walk.message = "handler 'Loopy' is already running 64 times — a handler that keeps re-entering itself is a loop"
+| 64 live invocations answered (n = 100 down to 37); the 65th was refused.
+assert steps = 64

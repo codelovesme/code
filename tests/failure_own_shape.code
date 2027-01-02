@@ -1,0 +1,10 @@
+| An `Exception` a handler returns is one thing everywhere: it has a message.
+|
+Make { m ∈ Number ∪ Null } =>
+    return Exception { message = m }
+send Make { m = 3 } to this get r
+if r ∈ Exception, assert r.message = "an Exception has 'message' ∈ String, and the number it is given is not one"
+assert r ∈ Exception
+send Make { m = null } to this get s
+if s ∈ Exception, assert s.message = "an Exception has 'message' ∈ String, and this one has none"
+assert s ∈ Exception

@@ -1,0 +1,7 @@
+link "counter.code" as counter
+link new "counts_together.code" as together
+    use counter for counter
+
+AddThrough { by ∈ Number } =>
+    send AddTogether { by = by } to together get count
+    return count

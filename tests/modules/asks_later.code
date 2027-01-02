@@ -1,0 +1,21 @@
+link "../native_modules/timer.so" as clock
+link "../native_modules/localai_mock.so" as ai
+
+heard = []
+chats = 0
+
+AskLater { by ∈ String } =>
+    send Delay { ms = 5, then = Rang { by = by } } to clock
+    send Delay { ms = 120, then = Nobodys } to clock
+    send Chat { user = "hello", later = true } to ai get sent
+    return sent
+
+Rang { by ∈ String } =>
+    heard += by
+    return Done
+
+ChatResult { … } =>
+    chats += 1
+    return Done
+
+Heard => return Heard { heard = heard, chats = chats }

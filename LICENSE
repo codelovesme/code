@@ -1,0 +1,167 @@
+Code Language License
+Version 1
+
+Copyright 2026 Codelovesme (https://codeloves.me)
+
+This license is for the Code programming language, published at
+https://github.com/codelovesme/code. By using, copying, changing or passing on
+Code you accept it. In short, and without changing what follows: what you write
+in Code is yours, Code may go with it wherever it goes as long as Code is
+credited, and Code itself is not republished as something else.
+
+
+1. Words
+
+"Code" is everything in the repository named above and in its official
+releases, and any part of it: the compiler, the interpreter, the runtime, the
+modules, the tools for editors, the documentation and the rest.
+
+"The owner" is the holder of the copyright named above.
+
+"You" is the person or organization using this license.
+
+An "unchanged copy" is an official release, or a file of one, as the owner
+published it. Putting it in another container (an archive, an image, a package
+of a package system, a bundle, a compressed file) does not change it. Neither
+does linking it into a program with Code's own tools.
+
+A "changed copy" is any other copy of Code, and anything made from Code.
+
+"To pass on" is to give a copy to anyone else, or to let others use a copy over
+a network.
+
+"The credit" is this line, or one that says the same:
+
+    Includes Code, https://github.com/codelovesme/code.
+    Copyright 2026 Codelovesme. Code Language License.
+
+
+2. What is yours
+
+Nothing in this license gives the owner any right in the following, and you may
+keep them closed or open, give them away or sell them, under any terms you like:
+
+a. Programs you write in Code, their source, and what Code's tools make from
+   them. The parts of Code that its tools put into a program you build, such as
+   the runtime, travel with the program. The credit is the only condition.
+
+b. Modules you write for Code. Building against Code's module library does not
+   bring your module under this license. The parts of Code that building puts
+   into it travel with it. The credit is the only condition.
+
+c. What you make from the module template, the files in `templates/module` of
+   the repository. They are there to be copied, changed and published under your
+   own name, and need no credit.
+
+
+3. Using and changing Code
+
+You may use Code for any purpose, commercial or not, on as many machines as you
+like, free of charge.
+
+You may change Code for yourself. Within an organization, that includes everyone
+who works in it.
+
+
+4. Passing on unchanged copies
+
+You may pass on unchanged copies, on their own or as part of anything else: an
+application, a site that teaches Code, an online editor, a service that builds
+programs, a container image, a package repository, a mirror. You keep the name
+Code, and you give the credit.
+
+
+5. Passing on changed copies
+
+You may pass on a changed copy as a part of an application that is not itself a
+programming language or a tool for developing software. You give the credit, and
+say that the copy was changed.
+
+You may pass on a changed copy of one of the modules in the repository, with its
+source or without it, as a module for Code under a name of your own. You give the
+credit, and say which module it was made from.
+
+
+6. The credit
+
+The credit goes where notices about other people's software normally go: a
+notices file, a screen that lists licenses, the documentation, or the page or
+package a program is downloaded from. A file of Code that still has its own
+notice line carries the credit itself.
+
+Nothing in this license asks you to show it anywhere more visible than that.
+
+You may not remove the credit, or a notice line, from a copy you pass on.
+
+
+7. What this license does not allow
+
+You may not:
+
+a. pass on Code, changed or not, as your own work or under another name;
+
+b. pass on a changed copy as a programming language or as a tool for developing
+   software, except the modules of section 5;
+
+c. publish Code's source anywhere other than the repository. This does not cover
+   a fork made with the hosting platform's own fork feature to prepare a
+   contribution, the modules of section 5, or a file that is itself part of what
+   Code's tools make, such as the script that starts a program on a web page;
+
+d. use the runtime, the module library or the modules to make or pass on another
+   implementation of the language;
+
+e. suggest that the owner made, checked or approved what you made.
+
+You may say, truthfully and by name, that something is written in Code, works
+with Code or includes Code.
+
+
+8. Other people's software
+
+Code's releases include software by others under licenses of their own. Those
+licenses go on applying to those parts, and nothing here takes away what they
+give you.
+
+
+9. Patents
+
+The owner gives you a license, free of charge, under the patent claims the owner
+holds that Code infringes by itself, to do what this license allows. It ends for
+you if you start a lawsuit claiming that Code infringes a patent.
+
+
+10. When it ends
+
+Your rights under this license end if you break it. If it is the first time, they
+come back when you correct it within 30 days of being told. A second time they
+do not, unless the owner agrees.
+
+The rights of people who got copies from you do not end because yours did, as
+long as they keep to this license.
+
+Otherwise the rights given here for a release do not end. They do not depend on
+there being newer releases, and a later version of this license does not take
+them away.
+
+
+11. No warranty
+
+CODE IS PROVIDED AS IT IS, WITHOUT ANY WARRANTY, EXPRESS OR IMPLIED, INCLUDING
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NON-INFRINGEMENT. AS FAR AS THE LAW ALLOWS, THE OWNER IS NOT LIABLE FOR ANY
+DAMAGE THAT COMES FROM CODE OR FROM USING IT OR NOT BEING ABLE TO USE IT, UNDER
+ANY LEGAL THEORY, EVEN IF TOLD THAT IT COULD HAPPEN.
+
+
+12. Earlier releases
+
+Releases of Code published under the GNU General Public License, version 3,
+remain available under it. This license applies from the first release that
+carries it.
+
+
+13. Law
+
+The law of the Netherlands applies to this license. If you are a consumer, you
+keep the protection that the law of the country you live in gives you.

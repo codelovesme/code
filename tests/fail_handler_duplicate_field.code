@@ -1,0 +1,5 @@
+| The same field twice in one list. Nothing sensible to bind, and almost
+| certainly a typo.
+Greet { who ∈ String, who ∈ String } =>
+    return Ack {}
+send Greet { who = "ada" } to this

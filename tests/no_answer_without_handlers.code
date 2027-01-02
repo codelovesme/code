@@ -1,0 +1,5 @@
+| The same in a program with no handler at all, where the compiled side has
+| no dispatch to fall through.
+send Anything { x = 1 } to this get r
+assert r ∈ Exception
+assert r.message = "'Anything' got no answer from this"

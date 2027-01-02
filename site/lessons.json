@@ -1,0 +1,473 @@
+[
+  {
+    "id": "quick-start",
+    "route": "learn/quick-start.html",
+    "source": "learn/quick-start.html",
+    "ready": true,
+    "title": "Try a change",
+    "goal": "Run a greeting, then make it your own.",
+    "outcome": "See your name in the output.",
+    "example": "hello_home",
+    "edit": {
+      "find": "name = \"world\"",
+      "replace": "name = \"Ada\"",
+      "output": "hello, Ada"
+    }
+  },
+  {
+    "id": "first-program",
+    "route": "learn/first-program.html",
+    "source": "learn/first-program.html",
+    "ready": true,
+    "title": "Your first program",
+    "goal": "Run Code in the browser and on your machine.",
+    "outcome": "Build and run the same greeting locally.",
+    "picture": "A terminal: code run prints hello, world.",
+    "example": "hello_home",
+    "edit": {
+      "find": "name = \"world\"",
+      "replace": "name = \"Ada\"",
+      "output": "hello, Ada"
+    },
+    "snippets": {
+      "INSTALL": "first-program/install.sh",
+      "PROJECT": "first-program/project.sh",
+      "RUN": "first-program/run.sh"
+    }
+  },
+  {
+    "id": "values",
+    "route": "learn/values.html",
+    "source": "learn/values.html",
+    "ready": true,
+    "title": "Values and control flow",
+    "goal": "Work with values, updates, conditions and loops.",
+    "outcome": "Transform a short list and print the result.",
+    "picture": "From 2 apples, 1 bread and 3 milk, the apples and the milk are kept.",
+    "steps": [
+      {
+        "id": "record",
+        "example": "learn_values_record",
+        "title": "One item",
+        "output": "2 apples",
+        "edits": [
+          {
+            "find": "count = 2",
+            "replace": "count = 5",
+            "output": "5 apples"
+          }
+        ]
+      },
+      {
+        "id": "copy",
+        "example": "learn_values_copy",
+        "title": "An independent copy",
+        "output": "original: 2 apples\nupdated: 4 apples"
+      },
+      {
+        "id": "list",
+        "example": "learn_values_list",
+        "title": "Walk through a list",
+        "output": "2 apples\n1 bread\n3 milk"
+      },
+      {
+        "id": "filter",
+        "example": "learn_values_filter",
+        "title": "Choose by a condition",
+        "output": "2 apples\n3 milk",
+        "edits": [
+          {
+            "find": "≥ 2",
+            "replace": "≥ 3",
+            "output": "3 milk"
+          }
+        ]
+      },
+      {
+        "id": "solution",
+        "example": "learn_values_solution",
+        "title": "Exercise solution",
+        "output": "4 apples\n3 milk\nsaved: 2 apples"
+      }
+    ]
+  },
+  {
+    "id": "messages",
+    "route": "learn/messages.html",
+    "source": "learn/messages.html",
+    "ready": true,
+    "title": "Handlers, messages and reuse",
+    "goal": "Send particles, handle returned values and reuse modules.",
+    "outcome": "Compose a program from reusable behavior.",
+    "picture": "Ada goes to Greet, and hello, Ada comes back.",
+    "steps": [
+      {
+        "id": "handler",
+        "example": "learn_messages_handler",
+        "title": "A named handler",
+        "output": "hello, Ada",
+        "edits": [
+          {
+            "find": "name = \"Ada\"",
+            "replace": "name = \"Lin\"",
+            "output": "hello, Lin"
+          }
+        ]
+      },
+      {
+        "id": "failure",
+        "example": "learn_messages_failure",
+        "title": "Inspect the returned value",
+        "output": "Choose a name.",
+        "edits": [
+          {
+            "find": "send Greet { name = \"\" }",
+            "replace": "send Greet { name = \"Ada\" }",
+            "output": "hello, Ada"
+          }
+        ]
+      },
+      {
+        "id": "solution",
+        "example": "learn_messages_solution",
+        "title": "Exercise solution",
+        "output": "hello, Ada\nChoose a name.\nhello, Lin"
+      },
+      {
+        "id": "event",
+        "example": "learn_messages_event",
+        "title": "Tell, and go on",
+        "output": "order taken\ncooking soup",
+        "edits": [
+          {
+            "find": "emit Ordered { item = item }",
+            "replace": "send Ordered { item = item } to this",
+            "output": "cooking soup\norder taken"
+          }
+        ]
+      }
+    ],
+    "snippets": {
+      "GREETER": "messages/greeter.code",
+      "CALLER": "messages/main.code",
+      "RUN": "messages/run.sh"
+    },
+    "checks": [
+      {
+        "id": "ignored",
+        "source": "messages/ignored.code",
+        "output": "",
+        "error_prefix": "error: Cannot do that."
+      },
+      {
+        "id": "frame",
+        "source": "messages/frame.code",
+        "output": "division by zero\ncaller continued"
+      },
+      {
+        "id": "top-level",
+        "source": "messages/top-level.code",
+        "output": "before",
+        "error_prefix": "error: assertion failed"
+      },
+      {
+        "id": "pre-run",
+        "source": "messages/pre-run.code",
+        "output": "",
+        "error_prefix": "error: undefined variable"
+      }
+    ]
+  },
+  {
+    "id": "small-program",
+    "route": "learn/small-program.html",
+    "source": "learn/small-program.html",
+    "ready": true,
+    "title": "Build a cart receipt",
+    "goal": "List items, calculate totals and handle an invalid cart entry.",
+    "outcome": "Run and adapt a reusable cart calculator.",
+    "picture": "A receipt: apples 6, bread 2, total 8.",
+    "steps": [
+      {
+        "id": "line",
+        "example": "learn_cart_line",
+        "title": "Calculate one line",
+        "output": "apples: 6"
+      },
+      {
+        "id": "receipt",
+        "example": "learn_cart_receipt",
+        "title": "List the cart and total",
+        "output": "apples: 6\nbread: 2\ntotal: 8"
+      },
+      {
+        "id": "final",
+        "example": "learn_cart_final",
+        "title": "Complete cart program",
+        "output": "apples: 6\nbread: 2\ntotal: 8",
+        "edits": [
+          {
+            "find": "count = 2, price = 3",
+            "replace": "count = 3, price = 3",
+            "output": "apples: 9\nbread: 2\ntotal: 11"
+          },
+          {
+            "find": "count = 2, price = 3",
+            "replace": "count = 2, price = -1",
+            "output": "skipped: Price must be zero or more.\nbread: 2\ntotal: 2"
+          },
+          {
+            "find": "count = 2, price = 3",
+            "replace": "count = 0, price = 3",
+            "output": "apples: 0\nbread: 2\ntotal: 2"
+          }
+        ]
+      },
+      {
+        "id": "invalid",
+        "example": "learn_cart_invalid",
+        "title": "A handled invalid quantity",
+        "output": "skipped: Count must be zero or more.\nbread: 2\ntotal: 2"
+      }
+    ],
+    "snippets": {
+      "CALCULATOR": "cart/cart.code",
+      "CALLER": "cart/main.code",
+      "RUN": "cart/run.sh"
+    },
+    "downloads": {
+      "cart/receipt.code": "learn_cart_final"
+    }
+  },
+  {
+    "id": "use-a-module",
+    "route": "learn/use-a-module.html",
+    "source": "learn/use-a-module.html",
+    "ready": true,
+    "title": "Use a module",
+    "goal": "Install modules and send them particles.",
+    "outcome": "Sort a list with three published modules.",
+    "picture": "Your program, connected to arrays, strings and console.",
+    "project": {
+      "name": "list",
+      "steps": [
+        {
+          "id": "setup",
+          "run": "use-a-module/project.sh",
+          "title": "A new project with three modules"
+        },
+        {
+          "id": "sort",
+          "files": {
+            "main.code": "use-a-module/main.code"
+          },
+          "run": "use-a-module/run.sh",
+          "output": "apples\nbread\nmilk"
+        },
+        {
+          "id": "typo",
+          "edit": {
+            "file": "main.code",
+            "find": "send Sort {",
+            "replace": "send Sorted {"
+          },
+          "run": "use-a-module/run.sh",
+          "output": "error: module 'arrays' has no handler named 'Sorted' (try 'Sort') [unknown-handler]\n --> main.code:6:1\n  |\n6 | send Sorted { value = items.value } to arrays get sorted\n  | ^",
+          "fails": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "errors",
+    "route": "learn/errors.html",
+    "source": "learn/errors.html",
+    "ready": true,
+    "title": "When something fails",
+    "goal": "Test for a failure, pass it on, and refuse a wrong value.",
+    "outcome": "Handle three kinds of failure without stopping.",
+    "picture": "4 / 0 becomes an Exception, and the program is still running.",
+    "steps": [
+      {
+        "id": "runtime",
+        "example": "learn_errors_runtime",
+        "title": "A failure is an answer",
+        "output": "average: 6\nstill running",
+        "edits": [
+          {
+            "find": "[4, 8]",
+            "replace": "[]",
+            "output": "no average: division by zero\nstill running"
+          }
+        ]
+      },
+      {
+        "id": "pass",
+        "example": "learn_errors_pass_on",
+        "title": "Pass it on in your own words",
+        "output": "each gets 3\nshare: Nobody to share with.\neach gets 4"
+      },
+      {
+        "id": "types",
+        "example": "learn_errors_types",
+        "title": "Say what you take",
+        "output": "6\nnot a number: three"
+      },
+      {
+        "id": "solution",
+        "example": "learn_errors_solution",
+        "title": "Exercise solution",
+        "output": "6\nGive at least one number.\n5"
+      }
+    ],
+    "checks": [
+      {
+        "id": "ignored",
+        "source": "errors/ignored.code",
+        "output": "",
+        "error_prefix": "error: division by zero"
+      }
+    ]
+  },
+  {
+    "id": "tests",
+    "route": "learn/tests.html",
+    "source": "learn/tests.html",
+    "ready": true,
+    "title": "Test your program",
+    "goal": "Write down what should hold, and what must be refused.",
+    "outcome": "Break a program and see the test catch it.",
+    "picture": "With 2 * 5 the test passes. With 2 + 5 it catches the mistake.",
+    "project": {
+      "name": "prices",
+      "steps": [
+        {
+          "id": "setup",
+          "run": "tests/project.sh",
+          "title": "A new project"
+        },
+        {
+          "id": "pass",
+          "files": {
+            "prices.code": "tests/prices.code",
+            "tests/total.code": "tests/total.code"
+          },
+          "run": "tests/run.sh",
+          "output": "ok    tests/total.code\n\n1 passed, 0 failed"
+        },
+        {
+          "id": "broken",
+          "edit": {
+            "file": "prices.code",
+            "find": "item.count * item.price",
+            "replace": "item.count + item.price"
+          },
+          "run": "tests/run.sh",
+          "fails": true,
+          "output": "FAIL  tests/total.code\n      interpreted:\n        error: assertion failed\n         --> tests/total.code:5:1\n          |\n        5 | assert cart.value = 12\n          | ^\n      compiled:\n        error: assertion failed\n         --> tests/total.code:5:1\n          |\n        5 | assert cart.value = 12\n          | ^\n\n0 passed, 1 failed"
+        },
+        {
+          "id": "refused",
+          "files": {
+            "tests/fail_text_price.code": "tests/fail_text_price.code"
+          },
+          "run": "tests/run.sh",
+          "output": "ok    tests/fail_text_price.code\nok    tests/total.code\n\n2 passed, 0 failed"
+        },
+        {
+          "id": "why",
+          "run": "tests/why.sh",
+          "fails": true,
+          "output": "error: field 'items[0].price' expects Number, but the statically known value is String — if it may be that too, label it `Number ∪ String` [type-mismatch]\n --> tests/fail_text_price.code:3:14\n  |\n3 | send Total { items = [{ count = 2, price = \"5\" }] } to prices get cart\n  |              ^"
+        }
+      ]
+    }
+  },
+  {
+    "id": "service",
+    "route": "learn/service.html",
+    "source": "learn/service.html",
+    "ready": true,
+    "title": "Answer requests",
+    "goal": "Serve your program over HTTP and build it into one file.",
+    "outcome": "A native program that answers curl.",
+    "picture": "curl asks one running file, and {\"total\":12} comes back.",
+    "project": {
+      "name": "prices",
+      "steps": [
+        {
+          "id": "setup",
+          "run": "service/project.sh",
+          "title": "Two more modules, in the same project"
+        },
+        {
+          "id": "request",
+          "files": {
+            "service.code": "service/service.code",
+            "tests/service.code": "service/test.code"
+          },
+          "run": "service/test.sh",
+          "output": "ok    tests/fail_text_price.code\nok    tests/service.code\nok    tests/total.code\n\n3 passed, 0 failed"
+        },
+        {
+          "id": "serve",
+          "files": {
+            "main.code": "service/main.code"
+          },
+          "run": "service/start.sh",
+          "title": "Build it and start it",
+          "keep": true
+        },
+        {
+          "id": "ask",
+          "run": "service/ask.sh",
+          "output": "{\"total\":12}\nCount must be zero or more.\n'cart.value' is taken as Cart, and 'cart.value[0].price' holds a string"
+        }
+      ]
+    }
+  },
+  {
+    "id": "trace",
+    "route": "learn/trace.html",
+    "source": "learn/trace.html",
+    "ready": true,
+    "title": "See what a program did",
+    "goal": "Record every message of a run, and ask them again after a change.",
+    "outcome": "Find the answers a change has moved.",
+    "picture": "Total answered 12, and 10.8 after your change.",
+    "project": {
+      "name": "prices",
+      "steps": [
+        {
+          "id": "setup",
+          "run": "trace/project.sh",
+          "title": "In the prices project"
+        },
+        {
+          "id": "record",
+          "files": {
+            "receipt.code": "trace/receipt.code"
+          },
+          "run": "trace/record.sh",
+          "output": "total: 12"
+        },
+        {
+          "id": "look",
+          "run": "trace/look.sh",
+          "output": "{\n  \"schema_version\": 1,\n  \"entry\": \"receipt.code\",\n  \"events\": [\n    {\n      \"sequence\": 0,\n      \"depth\": 0,\n      \"target\": \"file:prices\",\n      \"particle_class\": \"Total\",\n      \"particle\": {\"_class\":\"Total\",\"items\":[{\"count\":2,\"price\":5},{\"count\":1,\"price\":2}]},\n      \"answer\": {\"_class\":\"Sum\",\"value\":12}\n    },\n    {\n      \"sequence\": 1,\n      \"depth\": 0,\n      \"target\": \"module:out\",\n      \"particle_class\": \"Print\",\n      \"particle\": {\"_class\":\"Print\",\"value\":\"total: 12\"},\n      \"answer\": {\"_class\":\"PrintResult\",\"value\":9}\n    }\n  ]\n}"
+        },
+        {
+          "id": "replay",
+          "edit": {
+            "file": "prices.code",
+            "find": "return Sum { value = sum }",
+            "replace": "return Sum { value = sum * 0.9 }"
+          },
+          "run": "trace/replay.sh",
+          "fails": true,
+          "output": "total: 10.8\n{\n  \"schema_version\": 1,\n  \"entry\": \"receipt.code\",\n  \"replayed\": 1,\n  \"matched\": 0,\n  \"mismatched\": 1,\n  \"skipped\": 1,\n  \"cases\": [\n    {\n      \"sequence\": 0,\n      \"target\": \"file:prices\",\n      \"particle_class\": \"Total\",\n      \"status\": \"mismatch\",\n      \"expected\": {\"_class\":\"Sum\",\"value\":12},\n      \"actual\": {\"_class\":\"Sum\",\"value\":10.8},\n      \"reason\": null\n    },\n    {\n      \"sequence\": 1,\n      \"target\": \"module:out\",\n      \"particle_class\": \"Print\",\n      \"status\": \"skipped\",\n      \"expected\": {\"_class\":\"PrintResult\",\"value\":9},\n      \"actual\": null,\n      \"reason\": \"'module:out' is not this program's own handler table\"\n    }\n  ]\n}"
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,867 @@
+name: Publish modules
+
+on:
+  # One version for everything this repo publishes — a `v*` tag releases the
+  # CLI *and* every module at the same number — so a user never has to ask
+  # whether their `code` and their `console` match.
+  push:
+    tags: ["v*", "!v*-*"]
+  # Manual dry-run: builds every platform artifact and uploads them as
+  # Actions artifacts, but creates no GitHub Release (guarded below), so
+  # the pipeline can be exercised without cutting a tag.
+  workflow_dispatch:
+    inputs:
+      rebuild_all:
+        description: "Build every module, reusing nothing from the previous release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # A failure nobody takes is lost when a program runs; a check has to hear of
+  # an `assert` that does not hold.
+  CODE_TEST: "1"
+
+jobs:
+  resolve:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.parse.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: parse
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="dev-${GITHUB_SHA}"
+          fi
+          # The tag and the source must agree. `tests/one_version.rs` already
+          # holds every manifest to the repository's version; this holds the
+          # tag to it too, so the three cannot drift apart silently.
+          repo_version="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+          if [[ "${{ github.ref_type }}" == "tag" && "$version" != "$repo_version" ]]; then
+            echo "::error::tag says $version but Cargo.toml says $repo_version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  # Which modules this release builds, and which it takes as they are from
+  # the previous release. One version for everything still means every
+  # module is *released* at every tag — but a module whose source has not
+  # moved since the last release is the same bytes either way, and compiling
+  # all of them took most of this workflow's time. So each module is
+  # fingerprinted (scripts/module-hashes.sh — its own files, code-native,
+  # and the compiler for the two modules built on it, with the version
+  # number blanked), the fingerprints are published beside the artifacts as
+  # module-hashes.json, and the next release compares against them.
+  #
+  # Reused is only ever *not compiled*: every module, reused or built, still
+  # goes through dogfood below against this release's `code`, and gets a
+  # fresh module.json with this release's version.
+  #
+  # Everything is built when there is nothing trustworthy to compare with —
+  # no previous release, one without module-hashes.json, one missing the
+  # asset — or when a manual run asks for it (`rebuild_all`).
+  plan:
+    name: Plan (build what changed, reuse the rest)
+    needs: resolve
+    runs-on: ubuntu-latest
+    outputs:
+      all: ${{ steps.plan.outputs.all }}
+      wasm: ${{ steps.plan.outputs.wasm }}
+      build: ${{ steps.plan.outputs.build }}
+      build_wasm: ${{ steps.plan.outputs.build_wasm }}
+      reuse: ${{ steps.plan.outputs.reuse }}
+      previous: ${{ steps.plan.outputs.previous }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: plan
+        run: |
+          set -euo pipefail
+          scripts/module-hashes.sh > hashes.txt
+          jq -Rn '[inputs | split(" ") | {key: .[0], value: .[1]}] | from_entries' \
+            hashes.txt > module-hashes.json
+
+          # The newest release that is not this one (release.yml may already
+          # have created this tag's).
+          previous=""
+          if [[ "${{ inputs.rebuild_all }}" != "true" ]]; then
+            previous="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 20 \
+              --json tagName -q '.[].tagName' | grep -vx "$GITHUB_REF_NAME" | head -n1 || true)"
+          fi
+          old='{}'
+          assets=''
+          if [[ -n "$previous" ]] && gh release download "$previous" --repo "$GITHUB_REPOSITORY" \
+               -p module-hashes.json -O previous-hashes.json 2>/dev/null; then
+            old="$(cat previous-hashes.json)"
+            assets="$(gh release view "$previous" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')"
+          fi
+
+          all=(); wasm=(); build=(); build_wasm=(); reuse=()
+          while read -r m hash half; do
+            all+=("$m")
+            [[ "$half" == 1 ]] && wasm+=("$m")
+            same="$(jq -r --arg m "$m" --arg h "$hash" '.[$m] == $h' <<<"$old")"
+            # Reused only when the previous release carries it for Linux ARM
+            # too: a release from before that is rebuilt.
+            if [[ "$same" == true ]] && grep -qx "${m}-linux-x86_64.so" <<<"$assets" \
+                 && grep -qx "${m}-linux-x86_64.a" <<<"$assets" \
+                 && grep -qx "${m}-linux-arm64.so" <<<"$assets" \
+                 && { [[ "$half" == 0 ]] || grep -qx "${m}-wasm32.a" <<<"$assets"; }; then
+              reuse+=("$m")
+            else
+              build+=("$m")
+              [[ "$half" == 1 ]] && build_wasm+=("$m")
+            fi
+          done < hashes.txt
+
+          json() { printf '%s\n' "$@" | jq -Rnc '[inputs | select(length > 0)]'; }
+          {
+            echo "all=$(json "${all[@]}")"
+            echo "wasm=$(json "${wasm[@]}")"
+            echo "build=$(json "${build[@]}")"
+            echo "build_wasm=$(json "${build_wasm[@]}")"
+            echo "reuse=$(json "${reuse[@]}")"
+            echo "previous=$previous"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Module release plan"
+            echo "Compared with: ${previous:-nothing — building everything}"
+            echo ""
+            echo "**Build (${#build[@]}):** ${build[*]:-none}"
+            echo ""
+            echo "**Reuse from ${previous:-—} (${#reuse[@]}):** ${reuse[*]:-none}"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-plan
+          path: module-hashes.json
+          if-no-files-found: error
+
+  # Every build job compiles the same way — one self-contained crate, no
+  # external dependencies — so the only differences are the runner, the
+  # compiler invocation, and the artifact extension (.so vs .dylib).
+  # Every first-party module is Rust on `code-native`
+  # (`cargo build` inside its standalone workspace — see those crates'
+  # Cargo.toml for why they opt out of the main one). `console` was the last
+  # C one; it moved because a module may not end the application and that
+  # promise is only keepable in Rust. Asset names follow the distribution
+  # doc: <module>-<platform><ext>.
+  #
+  # Each module is built for Linux on a machine of each kind:
+  # linux-x86_64 and linux-arm64, as `code install` names them. Linux
+  # x86_64 must build; a module that does not build on ARM is published
+  # without it, and `code install` says it is not available there. macOS
+  # and Windows are built only when a tag asks for them
+  # (publish-modules-platform.yml).
+  build-native:
+    name: Build ${{ matrix.module }} (${{ matrix.platform }})
+    needs: [resolve, plan]
+    if: needs.plan.outputs.build != '[]'
+    runs-on: ${{ fromJSON('{"linux-x86_64":"ubuntu-latest","linux-arm64":"ubuntu-24.04-arm"}')[matrix.platform] }}
+    continue-on-error: ${{ matrix.platform != 'linux-x86_64' }}
+    strategy:
+      fail-fast: false
+      # The modules `plan` found changed. The full list is crates/modules/
+      # itself, so a module added there is built without anyone editing this
+      # file — and the dogfood step below still fails loudly on a module it
+      # has no demo for.
+      matrix:
+        module: ${{ fromJSON(needs.plan.outputs.build) }}
+        platform: [linux-x86_64, linux-arm64]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Each module is its own workspace with its own Cargo.lock (see those
+      # crates' Cargo.toml for why they opt out of the main one), so the cache
+      # is pointed at that workspace rather than the repository root. It holds
+      # the dependency tree, not the module's own crate — which is where the
+      # time actually goes: `jwt` drags in ring and rustls, `blob_storage` an
+      # HTTP stack, and both spent over a minute rebuilding them on every tag.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates/modules/${{ matrix.module }}
+      - name: Compile
+        run: |
+          set -euo pipefail
+          scripts/build-module.sh "${{ matrix.module }}" dist
+          # And the archive a program links the module into,
+          # with the system libraries it needs at that link beside it.
+          scripts/build-module-static.sh "${{ matrix.module }}" dist
+      - name: Upload artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: module-${{ matrix.module }}-${{ matrix.platform }}
+          path: |
+            dist/*-${{ matrix.platform }}.so
+            dist/*-${{ matrix.platform }}.a
+            dist/*-${{ matrix.platform }}.a.libs
+
+  # The browser's half. A module a web application links has to arrive as a
+  # `.a`, not a `.so`: a page has no dlopen, so what it needs is linked *into*
+  # the module rather than opened beside it.
+  #
+  # A short list on purpose. Most modules reach for a socket, a file or a
+  # clock and do not compile for `wasm32-unknown-unknown` at all. The ones
+  # that do say so in their Cargo.toml — a `cfg(target_arch = "wasm32")`
+  # dependency section — which is how `plan` finds them (most also carry a
+  # `page.mjs`; `math` answers inside its wasm and has none); of those, the
+  # changed ones are built here.
+  build-wasm32:
+    name: Build ${{ matrix.module }} (wasm32)
+    needs: [resolve, plan]
+    if: needs.plan.outputs.build_wasm != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        module: ${{ fromJSON(needs.plan.outputs.build_wasm) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates/modules/${{ matrix.module }}
+      - name: Add the target
+        run: rustup target add wasm32-unknown-unknown
+      - name: Compile
+        run: |
+          set -euo pipefail
+          m="${{ matrix.module }}"
+          mkdir -p dist
+          # A cdylib is a whole module and fails to link on the very imports
+          # an archive is supposed to leave open, so the crate type is asked
+          # for here rather than in Cargo.toml.
+          (cd "crates/modules/$m" \
+            && cargo rustc --target wasm32-unknown-unknown --release --crate-type staticlib)
+          mv "crates/modules/$m/target/wasm32-unknown-unknown/release/lib$m.a" \
+             "dist/${m}-wasm32.a"
+      - name: Upload artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: module-${{ matrix.module }}-wasm32
+          path: "dist/*.a"
+
+  # The modules `plan` found unchanged: their artifacts from the previous
+  # release, under the same artifact names a build would have given them, so
+  # dogfood and publish below cannot tell the difference.
+  reuse:
+    name: Reuse ${{ matrix.module }} from ${{ needs.plan.outputs.previous }}
+    needs: [resolve, plan]
+    if: needs.plan.outputs.reuse != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        module: ${{ fromJSON(needs.plan.outputs.reuse) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download from the previous release
+        run: |
+          set -euo pipefail
+          m="${{ matrix.module }}"
+          prev="${{ needs.plan.outputs.previous }}"
+          gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-linux-x86_64.so"
+          gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-linux-x86_64.a"
+          gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-linux-x86_64.a.libs"
+          # Linux ARM, as far as the previous release had it.
+          gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-linux-arm64.*" || true
+          if [[ "${{ contains(fromJSON(needs.plan.outputs.wasm), matrix.module) }}" == true ]]; then
+            gh release download "$prev" --repo "$GITHUB_REPOSITORY" -D dist -p "${m}-wasm32.a"
+          fi
+      # The same files a build uploads: the .so, and the static archive with
+      # its .libs — a reused module has to attach both.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: module-${{ matrix.module }}-linux-x86_64
+          path: |
+            dist/*-linux-x86_64.so
+            dist/*-linux-x86_64.a
+            dist/*-linux-x86_64.a.libs
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: module-${{ matrix.module }}-linux-arm64
+          path: dist/*-linux-arm64.*
+          if-no-files-found: ignore
+      - if: contains(fromJSON(needs.plan.outputs.wasm), matrix.module)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: module-${{ matrix.module }}-wasm32
+          path: "dist/*-wasm32.a"
+          if-no-files-found: error
+
+  # The `code` binary every dogfood job below needs — built once here rather
+  # than in each of them, which would install LLVM 17 and compile the
+  # whole compiler to then spend about a second on one module.
+  #
+  # It travels as an artifact because it can: the release binary links LLVM
+  # statically (`ldd` on it names ten shared objects and none of them is
+  # LLVM), which is the same reason release.yml's tarball runs on machines
+  # that never installed LLVM at all.
+  build-code:
+    name: Build code (once, for every dogfood job)
+    needs: resolve
+    runs-on: ubuntu-latest
+    env:
+      LLVM_SYS_170_PREFIX: /usr/lib/llvm-17
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install LLVM 17
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-17 llvm-17-dev libpolly-17-dev
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build code
+        run: cargo build --release --bin code
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: code-binary
+          path: target/release/code
+          if-no-files-found: error
+
+  # Proof the artifact actually loads: take the real `code` binary and run
+  # a script that links the .so through BOTH output modes — the same parity
+  # invariant the fixture harness enforces, applied to the shipped artifact
+  # rather than the test-tree build. Every module, built or reused: a reused
+  # one was proven against the previous release's `code`, and this is what
+  # proves it against this one.
+  #
+  # `!failure()` rather than the default: a build or reuse job with nothing
+  # to do is skipped, and a skipped dependency would otherwise skip this too.
+  dogfood:
+    name: Dogfood ${{ matrix.module }} (code run + code build)
+    needs: [resolve, plan, build-code, build-native, reuse]
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        module: ${{ fromJSON(needs.plan.outputs.all) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # No toolchain and no LLVM on this runner: nothing here compiles Rust.
+      # `code build` does still shell out to a system `cc` for the final
+      # link, which ubuntu-latest ships — that is the one build dependency
+      # this job has left, and it is why removing the toolchain is safe.
+      - name: Download the code binary
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: code-binary
+          path: target/release
+      - name: Make it runnable and prove it runs
+        run: |
+          set -euo pipefail
+          # download-artifact does not preserve the executable bit.
+          chmod 0755 target/release/code
+          ./target/release/code --version
+
+      - name: Download linux-x86_64 artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: module-${{ matrix.module }}-linux-x86_64
+          path: dogfood
+      - name: Run through both output modes
+        # The module comes in through env, not `${{ }}` in the script:
+        # GitHub caps a script holding an expression at 21000 characters,
+        # and this one is longer. A tag would start no run at all.
+        env:
+          MODULE: ${{ matrix.module }}
+        run: |
+          set -euo pipefail
+          m="$MODULE"
+          # One small dispatch per module — proof the artifact loads and
+          # routes a particle, in both output modes. `Print` writes to
+          # stdout and reports 13; `Echo` hands its operand back unchanged,
+          # so asserting on the echoed value proves the round trip.
+          cat > dogfood/demo.code <<EOF
+          link "${m}.so" as mod
+          EOF
+          case "$m" in
+            console)
+              printf 'send Print { value = "phase B works" } to mod get r\nassert r.value = 13\n' >> dogfood/demo.code
+              ;;
+            arrays)
+              printf 'send Unique { value = [2, 1, 2] } to mod get unique\nassert unique.value = [2, 1]\nsend Sort { value = [2, 1, 2] } to mod get sorted\nassert sorted.value = [1, 2, 2]\n' >> dogfood/demo.code
+              ;;
+            strings)
+              printf 'send Echo { value = 13 } to mod get r\nassert r.value = 13\nsend Contains { value = "AbCd", search = "bc", ignore_case = true } to mod get found\nassert found.value\nsend Slice { value = "a😀é", start = 1, end = 2 } to mod get sliced\nassert sliced.value = "😀"\nsend Pad { value = "7", width = 3, fill = "0" } to mod get padded\nassert padded.value = "007"\nsend Split { value = "a::b", separator = "::" } to mod get parts\nassert parts.value = ["a", "b"]\n' >> dogfood/demo.code
+              ;;
+            math)
+              printf 'send Double { value = 21 } to mod get r\nassert r.value = 42\n' >> dogfood/demo.code
+              ;;
+            objects)
+              printf 'send Has { value = { a = null }, key = "a" } to mod get has\nassert has.value\nsend Delete { value = { a = 1, b = 2 }, key = "a" } to mod get rest\nassert rest.value = { b = 2 }\n' >> dogfood/demo.code
+              ;;
+            env)
+              # PATH is set on every runner, and reading it needs nothing
+              # arranged — proof the artifact loads and routes.
+              printf 'send Get { name = "PATH" } to mod get r\nassert r.found\n' >> dogfood/demo.code
+              ;;
+            http_server)
+              # Config, Listen, then Stop — binds an OS-chosen port on
+              # loopback and never serves anything: the artifact loads, routes
+              # the particles, and reports the port it got.
+              #
+              # `Stop` is not decoration. Since the host keeps a program alive
+              # while a module reports itself serving, a demo that ends after
+              # `Listen` no longer ends at all — it hangs until the job times
+              # out six hours later, and takes the whole module publish down. Ending
+              # the accept thread is what lets this program finish.
+              printf 'send Config { port = 0 } to mod\nsend Listen { } to mod get l\nassert l.ok\nassert l.port > 0\nsend Stop { } to mod get s\nassert s.ok\n' >> dogfood/demo.code
+              ;;
+            http_client)
+              # Nothing is listening on port 1, so this needs no network —
+              # it proves the artifact loads and routes, and that a refused
+              # connection comes back as a value rather than killing the
+              # program (which is the whole contract of this module).
+              printf 'send Get { url = "http://127.0.0.1:1/" } to mod get r\nassert r ∈ HttpResponse\nassert not r.ok\nassert r.status = 0\n' >> dogfood/demo.code
+              ;;
+            json)
+              # Round-trips a value through JSON text and back — proof the
+              # artifact loads, routes, and that Parse and Stringify agree.
+              printf 'send Stringify { value = { a = 1 } } to mod get s\nsend Parse { text = s.value } to mod get p\nassert p.value = { a = 1 }\n' >> dogfood/demo.code
+              ;;
+            searchxng)
+              # Nothing is listening on port 1: Config succeeds, and a
+              # refused search comes back as an Exception rather than ending
+              # the program.
+              printf 'send Config { endpoint = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nsend Search { query = "code" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            api_registry)
+              # The registry endpoint is deliberately unreachable here:
+              # Config and Stop route locally, while a failed warm is an
+              # Exception and never leaves the worker running.
+              printf 'send Config { endpoint = "https://127.0.0.1:1" } to mod get c\nassert c.ok\nsend Warm { wait = true } to mod get w\nassert w ∈ Exception\nsend Stop { } to mod get s\nassert s.ok\n' >> dogfood/demo.code
+              ;;
+            crypto)
+              # Cost 4 keeps this quick. Hash then verify — proof the artifact
+              # loads, routes, and that the two agree on a real bcrypt string.
+              printf 'send Hash { password = "pw", cost = 4 } to mod get h\nsend Verify { password = "pw", hash = h.hash } to mod get v\nassert v.valid\n' >> dogfood/demo.code
+              ;;
+            jwt)
+              # Configure a secret, sign, decode — proof the artifact loads, routes,
+              # and that Sign and Decode agree on a real HS256 token.
+              printf 'send Config { secret = "k" } to mod\nsend Sign { sub = "u" } to mod get t\nsend Decode { token = t.token } to mod get d\nassert d.valid\nassert d.sub = "u"\n' >> dogfood/demo.code
+              ;;
+            markdown)
+              # Render a heading — proof the artifact loads, routes, and that
+              # the toc/title come back off a real parse.
+              printf 'send RenderMarkdown { src = "# Hi" } to mod get r\nassert r ∈ RenderedMarkdown\nassert r.title = "Hi"\nassert r.slug = "hi"\n' >> dogfood/demo.code
+              ;;
+            fs)
+              # Configure a temp base, write and read a file back — proof the
+              # artifact loads, routes, and that WriteFile/ReadFile agree.
+              printf 'send Config { base_path = "/tmp/code-dogfood-fs" } to mod\nsend WriteFile { path = "f", content = "hi" } to mod get w\nsend ReadFile { path = "f" } to mod get r\nassert r.content = "hi"\n' >> dogfood/demo.code
+              ;;
+            blob_fs)
+              # A temp root, a blob put and read back — proof the artifact
+              # loads, routes, and that the file it writes is the one it reads.
+              printf 'send Config { bucket = "b", root = "/tmp/code-dogfood-blobfs", create = true } to mod get c\nassert c.ok\nsend Put { key = "a/x.txt", data = "hi" } to mod\nsend Get { key = "a/x.txt" } to mod get g\nassert g ∈ GetResult\nassert g.found\nassert g.data = "hi"\n' >> dogfood/demo.code
+              ;;
+            json_store)
+              # Configure a temp base, store and fetch a value — proof the artifact
+              # loads, routes, and that a value keeps its shape on disk.
+              printf 'send Config { base_dir = "/tmp/code-dogfood-jstore" } to mod\nsend Store { key = "k", value = { n = 1 } } to mod get w\nsend Fetch { key = "k" } to mod get f\nassert f.value = { n = 1 }\n' >> dogfood/demo.code
+              ;;
+            vacuole)
+              # Set and Get a value — proof the artifact loads, routes, and
+              # that a value keeps its shape in memory.
+              printf 'send Set { key = "k", value = { n = 1 } } to mod get w\nassert w.ok\nsend Get { key = "k" } to mod get g\nassert g.value = { n = 1 }\n' >> dogfood/demo.code
+              ;;
+            process)
+              # Run a command and read its output back — proof the artifact
+              # loads, routes, and captures stdout.
+              printf 'send Run { command = "echo", args = ["ok"] } to mod get r\nassert r.success\nassert r.stdout = "ok\\n"\n' >> dogfood/demo.code
+              ;;
+            git)
+              # Config a fresh temp repo, init it, and read a clean status
+              # back — proof the artifact loads, routes, and drives real git.
+              printf 'send Config { repo_path = "/tmp/code-dogfood-git" } to mod\nsend Init { } to mod get i\nassert i ∈ InitResult\nsend Status { } to mod get s\nassert s.clean\n' >> dogfood/demo.code
+              ;;
+            mailer)
+              # Config a transport, then Send to a port nothing answers on:
+              # proof the artifact loads, routes both particles, and that a
+              # failed send comes back as a value rather than killing the
+              # program.
+              printf 'send Config { host = "127.0.0.1", port = 1, from = "s@example.com", tls = "none" } to mod get c\nassert c.ok\nsend Send { recipient = "r@example.com", text = "x" } to mod get s\nassert s ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            azure_mailer)
+              # A well-formed connection string pointing at a port nothing
+              # answers on: proof the artifact loads, routes both particles,
+              # parses and base64-decodes the key, and that a failed send is
+              # a value rather than the end of the program.
+              printf 'send Config { connection_string = "endpoint=http://127.0.0.1:1/;accesskey=c2VjcmV0", from = "s@example.com" } to mod get c\nassert c.ok\nsend Send { recipient = "r@example.com", text = "x" } to mod get s\nassert s ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            oauth)
+              # Config a provider, build the auth URL (pure), then ExchangeCode
+              # to a token endpoint nothing answers — proof both routing and
+              # that a failed exchange is a value, not a crash.
+              printf 'send Config { client_id = "c", client_secret = "s", redirect_uri = "https://a/cb", auth_url = "https://a/auth", token_url = "http://127.0.0.1:1/t" } to mod\nsend AuthUrl { state = "x" } to mod get a\nassert a ∈ AuthUrlResult\nsend ExchangeCode { code = "z" } to mod get e\nassert e ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            mongodb)
+              # No MongoDB here — Config against a port nothing answers on,
+              # with a short server-selection timeout. Proof the artifact
+              # loads, routes, and that an unreachable database is a value.
+              printf 'send Config { url = "mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=500", database = "d" } to mod get c\nassert c ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            azure_blob)
+              # No Azure here — Config just parses the connection string and
+              # builds a signer, then any operation against a refused endpoint
+              # is an Exception. Proof the artifact loads and routes.
+              printf 'send Config { bucket = "b", account = "a", key = "a2V5", endpoint = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nsend Put { key = "k", data = "d" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            blob_storage)
+              # No object store here — Config succeeds (it just builds a
+              # client), then any operation against a refused endpoint is an
+              # Exception. Proof the artifact loads and routes.
+              printf 'send Config { bucket = "b", access_key = "k", secret_key = "s", endpoint = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nsend Put { key = "k", data = "d" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            cloud_drive)
+              # No Google here — Config succeeds, AuthUrl is pure (proof of
+              # routing), and an operation against a refused endpoint is an
+              # Exception.
+              printf 'send Config { client_id = "c", client_secret = "s", redirect_uri = "https://a/cb", token_url = "http://127.0.0.1:1/t", api_base = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nsend AuthUrl { state = "x" } to mod get a\nassert a ∈ AuthUrlResult\nsend GetQuota { access_token = "t" } to mod get q\nassert q ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            localai)
+              # No model server here — Config succeeds, then a chat against a
+              # refused endpoint is an Exception. Proof the artifact loads
+              # and routes.
+              printf 'send Config { endpoint = "http://127.0.0.1:1" } to mod get c\nassert c.ok\nsend Chat { user = "hi" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            mailer_mock)
+              printf 'send Config { host = "mock", from = "me@x.test" } to mod get c\nassert c.ok\nsend Send { recipient = "you@x.test", subject = "hi", text = "yo" } to mod get s\nassert s ∈ SendResult\nassert s.ok\nsend Outbox { } to mod get o\nassert o.count = 1\n' >> dogfood/demo.code
+              ;;
+            net_server)
+              # Config, Listen, then Stop — binds an OS-chosen port on loopback
+              # and never serves anything.
+              #
+              # `Stop` is not decoration. This module reports itself serving
+              # while its accept thread is alive, and the host keeps a serving
+              # program alive, so a demo that ended after `Listen` would not
+              # end at all — it would sit here until the job timed out. That
+              # is exactly how the http_server demo took two module publishes
+              # down with it.
+              printf 'send Config { port = 0 } to mod get c\nassert c.ok\nsend Listen { } to mod get l\nassert l.ok\nassert l.port > 0\nsend Stop { } to mod get s\nassert s.ok\n' >> dogfood/demo.code
+              ;;
+            indexeddb)
+              # No page on a build machine: the artifact loads, routes, and
+              # says so rather than pretending to keep anything.
+              printf 'send Get { key = "k" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            media)
+              # No page and no person on a build machine, which is exactly
+              # what this checks: the artifact loads, routes, and says so
+              # rather than inventing a microphone.
+              printf 'send Record to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            dom)
+              # There is no page on a build machine, and that is what this
+              # checks: the artifact loads, routes, and answers an Exception
+              # rather than pretending to draw. The half that can draw is a
+              # wasm archive, which this job does not build.
+              printf 'send Render { tree = { tag = "p" } } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            canvas)
+              # Like `dom`: no page to draw on, so drawing and keeping both
+              # answer an Exception — proof the artifact loads and routes.
+              printf 'send Draw { width = 10, height = 10, commands = [] } to mod get d\nassert d ∈ Exception\nsend Keep { name = "k", commands = [] } to mod get k\nassert k ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            guest)
+              # `guest` runs one application inside another *in a page*, by
+              # fetching a `.wasm` and giving it a container. A build machine
+              # has neither, and the artifact says so rather than pretending
+              # — on a machine a program hosts another by linking it, which
+              # is `code_abi.h`'s hosting section and a different thing.
+              printf 'send Load { app = "x", url = "x.wasm" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            router|storage|clipboard|telemetry)
+              # Same as `dom`: no browser on a build machine, and the
+              # artifact says so rather than pretending. The half that can do
+              # the work is a wasm archive, which this job does not build.
+              case "$m" in
+                router)  printf 'send Route { } to mod get r\nassert r ∈ Exception\nsend Where { } to mod get w\nassert w ∈ Exception\n' >> dogfood/demo.code ;;
+                storage) printf 'send Get { key = "k" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code ;;
+                clipboard) printf 'send Copy { text = "k" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code ;;
+                telemetry) printf 'send Note { level = "error", message = "k" } to mod get r\nassert r ∈ Exception\n' >> dogfood/demo.code ;;
+              esac
+              ;;
+            time)
+              printf 'send Timestamp to mod get r\nassert r ∈ TimestampResult\nsend TimezoneOffset to mod get z\nassert z ∈ TimezoneOffsetResult\n' >> dogfood/demo.code
+              ;;
+            timer)
+              # Since 2.7: a delay works on a machine too. It is known by a
+              # number, and cancelling it before it fires is `ok`. The
+              # program ends at its last statement either way — a pending
+              # delay does not hold it open.
+              printf 'send Delay { ms = 1000, then = "X" } to mod get r\nassert r ∈ DelayResult\nsend Cancel { id = r.value } to mod get c\nassert c.ok\n' >> dogfood/demo.code
+              ;;
+            mqtt)
+              # Nobody answers on port 1: Config and Subscribe are taken,
+              # a Publish is refused now rather than queued, and Disconnect
+              # joins the connection thread so the demo ends.
+              printf 'send Config { url = "mqtt://127.0.0.1:1" } to mod get c\nassert c.ok\nsend Subscribe { topic = "demo/#", then = "X" } to mod get s\nassert s.ok\nsend Publish { topic = "demo/one", payload = "hi" } to mod get p\nassert p ∈ Exception\nsend SetWill { topic = "demo/gone", payload = "bye" } to mod get w\nassert w.ok\nsend Disconnect { } to mod get d\nassert d.ok\n' >> dogfood/demo.code
+              ;;
+            ntfy)
+              # Nobody answers on port 1: Config is taken, the particle is
+              # checked before the wire, and a Notify with no server is an
+              # Exception now, not something queued.
+              printf 'send Config { topic = "demo", url = "http://127.0.0.1:1", timeout_seconds = 2 } to mod get c\nassert c.ok\nsend Notify { message = "hi", priority = 9 } to mod get bad\nassert bad ∈ Exception\nsend Notify { message = "hi" } to mod get n\nassert n ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            uuid)
+              # Two made one after the other: both version 7, in order, and
+              # read back with their time — proof the artifact loads and routes.
+              printf 'send V7 {} to mod get a\nsend V7 {} to mod get b\nassert a.value ≠ b.value\nsend Parse { value = a.value } to mod get pa\nsend Parse { value = b.value } to mod get pb\nassert pa.version = 7\nassert pa.unix_ms ≠ null\nassert pb.unix_ms ≠ null\nassert pb.unix_ms ≥ pa.unix_ms\n' >> dogfood/demo.code
+              ;;
+            xml)
+              # A small feed read into its tree, and text that is not XML
+              # answered with an Exception — proof the artifact loads and routes.
+              printf 'send Parse { value = "<rss version=\\"2.0\\"><title>A &amp; B</title></rss>" } to mod get f\nassert f.value.attrs = { version = "2.0" }\nassert f.value.children = [{ tag = "title", attrs = {}, children = ["A & B"] }]\nsend Parse { value = "<a>" } to mod get bad\nassert bad ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            regex)
+              # A pattern matched, found and replaced, and one that does not
+              # compile answered with an Exception — proof the artifact loads and routes.
+              printf 'send Match { value = "Order 1234", pattern = "[0-9]+" } to mod get m\nassert m.value\nsend Find { value = "a1b22", pattern = "[0-9]+" } to mod get f\nassert f.value[1].text = "22"\nsend Replace { value = "a1b22", pattern = "[0-9]+", replacement = "#" } to mod get r\nassert r.value = "a#b#"\nsend Match { value = "x", pattern = "(" } to mod get bad\nassert bad ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            csv)
+              # Rows written and read back, and a ragged row answered with an
+              # Exception — proof the artifact loads and routes.
+              printf 'send Stringify { value = [{ a = 1, b = "x, y" }] } to mod get w\nsend Parse { value = w.value } to mod get p\nassert p.value = [{ a = "1", b = "x, y" }]\nsend Parse { value = "a,b\\n1,2,3" } to mod get bad\nassert bad ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            pty)
+              # A program on a pseudo-terminal: opened, its screen read, closed.
+              # The runner has no terminal of its own, and this needs none.
+              printf 'send Open { command = "/bin/sh", args = ["-c", "true"] } to mod get o\nassert o ∈ TerminalOpened\nsend Screen { id = o.id } to mod get s\nassert s ∈ TerminalScreen\nassert s.keys = "legacy"\nsend Close { id = o.id } to mod get c\nassert c ∈ Closed\n' >> dogfood/demo.code
+              ;;
+            tty)
+              # No terminal on a runner: nothing draws before Start, and a
+              # Stop on a terminal never started says so. Start itself is
+              # never sent here — it would wait on keys nobody presses.
+              printf 'send Stop { } to mod get s\nassert not s.ok\nsend Draw { rows = [] } to mod get d\nassert d ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            window)
+              # No display on a runner: a window that is not headless cannot
+              # open, a font that is not there is refused, and a window never
+              # opened cannot be drawn on. Nothing starts a window thread here.
+              printf 'send Open { headless = true, font = "/no/such/font.ttf" } to mod get o\nassert o ∈ Exception\nsend Draw { id = 99, rows = [] } to mod get d\nassert d ∈ Exception\n' >> dogfood/demo.code
+              ;;
+            syntax)
+              printf 'send Highlight { source = "x = 1" } to mod get h\nassert h ∈ Highlighted\nassert h.lines[0][0].kind = "variable"\n' >> dogfood/demo.code
+              ;;
+            membrane)
+              # No socket, no thread, nothing pushed — so unlike net_server
+              # there is nothing here that could hold the demo open. Run on
+              # its own it has no host, and `Listen` says so rather than
+              # claiming a door it does not have.
+              printf 'send Config { port = 0 } to mod get c\nassert c.ok\nsend Listen { } to mod get l\nassert not l.ok\nsend Stop { } to mod get s\nassert s.ok\n' >> dogfood/demo.code
+              ;;
+            net_client)
+              # Nothing is listening on port 1, so this needs no network — it
+              # proves the artifact loads and routes, and that an unreachable
+              # far side comes back as an Exception value rather than killing
+              # the program.
+              printf 'send Config { url = "http://127.0.0.1:1/demo" } to mod get c\nassert c.ok\nsend Send { particle = Ping { } } to mod get r\nassert r ∈ Exception\nassert r.source = "net_client"\n' >> dogfood/demo.code
+              ;;
+            oauth_mock)
+              printf 'send Config { client_id = "c", client_secret = "s", redirect_uri = "https://a/cb", auth_url = "https://a/auth", token_url = "https://a/tok" } to mod get c\nassert c.ok\nsend ExchangeCode { code = "abc" } to mod get i\nassert i ∈ Identity\nassert i.email = "abc@mock.test"\n' >> dogfood/demo.code
+              ;;
+            mongodb_mock)
+              printf 'send Config { url = "mock", database = "d" } to mod get c\nassert c.ok\nsend Store { key = "k", value = { n = 1 } } to mod\nsend Fetch { key = "k" } to mod get f\nassert f.value = { n = 1 }\n' >> dogfood/demo.code
+              ;;
+            blob_storage_mock)
+              printf 'send Config { bucket = "b", access_key = "k", secret_key = "s" } to mod get c\nassert c.ok\nsend Put { key = "x", data = "hi" } to mod\nsend Get { key = "x" } to mod get g\nassert g ∈ GetResult\nassert g.found\nassert g.data = "hi"\n' >> dogfood/demo.code
+              ;;
+            cloud_drive_mock)
+              printf 'send Config { client_id = "c", client_secret = "s" } to mod get c\nassert c.ok\nsend ExchangeCode { code = "u" } to mod get t\nassert t ∈ Tokens\nsend UploadFile { access_token = "x", file_name = "f.txt", data = "hi" } to mod get f\nassert f ∈ RemoteFile\nsend DownloadFile { access_token = "x", file_id = f.file_id } to mod get d\nassert d.data = "hi"\n' >> dogfood/demo.code
+              ;;
+            git_mock)
+              printf 'send Config { repo_path = "/tmp/gitmock" } to mod get c\nassert c.ok\nsend Add { } to mod\nsend Commit { message = "m" } to mod get cm\nassert cm ∈ CommitResult\nsend Status { } to mod get s\nassert s.clean\n' >> dogfood/demo.code
+              ;;
+            interpreter)
+              # Source in, a linked program out: loaded, asked, unloaded.
+              printf 'send Load { source = "Ping {} =>\\n    return Pong {}\\n" } to mod get l\nassert l ∈ Loaded\nsend Send { id = l.id, particle = Ping {} } to mod get p\nassert p ∈ Pong\nsend Unload { id = l.id } to mod get u\nassert u.existed\n' >> dogfood/demo.code
+              ;;
+            localai_mock)
+              printf 'send Config { endpoint = "mock" } to mod get c\nassert c.ok\nsend Chat { user = "ping" } to mod get r\nassert r.content = "[mock mock-model] ping"\n' >> dogfood/demo.code
+              ;;
+            *) echo "::error::no dogfood demo for '$m' — add one when a module is added"; exit 1 ;;
+          esac
+          mv "dogfood/${m}-linux-x86_64.so" "dogfood/${m}.so"
+          scripts/module-manifest.sh "$m" > "dogfood/${m}.json"
+          ./target/release/code run dogfood/demo.code
+          ./target/release/code build dogfood/demo.code -o dogfood/demo
+          CODE_CHECK_LEAKS=1 ./dogfood/demo
+
+  # Attaches every module's artifact to the CLI's own release for this tag
+  # (release.yml creates it from the same `v*` push). One release page, one
+  # version, everything that version consists of.
+  publish:
+    name: Attach modules to the release
+    needs:
+      [
+        resolve,
+        plan,
+        build-native,
+        build-wasm32,
+        reuse,
+        dogfood,
+      ]
+    if: ${{ !cancelled() && !failure() }}
+    permissions:
+      contents: write
+      id-token: write # both to sign
+      attestations: write
+      # `gh workflow run pages.yml` once the release's modules-index.json is
+      # attached, so the site's catalog shows the new release.
+      actions: write
+    runs-on: ubuntu-latest
+    steps:
+      # `pattern` rather than everything: since the `code` binary became an
+      # artifact of its own (see build-code), an unfiltered download would
+      # drop a 44MB compiler into dist/ — which `files: dist/*` below would
+      # then try to attach to the release.
+      - name: Download the module artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dist
+          pattern: module-*
+      # The fingerprints this release was planned from, published beside the
+      # artifacts for the next release's `plan` to compare against.
+      - name: Download the release plan
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-plan
+          path: dist
+      - name: Flatten into dist/
+        run: find dist -type f \( -name '*.so' -o -name '*.dylib' -o -name '*.a' -o -name '*.a.libs' \) -exec mv {} dist/ \;
+      - name: Check out the source, for each module's contract, description and README
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: src
+      - name: Write one module.json per module
+        run: |
+          set -euo pipefail
+          v="${{ needs.resolve.outputs.version }}"
+          sum() { sha256sum "dist/$1" | cut -d' ' -f1; }
+          for m in $(jq -r '.[]' <<<'${{ needs.plan.outputs.all }}'); do
+            # What the module takes and answers, which `code check` holds a
+            # program's emits to. It lives with the module, and the tests hold
+            # it to what the module does (tests/support/contracts.rs).
+            contract="src/crates/modules/${m}/contract.json"
+            capabilities="$(jq -c . "$contract")"
+            handlers="$(jq -c '[.handler_contracts[].name]' "$contract")"
+            # `setup`: the handler a stateful module must be sent first. A
+            # tool that builds on code reads it to know that there are
+            # settings to send. Stateless modules have none.
+            case "$m" in
+              http_server) setup='"setup": "Config",' ;;
+              net_client|net_server) setup='"setup": "Config",' ;;
+              membrane) setup='"setup": "Config",' ;;
+              env|jwt|fs|json_store|vacuole|git|mailer|azure_mailer|oauth|mongodb|azure_blob|blob_storage|blob_fs|cloud_drive|localai|searchxng|api_registry|mqtt|ntfy|*_mock) setup='"setup": "Config",' ;;
+              *) setup='' ;;
+            esac
+            # The browser archive, for the few modules that have one. Absent
+            # rather than empty for the rest: a platform key that exists is a
+            # promise the bytes are there, and `code install --platform` says
+            # what a release does offer when asked for one it does not.
+            wasm32=''
+            if [ -f "dist/${m}-wasm32.a" ]; then
+              wasm32=",
+              \"wasm32\": { \"asset\": \"${m}-wasm32.a\", \"sha256\": \"$(sum ${m}-wasm32.a)\" }"
+            fi
+            # The archive a native program links the module into,
+            # and the system libraries that link needs.
+            static=''
+            for p in linux-x86_64 linux-arm64; do
+              if [ -f "dist/${m}-${p}.a" ]; then
+                libs="$(jq -Rnc '[inputs | select(length > 0)]' < "dist/${m}-${p}.a.libs")"
+                static="${static},
+              \"${p}-static\": { \"asset\": \"${m}-${p}.a\", \"sha256\": \"$(sum ${m}-${p}.a)\", \"link\": ${libs} }"
+              fi
+            done
+            # The shared module on Linux ARM, where it built. macOS and
+            # Windows are added by tags of their own
+            # (publish-modules-platform.yml).
+            others=''
+            for p in linux-arm64; do
+              if [ -f "dist/${m}-${p}.so" ]; then
+                others="${others},
+              \"${p}\": { \"asset\": \"${m}-${p}.so\", \"sha256\": \"$(sum ${m}-${p}.so)\" }"
+              fi
+            done
+            cat > "dist/${m}.json" <<EOF
+          {
+            "name": "${m}",
+            "version": "${v}",
+            "abi_version": 2,
+            "handlers": ${handlers},
+            "vars": [],
+            ${setup}
+            "capabilities": ${capabilities},
+            "platforms": {
+              "linux-x86_64": { "asset": "${m}-linux-x86_64.so", "sha256": "$(sum ${m}-linux-x86_64.so)" }${others}${static}${wasm32}
+            }
+          }
+          EOF
+            python3 -m json.tool "dist/${m}.json" >/dev/null # validate
+          done
+      # What the site's module catalog is drawn from: every module this
+      # release offers, its handlers and platforms (the files just written)
+      # and, from the source it was built from, its description and README.
+      - name: Write modules-index.json
+        run: |
+          set -euo pipefail
+          python3 src/scripts/module-index.py dist src > dist/modules-index.json
+          python3 -m json.tool dist/modules-index.json >/dev/null
+      - name: Upload build artifacts (always — usable as a dry-run record)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: modules-${{ needs.resolve.outputs.version }}
+          path: dist/*
+      # Which run and commit they came out of, signed by GitHub (release.yml
+      # does the same for `code`).
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.so
+            dist/*.a
+            dist/*.libs
+            dist/*.json
+      # One file at a time. With three platforms a release has ~500 files,
+      # and uploading them all at once ran into GitHub's secondary rate
+      # limit halfway. A file that fails is tried again after a
+      # minute; one already attached is replaced (--clobber), so a re-run
+      # finishes what an earlier one began.
+      - name: Attach to the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Files only: the artifact directories they were flattened out of
+          # are still in dist/.
+          for f in $(find dist -maxdepth 1 -type f | sort); do
+            for try in 1 2 3 4 5; do
+              if gh release upload "$GITHUB_REF_NAME" "$f" --clobber --repo "$GITHUB_REPOSITORY"; then
+                break
+              fi
+              [[ $try == 5 ]] && { echo "::error::could not attach $f"; exit 1; }
+              sleep 60
+            done
+          done
+      # The site reads the newest release's modules-index.json when it is
+      # built, and is otherwise built only when site/ changes: so a release
+      # rebuilds it once its index is attached.
+      - name: Rebuild the site's module catalog
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main

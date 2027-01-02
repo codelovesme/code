@@ -1,0 +1,9 @@
+| The `Exception … =>` at a handler's end is a heading like any other.
+Half { n ∈ Number } =>
+    return Half { value = 1 / n }
+
+    Exception { message, … } =>
+        return Half { value = 0 }
+
+send Half { n = 0 } to this get r
+assert r.value = 0

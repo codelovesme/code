@@ -1,0 +1,6 @@
+link "service"
+link "http_server" as server
+
+send Config { port = 8080 } to server
+send Listen {} to server get listening
+assert listening.ok

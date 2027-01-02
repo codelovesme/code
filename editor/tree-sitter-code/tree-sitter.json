@@ -1,0 +1,21 @@
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "code",
+      "camelcase": "Code",
+      "title": "Code",
+      "scope": "source.code",
+      "file-types": ["code"],
+      "highlights": "queries/highlights.scm",
+      "injection-regex": "^code$"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "SEE LICENSE IN LICENSE",
+    "description": "The Code language for tree-sitter",
+    "links": { "repository": "https://github.com/codelovesme/code" }
+  },
+  "bindings": {}
+}

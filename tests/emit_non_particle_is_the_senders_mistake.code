@@ -1,0 +1,46 @@
+| Emitting something that is not a particle is a mistake by the *sender*,
+| and it reads the same wherever it was pointed. The question is asked once,
+| by `send` itself, before the target is even looked at.
+|
+| A module could not ask it: it reads `_class`, finds none, and cannot tell
+| "not a particle" from "a class I don't handle".
+|
+| The failure is a value like any other: the frame ends and answers with an
+| `Exception`. Nothing is terminated.
+link "native_modules/math.so" as math
+
+Viathis {} =>
+    send 5 to this get r
+    return Reached {}
+Viacore {} =>
+    send 5 to core get r
+    return Reached {}
+Viamodule {} =>
+    send 5 to math get r
+    return Reached {}
+
+send Viathis {} to this get a
+assert a ∈ Exception
+send Viacore {} to this get b
+assert b ∈ Exception
+send Viamodule {} to this get c
+assert c ∈ Exception
+
+| One question, so one answer: the same message from all three.
+assert a.message = b.message
+assert b.message = c.message
+assert a.message = "send requires a particle — an object with a '_class' field — found a number"
+
+| Not just numbers: a plain object is not a particle either, since there is
+| no `_class` to dispatch on.
+Plain {} =>
+    send { value = 1 } to math get r
+    return Reached {}
+send Plain {} to this get d
+assert d ∈ Exception
+assert d.message = "send requires a particle — an object with a '_class' field — found an object"
+
+| And this is a different question from "nobody handles that class", which
+| is still null rather than a failure — sending a particle is not a demand.
+send Nobody {} to math get e
+assert e ∈ Exception

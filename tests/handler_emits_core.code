@@ -1,0 +1,13 @@
+link "native_modules/arrays.so" as length_arrays
+| A handler body is ordinary code: it can emit to linked native modules,
+| not just to `this`.
+link "native_modules/math.so" as m
+
+Total { values ∈ Array of Number } =>
+    send Length { value = values } to length_arrays get n
+    send Sum { value = values } to m get s
+    return Totals { count = n.value, sum = s.value }
+
+send Total { values = [1, 2, 3, 4] } to this get r
+assert r.count = 4
+assert r.sum = 10

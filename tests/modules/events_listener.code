@@ -1,0 +1,5 @@
+| Linked by `events.code`: hears what that sends it, and emits back to it.
+Look { seen ∈ Array } =>
+    assert seen = ["round 1", "heard in loop 1", "round 2", "heard in loop 2", "cook soup done", "top done", "heard soup", "failed: no", "failed: broke"]
+    emit Last to base
+    return Done

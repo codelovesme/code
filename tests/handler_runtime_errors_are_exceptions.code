@@ -1,0 +1,40 @@
+| `assert` is not a special case. Every runtime failure inside a handler body
+| ends that frame with an `Exception`, because they all travel the same
+| channel: runtime.c's helpers set `code_failed`, codegen's `check_failed`
+| branches to the frame's exit, and the interpreter converts the `Err` at the
+| same boundary. One change made both so.
+|
+| One per failing helper family, since each is a separate check site:
+| `code_field`, `code_core_dispatch`, `code_compare`, `code_div`, `code_add`.
+Field { k ∈ Number } =>
+    return R { v = k.name }
+Core { k ∈ Number } =>
+    send k to core get z
+    return R { v = z }
+Order { k ∈ String } =>
+    return R { v = 1 < k }
+Divide { k ∈ Number } =>
+    return R { v = 1 / k }
+Add { k ∈ Boolean } =>
+    return R { v = 1 + k }
+
+send Field { k = 5 } to this get a
+assert a ∈ Exception
+
+send Core { k = 5 } to this get b
+assert b ∈ Exception
+
+send Order { k = "x" } to this get c
+assert c ∈ Exception
+
+send Divide { k = 0 } to this get d
+assert d ∈ Exception
+assert d.message = "division by zero"
+
+send Add { k = true } to this get e
+assert e ∈ Exception
+
+| Each one answered; none of them ended the program.
+send Divide { k = 4 } to this get ok
+assert ok ∈ R
+assert ok.v = 0.25

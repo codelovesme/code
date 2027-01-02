@@ -1,0 +1,3 @@
+link "native_modules/timer.so" as clock
+
+emit Cooked { item = "soup" } to clock

@@ -1,0 +1,20 @@
+| The module's own fixture, written in the language it extends. Build the
+| module, put the `.so` beside this file, then:
+|
+|     code test tests/greet.code
+|
+| It runs it interpreted and built: the one invariant the language holds itself
+| to is that every feature behaves identically in both, and a module is not
+| exempt. The built one proves too that nothing your handler allocated outlived
+| the program.
+link "greet.so" as greet
+
+send Greet { name = "ada" } to greet get r
+assert r ∈ GreetResult
+assert r.value = "hello, ada"
+
+| A failure comes back as a value, for the line under the `send` to take.
+| Nothing here can end the program.
+send Greet { name = "" } to greet get bad
+assert bad ∈ Exception
+assert bad.source = "greet"

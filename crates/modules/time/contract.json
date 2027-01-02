@@ -1,0 +1,74 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Timestamp",
+      "fields": [],
+      "answers": [
+        {
+          "name": "TimestampResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TimezoneOffset",
+      "fields": [],
+      "answers": [
+        {
+          "name": "TimezoneOffsetResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Elapsed",
+      "fields": [],
+      "answers": [
+        {
+          "name": "ElapsedResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DaysFromDate",
+      "fields": [
+        {"wire_name": "year", "type": "Number"},
+        {"wire_name": "month", "type": "Number"},
+        {"wire_name": "day", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "DaysFromDateResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DateFromDays",
+      "fields": [
+        {"wire_name": "days", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "DateFromDaysResult",
+          "fields": [
+            {"wire_name": "year", "type": "Number"},
+            {"wire_name": "month", "type": "Number"},
+            {"wire_name": "day", "type": "Number"},
+            {"wire_name": "weekday", "type": "Number"}
+          ]
+        }
+      ]
+    }
+  ]
+}

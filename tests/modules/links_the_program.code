@@ -1,0 +1,5 @@
+link "../link_each_other.code" as program
+
+AskWho =>
+    send Who to program get who
+    return who

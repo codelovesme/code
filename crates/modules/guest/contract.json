@@ -1,0 +1,53 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Load",
+      "fields": [
+        {"wire_name": "app", "type": "String"},
+        {"wire_name": "url", "type": "String ∪ Null"},
+        {"wire_name": "into", "type": "String ∪ Null"},
+        {"wire_name": "route", "type": "String ∪ Null"},
+        {"wire_name": "route_mode", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "LoadResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "reason", "type": "String ∪ Null"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Unload",
+      "fields": [
+        {"wire_name": "app", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "UnloadResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tell",
+      "fields": [
+        {"wire_name": "app", "type": "String"},
+        {"wire_name": "particle", "type": "Object"}
+      ],
+      "answers": [
+        {
+          "name": "TellResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+| An element is at a number and a field is under a text. Read by anything else it
+| is an error, as writing there is.
+At { of ∈ Array ∪ Object ∪ String, by ∈ Any } =>
+    if of ∈ Object, return Part { value = of[by as String] }
+    return Part { value = (of as Array)[by as Number] }
+
+send At { of = [1, 2], by = 1 } to this get a
+assert a.value = 2
+send At { of = { x = 3 }, by = "x" } to this get b
+assert b.value = 3
+
+| What is looked for and not there is null still.
+xs = [1]
+assert xs[9] = null and xs[-1] = null
+send At { of = { x = 1 }, by = "y" } to this get c
+assert c.value = null

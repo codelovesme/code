@@ -1,0 +1,51 @@
+| A field name is a *name*, and there are three ways to write one.
+|
+| Bare, when it looks like an identifier — which is nearly always, and is
+| what the language reads as.
+person = { name = "ada", score = 94 }
+assert person.name = "ada"
+assert person.score = 94
+
+| Quoted, when it does not. A header name is the reason this exists.
+headers = { "Content-Type" = "text/plain", "X-Count" = 3 }
+assert headers["Content-Type"] = "text/plain"
+assert headers["X-Count"] = 3
+
+| Built while the program runs: a quoted key that interpolates. This is what
+| makes an object with a name nobody wrote down possible — a response header,
+| a field named after a loop variable.
+field = "Content-Type"
+built = { "$field" = "application/json" }
+assert built["Content-Type"] = "application/json"
+
+| The interpolation is an ordinary one, so it may be part of a longer name.
+n = 2
+numbered = { "field$n" = "second" }
+assert numbered["field2"] = "second"
+
+| Keys collected in a loop, which is the shape that wanted this.
+names = ["a", "b"]
+collected = {}
+loop k over names
+    collected += { "$k" = k + "!" }
+assert collected = { a = "a!", b = "b!" }
+
+| And it still holds after the heap has been handed out again. `+` builds a
+| merged object out of two others, and has to copy the characters of their
+| names, not point at them: one built at run time is released by the next
+| iteration. Names read out of freed memory nothing has claimed yet would look
+| right, so the loop below claims it, allocating objects of exactly the shape
+| just released.
+churn = {}
+loop i over [1, 2, 3, 4, 5, 6, 7, 8]
+    churn = { "$i" = "x" }
+assert churn = { "8" = "x" }
+assert collected = { a = "a!", b = "b!" }
+
+| Particle sugar takes the same fields, and `_class` is an ordinary name.
+tagged = Reply { status = 200 }
+assert tagged = { _class = "Reply", status = 200 }
+
+| Rendering is still JSON: what a value prints as and what its source looks
+| like are two different languages.
+assert "$person" = "{\"name\":\"ada\",\"score\":94}"

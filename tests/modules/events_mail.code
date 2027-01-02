@@ -1,0 +1,10 @@
+Ordered { item ∈ String } =>
+    send Via to this get { by }
+    emit Heard { by = "mail $item via $by" } to base
+    return Done
+
+Via =>
+    return Name { by = "mail" }
+
+Stocked =>
+    return Is { taken = 0 }

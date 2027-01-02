@@ -1,0 +1,5 @@
+| A text is never a number, whatever it holds.
+Read { text ∈ String } =>
+    return Sum { value = text as Number }
+
+send Read { text = "4" } to this

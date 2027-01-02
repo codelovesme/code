@@ -1,0 +1,3 @@
+| A name written twice in one object literal is a mistake, refused before
+| the program runs: an object has each field once.
+o = { a = 1, b = 2, a = 3 }

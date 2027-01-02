@@ -1,0 +1,22 @@
+| A failure that is asked about under its emit is an ordinary value: the caller
+| goes on, and may look at it, keep it or pass it on.
+Inner { n ∈ Number } =>
+    return Quotient { v = 100 / n }
+
+Outer { d ∈ Number } =>
+    send Inner { n = d } to this get result
+    failed = result ∈ Exception
+    return Report { failed = failed, inner = result }
+
+send Outer { d = 0 } to this get bad
+assert bad ∈ Report
+assert bad.failed
+assert bad.inner ∈ Exception
+assert bad.inner.message = "division by zero"
+
+| And the undamaged path still answers normally.
+send Outer { d = 4 } to this get good
+assert good ∈ Report
+assert not good.failed
+assert good.inner ∈ Quotient
+assert good.inner.v = 25

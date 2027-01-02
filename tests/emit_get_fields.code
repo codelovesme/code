@@ -1,0 +1,34 @@
+link "native_modules/arrays.so" as length_arrays
+link "native_modules/strings.so" as length_strings
+| `get { ... }` takes the answer apart instead of binding it whole, using the
+| same field list a handler declares — the two sides of an emit ask the same
+| question of the same particle, so they ask it in the same words.
+send Length { value = [1, 2, 3] } to length_arrays get { value }
+assert value = 3
+
+| `as` renames, for when the answer's word is not the reader's word — and
+| here it has to, since `value` is already in scope and nothing may shadow.
+send Length { value = "abcd" } to length_strings get { value as size }
+assert size = 4
+
+| A field the answer does not carry is null — exactly what `.field` answers,
+| because it is the same read.
+send Length { value = [1] } to length_arrays get { value as one, nothing }
+assert one = 1
+assert nothing = null
+
+| `_class` is an ordinary field, and so is readable like one.
+send Length { value = [] } to length_arrays get { _class as kind, value as none }
+assert kind = "LengthResult"
+assert none = 0
+
+| Nothing holds the answer itself, so there is nothing to ask and a failure goes
+| up from there. Ask for it whole when that matters.
+Split {} =>
+    send Length { value = 5 } to length_arrays get { value as absent }
+    return Reached { absent = absent }
+
+send Split {} to this get split
+assert split ∈ Exception
+send Length { value = 5 } to length_arrays get whole
+assert whole ∈ Exception

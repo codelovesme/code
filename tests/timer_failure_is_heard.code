@@ -1,0 +1,34 @@
+| A handler that fails while nobody waits for its answer: what a `timer` hands
+| over is such a particle, and so is what any module says on its own. The
+| failure goes to the program's `Exception … =>`, the program goes on, and the
+| next delay still fires.
+link "native_modules/timer.so" as clock
+
+heard = []
+fired = 0
+
+Exception { message ∈ String, … } =>
+    heard += [message]
+    return Noted
+
+Halve { by ∈ Number } =>
+    fired += 1
+    return Half { value = 1 / by }
+
+Refuse =>
+    fired += 1
+    return Exception { message = "not today" }
+
+send Delay { ms = 1, then = Halve { by = 0 } } to clock
+send Delay { ms = 200, then = "Refuse" } to clock
+send Delay { ms = 400, then = Halve { by = 2 } } to clock
+
+| Until all three have fired, or ten seconds have gone by.
+send Timestamp to core get start
+loop
+    if fired = 3, break
+    send Timestamp to core get now
+    if now.value - start.value > 10, break
+
+assert fired = 3
+assert heard = ["division by zero", "not today"]

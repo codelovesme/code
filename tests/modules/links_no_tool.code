@@ -1,0 +1,3 @@
+Size { of ∈ Array of Number } =>
+    send Sum { value = of } to tool get r
+    return Value { value = r.value }

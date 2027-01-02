@@ -1,0 +1,7 @@
+| The program has one `counts_together.code`, and it counts in one place.
+link new "modules/counter.code" as one
+link "modules/counter_fake.code" as two
+link "modules/counts_together.code" as first
+    use one for counter
+link "modules/counts_together.code" as second
+    use two for counter

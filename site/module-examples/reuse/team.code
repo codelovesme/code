@@ -1,0 +1,7 @@
+link "greeter" as greeter
+link "console" as out
+
+greeting = "from team"
+send Greet { who = "Lin" } to greeter get reply
+send Print { value = reply.text } to out
+assert greeting = "from team"

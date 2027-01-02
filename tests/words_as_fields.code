@@ -1,0 +1,35 @@
+| Where only a name can stand every word is one, the language's own included.
+mail = { to = "ada", get = 1, if = true, null = null }
+assert mail.to = "ada"
+assert mail["get"] = 1
+assert mail.if
+assert "$mail.to" = "ada"
+mail.to = "alan"
+mail.over = { this = 2 }
+mail.over.this += 1
+assert mail = { "to" = "alan", "get" = 1, "if" = true, "null" = null, "over" = { "this" = 3 } }
+
+type Envelope = { from ∈ String, to ∈ String, not ∈ Boolean }
+kept ∈ Envelope = {
+    from = "ada"
+    to = "alan"
+    not =
+    false
+}
+assert kept.to = "alan"
+
+| Nothing else is called by one, so a body reads it by another.
+Post { to ∈ String as who, get ∈ Number ∪ Null as count } =>
+    return Posted { to = who, get = count, or = who = "ada" }
+
+send Post { to = "ada" } to this get posted
+assert posted.to = "ada"
+assert posted.or
+send Post { to = "alan", get = 2 } to this get { to as who, get as count }
+assert who = "alan"
+assert count = 2
+
+| A value's word is a value.
+flags = { on = true, off = not true
+    none = null }
+assert flags = { on = true, off = false, none = null }

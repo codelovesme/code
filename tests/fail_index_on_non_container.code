@@ -1,0 +1,5 @@
+| `[]` requires an array, an object or a string. A number has no members of
+| any kind, and asking for one is a mistake worth hearing about rather than
+| a null.
+n = 42
+bad = n[0]

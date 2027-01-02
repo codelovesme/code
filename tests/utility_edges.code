@@ -1,0 +1,54 @@
+| Edge cases the page halves' JavaScript once checked, now that strings and
+| arrays answer in wasm with the same Rust as on a machine: run on every
+| backend, the browser's included.
+link "native_modules/strings.so" as s
+link "native_modules/arrays.so" as a
+
+send Length { value = "a😀é" } to s get counted
+assert counted.value = 3
+send Upper { value = "éclair" } to s get upper
+assert upper.value = "ÉCLAIR"
+send Trim { value = "  x  " } to s get trimmed
+assert trimmed.value = "x"
+send Split { value = "a😀😀b", separator = "😀" } to s get split
+assert split.value = ["a", "", "b"]
+send Join { value = ["a", "b"], separator = "😀" } to s get joined
+assert joined.value = "a😀b"
+send Pad { value = "", width = 1000001 } to s get too_wide
+assert too_wide ∈ Exception
+send Slice { value = "😀é", start = 0, end = 9007199254740991 } to s get whole
+assert whole.value = "😀é"
+send Replace { value = "aaa", search = "aa", replacement = "\$&" } to s get replaced
+assert replaced.value = "\$&a"
+send Unknown { value = "x" } to s get unknown_text
+assert unknown_text ∈ Exception
+
+send Slice { value = [], start = 0.5 } to a get half
+assert half ∈ Exception
+assert half.message = "Slice requires a safe integer 'start' field"
+send Slice { value = [], end = 9007199254740992 } to a get past
+assert past ∈ Exception
+assert past.message = "Slice requires a safe integer 'end' field"
+items = [{ n = 2, id = "a" }, { n = 1, id = "b" }, { n = 2, id = "c" }]
+send Sort { value = items, by = "n", descending = true } to a get sorted
+assert sorted.value[0].id = "a"
+assert sorted.value[1].id = "c"
+assert sorted.value[2].id = "b"
+send Reverse { value = items } to a get reversed
+assert reversed.value[0].id = "c"
+assert items[0].id = "a"
+send Contains { value = [{ x = 2, y = 1 }], item = { y = 1, x = 2 } } to a get any_order
+assert any_order.value = true
+deep_a = []
+deep_b = []
+depth = 0
+loop
+    deep_a = [deep_a]
+    deep_b = [deep_b]
+    depth += 1
+    if depth = 200
+        break
+send Contains { value = [deep_a], item = deep_b } to a get deep
+assert deep.value = true
+send Unknown { value = [1] } to a get unknown_list
+assert unknown_list ∈ Exception

@@ -1,0 +1,36 @@
+| A failing `assert` inside a handler ends *that frame*, not the program:
+| the handler's answer becomes an `Exception` and the caller carries on.
+|
+| A failing `assert` means `return Exception`, and nothing more. So that is
+| what a caller sees, and what it may ask about. At the top level there is no
+| frame to return into, so a failing assert there goes to the program's
+| `Exception … =>`, and fails a test; `fail_assert_basic.code` and friends
+| pin that half.
+Check { n ∈ Number } =>
+    assert n = 1
+    return Ok {}
+
+send Check { n = 2 } to this get bad
+assert bad ∈ Exception
+
+| The whole particle, field by field, because the two backends build this
+| independently (interpreter.rs's `exception`, runtime.c's
+| `code_take_failure`) and the harness only compares pass/fail — a shape
+| that drifted between them would otherwise go unnoticed.
+assert bad = {
+    _class = "Exception"
+    source = "core"
+    message = "assertion failed"
+    innerException = null
+    at = bad.at
+    handler = "Check"
+}
+| Where it failed. The folder in front is the one the program was given in.
+name = "handler_assert_failure_is_exception.code:10:5"
+assert bad.at ≠ null
+assert bad.at[length - 45, length) = name
+
+| The same handler still works afterwards: a failed frame leaves nothing
+| behind, including the re-entry guard its exit block clears.
+send Check { n = 1 } to this get good
+assert good ∈ Ok

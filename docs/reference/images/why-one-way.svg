@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="330" viewBox="0 0 800 330" role="img" aria-label="for, while, forEach, map, else and switch are crossed out; loop and if remain">
+<rect x="1" y="1" width="798" height="328" rx="18" fill="#0b0e17" stroke="#262c3d" stroke-width="2"/>
+<text x="80" y="88" fill="#9aa3b5" font-size="27" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">for</text>
+<path d="M49.25 79H110.75" fill="none" stroke="#f87171" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="205" y="100" fill="#9aa3b5" font-size="27" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">while</text>
+<path d="M157.75 91H252.25" fill="none" stroke="#f87171" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="108" y="168" fill="#9aa3b5" font-size="27" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">forEach</text>
+<path d="M44.25 159H171.75" fill="none" stroke="#f87171" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="262" y="176" fill="#9aa3b5" font-size="27" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">map</text>
+<path d="M231.25 167H292.75" fill="none" stroke="#f87171" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="88" y="252" fill="#9aa3b5" font-size="27" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">else</text>
+<path d="M49.0 243H127.0" fill="none" stroke="#f87171" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="228" y="258" fill="#9aa3b5" font-size="27" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">switch</text>
+<path d="M172.5 249H283.5" fill="none" stroke="#f87171" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M345 165H425" fill="none" stroke="#e8ecf4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M418 156L431 165L418 174" fill="none" stroke="#e8ecf4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="460" y="56" width="300" height="98" rx="12" fill="#0f2a2c" stroke="#5eead4" stroke-width="3"/>
+<text x="610" y="120" fill="#5eead4" font-size="44" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">loop</text>
+<rect x="460" y="176" width="300" height="98" rx="12" fill="#1b1830" stroke="#a78bfa" stroke-width="3"/>
+<text x="610" y="240" fill="#a78bfa" font-size="44" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">if</text>
+</svg>

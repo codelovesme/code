@@ -1,0 +1,68 @@
+| A field that may be left out may be sent as null: for a module too the two
+| are the same. Each line here was refused with "must be a number" and the
+| like, while the same particle without the field was fine.
+link "native_modules/arrays.so" as arrays
+link "native_modules/strings.so" as strings
+link "native_modules/crypto.so" as crypto
+link "native_modules/csv.so" as csv
+link "native_modules/jwt.so" as jwt
+link "native_modules/markdown.so" as markdown
+link "native_modules/process.so" as process
+link "native_modules/vacuole.so" as vacuole
+link "native_modules/mongodb_mock.so" as store
+link "native_modules/oauth_mock.so" as oauth
+
+send Slice { value = [1, 2, 3], start = null, end = null } to arrays get whole
+assert whole.value = [1, 2, 3]
+send Sort { value = [2, 1], by = null, descending = null } to arrays get sorted
+assert sorted.value = [1, 2]
+send Range { from = null, until = 3, step = null } to arrays get numbers
+assert numbers.value = [0, 1, 2]
+
+send Contains { value = "Code", search = "code", ignore_case = null } to strings get found
+assert found.value = false
+send Slice { value = "Code", start = null, end = null } to strings get word
+assert word.value = "Code"
+send Pad { value = "7", width = 3, fill = null, side = null } to strings get padded
+send Pad { value = "7", width = 3 } to strings get plain
+assert padded.value = plain.value
+
+send RandomCode { length = null } to crypto get code
+assert code ∈ RandomCodeResult
+
+send Parse { value = "a,b\n1,2\n", header = null, separator = null } to csv get table
+send Parse { value = "a,b\n1,2\n" } to csv get same_table
+assert table = same_table
+
+send SplitByHeading { src = "# One\ntext", level = null } to markdown get book
+send SplitByHeading { src = "# One\ntext" } to markdown get same_book
+assert book = same_book
+
+send Config { secret = "a secret of thirty-two characters", private_key = null, public_key = null, expires_in = null } to jwt get set
+assert set ∈ ConfigResult
+send Sign { sub = "ada", role = null, expires_in = null } to jwt get signed
+assert signed ∈ SignResult
+
+send Config {
+    client_id = "id"
+    client_secret = "secret"
+    redirect_uri = "http://localhost/back"
+    auth_url = "http://localhost/auth"
+    token_url = "http://localhost/token"
+    scope = null
+} to oauth get ready
+assert ready ∈ ConfigResult
+send BuildAuthUrl { state = "s", extra = null } to oauth get url
+assert url ∈ AuthUrlResult
+
+send Run { command = "echo", args = null, env = null, stdin = null, cwd = null } to process get ran
+assert ran ∈ RunResult
+
+send Config { budget_bytes = null } to vacuole get kept
+assert kept ∈ ConfigResult
+send Keys { prefix = null, limit = null } to vacuole get keys
+assert keys ∈ KeysResult
+
+send Config { url = "mock", database = "test" } to store
+send Find { collection = "things", filter = null, sort = null, limit = null } to store get things
+assert things.items = []

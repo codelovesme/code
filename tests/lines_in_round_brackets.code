@@ -1,0 +1,48 @@
+| In round brackets a line's end is nothing: a long value goes on below, broken
+| before an operator or after it.
+a = 1
+b = 5
+ready = true
+
+if (ready and a = 1
+    and b > 4
+    and not (a = 2
+        or b = 2))
+    a = 2
+assert a = 2
+
+if (ready and
+    b = 5), a = 3  | after the bracket the line is a line again
+assert a = 3
+
+sum = (1  | one
+    | and two
+
+    + 2
+    - 4)
+assert sum = -1
+
+| A minus that starts a line in square brackets starts an element.
+xs = [
+    1
+    -2
+    (3
+        - 1)
+]
+assert xs = [1, -2, 2]
+
+| Within another bracket its own rule holds.
+held = ({
+    x = 1
+    y = (2
+        * 3)
+}.y
+    + 1)
+assert held = 7
+assert xs(0,
+    length) = [-2, 2]
+
+type Size = ("small"
+    ∪ "large")
+size ∈ Size = "large"
+assert size ∈ Size

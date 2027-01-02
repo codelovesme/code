@@ -1,0 +1,3 @@
+| Nor is the name of a value one for a link.
+tool = 1
+link "native_modules/math.so" as tool

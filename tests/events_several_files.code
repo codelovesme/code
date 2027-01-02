@@ -1,0 +1,51 @@
+| Several files may handle one class. An `emit` reaches each of them, the
+| linked files in `link` order and the file itself last; a `send` reaches the
+| handler of the file it names.
+link "modules/events_stock.code" as stock
+link "modules/events_mail.code" as mail
+link "native_modules/timer.so" as clock
+
+heard = []
+
+Heard { by ∈ String } =>
+    heard += by
+    return Done
+
+Ordered { item ∈ String } =>
+    heard += "main $item"
+    return Taken { by = "main" }
+
+| `Stocked` is handled by both linked files, and not here.
+Ask { of ∈ Object } =>
+    send of to this get answer
+    if answer ∈ Exception, return Told { why = answer.message }
+    return Told { why = "none" }
+
+| A listener that fails does not keep the others from hearing: this is told
+| first, and they hear the event after it.
+Exception { message ∈ String, … } =>
+    heard += "failed: $message"
+    return Done
+
+send Ordered { item = "one" } to this get own
+assert own.by = "main"
+
+ordered = { _class = "Ordered", item = "two" }
+send ordered to this get held
+assert held.by = "main"
+
+send Ask { of = { _class = "Stocked" } } to this get told
+assert told.why = "'Stocked' got no answer from this"
+send Stocked to mail get mailed
+assert mailed.taken = 0
+
+emit ordered
+emit Ordered { item = "bad" }
+
+| What a module says later is for the file that asked it, if that takes it.
+send Delay { ms = 5, then = Ordered { item = "late" } } to clock
+send Delay { ms = 400, then = Last } to clock
+
+Last =>
+    assert heard = ["main one", "main two", "main two", "failed: no bad stock", "main bad", "mail two via mail", "mail bad via mail", "main late"]
+    return Done

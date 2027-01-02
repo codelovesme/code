@@ -1,0 +1,4 @@
+| A loop has no accumulator form of its own — `get` belongs to `send`. The
+| error says what to write instead.
+loop x over [1, 2, 3] get sum = 0
+    sum += x

@@ -1,0 +1,6 @@
+| An `assert` that does not hold fails a test, whoever would take it.
+|
+Exception { message ∈ String, … } =>
+    pass
+    return Done
+assert 1 = 2

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
+<rect width="400" height="200" fill="#0b0e17"/>
+<rect x="24" y="62" width="150" height="76" rx="12" fill="#121725" stroke="#e8ecf4" stroke-width="3"/>
+<text x="99" y="107" fill="#e8ecf4" font-size="22" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">main.code</text>
+<path d="M184 100H228" fill="none" stroke="#a78bfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M219 91L232 100L219 109" fill="none" stroke="#a78bfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M250 34H330L362 66V166H250Z" fill="#1b1830" stroke="#a78bfa" stroke-width="3" stroke-linejoin="round"/>
+<path d="M330 34V66H362" fill="none" stroke="#a78bfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="306" y="118" fill="#a78bfa" font-size="24" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">hello</text>
+</svg>

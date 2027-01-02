@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
+<rect width="400" height="200" fill="#0b0e17"/>
+<rect x="22" y="66" width="106" height="68" rx="12" fill="#121725" stroke="#e8ecf4" stroke-width="2"/>
+<text x="75" y="108" fill="#e8ecf4" font-size="24" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">curl</text>
+<path d="M134 86H232" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M223 77L236 86L223 95" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="244" y="40" width="132" height="120" rx="12" fill="#0f2a2c" stroke="#5eead4" stroke-width="3"/>
+<text x="310" y="94" fill="#5eead4" font-size="21" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">one file,</text>
+<text x="310" y="122" fill="#5eead4" font-size="21" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">running</text>
+<path d="M236 116H140" fill="none" stroke="#86efac" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M149 107L136 116L149 125" fill="none" stroke="#86efac" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="128" y="166" fill="#86efac" font-size="20" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">{"total":12}</text>
+</svg>

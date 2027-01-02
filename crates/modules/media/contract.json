@@ -1,0 +1,167 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Record",
+      "fields": [
+        {"wire_name": "until_silence_ms", "type": "Number ∪ Null"},
+        {"wire_name": "max_ms", "type": "Number ∪ Null"},
+        {"wire_name": "level_every_ms", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "RecordResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "StopRecording",
+      "fields": [],
+      "answers": [
+        {
+          "name": "StopResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "StopCamera",
+      "fields": [],
+      "answers": [
+        {
+          "name": "StopResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "StopPlaying",
+      "fields": [],
+      "answers": [
+        {
+          "name": "StopResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "StartCamera",
+      "fields": [
+        {"wire_name": "camera_id", "type": "String ∪ Null"},
+        {"wire_name": "facing", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "StartCameraResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SwitchCamera",
+      "fields": [
+        {"wire_name": "camera_id", "type": "String ∪ Null"},
+        {"wire_name": "facing", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "SwitchCameraResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ZoomCamera",
+      "fields": [
+        {"wire_name": "zoom", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "ZoomCameraResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "zoom", "type": "Number ∪ Null"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TakePhoto",
+      "fields": [
+        {"wire_name": "max_side", "type": "Number ∪ Null"},
+        {"wire_name": "quality", "type": "Number ∪ Null"},
+        {"wire_name": "orientation", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "TakePhotoResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Play",
+      "fields": [
+        {"wire_name": "audio_base64", "type": "String"},
+        {"wire_name": "format", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "PlayResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Locate",
+      "fields": [
+        {"wire_name": "precise", "type": "Boolean ∪ Null"},
+        {"wire_name": "timeout_ms", "type": "Number ∪ Null"},
+        {"wire_name": "max_age_ms", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "LocateResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Shrink",
+      "fields": [
+        {"wire_name": "image_base64", "type": "String"},
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "max_side", "type": "Number ∪ Null"},
+        {"wire_name": "quality", "type": "Number ∪ Null"},
+        {"wire_name": "ref", "type": "Any"}
+      ],
+      "answers": [
+        {
+          "name": "ShrinkResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    }
+  ]
+}

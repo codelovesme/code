@@ -1,0 +1,18 @@
+| Each `to base` goes one level up: what the leaf says is for the middle, which
+| says something of its own to this file.
+heard = []
+
+Ping { value ∈ Number } =>
+    heard += value
+    emit Last
+    return Done
+
+Pong =>
+    heard += "not for here"
+    return Done
+
+link "modules/base_chain_mid"
+
+Last =>
+    assert heard = [11]
+    return Done

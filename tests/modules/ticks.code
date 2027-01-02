@@ -1,0 +1,13 @@
+link "../native_modules/test_events_static.a" as ev
+
+seen = []
+
+Go { ticks ∈ Number } =>
+    send Start { value = ticks } to ev get started
+    return started
+
+Tick { value ∈ Number } =>
+    seen += value
+    return Done
+
+Seen => return Seen { seen = seen }

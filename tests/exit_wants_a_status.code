@@ -1,0 +1,8 @@
+| What cannot be a status ends nothing: it is a failure like any other.
+loop code over [1.5, -1, 256, "1", null]
+    send Exit { code = code } to core get refused
+    if refused ∈ Exception
+        assert refused.message = "'Exit' expects 'code', a whole number from 0 to 255"
+        assert refused.source = "core"
+        continue
+    assert false

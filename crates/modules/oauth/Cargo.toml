@@ -1,0 +1,23 @@
+# Standalone workspace, deliberately: first-party modules build on their own
+# (their release CI checks out the repo and builds each module alone), and
+# the empty `[workspace]` table stops `cargo` from walking up into the main
+# repo's workspace when the module is built in-tree.
+[workspace]
+
+[package]
+name = "oauth"
+version = "3.0.1"
+edition = "2021"
+description = "The `oauth` native module for the Code programming language — the OAuth 2.0 authorization-code flow for one provider."
+license-file = "../../../LICENSE"
+repository = "https://github.com/codelovesme"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+code-native = { path = "../../code-native" }
+ureq = "3"
+serde_json = "1"
+# The id_token's payload is base64url JSON; reading it needs no more than this.
+base64 = "0.22"

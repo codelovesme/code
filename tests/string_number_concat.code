@@ -1,0 +1,52 @@
+| A `Str` on either side of `+` makes it string concatenation. The other
+| operand is rendered exactly as string interpolation would render it, so
+| this stays in step with `interp_value_kinds.code`.
+
+assert "n=" + 3 = "n=3"
+assert 3 + "!" = "3!"
+assert "" + 42 = "42"
+assert "half " + 2.5 = "half 2.5"
+assert "-" + -4 = "--4"
+
+| a boolean renders by name, same as inside "$…"
+assert "ok? " + true = "ok? true"
+assert false + " is off" = "false is off"
+
+| null is no text to join: written out, it goes inside the text
+nothing = null
+assert "x$nothing" = "xnull"
+Join { left ∈ Any, right ∈ Any } =>
+    return Joined { value = left + right }
+send Join { left = "x", right = null } to this get failed
+assert failed ∈ Exception
+assert failed.message = "cannot apply '+' to a string and a null — ask whether it is null first, or write it inside the text: \"\$name\""
+send Join { left = null, right = "x" } to this get turned
+assert turned ∈ Exception
+text = "a"
+Grow { more ∈ Any } =>
+    text += more
+    return Grown
+send Grow { more = null } to this get grown
+assert grown ∈ Exception
+assert text = "a"
+
+| both sides can be non-literal, and += inherits the rule
+label = "count"
+n = 7
+assert label + ": " + n = "count: 7"
+
+line = "items"
+line += " = "
+line += 3
+assert line = "items = 3"
+
+| Str + Str is unchanged, and Str still absorbs into an array as an element
+| rather than concatenating — the array rule is checked first.
+assert "a" + "b" = "ab"
+assert "x" + [1, 2] = ["x", 1, 2]
+
+| Accumulating a string across a loop, which is what this is for.
+out = ""
+loop item over [1, 2, 3]
+    out += item
+assert out = "123"

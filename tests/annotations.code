@@ -1,0 +1,33 @@
+| A name may carry a label: what it may hold. The label is optional, and held
+| to where it is written.
+port ∈ Number = 8080
+assert port = 8080
+assert port ∈ Number
+
+| Of several types, where the first value alone would say one.
+address ∈ Number ∪ String = "8080"
+address = 8080
+assert address ∈ Number
+
+| Object fields take one too, and mean exactly what they mean without it.
+request = { url ∈ String = "https://example.com", retries ∈ Number = 3 }
+assert request = { url = "https://example.com", retries = 3 }
+
+| A computed key can be annotated as well — the annotation sits between the
+| name and the `=`, wherever the name came from.
+field = "Accept"
+headers = { "$field" ∈ String = "text/plain" }
+assert headers["Accept"] = "text/plain"
+
+| And a handler's field list.
+Greet { who ∈ String } =>
+    return Greeting { text ∈ String = "hello, $who" }
+
+send Greet { who = "ada" } to this get r
+assert r.text = "hello, ada"
+assert r ∈ Greeting
+
+| A class name is a name too, so an annotation may say what a binding is
+| expected to be tagged.
+reply ∈ { _class ∈ "Greeting", … } = r
+assert reply ∈ Greeting

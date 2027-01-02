@@ -1,0 +1,37 @@
+| A text reads one element, by a number or by a variable's name, and goes on
+| from it as `.` and `[ ]` do outside a text.
+xs = [{ name = "a", tags = ["t", "u"] }, { name = "b", tags = [] }]
+i = 1
+assert "$xs[0].name" = "a"
+assert "$xs[i].name!" = "b!"
+assert "$xs[0].tags[1]" = "u"
+assert "$xs[0].tags" = "[\"t\",\"u\"]"
+
+counts = { ada = 3 }
+who = "ada"
+assert "$counts[who]" = "3"
+
+| What is not there is null, as outside a text.
+assert "$xs[9]" = "null"
+assert "$xs[0].tags[9]" = "null"
+
+| A bracket away from the name is text, and so is one written by its number.
+n = 3
+assert "$n [0]" = "3 [0]"
+assert "$n\u{5b}0]" = "3" + "[0]"
+| So is one that begins neither a number nor a name.
+assert "$n[" = "3["
+assert "$n[$i]" = "3[1]"
+assert "$n[]" = "3[]"
+
+| A field's name is a text too.
+names = ["x", "y"]
+point = { "$names[0]" = 1, "$names[i]" = 2 }
+assert point = { x = 1, y = 2 }
+
+Say { of ∈ Any } =>
+    list = of as Array of String
+    return Said { text = "$list[0] and $list[1]" }
+
+send Say { of = names } to this get said
+assert said.text = "x and y"

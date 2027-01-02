@@ -1,0 +1,8 @@
+link "console" as out
+original = { name = "Ada" }
+updated = original
+updated.name = "Lin"
+assert original.name = "Ada"
+assert updated.name = "Lin"
+send Print { value = "original: $original.name" } to out
+send Print { value = "updated: $updated.name" } to out

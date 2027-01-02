@@ -1,0 +1,4 @@
+ran = false
+if false
+    ran = true
+assert ran = false

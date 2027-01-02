@@ -1,0 +1,55 @@
+| `value as Type`: the value, which has to be of that type where it stands.
+| Nothing is turned into anything: what does not fit fails there.
+type Song = { title ∈ String, seconds ∈ Number }
+
+Read { of ∈ { … } } =>
+    return Song { title = of.title as String, seconds = of.seconds as Number }
+
+send Read { of = { title = "Yol", seconds = 90 } } to this get song
+assert song = Song { title = "Yol", seconds = 90 }
+
+send Read { of = { title = "Yol", seconds = "90" } } to this get wrong
+assert wrong ∈ Exception
+assert wrong.source = "core"
+assert wrong.message = "'of.seconds' is taken as Number, and the string it is given is not one"
+
+| Null is of no type that does not name it.
+send Read { of = { title = "Yol" } } to this get short
+assert short ∈ Exception
+assert short.message = "'of.seconds' is taken as Number, and it is given null"
+
+| It takes the one value before it, as a field read does.
+Twice { of ∈ Any } =>
+    return Sum { value = of as Number * 2 + 1, more = of as Number > 3 and not (of as Number = 5) }
+
+send Twice { of = 4 } to this get { value, more }
+assert value = 9 and more
+send Twice { of = "4" } to this get text
+assert text ∈ Exception
+
+| A list, a union, a type of the file and one written out, each looked into.
+Titles { of ∈ Any } =>
+    titles = []
+    loop one over of as Array of Song
+        titles += one.title
+    return Told { titles = titles }
+
+send Titles { of = [song, Song { title = "Su", seconds = 5 }] } to this get told
+assert told.titles = ["Yol", "Su"]
+send Titles { of = [song, { title = "Su" }] } to this get lacking
+assert lacking ∈ Exception
+assert lacking.message = "'of' is taken as Array of Song, and 'of[1].seconds' is missing"
+
+Either { of ∈ Any } =>
+    either = of as Number ∪ String ∪ Null
+    part = ([{ n = either }] as Array of { n ∈ Number ∪ Null })[0]
+    return Got { either = either, n = part.n }
+
+send Either { of = 7 } to this get seven
+assert seven.either = 7 and seven.n = 7
+send Either { of = null } to this get none
+assert none.either = null and none.n = null
+send Either { of = "x" } to this get no
+assert no ∈ Exception
+send Either { of = true } to this get neither
+assert neither ∈ Exception

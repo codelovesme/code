@@ -1,0 +1,4 @@
+| What stands for a file takes what is sent to that file.
+link "modules/store_fake.code" as fake
+link "modules/counts_together.code" as together
+    use fake for counter

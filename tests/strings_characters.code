@@ -1,0 +1,8 @@
+| `Characters` walks a text once, each character a text of its own.
+link "native_modules/strings.so" as s
+send Characters { value = "aé😀" } to s get r
+assert r = { _class = "CharactersResult", value = ["a", "é", "😀"] }
+send Characters { value = "" } to s get none
+assert none.value = []
+send Characters { value = 3 } to s get wrong
+assert wrong ∈ Exception

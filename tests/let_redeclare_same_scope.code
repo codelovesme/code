@@ -1,0 +1,4 @@
+| redeclaring with 'let' in the SAME scope is allowed -- just rebinds
+x = 1
+x = 2
+assert x = 2

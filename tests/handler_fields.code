@@ -1,0 +1,34 @@
+| Several fields, comma-separated, in any order relative to the particle's
+| own — they are matched by name, not by position.
+Rect { width ∈ Number, height ∈ Number } =>
+    return Area { value = width * height }
+send Rect { width = 3, height = 4 } to this get a
+assert a.value = 12
+send Rect { height = 5, width = 2 } to this get b
+assert b.value = 10
+
+| An empty list binds nothing, and may be dropped entirely — the same
+| shorthand `send Timestamp to core` already uses for an empty particle.
+Ping {} =>
+    return Pong { ok = true }
+Pung =>
+    return Pong { ok = true }
+send Ping to this get p
+assert p.ok = true
+send Pung to this get q
+assert q.ok = true
+
+| A listed field the particle doesn't carry is null, the same answer
+| `.field` gives for an absent member (see missing_member_returns_null.code).
+Maybe { present ∈ Number, absent ∈ Any } =>
+    return Seen { a = present, b = absent }
+send Maybe { present = 1 } to this get m
+assert m.a = 1
+assert m.b = null
+
+| Only listed fields are bound; the rest of the particle, which `…` lets in,
+| is simply not reachable from the body: that is the point of the list.
+Narrow { kept ∈ String, … } =>
+    return Echo { value = kept }
+send Narrow { kept = "yes", ignored = "no" } to this get n
+assert n.value = "yes"

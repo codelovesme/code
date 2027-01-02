@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Parse",
+      "fields": [
+        {"wire_name": "value", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "ParseResult",
+          "fields": [
+            {"wire_name": "value", "type": "{ tag ∈ String, attrs ∈ Object of String, children ∈ Array }"}
+          ]
+        }
+      ]
+    }
+  ]
+}

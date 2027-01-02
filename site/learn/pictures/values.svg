@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
+<rect width="400" height="200" fill="#0b0e17"/>
+<rect x="28" y="28" width="150" height="40" rx="12" fill="#121725" stroke="#5eead4" stroke-width="2"/><text x="44" y="55" fill="#5eead4" font-size="20" text-anchor="start" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">2 apples</text>
+<rect x="28" y="78" width="150" height="40" rx="12" fill="#121725" stroke="#9aa3b5" stroke-width="2"/><text x="44" y="105" fill="#9aa3b5" font-size="20" text-anchor="start" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">1 bread</text>
+<rect x="28" y="128" width="150" height="40" rx="12" fill="#121725" stroke="#5eead4" stroke-width="2"/><text x="44" y="155" fill="#5eead4" font-size="20" text-anchor="start" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">3 milk</text>
+<path d="M184 48C215 48 215 78 236 82" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M184 148C215 148 215 122 236 118" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M227 74L240 83L227 92" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M227 108L240 117L227 126" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="248" y="50" width="128" height="100" rx="12" fill="#0f2a2c" stroke="#5eead4" stroke-width="3"/>
+<text x="264" y="92" fill="#e8ecf4" font-size="19" text-anchor="start" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">2 apples</text>
+<text x="264" y="126" fill="#e8ecf4" font-size="19" text-anchor="start" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">3 milk</text>
+<path d="M46 98H160" fill="none" stroke="#9aa3b5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

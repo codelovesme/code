@@ -1,0 +1,10 @@
+| What `code check` only warns of runs as written: a question whose answer is
+| always yes, and a change nobody reads.
+Count { n ∈ Number } =>
+    if n ∈ Number, return Counted { n = n }
+    return Counted { n = 0 }
+
+send Count { n = 2 } to this get r
+assert r.n = 2
+loop one over [{ a = 1 }]
+    one.a = 2

@@ -1,0 +1,9 @@
+link "console" as out
+Divide { left ∈ Number, right ∈ Number } =>
+    if right = 0, return Exception { message = "Choose a non-zero divisor." }
+    return Answer { value = left / right }
+send Divide { left = 12, right = 0 } to this get result
+if result ∈ Exception
+    send Print { value = result.message } to out
+if result ∈ Answer
+    send Print { value = result.value } to out

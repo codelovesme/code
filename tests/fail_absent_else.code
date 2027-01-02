@@ -1,0 +1,7 @@
+| `else` names a construct this language does not have. The error says so
+| by name.
+
+if true
+    a = 1
+else
+    a = 2

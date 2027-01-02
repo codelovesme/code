@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Start",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "StartedResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    }
+  ]
+}

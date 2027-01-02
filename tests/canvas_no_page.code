@@ -1,0 +1,30 @@
+| `canvas` is linkable in a machine program, but cannot draw without a page.
+| A module that cannot answer its work says so as Exception; an unknown
+| particle is still null so another handler may own it.
+
+link "native_modules/canvas.so" as canvas
+
+send Draw {
+    into = "#aquarium-canvas"
+    width = 960
+    height = 600
+    commands = []
+} to canvas get answer
+assert answer ∈ Exception
+assert answer.source = "canvas"
+assert answer.message = "there is no browser here — `canvas` draws into a page, and this program is running on a machine; ask `Linked` which build target is active"
+
+send Whatever {} to canvas get other
+assert other ∈ Exception
+
+send Keep { name = "sand", commands = [] } to canvas get kept
+assert kept ∈ Exception
+assert kept.source = "canvas"
+
+send Picture { name = "photo", url = "/photo.jpg", then = "Ready" } to canvas get held
+assert held ∈ Exception
+send Measure { text = "four", size = 20 } to canvas get wide
+assert wide ∈ Exception
+send Export { width = 10, height = 10, commands = [], then = "Made" } to canvas get made
+assert made ∈ Exception
+assert made.source = "canvas"

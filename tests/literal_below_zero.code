@@ -1,0 +1,14 @@
+| A number below zero is a value a label may name, like any other.
+type Step = { by ∈ -1 ∪ 1 }
+
+Move { by ∈ -1 ∪ 1, at ∈ Number } =>
+    return Moved { at = at + by }
+
+down ∈ -1 ∪ 1 = -1
+step ∈ Step = { by = -1 }
+send Move { by = -1, at = 5 } to this get moved
+assert moved.at = 4 and down = step.by
+
+a = 3
+assert -a - -2 = -1
+assert -(2 + 1) * -1 = 3

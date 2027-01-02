@@ -1,0 +1,8 @@
+type Item = { count ∈ Number, price ∈ Number }
+
+Total { items ∈ Array of Item } =>
+    sum = 0
+    loop item over items
+        if item.count < 0, return Exception { message = "Count must be zero or more." }
+        sum += item.count * item.price
+    return Sum { value = sum }

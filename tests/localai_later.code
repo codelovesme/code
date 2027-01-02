@@ -1,0 +1,34 @@
+link "native_modules/arrays.so" as length_arrays
+| `later = true` on `Chat`: `Sent { id }` at once, and the outcome afterwards
+| as a particle carrying `_request_id` — here an `Exception`, since port 1
+| refuses, which is the same path a slow answer takes.
+link "native_modules/localai.so" as ai
+
+send Config { endpoint = "http://127.0.0.1:1", model = "none" } to ai get c
+
+arrived = []
+
+Exception { source ∈ String ∪ Null, message ∈ String, _request_id ∈ Number ∪ Null as id, … } =>
+    arrived += [{ source = source, id = id }]
+    return Seen {}
+
+send Chat { user = "hello", later = true } to ai get sent
+assert sent ∈ Sent
+
+| Port 1 refuses at once on Linux; Windows tries the connect again for
+| about two seconds first. So the wait is a time, not a count of turns.
+send Timestamp to core get started
+loop
+    send Length { value = arrived } to length_arrays get n
+    if n.value = 1
+        break
+    send Timestamp to core get now
+    if now.value > started.value + 30
+        break
+
+assert arrived[0].source = "localai"
+assert arrived[0].id = sent.value
+
+| Without `later`, the failure is the answer itself.
+send Chat { user = "hello" } to ai get r
+assert r ∈ Exception

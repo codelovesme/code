@@ -1,0 +1,17 @@
+| What the main file tells its base is heard once by each file that links it,
+| whatever the others tell theirs that nobody takes.
+link "modules/hears_main.code" as hears
+link "modules/tells_nobody.code" as tells
+
+Go =>
+    emit Gone to base
+    return Done
+
+Last =>
+    send Count to hears get { value }
+    assert value = 1
+    return Done
+
+send Go to this
+send Tell to tells
+emit Last

@@ -1,0 +1,3 @@
+| A text reads one element by a number or a name, not by a sum.
+xs = [1, 2]
+last = "$xs[length - 1]"
