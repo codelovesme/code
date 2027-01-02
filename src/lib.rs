@@ -1377,10 +1377,10 @@ mod compile {
                     }
                 }
                 Payload::ImportSection(imports) => {
-                    for import in imports {
+                    for import in imports.into_imports() {
                         let import =
                             import.map_err(|e| format!("could not inspect wasm imports: {e}"))?;
-                        if matches!(import.ty, TypeRef::Func(_)) {
+                        if matches!(import.ty, TypeRef::Func(_) | TypeRef::FuncExact(_)) {
                             imported_functions =
                                 imported_functions.checked_add(1).ok_or_else(|| {
                                     "wasm contains too many imported functions".to_string()

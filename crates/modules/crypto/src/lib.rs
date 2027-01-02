@@ -23,7 +23,7 @@
 //!
 //! ## Randomness
 //!
-//! `RandomCode` draws from `rand::thread_rng()` — a ChaCha-based CSPRNG
+//! `RandomCode` draws from `rand::rng()` — a ChaCha-based CSPRNG
 //! seeded from the OS — with rejection sampling over the 62-character
 //! alphabet, so every character is uniform. Length is clamped to 1..=512.
 //!
@@ -32,7 +32,7 @@
 
 use bcrypt::{hash, verify, DEFAULT_COST};
 use code_native::*;
-use rand::Rng;
+use rand::RngExt;
 use std::ffi::CStr;
 
 /// The ABI version this module speaks. Must equal `CODE_ABI_VERSION` or the
@@ -111,9 +111,9 @@ fn random_code(out: &mut CodeValue, particle: &CodeValue) -> Result<(), String> 
     }
     .clamp(1, 512);
 
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     let code: String = (0..length)
-        .map(|_| CHARSET[rng.gen_range(0..CHARSET.len())] as char)
+        .map(|_| CHARSET[rng.random_range(0..CHARSET.len())] as char)
         .collect();
     one_field(out, c"RandomCodeResult", c"code", |slot| owned_str(slot, &code));
     Ok(())
