@@ -23,6 +23,11 @@ updates:
       - "/tests/native_modules/*"
     schedule: { interval: weekly }
     open-pull-requests-limit: 3
+    ignore:
+      # 0.5 and later change how the compiler asks for its instructions: a
+      # move made by hand, when there is a reason for it.
+      - dependency-name: "inkwell"
+        versions: [">=0.5"]
     groups:
       packages:
         group-by: dependency-name
@@ -30,6 +35,17 @@ updates:
   - package-ecosystem: npm
     directory: "/editor/vscode"
     schedule: { interval: weekly }
+    ignore:
+      # The extension runs in VS Code from 1.85 on (`engines` in its
+      # package.json). Newer types and a newer client would ask for a newer
+      # editor, so they move together with that line, by hand.
+      - dependency-name: "@types/vscode"
+      - dependency-name: "vscode-languageclient"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       packages:
         patterns: ["*"]
