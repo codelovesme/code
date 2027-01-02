@@ -3,12 +3,17 @@
     <h1>Say it once. <span>Everything reacts.</span> <small>And your values stay yours.</small></h1>
     <fieldset class="brief">
       <legend class="visually-hidden">What Code is: press a word to see it</legend>
-      <div class="brief-says">Code is a <label class="small"><input type="radio" name="brief" value="small" />small</label> programming language. Its parts <label class="talk"><input type="radio" name="brief" value="talk" checked />talk</label> to each other. A copy <label class="values"><input type="radio" name="brief" value="values" />stays a copy</label>. A failure <label class="failure"><input type="radio" name="brief" value="failure" />comes back</label> as an answer. It runs <label class="fast"><input type="radio" name="brief" value="fast" />fast</label>, and <label class="anywhere"><input type="radio" name="brief" value="anywhere" />anywhere</label>.</div>
+      <div class="brief-says">Code is a <label class="small"><input type="radio" name="brief" value="small" />small</label> programming language. Its parts <label class="talk"><input type="radio" name="brief" value="talk" checked />talk</label> to each other. A copy <label class="values"><input type="radio" name="brief" value="values" />stays a copy</label>. A failure <label class="failure"><input type="radio" name="brief" value="failure" />comes back</label> as an answer. It waits <label class="wait"><input type="radio" name="brief" value="wait" />without async</label>, <label class="typo"><input type="radio" name="brief" value="typo" />catches typos</label> before it runs, <label class="replay"><input type="radio" name="brief" value="replay" />replays</label> what happened, and needs <label class="memory"><input type="radio" name="brief" value="memory" />no garbage collector</label>. It runs <label class="fast"><input type="radio" name="brief" value="fast" />fast</label>, and <label class="anywhere"><input type="radio" name="brief" value="anywhere" />anywhere</label>.</div>
       <div class="brief-panels">
       <div class="small"><pre class="codeblock"><code>__BRIEF_SMALL__</code></pre><p>One loop and one if. Read one program, and you can read the next.</p></div>
       <div class="talk"><pre class="codeblock"><code>__BRIEF_TALK__</code></pre><p>Say it once. Whoever listens reacts, and you need not know who.</p></div>
       <div class="values"><pre class="codeblock"><code>__BRIEF_VALUES__</code></pre><p>It prints Old. Only the name you wrote to changes.</p></div>
       <div class="failure"><pre class="codeblock"><code>__BRIEF_FAILURE__</code></pre><p>Nothing is thrown, and the next line still runs.</p></div>
+      <div class="wait"><pre class="codeblock"><code>__BRIEF_WAIT__</code></pre><p>It prints Coffee, then Tea. No async, no await, no threads to look after.</p></div>
+      <div class="typo"><pre class="codeblock"><code>__BRIEF_TYPO__</code></pre><pre class="codeblock said">error: 'user' never has a field 'nmae' (try 'name')</pre><p>It is refused before the first line runs.</p></div>
+      <div class="replay"><pre class="codeblock"><code>code trace shop.code -o run.json
+code replay run.json shop.code</code></pre><p>Record a run, change the program, and see which answers are not the same any more.</p></div>
+      <div class="memory"><pre class="codeblock"><code>__BRIEF_MEMORY__</code></pre><p>Memory is freed when the last name lets go of it. Nothing else runs beside your program.</p></div>
       <div class="fast"><strong>__SCRIPT_TIMES__</strong><p>as fast as Python from the second run on, in one loop. <a href="compare.html">Against C and Rust too →</a></p></div>
       <div class="anywhere"><pre class="codeblock"><code>code run game.code
 code build game.code

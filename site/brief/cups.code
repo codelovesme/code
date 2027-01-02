@@ -1,0 +1,6 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+link "console" as out
+
+Ready { cup ∈ String } =>
+    emit Print { value = cup } to out
+    return Done

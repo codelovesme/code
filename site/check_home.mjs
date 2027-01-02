@@ -82,8 +82,8 @@ async function briefing() {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     await page.goto(home);
     const words = page.locator('.brief label');
-    assert.equal(await words.count(), 6);
-    for (let at = 0; at < 6; at++) {
+    assert.equal(await words.count(), 10);
+    for (let at = 0; at < 10; at++) {
       const word = await words.nth(at).getAttribute('class');
       await words.nth(at).click();
       assert.deepEqual(await page.locator('.brief-panels > div').evaluateAll(all => all.filter(one => getComputedStyle(one).visibility === 'visible').map(one => one.className)), [word]);
@@ -198,7 +198,8 @@ async function phone() {
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 800 } });
   const page = await context.newPage(), wrong = await watched(page);
   await says(page, 'Touch the water');
-  await page.locator('.pond canvas').scrollIntoViewIfNeeded();
+  await page.locator('.pond').scrollIntoViewIfNeeded();
+  await page.locator('.pond canvas').waitFor();
   const water = await page.locator('.pond canvas').boundingBox();
   await page.touchscreen.tap(water.x + 60, water.y + 80);
   await says(page, 'cannot swim');
