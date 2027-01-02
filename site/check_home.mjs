@@ -29,10 +29,10 @@ async function cell() {
   assert.deepEqual((await links()).map(line => line.trim()), ['link "eyespot"']);
   const water = await page.locator('.pond').boundingBox();
   const touch = (x, y) => page.mouse.click(water.x + x, water.y + y);
-  await touch(330, 180);
-  await says(page, 'cannot swim. Add a flagellum');
-  for (const [part, next] of [['flagellum', 'Add a chloroplast'], ['chloroplast', 'Add a nucleus'], ['nucleus', 'divided in two']]) {
-    await page.locator(`.parts .next[data-part=${part}]`).click();
+  await touch(330, 230);
+  await says(page, 'cannot swim yet');
+  for (const [part, next] of [['flagellum', 'cannot eat the light yet'], ['chloroplast', 'cannot divide yet'], ['nucleus', 'divided in two']]) {
+    await page.locator(`#pond-next [data-next=${part}]`).click();
     await says(page, next);
   }
   assert.equal((await links()).length, 4);
@@ -40,7 +40,7 @@ async function cell() {
   await page.reload();
   await says(page, 'Touch one cell');
   await page.locator('.parts .on[data-part=eyespot]').click();
-  await says(page, 'cannot see the light. Add an eyespot');
+  await says(page, 'cannot see the light yet');
   for (const file of ['eyespot', 'flagellum', 'chloroplast', 'nucleus']) {
     await page.locator(`.bench label.${file}`).click();
     assert.equal(await page.locator('.pond-code:visible').count(), 1);
@@ -125,11 +125,11 @@ async function phone() {
   const page = await context.newPage(), wrong = await watched(page);
   await says(page, 'Touch the water');
   const water = await page.locator('.pond').boundingBox();
-  await page.touchscreen.tap(water.x + 60, water.y + 80);
+  await page.touchscreen.tap(water.x + 60, water.y + 200);
   await says(page, 'cannot swim');
   await page.locator('.play-box').scrollIntoViewIfNeeded();
   await page.locator('.genes-edits').waitFor();
-  for (const control of await page.locator('.roads-pick label, .parts button, .genes-edits button, .quiz-answers button, #dish-below button, #race-below button').all()) assert.ok((await control.boundingBox()).height >= 44);
+  for (const control of await page.locator('.roads-pick label, .parts button, #pond-next button, .genes-edits button, .quiz-answers button, #dish-below button, #race-below button').all()) assert.ok((await control.boundingBox()).height >= 44);
   assert.equal(await page.locator('#genes-source').evaluate(el => getComputedStyle(el).fontSize), '16px');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page is wider than the phone');
   // Nothing that is cut off at its side can be scrolled there by accident.

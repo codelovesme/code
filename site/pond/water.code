@@ -32,7 +32,7 @@ most_cells = 6
 reach = 125
 
 width = 560
-height = 390
+height = 440
 going = false
 last ∈ Number ∪ Null = null
 seconds = 0
@@ -88,16 +88,15 @@ Say { text ∈ String, step ∈ String ∪ Null } =>
 Advise =>
     if seconds < hold, return Done
     if light = null
-        emit Say { text = "Touch the water to shine a light.", step = "touch" } to this
+        emit Say { text = "Touch the water", step = "touch" } to this
         return Done
-    advice = "It eats the light. When its bar is full, it divides."
-    if cells[1] ≠ null, advice = "Touch one cell, and only that one changes."
-    if cells[most_cells - 1] ≠ null, advice = "The drop is full. Touch one cell, and only that one changes."
-    if not has.nucleus, advice = "It eats the light, but it cannot divide. Add a nucleus."
-    if not has.chloroplast, advice = "It is at the light, but it cannot eat it. Add a chloroplast."
-    if not has.eyespot, advice = "It swims, but it cannot see the light. Add an eyespot."
-    if not has.flagellum, advice = "It sees the light, but it cannot swim. Add a flagellum."
-    if not has.flagellum and not has.eyespot, advice = "It cannot see the light, and it cannot swim. Add a part."
+    advice = "It eats until its bar is full"
+    if cells[1] ≠ null, advice = "Touch one cell: only it changes"
+    if not has.nucleus, advice = "It cannot divide yet"
+    if not has.chloroplast, advice = "It cannot eat the light yet"
+    if not has.eyespot, advice = "It cannot see the light yet"
+    if not has.flagellum, advice = "It cannot swim yet"
+    if not has.flagellum and not has.eyespot, advice = "It cannot see, and cannot swim"
     emit Say { text = advice } to this
     return Done
 
@@ -111,7 +110,7 @@ Light { x ∈ Number, y ∈ Number } =>
         if off_x * off_x + off_y * off_y < 500
             send Mod { value = cell.hue + 130, by = 360 } to math get turned
             cells[at].hue = turned.value
-            emit Say { text = "You changed this one. The others stay as they were." } to this
+            emit Say { text = "Only this one changed" } to this
             hold = seconds + 3
             return Done
     emit Advise to this
@@ -136,7 +135,7 @@ Divided { cell ∈ Any, daughter ∈ Any } =>
     child.ahead_y = mother.ahead_x
     next_id += 1
     cells += child
-    emit Say { text = "It was full, so it divided in two." } to this
+    emit Say { text = "Full, so it divided in two!" } to this
     hold = seconds + 2.5
     return Done
 
@@ -157,7 +156,7 @@ Begin { fresh ∈ Boolean, added ∈ String } =>
         { tag = "canvas", attrs = { id = "water", "aria-label" = "A drop of water under a microscope. Touch it to shine a light." } }
         { tag = "p", attrs = { class = "pond-says", role = "status" }, children = [""] }
     ] } } to page
-    cells = [{ id = 1, x = 235, y = 200, ahead_x = 0.94, ahead_y = -0.34, food = 0, hue = 128, age = 1, fed = false }]
+    cells = [{ id = 1, x = 235, y = 250, ahead_x = 0.94, ahead_y = -0.34, food = 0, hue = 128, age = 1, fed = false }]
     send Get { key = "home.pond" } to store get kept
     if kept.value ≠ null and not fresh
         send Parse { text = kept.value } to json get before
@@ -193,7 +192,7 @@ Dust =>
             seed = next.value
             place += seed / 2147483647
         size = 0.6 + place[2] * 1.6
-        specks += { op = "ellipse", x = place[0] * 620 - 30, y = place[1] * 440 - 25, rx = size, ry = size, fill = "rgba(190,240,225,.3)" }
+        specks += { op = "ellipse", x = place[0] * 620 - 30, y = place[1] * 490 - 25, rx = size, ry = size, fill = "rgba(190,240,225,.3)" }
     send Keep { into = "#water", name = "dust", commands = specks } to canvas
     rings ∈ Array of Any = []
     loop disc over discs
@@ -267,7 +266,7 @@ Move { time ∈ Number } =>
             step = pace
             if near and has.eyespot, step = pace * 0.4
         | Away from the edge of the drop.
-        if cell.x < 46 or cell.x > width - 46 or cell.y < 40 or cell.y > height - 64
+        if cell.x < 46 or cell.x > width - 46 or cell.y < 130 or cell.y > height - 50
             send Turn { ahead_x = cell.ahead_x, ahead_y = cell.ahead_y, to_x = width / 2 - cell.x, to_y = height / 2 - cell.y, much = time * 2.4 } to this get turned
             cell.ahead_x = turned.x
             cell.ahead_y = turned.y
@@ -287,8 +286,8 @@ Move { time ∈ Number } =>
                 cell.y += gap_y * push
         if cell.x < 34, cell.x = 34
         if cell.x > width - 34, cell.x = width - 34
-        if cell.y < 30, cell.y = 30
-        if cell.y > height - 56, cell.y = height - 56
+        if cell.y < 90, cell.y = 90
+        if cell.y > height - 34, cell.y = height - 34
         if near and food_rate > 0 and cell.food < 1, cell.food += food_rate * time
         tell = false
         if cell.food ≥ 1 and not cell.fed and cells[most_cells - 1] = null
@@ -328,13 +327,13 @@ Scene =>
                 commands += { op = "ellipse", x = light.x, y = light.y, rx = since * 260, ry = since * 260, stroke = "#5eead4", line_width = 2, alpha = 0.6 * (1 - since / 1.3) }
     send Sin { value = seconds * 0.3 } to math get drift
     send Cos { value = seconds * 0.24 } to math get sink
-    commands += { op = "use", name = "dust", transform = [width / 560, 0, 0, height / 390, drift.value * 10, sink.value * 10] }
+    commands += { op = "use", name = "dust", transform = [width / 560, 0, 0, height / 440, drift.value * 10, sink.value * 10] }
     | Nothing yet: here is where to touch.
     if light = null
         loop behind over [0, 0.5]
             send Mod { value = seconds * 0.6 + behind, by = 1 } to math get wave
-            commands += { op = "ellipse", x = width * 0.76, y = height * 0.34, rx = 8 + wave.value * 34, ry = 8 + wave.value * 34, stroke = "#ffe69a", line_width = 2.5, alpha = 1 - wave.value }
-        commands += { op = "ellipse", x = width * 0.76, y = height * 0.34, rx = 7, ry = 7, fill = "#ffe69a" }
+            commands += { op = "ellipse", x = width * 0.76, y = height * 0.5, rx = 8 + wave.value * 34, ry = 8 + wave.value * 34, stroke = "#ffe69a", line_width = 2.5, alpha = 1 - wave.value }
+        commands += { op = "ellipse", x = width * 0.76, y = height * 0.5, rx = 7, ry = 7, fill = "#ffe69a" }
     | It comes out in front, bends back beside the body, and pulls.
     tail ∈ Array of Number = []
     loop bit over [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
@@ -377,7 +376,7 @@ Scene =>
             commands += { op = "text", text = "+1", x = cell.x, y = above - 8 - cell.age * 18, size = 20, weight = 700, align = "center", fill = "#eafff9", stroke = "#04110f", alpha = 1 - cell.age / 1.6 }
     words = "$count cells"
     if count = 1, words = "1 cell"
-    commands += { op = "text", text = words, x = 16, y = 30, size = 16, weight = 700, fill = "#eafff9" }
+    commands += { op = "text", text = words, x = 16, y = height - 20, size = 17, weight = 700, fill = "#eafff9" }
     return Scene { commands = commands }
 
 | A cell of one colour, which the canvas keeps: 116 long, its eye to the right.

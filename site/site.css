@@ -898,11 +898,14 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 .land-hero p code { color: var(--teal); }
 .bench, .dish, .quiz-box, .race-box { border: 1px solid var(--border); border-radius: 18px; background: var(--bg-2); min-width: 0; }
 .bench { overflow: hidden; }
-.pond { position: relative; height: 390px; background: #04110f; }
+.pond { position: relative; height: 440px; background: #04110f; }
 #pond-a, #pond-b { position: absolute; inset: 0; pointer-events: none; }
-.pond canvas { display: block; width: 100%; height: 390px; pointer-events: auto; cursor: crosshair; touch-action: manipulation; }
-.pond p { position: absolute; inset: auto 1rem .8rem; margin: 0; max-width: none; font-size: 1rem; font-weight: 600; color: #eafff9; text-shadow: 0 1px 6px #000, 0 0 12px #000; }
-#pond-again { position: absolute; top: .6rem; right: .6rem; }
+.pond canvas { display: block; width: 100%; height: 440px; pointer-events: auto; cursor: crosshair; touch-action: manipulation; }
+.pond p { position: absolute; inset: 1rem 1rem auto; margin: 0; max-width: none; text-align: center; font-size: 1.7rem; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; color: #fff; text-shadow: 0 1px 8px #000, 0 0 16px #000; }
+#pond-next { position: absolute; top: 4rem; left: 50%; translate: -50%; }
+#pond-next .btn { padding: .8rem 1.6rem; font-size: 1.2rem; white-space: nowrap; color: #0a0c12; background: var(--teal); border-color: var(--teal); animation: wanted 1.6s ease-in-out infinite; }
+.pond:has([data-step=touch]) #pond-next { display: none; }
+#pond-again { position: absolute; bottom: .6rem; right: .6rem; }
 #pond-again button { min-height: 44px; padding: .3rem .8rem; font: .9rem var(--sans); color: #d6efe8; background: rgba(4,17,15,.7); border: 1px solid var(--border-2); border-radius: 9px; cursor: pointer; }
 .unseen canvas { display: none !important; }
 #parts { min-height: 14.4rem; padding: .9rem; border-block: 1px solid var(--border); }
@@ -923,7 +926,7 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 @keyframes wanted { 50% { box-shadow: 0 0 0 5px rgba(94,234,212,.28); } }
 @keyframes linked { from { background: #1d6a60; } }
 .pond-code [data-link] { animation: linked 2s ease-out; }
-@media (prefers-reduced-motion: reduce) { .parts button, .parts .next, .pond-code [data-link] { animation: none !important; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .parts button, .parts .next, #pond-next .btn, .pond-code [data-link] { animation: none !important; transition: none; } }
 .bench .roads-pick { min-width: 0; gap: 0; padding: 0; flex-wrap: nowrap; overflow-x: auto; }
 .bench .roads-pick label { padding: .4rem .45rem; font: .76rem var(--mono); border: 0; border-radius: 0; }
 .bench .roads-pick label:has(:checked) { color: var(--teal); background: none; box-shadow: inset 0 -2px var(--teal); }
@@ -936,11 +939,13 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 .play-box { display: grid; grid-template-columns: minmax(0, 25rem) minmax(0, 1fr); gap: 1.5rem; align-items: stretch; }
 .dish { padding: 1.3rem; text-align: center; }
 .dish canvas { display: block; width: 100%; max-width: 360px; aspect-ratio: 1; margin: auto; cursor: crosshair; touch-action: manipulation; }
-.dish #dish-says { margin: 0 0 .8rem; font-size: 1.2rem; font-weight: 700; color: var(--teal); }
-#dish-below { min-height: 7.2rem; padding-top: .9rem; }
-#dish-below .btn { justify-content: center; }
-#dish-below p { margin: 0; line-height: 46px; }
-#dish-below .tally { margin-top: .5rem; line-height: 1.6; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dish #dish-says { margin: 0 0 .8rem; font-size: 1.5rem; font-weight: 700; color: var(--teal); }
+#dish-below { min-height: 5.4rem; padding-top: .8rem; }
+.dish-view { position: relative; }
+.dish-view .btn { position: absolute; top: calc((100% - 5.4rem) / 2); left: 50%; translate: -50% -50%; padding: 1rem 2.4rem; font-size: 1.35rem; }
+#dish-below p { margin: 0; font-size: 1.25rem; font-weight: 700; }
+#race-below .btn { padding: .9rem 2rem; font-size: 1.2rem; }
+#dish-below .tally { margin-top: .3rem; font-size: 1rem; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .genes { margin: 0; display: flex; flex-direction: column; }
 .genes figcaption { padding: .7rem 1.05rem; border-bottom: 1px solid var(--border); font: .82rem var(--mono); color: var(--muted); }
 .genes > div { flex: 1; display: grid; }
@@ -995,7 +1000,8 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 @media (max-width: 560px) {
   .land-hero, main > section[class^="land-"] { padding-inline: 1rem; }
   main > section[class^="land-"] { padding-top: 4rem; }
-    .pond, .pond canvas { height: 330px; }
+    .pond, .pond canvas { height: 400px; }
+  .pond p { font-size: 1.35rem; }
   .parts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .parts span { min-height: 0; }
   #parts { min-height: 24rem; }
