@@ -1,0 +1,44 @@
+| `value[from, length)` runs to the end without counting every character
+| first (`code_slice_to_end`); these are the cases it must answer exactly
+| as counting did: plain and multibyte text, starts past the end, negative,
+| fractional and reversed starts, lists, and a slice of a slice.
+plain = "hello world"
+assert plain[0, length) = "hello world"
+assert plain[6, length) = "world"
+assert plain[11, length) = ""
+assert plain[50, length) = ""
+assert plain[-3, length) = "hello world"
+assert plain[1.5, length) = "ello world"
+| Two bytes, three bytes and four bytes a character.
+wide = "çay☕ şeker 𝄞 son"
+assert wide[0, length) = wide
+assert wide[3, length) = "☕ şeker 𝄞 son"
+assert wide[4, length) = " şeker 𝄞 son"
+assert wide[11, length) = "𝄞 son"
+assert wide[12, length) = " son"
+assert wide[15, length) = "n"
+assert wide[16, length) = ""
+tail = wide[5, length)
+assert tail = "şeker 𝄞 son"
+assert tail[1, length) = "eker 𝄞 son"
+| Grown one piece at a time, then cut, in a loop.
+long = ""
+i = 0
+loop
+    if i = 1000, break
+    long += "ab"
+    i += 1
+cut = long
+k = 0
+loop
+    if k = 10, break
+    cut = cut[1, length)
+    k += 1
+assert cut[0, 4) = "abab"
+assert long[1990, length) = "abababababab"[0, 10)
+| Lists take the same path's other half.
+xs = [1, 2, 3, 4]
+assert xs[2, length) = [3, 4]
+assert xs[9, length) = []
+empty = ""
+assert empty[0, length) = ""

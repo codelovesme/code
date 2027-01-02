@@ -1,0 +1,13 @@
+| `loop k, v over arr { }` binds the array's key — its zero-based position
+| — first, and the value second: `X[k] = v` (see ast.rs's `Stmt::Loop`).
+colors = ["red", "green", "blue"]
+positions = []
+loop i, color over colors
+    positions += [i]
+assert positions = [0, 1, 2]
+
+| The key is an ordinary Number, usable in arithmetic.
+shifted = []
+loop i, n over [10, 20, 30]
+    shifted += [n + i]
+assert shifted = [10, 21, 32]

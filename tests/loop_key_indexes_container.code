@@ -1,0 +1,10 @@
+| The law `Stmt::Loop` promises: `loop k, v over X` guarantees `X[k] = v`,
+| for both containers `over` accepts. This is the fixture that fails if the
+| interpreter and the compiled backend ever disagree about it.
+arr = [10, 20, 30]
+loop k, v over arr
+    assert arr[k] = v
+
+obj = { a = 1, b = 2, c = 3 }
+loop k, v over obj
+    assert obj[k] = v

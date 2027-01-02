@@ -1,0 +1,288 @@
+name: CI
+
+# Linux on every push and pull request. macOS and Windows only when started
+# by hand (`gh workflow run ci.yml --ref <branch>`) or by their own tag,
+# `vX.Y.Z-macos` / `vX.Y.Z-windows`, as their releases are (release.yml).
+on:
+  push:
+    branches: [main]
+    # `vX.Y.Z-macos` runs the macOS tests, `vX.Y.Z-windows` the Windows
+    # ones; `vX.Y.Z` itself is Linux alone (the owner, 2026-12-06/08).
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # inkwell links LLVM 17 (codegen.rs). Compiled programs also link against
+  # the embedded C runtime (runtime.c) via the system `cc`, which the
+  # runner's default toolchain already provides.
+  LLVM_SYS_170_PREFIX: /usr/lib/llvm-17
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-test:
+    name: Build + test
+    runs-on: ubuntu-latest
+    # A MongoDB service for `tests/mongodb_module.rs`. MinIO (for
+    # `tests/blob_storage_module.rs`) is started as a step below rather than
+    # a service container: it needs a `server /data` command, which the
+    # `services:` block can't supply, and Bitnami's self-starting image no
+    # longer publishes a usable tag. Both tests skip themselves when their
+    # env vars are unset, so a fork without either still passes.
+    services:
+      mongodb:
+        # Docker Hub's anonymous pull limit stopped CI at step one (2026-10-09),
+        # as it once did for MinIO; Google's mirror serves the same image.
+        image: mirror.gcr.io/library/mongo:7
+        ports:
+          - 27017:27017
+    env:
+      MONGO_URI: mongodb://127.0.0.1:27017
+      # Azurite's well-known development account. Published by Microsoft
+      # and the same on every machine — it is a fixture, not a secret.
+      AZURE_BLOB_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;"
+      AZURE_BLOB_CONTAINER: codetest
+    steps:
+      - uses: actions/checkout@v4
+
+      # From quay.io, which is MinIO's own registry. Docker Hub started
+      # denying `minio/minio` outright ("pull access denied ... may require
+      # docker login"), which stopped this job at its first step — so every
+      # run was red and nothing after this line, formatting and tests
+      # included, ever ran. That is the second time a registry has moved this
+      # image; `bitnami/minio` was removed before it.
+      #
+      # 2026-09-25: quay.io now refuses runners too ("unauthorized"), and
+      # dl.min.io's binary answers 410 Gone. So MinIO is *tried*, and the S3
+      # variables are only set when it is up: when it is not, the blob_storage
+      # test skips itself (it does when they are unset) instead of this step
+      # sinking the whole job before formatting and the other tests run —
+      # the trap that already let unformatted code ship once.
+      - name: Start MinIO (S3 for tests/blob_storage_module.rs)
+        run: |
+          if docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=codetest -e MINIO_ROOT_PASSWORD=codetest-secret \
+            quay.io/minio/minio:latest server /data; then
+            for i in $(seq 1 30); do
+              if curl -sf http://127.0.0.1:9000/minio/health/live; then
+                {
+                  echo S3_ENDPOINT=http://127.0.0.1:9000
+                  echo S3_ACCESS_KEY=codetest
+                  echo S3_SECRET_KEY=codetest-secret
+                  echo S3_BUCKET=codetest
+                } >> "$GITHUB_ENV"
+                exit 0
+              fi
+              sleep 1
+            done
+          fi
+          echo "::warning::MinIO could not be started — tests/blob_storage_module.rs skips this run"
+
+      # Azure Blob for tests/azure_blob_module.rs. Microsoft's own emulator,
+      # from Microsoft's own registry — the one store in this file that has
+      # not had its image moved out from under the job.
+      - name: Start Azurite (Azure Blob for tests/azure_blob_module.rs)
+        run: |
+          docker run -d --name azurite -p 10000:10000 \
+            mcr.microsoft.com/azure-storage/azurite:latest \
+            azurite-blob --blobHost 0.0.0.0
+          for i in $(seq 1 30); do
+            # 400/403 is the endpoint answering — it is up, and refusing an
+            # unsigned request is exactly what it should do.
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:10000/devstoreaccount1?comp=list" || true)
+            [ "$code" != "000" ] && break
+            sleep 1
+          done
+
+      - name: Install LLVM 17
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-17 llvm-17-dev libpolly-17-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Formatting check
+        run: cargo fmt --all --check
+
+      # The same gate for the language's own source. `--check` writes nothing
+      # and exits non-zero if any `.code` file is not canonically laid out;
+      # the `fail_*` fixtures that are deliberate parse errors are reported
+      # and skipped rather than failing it (see `cmd_format`).
+      - name: Code formatting check
+        run: cargo run --quiet -- format --check tests/
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Build workspace
+        run: cargo build --workspace
+
+      - name: Tests
+        run: cargo test --workspace
+
+  # Linux ARM and Apple-silicon Macs (ticket 383): the whole workspace,
+  # built and tested on a machine of each kind; the Mac only in a run
+  # started by hand or by a `-macos` tag. No service containers here; the
+  # MongoDB/S3/Azure tests skip themselves without their variables, and run
+  # on the x86_64 job above.
+  platforms:
+    name: Build + test (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON((github.event_name == 'workflow_dispatch' || endsWith(github.ref_name, '-macos')) && '["ubuntu-24.04-arm","macos-latest"]' || '["ubuntu-24.04-arm"]') }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install LLVM 17 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-17 llvm-17-dev libpolly-17-dev
+
+      # Homebrew's LLVM 17. Only its `clang` goes on PATH, for the wasm32
+      # target Apple's own clang lacks (the embedded wasm runtime, build.rs):
+      # its wasm-ld is older than the rust-lld `code build --target wasm`
+      # otherwise finds. `cc` stays Apple's.
+      - name: Install LLVM 17 (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install llvm@17 zstd
+          prefix="$(brew --prefix llvm@17)"
+          echo "LLVM_SYS_170_PREFIX=$prefix" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/clang"
+          ln -s "$prefix/bin/clang" "$RUNNER_TEMP/clang/clang"
+          echo "$RUNNER_TEMP/clang" >> "$GITHUB_PATH"
+          echo "LIBRARY_PATH=$(brew --prefix)/lib" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace --no-fail-fast
+
+  # Windows x86_64 and ARM (ticket 383 step 3). The C runtime, which every
+  # module compiles into itself (code-native); the interpreter loading `.dll`
+  # modules; then `code` with LLVM, building the same program with
+  # Visual C++'s linker. Only in a run started by hand or by a `-windows`
+  # tag. clang-cl compiles the runtime; the C library is linked in
+  # statically, so a module needs nothing of Visual C++ installed where it
+  # runs.
+  windows:
+    name: Windows (${{ matrix.runner }})
+    if: github.event_name == 'workflow_dispatch' || endsWith(github.ref_name, '-windows')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      CC_x86_64_pc_windows_msvc: clang-cl
+      CC_aarch64_pc_windows_msvc: clang-cl
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      # The files as committed, "\n" at each line's end: Git for Windows
+      # would check them out with "\r\n", which the shell scripts and the
+      # tests comparing text against them do not expect.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Toolchain
+        run: |
+          rustc -vV
+          clang-cl --version
+
+      - name: Build code (interpreter)
+        run: cargo build -p code --no-default-features --features native-modules,install
+
+      - name: Build arrays and console
+        run: |
+          for m in arrays console; do
+            (cd "crates/modules/$m" && cargo build --release)
+          done
+
+      - name: README example, interpreted
+        run: |
+          mkdir demo
+          cp crates/modules/arrays/target/release/arrays.dll demo/arrays.so
+          cp crates/modules/console/target/release/console.dll demo/console.so
+          cd demo
+          cat > main.code <<'CODE'
+          user = { name = "ada", wins = [1, 2, 3] }
+
+          link "arrays.so" as arrays
+          emit Length { value = user.wins } to arrays get n
+          assert n.value = 3
+
+          name = user.name
+          rounds = n.value
+
+          link "console.so" as term
+          emit Print { value = "$name won $rounds rounds" } to term
+          CODE
+          run="$(../target/debug/code.exe run main.code)"
+          echo "$run"
+          test "$run" = "ada won 3 rounds"
+
+      - uses: ./.github/actions/llvm17-windows
+
+      - name: Build code
+        run: cargo build -p code
+
+      - name: README example, built
+        run: |
+          cd demo
+          ../target/debug/code.exe build main.code
+          built="$(./build/main.exe)"
+          echo "$built"
+          test "$built" = "ada won 3 rounds"
+          run="$(../target/debug/code.exe run main.code)"
+          echo "$run"
+          test "$run" = "ada won 3 rounds"
+
+      # The whole suite, as Linux and macOS run it. Every module is built
+      # for Windows by publish-modules-platform.yml (by hand: a dry run).
+      # About 20 minutes; a hang ends here, its log kept, rather than at the
+      # job's six hours with none.
+      - name: Tests
+        timeout-minutes: 60
+        run: cargo test --workspace --no-fail-fast
+
+  wasm-playground:
+    name: code-wasm builds for wasm32 (playground)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Assert code-wasm pulls in no LLVM (must stay interpreter-only)
+        run: |
+          if cargo tree -p code-wasm -e normal | grep -Ei 'inkwell|llvm-sys'; then
+            echo "::error::code-wasm pulled in LLVM (inkwell/llvm-sys); it must depend on the root crate with default-features = false"
+            exit 1
+          fi
+
+      - name: Build code-wasm for wasm32-unknown-unknown
+        run: cargo build -p code-wasm --release --target wasm32-unknown-unknown

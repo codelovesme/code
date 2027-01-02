@@ -1,0 +1,90 @@
+<header class="page-intro comparison-intro" id="at-a-glance">
+  <div class="overline">Comparison · public Code __CURRENT_RELEASE__</div>
+  <h1>See the numbers.</h1>
+  <p>Code alongside C, Rust, JavaScript and Python. Compare runtime, build time and memory on measured programs.</p>
+  <nav class="section-links comparison-jumps" aria-label="Comparison sections"><a href="#performance">Native speed</a><a href="#execution">Source-run speed</a><a href="#compilation">Build time</a><a href="#memory">Memory</a><a href="#snapshots">Snapshots</a><a href="#sharing">Automatic sharing</a><a href="#full-results">All results</a></nav>
+  <p class="module-note">Measured __MEASURED_DATE__ on one Linux VM with public Code __CURRENT_RELEASE__. Each chart states its workload and timing boundaries.</p>
+</header>
+
+<section class="module-section" id="performance">
+  <h2>1. Compiled program speed.</h2>
+  <p class="module-intro">Ten million numeric-loop iterations. Programs are built before timing; these launches include startup and execution.</p>
+  __PERF_NATIVE__
+  <p class="module-note">Code is close to C and Rust on this loop. Results vary by program. __BROADER_CLAIM__</p>
+  <div class="comparison-context"><h3>Beyond the numeric loop</h3><p>Same measured host, five additional programs. Median milliseconds; lower is better.</p>
+    <div class="module-table-wrap" tabindex="0" role="region" aria-label="Broader native workload times"><table id="broader-native-results" class="module-table perf-table"><caption>Prebuilt program runtime · 15 launches per entry</caption><thead><tr><th scope="col">Program</th><th scope="col">Code</th><th scope="col">C O2</th><th scope="col">Rust O3</th></tr></thead><tbody>__PERF_BROADER__</tbody></table></div>
+    <p class="module-note">Rows rank Code against the faster C/Rust result, strongest first. The implementations use different data layouts and algorithms. They check matching results, not identical machine instructions.</p>
+  </div>
+</section>
+
+<section class="module-section" id="execution">
+  <h2>2. Source-run and interpreter speed.</h2>
+  <p class="module-intro">The same numeric loop, launched from source. Code’s forced interpreter, cached native run and cold compile-and-run appear as separate entries beside Node/V8 and CPython.</p>
+  __PERF_SOURCE__
+  <p class="module-note">Cached Code executes native code; Node/V8 uses a JIT. These are source-launch timings, not identical interpreter strategies. Cold Code includes compilation. The separately pinned browser interpreter is not measured here.</p>
+</section>
+
+<section class="module-section" id="compilation">
+  <h2>3. Compile time.</h2>
+  <p class="module-intro">Build the numeric program into a native executable. Timings include the compiler and linker; running the finished program is measured separately above.</p>
+  __PERF_COMPILE__
+  <p class="module-note">Five builds per entry. Compiler artifact caching is disabled; operating-system caches remain warm. Rust is measured with rustc directly, without Cargo startup.</p>
+</section>
+
+<section class="module-section" id="memory">
+  <h2>4. Application memory.</h2>
+  <p class="module-intro">Peak resident memory for the same numeric-loop program. Native executables and source runtimes are labeled separately.</p>
+  __PERF_MEMORY__
+  <p class="module-note">RSS measures the process footprint, not just live values or allocations. Cold Code and compiler-process memory are excluded from this chart; their measurements remain in All results.</p>
+</section>
+
+<section class="module-section" id="snapshots">
+  <h2>5. Memory when keeping copies.</h2>
+  <p class="module-intro">Keep 65 versions of a matrix while changing one cell per version. Compare automatic sharing with full copies and explicitly shared C/Rust representations.</p>
+  __PERF_SNAPSHOTS__
+  <p class="module-note">__SNAPSHOT_CLAIM__</p>
+  <details class="module-details"><summary>What the snapshot comparison includes</summary><p>Each program initializes 128 × 4096 float64 cells, retains 64 pre-update versions plus the final matrix, and validates every full checksum. Initialization, scanning and cleanup are included.</p><p>C/Rust use dense 8-byte cells; Code uses generic containers. Rust’s shared version uses Rc::make_mut; C’s shared version uses explicit reference counts. This is a full-program comparison, not an isolated copy-on-write operation.</p></details>
+</section>
+
+<section class="module-section" id="sharing">
+  <h2>6. Keep versions. Share unchanged data.</h2>
+  <p class="module-intro">A configuration history: 64 sections of 64 KiB each, 65 saved versions, one flag changed per version. Code keeps each version independent and automatically shares unchanged data.</p>
+  <p class="module-note">Same measured VM · public Code __CURRENT_RELEASE__ · 15 launches per entry. Compare automatic sharing, full copies and explicit sharing on the same configuration history.</p>
+  __HISTORY_TIME__
+  __HISTORY_MEMORY__
+  <p>__SHARING_CLAIM__</p>
+  <div class="comparison-context"><h3>Where this helps—and where it does not</h3><p>__DOCUMENT_CLAIM__</p></div>
+  <details class="module-details"><summary>All 20 sharing-study results · time and memory</summary><div class="module-table-wrap" tabindex="0" role="region" aria-label="All configuration and document history results"><table class="module-table perf-table history-all"><caption>Same-host sharing study · median and minimum–maximum · ms and MiB</caption><thead><tr><th scope="col">Program / entry</th><th scope="col">Time ms</th><th scope="col">Peak MiB</th></tr></thead><tbody>__HISTORY_ALL__</tbody></table></div></details>
+  <details class="module-details"><summary>Sharing-study method and evidence</summary>
+    <p>300 samples, none dropped. Each native program builds its input, retains 65 versions, verifies all values and releases them. Startup, construction, edits, validation and cleanup are timed; compilation is excluded. Configuration payloads stay unchanged while flags change. Text revisions replace one character per version.</p>
+    <p>C/Rust full-copy versions duplicate the payloads; shared versions explicitly manage references (C) or use Rc (Rust). Code uses generic values and automatic sharing. Document editing and validation use slices and concatenation in Code, private mutable buffers in C/Rust. Representations and validation costs differ: this measures complete programs, not an isolated sharing operation or a language-wide ranking.</p>
+    <p>Same host and toolchain as the first five charts. __COMPARISON_WINDOWS__ RSS is peak process resident memory; small differences between shared variants can reflect process overhead.</p>
+    <div class="section-links">__CURRENT_EVIDENCE_LINKS__</div>
+  </details>
+</section>
+
+<section class="module-section" id="full-results">
+  <h2>The original comparison measurements, here.</h2>
+  <p class="module-intro">All 35 entries from the main comparison study, including broader workloads and compiler memory. The first five charts use these results. The separate sharing study has its own complete table above.</p>
+  <details class="module-details"><summary>All 35 results · time and memory</summary><div class="module-table-wrap" tabindex="0" role="region" aria-label="All measured comparison results"><table class="module-table perf-table comparison-all"><caption>Median with minimum–maximum ranges · ms and MiB · compiler memory is build-process memory</caption><thead><tr><th scope="col">Program / entry</th><th scope="col">Time ms</th><th scope="col">Peak MiB</th></tr></thead><tbody>__PERF_ALL__</tbody></table></div></details>
+</section>
+
+<section class="module-section" id="methodology">
+  <h2>How the original comparisons were measured.</h2>
+  <p class="module-intro">__MEASUREMENT_TOTAL__ retained samples on one fresh Linux VM. No samples dropped. The first five charts use 485 samples; the sharing study uses 300 more on the same host. Medians, exact ranges and the complete results stay on this page; raw evidence is available too.</p>
+  <details class="module-details"><summary>Machine, versions and timing boundaries</summary>
+    <p>Measured __MEASURED_DATE__. __COMPARISON_WINDOWS__ __COMPARISON_MACHINE__ A hosted VM does not guarantee dedicated hardware or fixed frequency.</p>
+    <p>__COMPARISON_VERSIONS__</p>
+    <p>Runtime groups have 15 launches; build groups have five. Groups run serially in seeded shuffled order. Prebuilt launches exclude compilation; source launches include preparation where required. Warm Code preserves its cached native artifact. RSS is the largest resident peak, not summed process-tree memory.</p>
+    <p>All targets validate their results. Representations differ, so this is a measured workload comparison rather than a language-wide ranking. Allocation counts and pause distributions were not measured.</p>
+  </details>
+  <details class="module-details"><summary id="sources-title">Raw evidence and earlier measurements</summary>
+    <p>All seven graphs use the reviewed public Code __CURRENT_RELEASE__ evidence from one VM. Older Java/Go measurements came from different hosts and development revisions; mixing them into these rankings would give a misleading comparison. Earlier public-release reports remain available below.</p>
+    <div class="section-links">__CURRENT_EVIDENCE_LINKS__<a href="https://github.com/codelovesme/code/blob/65403bd/benchmarks/website-evidence/README.md#historical-inventory-and-claim-gate">Historical audit ↗</a><a href="https://github.com/codelovesme/code/blob/65403bd/benchmarks/website-evidence/RESULTS.md">Earlier v2.23.0 comparison ↗</a><a href="https://github.com/codelovesme/code/blob/8d0656a/benchmarks/history-pilot/RESULTS.md">Earlier sharing study ↗</a></div>
+  </details>
+</section>
+
+<section class="module-section" id="fit">
+  <h2>Explore Code beyond the comparison.</h2>
+  <div class="section-links" id="matrix-title"><a href="modules.html" id="structure-title">Modules and reuse →</a><a href="memory.html" id="types-title">Values and memory →</a><a href="execution.html" id="concurrency-title">Execution guide →</a><a href="docs.html#features" id="errors-title">Language reference →</a></div>
+</section>

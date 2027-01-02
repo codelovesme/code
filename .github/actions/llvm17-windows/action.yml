@@ -1,0 +1,81 @@
+name: LLVM 17 for Windows
+description: >
+  LLVM 17's libraries and llvm-config, for inkwell (codegen.rs), built from
+  source and kept in the Actions cache. LLVM publishes no Windows package
+  with its libraries for 17 (from 18 on, x86_64 only), so this machine
+  builds one the first time: about two hours, then a cache hit. The C
+  library is linked in statically (/MT), as `code` itself is.
+  Sets LLVM_SYS_170_PREFIX.
+
+runs:
+  using: composite
+  steps:
+    # Restored and saved apart, so a job that fails later still keeps the
+    # two hours just spent.
+    - id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: C:\llvm-17
+        key: llvm-17.0.6-windows-${{ runner.arch }}-mt-1
+
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+        $arch = if ($env:RUNNER_ARCH -eq 'ARM64') { 'arm64' } else { 'x64' }
+        cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" $arch && set" | ForEach-Object {
+          if ($_ -match '^([^=]+)=(.*)$') { Set-Item "env:$($matches[1])" $matches[2] }
+        }
+        Set-Location $env:RUNNER_TEMP
+        curl.exe -sSfL -o llvm.tar.xz https://github.com/llvm/llvm-project/releases/download/llvmorg-17.0.6/llvm-project-17.0.6.src.tar.xz
+        # Only what LLVM itself needs: the rest of the tree has links
+        # Windows' tar cannot make.
+        tar -xf llvm.tar.xz llvm-project-17.0.6.src/llvm llvm-project-17.0.6.src/cmake llvm-project-17.0.6.src/third-party
+        if ($LASTEXITCODE -ne 0) { throw "tar failed" }
+        cmake -S llvm-project-17.0.6.src/llvm -B llvm-build -G Ninja `
+          -DCMAKE_BUILD_TYPE=Release `
+          -DCMAKE_INSTALL_PREFIX=C:\llvm-17 `
+          -DCMAKE_POLICY_DEFAULT_CMP0091=NEW `
+          -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded `
+          "-DLLVM_TARGETS_TO_BUILD=X86;AArch64;WebAssembly" `
+          -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF `
+          -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_DOCS=OFF `
+          -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF `
+          -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_DIA_SDK=OFF `
+          -DLLVM_ENABLE_BINDINGS=OFF
+        if ($LASTEXITCODE -ne 0) { throw "cmake configure failed" }
+        cmake --build llvm-build --target install
+        if ($LASTEXITCODE -ne 0) { throw "LLVM build failed" }
+        # The tools are not needed, only llvm-config: a smaller cache.
+        Get-ChildItem C:\llvm-17\bin -Filter *.exe | Where-Object { $_.Name -ne 'llvm-config.exe' } | Remove-Item
+
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: C:\llvm-17
+        key: ${{ steps.cache.outputs.cache-primary-key }}
+
+    # LLVM names Windows' own libraries (psapi, shell32, ...) for rustc to
+    # link, and with the C library linked in statically llvm-sys asks for
+    # them as static libraries, which rustc looks for only in its own search
+    # paths, never on Visual C++'s LIB path. LLVM's lib folder is one of
+    # those, so they are copied there from the LIB path.
+    - shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+        $arch = if ($env:RUNNER_ARCH -eq 'ARM64') { 'arm64' } else { 'x64' }
+        $lib = cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" $arch && set" | Where-Object { $_ -match '^LIB=' } | ForEach-Object { $_.Substring(4) }
+        $dirs = $lib -split ';' | Where-Object { $_ }
+        foreach ($name in (& C:\llvm-17\bin\llvm-config.exe --system-libs --link-static) -split '\s+' | Where-Object { $_ }) {
+          $found = $dirs | ForEach-Object { Join-Path $_ $name } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $found) { throw "$name is on no LIB path" }
+          Copy-Item $found C:\llvm-17\lib\
+          Write-Output "$name <- $found"
+        }
+
+    - shell: bash
+      run: |
+        echo 'LLVM_SYS_170_PREFIX=C:\llvm-17' >> "$GITHUB_ENV"
+        /c/llvm-17/bin/llvm-config.exe --version

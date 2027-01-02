@@ -1,0 +1,33 @@
+link "native_modules/arrays.so" as length_arrays
+| A held worker must never block on a mail transport. A refused loopback
+| request is enough to prove the async result and its correlation id.
+link "native_modules/azure_mailer.so" as mail
+
+emit Config {
+    connection_string = "endpoint=http://127.0.0.1:1/;accesskey=c2VjcmV0"
+    from = "sender@example.com"
+} to mail get c
+assert c.ok
+
+arrived = []
+Exception { source, _request_id as id } =>
+    arrived += [{ source = source, id = id }]
+    return Seen {}
+
+emit Send { recipient = "to@example.com", text = "hello", later = true } to mail get sent
+assert sent ∈ Sent
+assert sent.value ∈ Number
+
+| Port 1 refuses at once on Linux; Windows tries the connect again for
+| about two seconds first. So the wait is a time, not a count of turns.
+emit Timestamp to core get started
+loop
+    emit Length { value = arrived } to length_arrays get n
+    if n.value = 1
+        break
+    emit Timestamp to core get now
+    if now.value > started.value + 30
+        break
+
+assert arrived[0].source = "azure_mailer"
+assert arrived[0].id = sent.value

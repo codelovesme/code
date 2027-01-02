@@ -1,0 +1,19 @@
+| Unique over many values: the same answer as comparing every pair, which
+| ten thousand of them made slow. Equal objects may name their fields in any
+| order, and one deeper than the fingerprint looks is still told apart.
+link "native_modules/arrays.so" as a
+items = []
+loop
+    if items[length - 1] = 19999, break
+    n = 0
+    if items ≠ [], n = items[length - 1] + 1
+    items += [n]
+emit Unique { value = items + items } to a get many
+assert many.value = items
+
+emit Unique { value = [{ x = 1, y = "a" }, { y = "a", x = 1 }, { x = 1, y = "b" }] } to a get objects
+assert objects.value = [{ x = 1, y = "a" }, { x = 1, y = "b" }]
+emit Unique { value = [0, 0 * -1, "0", false, null] } to a get kinds
+assert kinds.value = [0, "0", false, null]
+emit Unique { value = [[[[[[[1]]]]]], [[[[[[2]]]]]], [[[[[[1]]]]]]] } to a get deep
+assert deep.value = [[[[[[[1]]]]]], [[[[[[2]]]]]]]
