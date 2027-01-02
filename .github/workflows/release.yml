@@ -116,9 +116,9 @@ jobs:
           rm -fv "$(brew --prefix)"/lib/libzstd*.dylib
           find "$prefix/lib/" -maxdepth 2 -name 'libunwind*' -print -delete
 
-      # Built from source the first time, then from the Actions cache. The C
-      # library is linked in statically, LLVM's and `code`'s alike, so
-      # `code` needs no Visual C++ runtime installed to run.
+      # Built once, by llvm-windows.yml. The C library is linked in statically,
+      # LLVM's and `code`'s alike, so `code` needs no Visual C++ runtime
+      # installed to run.
       - name: Install LLVM 17 (Windows)
         if: runner.os == 'Windows'
         uses: ./.github/actions/llvm17-windows

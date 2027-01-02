@@ -18,8 +18,7 @@ permissions:
 
 # What a branch keeps in the Actions cache only that branch reads; what `main`
 # keeps, every branch does. So only `main` keeps what Rust built: some 2.4 GB for
-# each branch filled the 10 GB there are, and pushed out Windows' LLVM, which
-# takes 80 minutes to build again (`actions/llvm17-windows`).
+# each branch filled the 10 GB there are, and pushed out what `main` kept.
 # A newer push to a pull request ends the run before it. On `main` each has its
 # own: one that touches a page alone must not end the full run of the one before.
 # So has each tag: those of one release stand on one commit, and the Windows one
