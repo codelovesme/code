@@ -30,7 +30,11 @@ On Linux, install [cdlvsm](https://codelovesme.github.io/cdlvsm/), our package m
 
 ```sh
 curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh
-# then, in a new terminal
+```
+
+Then, in a new terminal:
+
+```sh
 cdlvsm install code
 ```
 
