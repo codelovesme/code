@@ -6,7 +6,7 @@
 
 [package]
 name = "math"
-version = "3.0.1"
+version = "3.0.2"
 edition = "2021"
 description = "Numeric utilities for Code: arithmetic, rounding, parsing and transcendental functions."
 license-file = "../../../LICENSE"
