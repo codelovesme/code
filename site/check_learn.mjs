@@ -75,7 +75,7 @@ try {
         await page.keyboard.press('Space');
         assert.equal(await page.locator('.lesson-outline').evaluate(el => el.open), false);
         await page.locator('.skip-link').focus(); await page.keyboard.press('Enter');
-        assert.ok(page.url().endsWith('/learn/quick-start.html#main'));
+        await page.waitForURL('**/learn/quick-start.html#main', { timeout: 10000 });
       }
     }
   }

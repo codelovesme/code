@@ -3,7 +3,7 @@
 """Verify the website's native examples with the published Linux CLI.
 
 Usage: python3 site/check_module_examples.py /absolute/path/to/code
-Requires Code v3.0.2, curl, a C compiler and network access to its public
+Requires Code v3.1.0, curl, a C compiler and network access to its public
 release assets. All installs/builds happen in a fresh temporary project.
 This does not use source-built modules or modify the user's projects.
 """
@@ -17,7 +17,7 @@ import sys
 import tempfile
 
 EXAMPLES = Path(__file__).resolve().parent / "module-examples"
-RELEASE = "https://github.com/codelovesme/code/releases/tag/v3.0.2"
+RELEASE = "https://github.com/codelovesme/code/releases/tag/v3.1.0"
 
 
 def main():
@@ -36,8 +36,8 @@ def main():
             raise AssertionError(f"{args}: expected {output!r}, got {result.stdout!r}")
         return result.stdout
 
-    if run(["--version"], EXAMPLES).split(" (")[0].strip() != "Code v3.0.2":
-        raise SystemExit("Use the published v3.0.2 CLI for these versioned examples")
+    if run(["--version"], EXAMPLES).split(" (")[0].strip() != "Code v3.1.0":
+        raise SystemExit("Use the published v3.1.0 CLI for these versioned examples")
 
     with tempfile.TemporaryDirectory(prefix="code-site-modules-") as directory:
         root = Path(directory)
@@ -46,7 +46,7 @@ def main():
         run(["install", "console"], hello)
         lock = json.loads((hello / ".code/lock.json").read_text())
         console = lock["modules"]["console"]
-        if console["version"] != "3.0.2" or console["source"] != RELEASE:
+        if console["version"] != "3.1.0" or console["source"] != RELEASE:
             raise AssertionError(f"Unexpected module provenance: {console}")
         asset = hello / ".code/modules/console" / console["version"] / console["asset"]
         if hashlib.sha256(asset.read_bytes()).hexdigest() != console["sha256"]:
@@ -91,7 +91,7 @@ def main():
             raise AssertionError(result.stdout)
         run(["format", "--check", "."], hello)
 
-    print("Published v3.0.2: clean install/hash, 4 interpreted + 4 native runs, "
+    print("Published v3.1.0: clean install/hash, 4 interpreted + 4 native runs, "
           "2 private-name refusals and shared/static library builds passed")
 
 

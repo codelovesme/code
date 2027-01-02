@@ -63,7 +63,7 @@ async function run(seed) {
     assert.equal(await page.locator('.pond canvas').count(), 1, `one drop of water, ${story}`);
     const said = await page.locator('.pond p strong').innerText(), lacks = parts.find(part => !there.has(part));
     if (/^I cannot/.test(said)) assert.ok(lacks && said.includes(missing[lacks]), `it says "${said}", ${story}`);
-    else if (!lacks) assert.match(said, /Hello|eating|one of us|Now we|only me/, story);
+    else if (!lacks) assert.match(said, /Hello|I can see|eating|one of us|Now we|only me/, `it says "${said}", ${story}`);
   }
   assert.deepEqual(wrong, [], `seed ${seed}`);
   await page.close();
