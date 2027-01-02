@@ -13,7 +13,7 @@ near.observe(document.querySelector(".play-box"));
 const shown = new IntersectionObserver(seen => {
   for (const one of seen) one.target.classList.toggle("unseen", !one.isIntersecting);
 });
-for (const box of document.querySelectorAll(".pond, .dish")) shown.observe(box);
+for (const box of document.querySelectorAll(".pond, .dish, .race-box")) shown.observe(box);
 
 // The visitor's own system first; Linux where it is none of the three.
 const system = /Windows/.test(navigator.userAgent) ? "windows" : /Macintosh/.test(navigator.userAgent) ? "macos" : "linux";

@@ -1,6 +1,8 @@
 | Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
 | The race on the home page. The times are the measured ones, which the page is
-| served with; they are played `slower` times as long, to be seen.
+| served with; they are played `slower` times as long, to be
+| seen. Every one of them by the same, so that who is twice as fast looks it. The
+| last may take minutes: the race can be started again once two are there.
 
 link "canvas" as canvas
 link "dom" as page
@@ -8,14 +10,15 @@ link "json" as json
 link "math" as math
 link "timer" as clock
 
-slower = 5
+slower = 150
 lane = 66
 
 runners ∈ Array of { name ∈ String, ms ∈ Number, as ∈ String } = []
 width = 700
 since ∈ Number ∪ Null = null
 racing = false
-told = false
+there = 0
+said = -1
 
 Starter { label ∈ String, text ∈ String } =>
     send Render { into = "#race-below", tree = { tag = "div", children = [
@@ -25,12 +28,14 @@ Starter { label ∈ String, text ∈ String } =>
     return Done
 
 Race =>
-    if racing, return Done
+    if racing and there < 2, return Done
+    going = racing
     racing = true
-    told = false
+    there = 0
+    said = -1
     since = null
     emit Starter { label = "Racing", text = "Off they go…" } to this
-    emit RaceTick to this
+    if not going, emit RaceTick to this
     return Done
 
 RaceTick =>
@@ -48,33 +53,43 @@ RaceTick =>
     send Lanes { passed = passed } to this get scene
     send Draw { into = "#race", width = width, height = lane * 3, commands = scene.commands } to canvas
     if not racing, return Done
-    if scene.home = 2 and not told
-        told = true
-        emit Starter { label = "Racing", text = "Code is there. Python is on its way…" } to this
-    if scene.home = 3
+    if scene.home = 1 and there = 0, emit Starter { label = "Racing", text = "Code is there." } to this
+    there = scene.home
+    if there = 3
         racing = false
-        emit Starter { label = "Again", text = "And you wrote no build step: it compiled itself, the first time." } to this
+        emit Starter { label = "Again", text = "All there. Thank you for waiting." } to this
         return Done
+    if there = 2
+        send Floor { value = scene.last * 100 } to math get percent
+        if percent.value ≠ said
+            said = percent.value
+            slowest = runners[length - 1]
+            send Round { value = (1 - scene.last) * slowest.ms * slower / 1000 } to math get left
+            emit Starter { label = "Again", text = "Code won. Python is $said% of the way, and needs $left.value seconds more." } to this
     send Delay { ms = 12, then = "RaceTick" } to clock
     return Done
 
 Lanes { passed ∈ Number } =>
     commands ∈ Array of Any = []
     home = 0
+    last = 1
     loop at, runner over runners
         top = at * lane
         part = passed / (runner.ms * slower)
         if part > 1, part = 1
+        last = part
+        here = 46 + part * (width - 96)
         commands += { op = "text", text = runner.name, x = 0, y = top + 15, size = 15, weight = 600, fill = "#e8ecf4" }
         commands += { op = "poly", xy = [14, top + 41, width - 14, top + 41], stroke = "#0c2422", line_width = 28 }
+        if passed > 0, commands += { op = "poly", xy = [14, top + 41, here, top + 41], stroke = "#1b5f55", line_width = 28 }
         if part = 1
             home += 1
             send Round { value = runner.ms * 10 } to math get tenths
             shown = tenths.value / 10
             commands += { op = "text", text = "$shown ms", x = width, y = top + 15, size = 15, align = "right", fill = "#e8ecf4" }
         send Sin { value = passed / 60 } to math get wave
-        commands += { op = "use", name = runner.as, transform = [1, 0, 0, 1 + wave.value * 0.06, 46 + part * (width - 96), top + 41] }
-    return Lanes { commands = commands, home = home }
+        commands += { op = "use", name = runner.as, transform = [1, 0, 0, 1 + wave.value * 0.06, here, top + 41] }
+    return Lanes { commands = commands, home = home, last = last }
 
 Swimmers =>
     send Keep { into = "#race", name = "euglena", commands = [
@@ -103,5 +118,5 @@ if served.text ≠ null
     if times ∉ Exception
         runners = times.value as Array of { name ∈ String, ms ∈ Number, as ∈ String }
 send Swimmers to this
-emit Starter { label = "Start", text = "Measured times, played five times slower so that you can see them." } to this
+emit Starter { label = "Start", text = "Measured times, all slowed down $slower times so that you can see them." } to this
 emit RaceTick to this

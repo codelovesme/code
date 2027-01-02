@@ -30,17 +30,17 @@ async function cell() {
   const water = await page.locator('.pond').boundingBox();
   const touch = (x, y) => page.mouse.click(water.x + x, water.y + y);
   await touch(330, 180);
-  await says(page, 'cannot swim. Link a flagellum');
-  for (const [part, next] of [['flagellum', 'Link a chloroplast'], ['chloroplast', 'Link a nucleus'], ['nucleus', 'Touch a cell']]) {
+  await says(page, 'cannot swim. Add a flagellum');
+  for (const [part, next] of [['flagellum', 'Add a chloroplast'], ['chloroplast', 'Add a nucleus'], ['nucleus', 'divided in two']]) {
     await page.locator(`.parts .next[data-part=${part}]`).click();
     await says(page, next);
   }
   assert.equal((await links()).length, 4);
   assert.equal(await page.locator('.pond canvas').count(), 1);
   await page.reload();
-  await says(page, 'Touch a cell');
+  await says(page, 'Touch one cell');
   await page.locator('.parts .on[data-part=eyespot]').click();
-  await says(page, 'blind. Link an eyespot');
+  await says(page, 'cannot see the light. Add an eyespot');
   for (const file of ['eyespot', 'flagellum', 'chloroplast', 'nucleus']) {
     await page.locator(`.bench label.${file}`).click();
     assert.equal(await page.locator('.pond-code:visible').count(), 1);
@@ -100,8 +100,9 @@ async function questions() {
   }
   await page.locator('.quiz-box h3', { hasText: 'Question 1' }).waitFor();
   await page.locator('#race-below button').click();
-  await page.locator('#race-below', { hasText: 'Python is on its way' }).waitFor();
-  await page.locator('#race-below', { hasText: 'Again' }).waitFor();
+  await page.locator('#race-below', { hasText: 'Code won. Python is' }).waitFor();
+  await page.locator('#race-below button', { hasText: 'Again' }).click();
+  await page.locator('#race-below', { hasText: 'Off they go' }).waitFor();
   assert.deepEqual(wrong, []);
 }
 

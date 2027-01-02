@@ -27,7 +27,7 @@ type Cell = {
 }
 type Place = { x ∈ Number, y ∈ Number }
 
-most_cells = 10
+most_cells = 6
 | How far from the light there is food in it.
 reach = 125
 
@@ -50,7 +50,15 @@ cells ∈ Array of Cell = []
 next_id = 1
 | The colours that the canvas keeps a cell in.
 painted ∈ Array of Number = []
+| Where along the cell each part is.
+spots ∈ Object of Number = { eyespot = 42, flagellum = 54, chloroplast = -4, nucleus = -8 }
+discs = [[-29, -4, 5.6], [-17, 8, 6], [-3, -11, 5.8], [9, 10, 5.8], [20, -8, 5.4], [-42, 1, 3.6], [29, 6, 4.4]]
 said = ""
+| Until when what was said stays, however much there is to advise.
+hold = 0
+| The part that has just come, and since when.
+newest = ""
+newest_age = 9
 
 Grow { part ∈ String } =>
     has[part] = true
@@ -68,28 +76,28 @@ Feed { rate ∈ Number, … } =>
     food_rate = rate
     return Done
 
-Say { text ∈ String } =>
+Say { text ∈ String, step ∈ String ∪ Null } =>
     if text = said, return Done
     said = text
-    send Render { into = ".pond-says", tree = { tag = "span", children = [text] } } to page
+    mark = ""
+    if step ≠ null, mark = step
+    send Render { into = ".pond-says", tree = { tag = "span", attrs = { "data-step" = mark }, children = [text] } } to page
     return Done
 
 | What to try next.
 Advise =>
-    if not has.eyespot and not has.flagellum and not has.chloroplast and not has.nucleus
-        emit Say { text = "One emit, and nobody is listening. Nothing breaks." } to this
-        return Done
+    if seconds < hold, return Done
     if light = null
-        emit Say { text = "Touch the water. That is where the light falls." } to this
+        emit Say { text = "Touch the water to shine a light.", step = "touch" } to this
         return Done
-    advice = "One emit, four parts at work. Keep the light on it."
-    if cells[1] ≠ null, advice = "Touch a cell, and only its genes change."
-    if cells[6] ≠ null, advice = "A colony. And the line that says Light is still the same."
-    if not has.nucleus, advice = "It eats light now, and grows. Link a nucleus."
-    if not has.chloroplast, advice = "It is there, and hungry. Link a chloroplast."
-    if not has.eyespot, advice = "It swims, but it is blind. Link an eyespot."
-    if not has.flagellum, advice = "It sees the light, but cannot swim. Link a flagellum."
-    if not has.flagellum and not has.eyespot, advice = "It cannot see, and cannot swim."
+    advice = "It eats the light. When its bar is full, it divides."
+    if cells[1] ≠ null, advice = "Touch one cell, and only that one changes."
+    if cells[most_cells - 1] ≠ null, advice = "The drop is full. Touch one cell, and only that one changes."
+    if not has.nucleus, advice = "It eats the light, but it cannot divide. Add a nucleus."
+    if not has.chloroplast, advice = "It is at the light, but it cannot eat it. Add a chloroplast."
+    if not has.eyespot, advice = "It swims, but it cannot see the light. Add an eyespot."
+    if not has.flagellum, advice = "It sees the light, but it cannot swim. Add a flagellum."
+    if not has.flagellum and not has.eyespot, advice = "It cannot see the light, and it cannot swim. Add a part."
     emit Say { text = advice } to this
     return Done
 
@@ -103,7 +111,8 @@ Light { x ∈ Number, y ∈ Number } =>
         if off_x * off_x + off_y * off_y < 500
             send Mod { value = cell.hue + 130, by = 360 } to math get turned
             cells[at].hue = turned.value
-            emit Say { text = "Too bright: its genes changed. Only this one's." } to this
+            emit Say { text = "You changed this one. The others stay as they were." } to this
+            hold = seconds + 3
             return Done
     emit Advise to this
     return Done
@@ -127,7 +136,8 @@ Divided { cell ∈ Any, daughter ∈ Any } =>
     child.ahead_y = mother.ahead_x
     next_id += 1
     cells += child
-    emit Advise to this
+    emit Say { text = "It was full, so it divided in two." } to this
+    hold = seconds + 2.5
     return Done
 
 | One program goes, and the next goes on from here.
@@ -141,7 +151,8 @@ Leave =>
     send Keep to this
     return Done
 
-Begin { fresh ∈ Boolean } =>
+Begin { fresh ∈ Boolean, added ∈ String } =>
+    emit New { part = added } to this
     send Render { into = "body", tree = { tag = "div", attrs = { class = "pond-water" }, children = [
         { tag = "canvas", attrs = { id = "water", "aria-label" = "A drop of water under a microscope. Touch it to shine a light." } }
         { tag = "p", attrs = { class = "pond-says", role = "status" }, children = [""] }
@@ -165,6 +176,11 @@ Begin { fresh ∈ Boolean } =>
     emit Tick to this
     return Done
 
+New { part ∈ String } =>
+    newest = part
+    newest_age = 0
+    return Done
+
 | What drifts in the water: the same specks each time, from a small sum.
 Dust =>
     specks ∈ Array of Any = []
@@ -179,6 +195,12 @@ Dust =>
         size = 0.6 + place[2] * 1.6
         specks += { op = "ellipse", x = place[0] * 620 - 30, y = place[1] * 440 - 25, rx = size, ry = size, fill = "rgba(190,240,225,.3)" }
     send Keep { into = "#water", name = "dust", commands = specks } to canvas
+    rings ∈ Array of Any = []
+    loop disc over discs
+        rings += { op = "ellipse", x = disc[0], y = disc[1], rx = disc[2] * 1.5, ry = disc[2], rotation = disc[0] / 29, stroke = "#5eead4", line_width = 2.2 }
+    send Keep { into = "#water", name = "missing-chloroplast", commands = rings } to canvas
+    send Keep { into = "#water", name = "missing-nucleus", commands = [{ op = "ellipse", x = -8, y = 0, rx = 10, ry = 10, fill = "rgba(217,200,255,.5)", stroke = "#eafff9", line_width = 3.5 }] } to canvas
+    send Keep { into = "#water", name = "missing-eyespot", commands = [{ op = "ellipse", x = 42, y = 1.5, rx = 6, ry = 6, stroke = "#5eead4", line_width = 3 }] } to canvas
     return Done
 
 | One frame: everything moves as far as the time since the last one says.
@@ -204,9 +226,13 @@ Tick =>
 
 Move { time ∈ Number } =>
     light_age += time
-    wanted = 0.7
+    newest_age += time
+    if hold > 0 and seconds ≥ hold
+        hold = 0
+        emit Advise to this
+    wanted = 0.85
+    if cells[1] ≠ null, wanted = 0.7
     if cells[3] ≠ null, wanted = 0.56
-    if cells[6] ≠ null, wanted = 0.46
     zoom += (wanted - zoom) * time * 2
     loop at, cell over cells
         cell.age += time
@@ -303,12 +329,25 @@ Scene =>
     send Sin { value = seconds * 0.3 } to math get drift
     send Cos { value = seconds * 0.24 } to math get sink
     commands += { op = "use", name = "dust", transform = [width / 560, 0, 0, height / 390, drift.value * 10, sink.value * 10] }
-    | One beat of the tail, for all of them.
-    tail = [54, 0]
-    if has.flagellum
-        loop bit over [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
-            send Sin { value = bit * 9 - seconds * 15 } to math get beat
-            tail += [54 + bit * 46, beat.value * 8 * bit]
+    | Nothing yet: here is where to touch.
+    if light = null
+        loop behind over [0, 0.5]
+            send Mod { value = seconds * 0.6 + behind, by = 1 } to math get wave
+            commands += { op = "ellipse", x = width * 0.76, y = height * 0.34, rx = 8 + wave.value * 34, ry = 8 + wave.value * 34, stroke = "#ffe69a", line_width = 2.5, alpha = 1 - wave.value }
+        commands += { op = "ellipse", x = width * 0.76, y = height * 0.34, rx = 7, ry = 7, fill = "#ffe69a" }
+    | It comes out in front, bends back beside the body, and pulls.
+    tail ∈ Array of Number = []
+    loop bit over [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
+        send Sin { value = bit * 8 - seconds * 15 } to math get beat
+        rest = 1 - bit
+        tail += [54 * rest * rest + 176 * bit * rest + 2 * bit * bit, 0 - 54 * bit * rest - 36 * bit * bit + beat.value * 6 * bit]
+    | The part to add next shows where it will be.
+    missing = ""
+    if light ≠ null
+        loop part over ["nucleus", "chloroplast", "flagellum", "eyespot"]
+            if has[part] ≠ true, missing = part
+    send Sin { value = seconds * 4 } to math get pulse
+    hint = 0.55 + 0.35 * pulse.value
     loop cell over cells
         if cell.hue ∉ Number, continue
         send Contains { value = painted, item = cell.hue } to arrays get known
@@ -320,7 +359,25 @@ Scene =>
         parts ∈ Array of Any = []
         if has.flagellum, parts += { op = "poly", xy = tail, stroke = "hsl($cell.hue 70% 82%)", line_width = 1.8 }
         parts += { op = "use", name = "cell-$cell.hue" }
+        if missing = "flagellum", parts += { op = "poly", xy = tail, stroke = "#5eead4", line_width = 3, alpha = hint }
+        if missing ≠ "" and missing ≠ "flagellum", parts += { op = "use", name = "missing-$missing", alpha = hint }
+        if newest_age < 1.4 and newest ≠ "" and has[newest] = true
+            at = spots[newest]
+            parts += { op = "ellipse", x = at, y = 0, rx = 8 + newest_age * 46, ry = 8 + newest_age * 46, stroke = "#5eead4", line_width = 4 * (1.4 - newest_age), alpha = 1 - newest_age / 1.4 }
         commands += { op = "group", transform = [cell.ahead_x * size, cell.ahead_y * size, 0 - cell.ahead_y * wide, cell.ahead_x * wide, cell.x, cell.y], commands = parts }
+    | How full each is, and who is new.
+    count = 0
+    loop cell over cells
+        count += 1
+        above = cell.y - 40 * zoom - 10
+        if has.chloroplast and light ≠ null
+            commands += { op = "poly", xy = [cell.x - 19, above, cell.x + 19, above], stroke = "rgba(0,0,0,.6)", line_width = 8 }
+            commands += { op = "poly", xy = [cell.x - 18, above, cell.x - 17.9 + 35.9 * cell.food, above], stroke = "#fbbf24", line_width = 5 }
+        if cell.age < 1.6 and cell.id > 1
+            commands += { op = "text", text = "+1", x = cell.x, y = above - 8 - cell.age * 18, size = 20, weight = 700, align = "center", fill = "#eafff9", stroke = "#04110f", alpha = 1 - cell.age / 1.6 }
+    words = "$count cells"
+    if count = 1, words = "1 cell"
+    commands += { op = "text", text = words, x = 16, y = 30, size = 16, weight = 700, fill = "#eafff9" }
     return Scene { commands = commands }
 
 | A cell of one colour, which the canvas keeps: 116 long, its eye to the right.
@@ -340,7 +397,7 @@ Paint { hue ∈ Number } =>
     loop at over [-38, -26, -14, -2, 10, 22, 34]
         commands += { op = "path", d = ["M", at, -12, "Q", at + 9, 0, at, 12], stroke = "hsl($hue 70% 80% / .16)", line_width = 1 }
     if has.chloroplast
-        loop disc over [[-29, -4, 5.6], [-17, 8, 6], [-3, -11, 5.8], [9, 10, 5.8], [20, -8, 5.4], [-42, 1, 3.6], [29, 6, 4.4]]
+        loop disc over discs
             commands += { op = "ellipse", x = disc[0], y = disc[1], rx = disc[2] * 1.5, ry = disc[2], rotation = disc[0] / 29, fill = "hsl($hue 75% 50%)", stroke = "hsl($hue 80% 75% / .5)", line_width = 1 }
     if has.nucleus
         commands += { op = "ellipse", x = -8, y = 0, rx = 7.4, ry = 7.4, fill = "#d9c8ff" }
