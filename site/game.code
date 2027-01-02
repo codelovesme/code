@@ -51,7 +51,7 @@ Play { square ∈ Number } =>
     if ended or board[square] ≠ "", return Done {}
     send Put { at = square, mark = "X" } to this
     if not ended, send Answer {} to this
-    send Draw {} to this
+    emit Changed
     return Done {}
 
 Again {} =>
@@ -59,10 +59,11 @@ Again {} =>
     won = []
     said = "Your move."
     ended = false
-    send Draw {} to this
+    emit Changed
     return Done {}
 
-Draw {} =>
+| The board is not what it was: draw it again.
+Changed {} =>
     squares ∈ Array of Any = []
     loop at, mark over board
         look = "square"
@@ -77,4 +78,4 @@ Draw {} =>
     ] } } to page
     return Done {}
 
-send Draw {} to this
+emit Changed
