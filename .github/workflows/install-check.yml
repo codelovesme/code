@@ -75,7 +75,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/editor/code"
           steps="$(scripts/first-steps.sh)"
           cd "$RUNNER_TEMP/first"
-          bare="$RUNNER_TEMP/editor:$(tr ':' '\n' <<< "$PATH" | grep -vxF "$HOME/.local/bin" | paste -sd:)"
+          bare="$RUNNER_TEMP/editor:$(tr ':' '\n' <<< "$PATH" | grep -vxF "$HOME/.local/bin" | paste -sd: -)"
           export SHELL=/bin/bash
           # The first line installs; the rest is for a new terminal, which
           # reads the startup file that line wrote in.

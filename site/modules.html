@@ -63,18 +63,18 @@ cdlvsm code build --release
 
 <section class="module-section" id="targets">
   <h2>Choose capabilities for your target.</h2>
-  <p class="module-intro">A few of the modules available in v3.0.1. Compiled browser apps use released WASM archives plus their generated JavaScript host. The playground is a separate interpreter host: it currently supplies <strong>console only</strong>. Every module, with its handlers and how to install it, is in the <a href="catalog.html">module catalog</a>.</p>
+  <p class="module-intro">A few of the modules available in v3.0.2. Compiled browser apps use released WASM archives plus their generated JavaScript host. The playground is a separate interpreter host: it currently supplies <strong>console only</strong>. Every module, with its handlers and how to install it, is in the <a href="catalog.html">module catalog</a>.</p>
   <div class="module-table-wrap" tabindex="0" role="region" aria-label="Module target support">
     <table class="module-table">
-      <caption>Published v3.0.1 module targets</caption>
+      <caption>Published v3.0.2 module targets</caption>
       <thead><tr><th scope="col">Module</th><th scope="col">Native Linux x86_64</th><th scope="col">Compiled browser app</th><th scope="col">This playground</th></tr></thead>
       <tbody>
-        <tr><th scope="row"><a href="https://github.com/codelovesme/code/tree/v3.0.1/crates/modules/console">console</a><span>Print output</span></th><td>Yes</td><td>Yes</td><td>Supplied callback</td></tr>
-        <tr><th scope="row"><a href="https://github.com/codelovesme/code/blob/v3.0.1/crates/modules/math/README.md">math</a><span>Numeric utilities</span></th><td>Yes</td><td>Yes</td><td>Not supplied</td></tr>
-        <tr><th scope="row"><a href="https://github.com/codelovesme/code/blob/v3.0.1/crates/modules/json/README.md">json</a><span>Parse and stringify</span></th><td>Yes</td><td>Yes</td><td>Not supplied</td></tr>
-        <tr><th scope="row"><a href="https://github.com/codelovesme/code/blob/v3.0.1/crates/modules/http_client/README.md">http_client</a><span>HTTP requests</span></th><td>Yes</td><td>Yes · browser fetch rules</td><td>Not supplied</td></tr>
-        <tr><th scope="row"><a href="https://github.com/codelovesme/code/blob/v3.0.1/crates/modules/fs/README.md">fs</a><span>Local files</span></th><td>Yes</td><td>No</td><td>Not supplied</td></tr>
-        <tr><th scope="row"><a href="https://github.com/codelovesme/code/blob/v3.0.1/crates/modules/dom/README.md">dom</a><span>Render a page</span></th><td>Browser-only operations</td><td>Yes</td><td>Not supplied</td></tr>
+        <tr><th scope="row"><a href="https://github.com/codelovesme/code/tree/v3.0.2/crates/modules/console">console</a><span>Print output</span></th><td>Yes</td><td>Yes</td><td>Supplied callback</td></tr>
+        <tr><th scope="row"><a href="https://github.com/codelovesme/code/blob/v3.0.2/crates/modules/math/README.md">math</a><span>Numeric utilities</span></th><td>Yes</td><td>Yes</td><td>Not supplied</td></tr>
+        <tr><th scope="row"><a href="https://github.com/codelovesme/code/blob/v3.0.2/crates/modules/json/README.md">json</a><span>Parse and stringify</span></th><td>Yes</td><td>Yes</td><td>Not supplied</td></tr>
+        <tr><th scope="row"><a href="https://github.com/codelovesme/code/blob/v3.0.2/crates/modules/http_client/README.md">http_client</a><span>HTTP requests</span></th><td>Yes</td><td>Yes · browser fetch rules</td><td>Not supplied</td></tr>
+        <tr><th scope="row"><a href="https://github.com/codelovesme/code/blob/v3.0.2/crates/modules/fs/README.md">fs</a><span>Local files</span></th><td>Yes</td><td>No</td><td>Not supplied</td></tr>
+        <tr><th scope="row"><a href="https://github.com/codelovesme/code/blob/v3.0.2/crates/modules/dom/README.md">dom</a><span>Render a page</span></th><td>Browser-only operations</td><td>Yes</td><td>Not supplied</td></tr>
       </tbody>
     </table>
   </div>
@@ -97,5 +97,5 @@ cdlvsm code build --release
     <pre class="codeblock"><code>__MODULE_COMPILED__</code></pre>
     <p>Run <code>cdlvsm code run compiled.code --interpret</code> to print <code>hello, Ada</code>. Use <code>--target static -o libgreeter.a</code> to produce an archive for compiled consumers instead.</p>
   </details>
-  <div class="section-links"><a href="docs.html#code-modules">Compiled Code libraries →</a><a href="https://github.com/codelovesme/code/blob/v3.0.1/crates/code-native/README.md">Rust module guide ↗</a><a href="https://github.com/codelovesme/code/blob/v3.0.1/src/code_abi.h">C ABI ↗</a><a href="docs.html#publishing">Publish your own module →</a></div>
+  <div class="section-links"><a href="docs.html#code-modules">Compiled Code libraries →</a><a href="https://github.com/codelovesme/code/blob/v3.0.2/crates/code-native/README.md">Rust module guide ↗</a><a href="https://github.com/codelovesme/code/blob/v3.0.2/src/code_abi.h">C ABI ↗</a><a href="docs.html#publishing">Publish your own module →</a></div>
 </section>
