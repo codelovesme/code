@@ -465,7 +465,7 @@ def main() -> None:
             replacements.update({
                 "__POND__": pond,
                 **{f"__{part.upper()}__": reference.coloured(source(f"pond/{part}.code")) for part in POND_PARTS},
-                **{f"__BRIEF_{name.upper()}__": reference.coloured(source(f"brief/{name}.code")) for name in ("compact", "talk", "wait", "failure", "restart", "values", "memory")},
+                **{f"__BRIEF_{name.upper()}__": reference.coloured(source(f"brief/{name}.code")) for name in ("head", "talk", "wait", "failure", "restart", "values", "memory")},
                 **{f"__SIX_{name.upper()}__": reference.coloured(source(f"six/{name}.code")) for name in ("values", "failure", "slow", "same", "style", "wall")},
                 **{f"__INSTALL_{name.upper()}__": html.escape(command) for name, command in commands.items()},
             })
