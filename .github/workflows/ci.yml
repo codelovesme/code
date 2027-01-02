@@ -20,8 +20,10 @@ permissions:
 # keeps, every branch does. So only `main` keeps what Rust built: some 2.4 GB for
 # each branch filled the 10 GB there are, and pushed out Windows' LLVM, which
 # takes 80 minutes to build again (`actions/llvm17-windows`).
+# A newer push to a pull request ends the run before it. On `main` each has its
+# own: one that touches a page alone must not end the full run of the one before.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
@@ -59,6 +61,17 @@ jobs:
       AZURE_BLOB_CONTAINER: codetest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # The site and the documents alone: the compiler is what it was, and only
+      # the tests that read a page run. Run by hand or by a tag, all of them do.
+      - name: What the change touches
+        id: change
+        env:
+          BEFORE: ${{ github.event_name == 'pull_request' && 'refs/heads/main' || github.ref == 'refs/heads/main' && github.event.before || '' }}
+        run: |
+          if [ -n "$BEFORE" ] && git fetch --quiet --depth=1 origin "$BEFORE"; then
+            python3 scripts/pages_only.py FETCH_HEAD | tee -a "$GITHUB_OUTPUT"
+          fi
 
       # Build logs and a finished session's notes were once committed. The
       # logs under benchmarks/ are evidence, and no pattern names them.
@@ -102,6 +115,7 @@ jobs:
       # test skips itself (it does when they are unset) instead of this step
       # sinking the whole job before formatting and the other tests run.
       - name: Start MinIO (S3 for tests/blob_storage_module.rs)
+        if: steps.change.outputs.pages_only != 'true'
         run: |
           if docker run -d --name minio -p 9000:9000 \
             -e MINIO_ROOT_USER=codetest -e MINIO_ROOT_PASSWORD=codetest-secret \
@@ -125,6 +139,7 @@ jobs:
       # from Microsoft's own registry — the one store in this file that has
       # not had its image moved out from under the job.
       - name: Start Azurite (Azure Blob for tests/azure_blob_module.rs)
+        if: steps.change.outputs.pages_only != 'true'
         run: |
           docker run -d --name azurite -p 10000:10000 \
             mcr.microsoft.com/azure-storage/azurite:latest \
@@ -170,13 +185,20 @@ jobs:
           test -z "$(git status --porcelain -- src)"
 
       - name: Clippy
+        if: steps.change.outputs.pages_only != 'true'
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Build workspace
+        if: steps.change.outputs.pages_only != 'true'
         run: cargo build --workspace
 
       - name: Tests
+        if: steps.change.outputs.pages_only != 'true'
         run: cargo test --workspace
+
+      - name: The tests that read a page
+        if: steps.change.outputs.pages_only == 'true'
+        run: cargo test --test reference --test lessons --test playground --test absent_constructs --test one_version
 
   # Linux ARM and Apple-silicon Macs: the whole workspace,
   # built and tested on a machine of each kind; the Mac only in a run
@@ -193,8 +215,18 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      # As above; the tests that read a page run there.
+      - name: What the change touches
+        id: change
+        env:
+          BEFORE: ${{ github.event_name == 'pull_request' && 'refs/heads/main' || github.ref == 'refs/heads/main' && github.event.before || '' }}
+        run: |
+          if [ -n "$BEFORE" ] && git fetch --quiet --depth=1 origin "$BEFORE"; then
+            python3 scripts/pages_only.py FETCH_HEAD | tee -a "$GITHUB_OUTPUT"
+          fi
+
       - name: Install LLVM 17 (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.change.outputs.pages_only != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y llvm-17 llvm-17-dev libpolly-17-dev
@@ -215,17 +247,21 @@ jobs:
           echo "LIBRARY_PATH=$(brew --prefix)/lib" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        if: steps.change.outputs.pages_only != 'true'
         with:
           toolchain: stable
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.change.outputs.pages_only != 'true'
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Clippy
+        if: steps.change.outputs.pages_only != 'true'
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Tests
+        if: steps.change.outputs.pages_only != 'true'
         run: cargo test --workspace --no-fail-fast
 
   # Windows x86_64 and ARM. The C runtime, which every
