@@ -1,0 +1,10 @@
+link "dom" as page
+
+total = 0
+
+| The same Ordered is heard here
+| too, for its price.
+Ordered { price ∈ Number, … } =>
+    total += price
+    send Render { into = "#till", tree = { tag = "p", children = ["€$total so far"] } } to page
+    return Done

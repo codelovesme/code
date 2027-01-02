@@ -1,0 +1,155 @@
+| Math utilities: values, result classes, signed arithmetic and refusals.
+link "native_modules/math.so" as m
+
+send Double { value = 21 } to m get answer0
+assert answer0 ∈ DoubleResult
+assert answer0.value = 42
+
+send Sum { value = [1, 2, 3] } to m get answer1
+assert answer1 ∈ SumResult
+assert answer1.value = 6
+
+send Floor { value = -1.2 } to m get answer2
+assert answer2 ∈ FloorResult
+assert answer2.value = -2
+
+send Ceil { value = -1.2 } to m get answer3
+assert answer3 ∈ CeilResult
+assert answer3.value = -1
+
+send Round { value = -2.5 } to m get answer4
+assert answer4 ∈ RoundResult
+assert answer4.value = -3
+
+send Trunc { value = -1.9 } to m get answer5
+assert answer5 ∈ TruncResult
+assert answer5.value = -1
+
+send Div { value = -7, by = 3 } to m get answer6
+assert answer6 ∈ DivResult
+assert answer6.value = -3
+
+send Mod { value = -7, by = 3 } to m get answer7
+assert answer7 ∈ ModResult
+assert answer7.value = 2
+
+send Abs { value = -4 } to m get answer8
+assert answer8 ∈ AbsResult
+assert answer8.value = 4
+
+send Min { value = 5, other = -2 } to m get answer9
+assert answer9 ∈ MinResult
+assert answer9.value = -2
+
+send Max { value = -5, other = 2 } to m get answer10
+assert answer10 ∈ MaxResult
+assert answer10.value = 2
+
+send Parse { text = "-.5e2" } to m get answer11
+assert answer11 ∈ ParseResult
+assert answer11.value = -50
+
+send Sqrt { value = 9 } to m get answer12
+assert answer12 ∈ SqrtResult
+assert answer12.value = 3
+
+send Pow { value = 2, exponent = 10 } to m get answer13
+assert answer13 ∈ PowResult
+assert answer13.value = 1024
+
+send Sin { value = 0 } to m get answer14
+assert answer14 ∈ SinResult
+assert answer14.value = 0
+
+send Cos { value = 0 } to m get answer15
+assert answer15 ∈ CosResult
+assert answer15.value = 1
+
+send Ln { value = 1 } to m get answer16
+assert answer16 ∈ LnResult
+assert answer16.value = 0
+
+send Exp { value = 0 } to m get answer17
+assert answer17 ∈ ExpResult
+assert answer17.value = 1
+
+send Sum { value = [] } to m get empty
+assert empty.value = 0
+loop sample over [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]
+    send Round { value = sample } to m get rounded
+    send Abs { value = rounded.value } to m get magnitude
+    assert magnitude.value ≥ 1
+send Round { value = 0.49999999999999994 } to m get near_tie
+assert near_tie.value = 0
+send Round { value = -0.49999999999999994 } to m get negative_near
+assert negative_near.value = 0
+send Div { value = 7, by = -3 } to m get negative_divisor
+assert negative_divisor.value = -3
+send Mod { value = 7, by = -3 } to m get negative_mod
+assert negative_mod.value = -2
+send Mod { value = -7, by = -3 } to m get both_negative
+assert both_negative.value = -1
+send Mod { value = -6, by = 3 } to m get exact_mod
+assert exact_mod.value = 0
+
+loop text over ["", "+", ".", " 1", "1 ", "1\n", "0xff", "NaN", "Infinity", "1e", "1e+", "1_000", "１２"]
+    send Parse { text = text } to m get invalid
+    assert invalid ∈ Exception
+    assert invalid.source = "math"
+    assert invalid.message = "Parse requires decimal text"
+send Parse { text = "1e21" } to m get large
+send Floor { value = large.value } to m get large_floor
+assert large_floor.value = large.value
+send Parse { text = "1e-999" } to m get small
+assert small.value = 0
+send Parse { text = "1e999" } to m get overflow
+assert overflow ∈ Exception
+assert overflow.message = "Parse result must be finite"
+send Parse { text = 12 } to m get wrong_parse
+assert wrong_parse ∈ Exception
+assert wrong_parse.message = "Parse requires a string 'text'"
+send Floor {} to m get missing
+assert missing ∈ Exception
+assert missing.message = "Floor requires a numeric 'value'"
+send Min { value = 1 } to m get missing_other
+assert missing_other ∈ Exception
+assert missing_other.message = "Min requires a numeric 'other'"
+send Div { value = 1, by = 0 } to m get divided
+assert divided ∈ Exception
+assert divided.message = "Div requires a non-zero 'by'"
+send Mod { value = 1, by = -0 } to m get modulus
+assert modulus ∈ Exception
+assert modulus.message = "Mod requires a non-zero 'by'"
+send Sqrt { value = -1 } to m get root
+assert root ∈ Exception
+assert root.message = "Sqrt requires a non-negative 'value'"
+send Ln { value = 0 } to m get logarithm
+assert logarithm ∈ Exception
+assert logarithm.message = "Ln requires a positive 'value'"
+send Exp { value = 1000 } to m get exponential
+assert exponential ∈ Exception
+assert exponential.message = "Exp result must be finite"
+send Pow { value = -1, exponent = 0.5 } to m get power
+assert power ∈ Exception
+assert power.message = "Pow result must be finite"
+send UnknownMath to m get unknown
+assert unknown ∈ Exception
+
+| Nontrivial transcendental results allow platform libm rounding differences.
+send Sqrt { value = 2 } to m get sqrt_two
+assert sqrt_two.value > 1.41421356237309
+assert sqrt_two.value < 1.41421356237310
+send Sin { value = 1 } to m get sine
+assert sine.value > 0.84147098480789
+assert sine.value < 0.84147098480790
+send Cos { value = 1 } to m get cosine
+assert cosine.value > 0.54030230586813
+assert cosine.value < 0.54030230586815
+send Ln { value = 2 } to m get natural_log
+assert natural_log.value > 0.69314718055994
+assert natural_log.value < 0.69314718055995
+send Exp { value = 1 } to m get euler
+assert euler.value > 2.71828182845904
+assert euler.value < 2.71828182845905
+send Floor { value = -0.1 } to m get recovered
+assert recovered.value = -1

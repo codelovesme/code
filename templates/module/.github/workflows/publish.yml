@@ -1,0 +1,116 @@
+# Builds the module and attaches it to a GitHub Release, with the
+# `module.json` manifest `code install` reads.
+#
+# Tag to publish:  git tag v1.0.0 && git push --tags
+# Dry run:         the "Run workflow" button — builds and uploads artifacts,
+#                  but creates no Release.
+name: Publish
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  # Rename in all five places: here, Cargo.toml, src/lib.rs, tests/*.code,
+  # tests/greet.json.
+  MODULE: greet
+
+jobs:
+  build-linux-x86_64:
+    name: Build linux-x86_64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - name: Compile
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cargo build --release
+          mv "target/release/lib${MODULE}.so" "dist/${MODULE}-linux-x86_64.so"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: module-linux-x86_64
+          path: dist/*.so
+
+  # The step worth keeping. It proves the artifact you are about to publish
+  # actually loads and routes a particle — through *both* output modes, which
+  # is the invariant the language holds itself to and which a module is not
+  # exempt from. A module that only works under `code run` is broken.
+  dogfood:
+    name: Dogfood (code run + code build)
+    needs: build-linux-x86_64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: codelovesme/code/setup@v3.0.1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: module-linux-x86_64
+          path: dogfood
+      - name: Run the fixture through both modes
+        run: |
+          set -euo pipefail
+          mv "dogfood/${MODULE}-linux-x86_64.so" "dogfood/${MODULE}.so"
+          cp tests/*.code tests/*.json dogfood/
+          for f in dogfood/*.code; do
+            code run "$f"
+            code build "$f" -o dogfood/demo
+            CODE_CHECK_LEAKS=1 dogfood/demo
+          done
+
+  publish:
+    name: Create GitHub Release
+    needs: [build-linux-x86_64, dogfood]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dist
+      - name: Flatten into dist/
+        run: find dist -type f \( -name '*.so' -o -name '*.dylib' \) -exec mv {} dist/ \;
+      - name: Write module.json
+        run: |
+          set -euo pipefail
+          v="${GITHUB_REF_NAME#v}"
+          sum() { sha256sum "dist/$1" | cut -d' ' -f1; }
+          # What the module takes and answers, from the manifest its fixture
+          # runs with. A program that links it is checked against this.
+          capabilities="$(jq -c .capabilities "tests/${MODULE}.json")"
+          handlers="$(jq -c '[.handler_contracts[].name]' <<<"$capabilities")"
+          cat > "dist/${MODULE}.json" <<EOF
+          {
+            "name": "${MODULE}",
+            "version": "${v}",
+            "abi_version": 2,
+            "handlers": ${handlers},
+            "vars": [],
+            "capabilities": ${capabilities},
+            "platforms": {
+              "linux-x86_64": {
+                "asset": "${MODULE}-linux-x86_64.so",
+                "sha256": "$(sum ${MODULE}-linux-x86_64.so)"
+              }
+            }
+          }
+          EOF
+          python3 -m json.tool "dist/${MODULE}.json" >/dev/null
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ github.ref_name }}
+          path: dist/*
+      - name: Create GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: dist/*
+          generate_release_notes: true

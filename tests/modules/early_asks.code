@@ -1,0 +1,15 @@
+| Its top level asks a handler of the file that links it, whose own top level
+| has got no further than that link.
+link "early_keeps.code" as early_keeps
+
+asked = null
+send Early to early_keeps get early
+asked = early
+told = ""
+send First to early_keeps get first
+told = first.value
+grew = ""
+send Grow to early_keeps get grown
+if grown ∈ Exception, grew = grown.message
+CheckEarly =>
+    return Seen { was = asked, told = told, grew = grew }

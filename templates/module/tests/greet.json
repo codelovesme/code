@@ -1,0 +1,18 @@
+{
+  "name": "greet",
+  "version": "0.0.0",
+  "abi_version": 2,
+  "platforms": {},
+  "capabilities": {
+    "schema_version": 2,
+    "handler_contracts": [
+      {
+        "name": "Greet",
+        "fields": [{"wire_name": "name", "type": "String"}],
+        "answers": [
+          {"name": "GreetResult", "fields": [{"wire_name": "value", "type": "String"}]}
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,127 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "base_path", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "ConfigResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "base_path", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ReadFile",
+      "fields": [
+        {"wire_name": "path", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "FileContent",
+          "fields": [
+            {"wire_name": "path", "type": "String"},
+            {"wire_name": "content", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "WriteFile",
+      "fields": [
+        {"wire_name": "path", "type": "String"},
+        {"wire_name": "content", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "WriteResult",
+          "fields": [
+            {"wire_name": "path", "type": "String"},
+            {"wire_name": "bytes", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DeleteFile",
+      "fields": [
+        {"wire_name": "path", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "DeleteResult",
+          "fields": [
+            {"wire_name": "path", "type": "String"},
+            {"wire_name": "existed", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "CreateDir",
+      "fields": [
+        {"wire_name": "path", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "CreateDirResult",
+          "fields": [
+            {"wire_name": "path", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "RemoveDir",
+      "fields": [
+        {"wire_name": "path", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "RemoveDirResult",
+          "fields": [
+            {"wire_name": "path", "type": "String"},
+            {"wire_name": "existed", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ListDir",
+      "fields": [
+        {"wire_name": "path", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "DirListing",
+          "fields": [
+            {"wire_name": "path", "type": "String"},
+            {"wire_name": "entries", "type": "Array of { name ∈ String, is_dir ∈ Boolean }"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Exists",
+      "fields": [
+        {"wire_name": "path", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "ExistsResult",
+          "fields": [
+            {"wire_name": "path", "type": "String"},
+            {"wire_name": "exists", "type": "Boolean"},
+            {"wire_name": "is_file", "type": "Boolean"},
+            {"wire_name": "is_dir", "type": "Boolean"}
+          ]
+        }
+      ]
+    }
+  ]
+}

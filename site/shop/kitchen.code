@@ -1,0 +1,7 @@
+link "dom" as page
+
+| A handler: it runs every time
+| any file emits an Ordered.
+Ordered { dish ∈ String, … } =>
+    send Render { into = "#kitchen", tree = { tag = "p", children = ["Cooking: $dish"] } } to page
+    return Done

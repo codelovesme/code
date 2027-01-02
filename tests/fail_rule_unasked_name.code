@@ -1,0 +1,7 @@
+| A name keeps the type it starts with, so what it is given has to be asked.
+Last { of ∈ Any } =>
+    last = 0
+    last = of
+    return Found { last = last }
+
+send Last { of = 4 } to this

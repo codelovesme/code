@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
+<rect width="400" height="200" fill="#0b0e17"/>
+<rect x="24" y="30" width="150" height="50" rx="12" fill="#0f2a2c" stroke="#5eead4" stroke-width="2"/>
+<text x="99" y="63" fill="#5eead4" font-size="23" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">Total</text>
+<path d="M99 82V108" fill="none" stroke="#9aa3b5" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="24" y="112" width="150" height="58" rx="12" fill="#121725" stroke="#9aa3b5" stroke-width="2"/>
+<text x="99" y="149" fill="#e8ecf4" font-size="26" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">12</text>
+<path d="M182 141H218" fill="none" stroke="#9aa3b5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M209 132L222 141L209 150" fill="none" stroke="#9aa3b5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="230" y="112" width="146" height="58" rx="12" fill="#2a2110" stroke="#fbbf24" stroke-width="3"/>
+<text x="303" y="149" fill="#fbbf24" font-size="26" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">10.8</text>
+<text x="303" y="64" fill="#9aa3b5" font-size="20" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">after your</text>
+<text x="303" y="90" fill="#9aa3b5" font-size="20" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">change</text>
+</svg>

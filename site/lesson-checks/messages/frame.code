@@ -1,0 +1,7 @@
+link "console" as out
+Divide { left ∈ Number, right ∈ Number } =>
+    return Quotient { value = left / right }
+send Divide { left = 12, right = 0 } to this get reply
+if reply ∈ Exception
+    send Print { value = reply.message } to out
+send Print { value = "caller continued" } to out

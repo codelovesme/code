@@ -1,0 +1,5 @@
+| `this` is the file it is written in. What another one handles is sent to that
+| one, by the name it is linked by.
+link "modules/counter.code" as counter
+
+send Counted { by = 1 } to this

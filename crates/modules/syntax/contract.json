@@ -1,0 +1,36 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Highlight",
+      "fields": [
+        {"wire_name": "source", "type": "String"},
+        {"wire_name": "from", "type": "Number ∪ Null"},
+        {"wire_name": "until", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "Highlighted",
+          "fields": [
+            {"wire_name": "lines", "type": "Array of Array of { col ∈ Number, len ∈ Number, kind ∈ String }"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Symbol",
+      "fields": [
+        {"wire_name": "before", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "SymbolResult",
+          "fields": [
+            {"wire_name": "typed", "type": "String ∪ Null"},
+            {"wire_name": "symbol", "type": "String ∪ Null"}
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+| `is` is no operator here: the error names the character to type.
+x = 1
+assert x is Number

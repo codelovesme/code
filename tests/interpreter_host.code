@@ -1,0 +1,86 @@
+link "native_modules/arrays.so" as length_arrays
+| `interpreter` with `host = true` (`code_abi.h` item 14): a loaded program
+| emits to its base's modules by name, without linking them. The base says
+| what it offers (`Offer`) and answers each emit (`Module`), nested — the
+| same two questions a hosted guest asks its host.
+
+link "native_modules/interpreter.so" as plasmid
+
+offers = ["arrays", "failing"]
+asked = []
+
+Offer { app ∈ String, name ∈ String } =>
+    loop one over offers
+        if one = name, return Offered
+    return Refused
+
+Module { app ∈ String, name ∈ String, particle ∈ Particle } =>
+    asked += [app + ":" + name]
+    if name = "arrays"
+        send particle to length_arrays get answer
+        return answer
+    return Exception { source = "base", message = "failing on purpose" }
+
+| An emit to a base module, from a handler and from the top level.
+counter = "start = 0\nsend Length { value = [1, 2] } to arrays get first\nstart = first.value\n\nMeasure { items ∈ Array } =>\n    send Length { value = items } to arrays get size\n    return Measured { size = size.value, start = start }\n"
+send Load { source = counter, name = "measurer", host = true } to plasmid get loaded
+assert loaded ∈ Loaded
+send Send { id = loaded.id, particle = Measure { items = [1, 2, 3] } } to plasmid get measured
+assert measured ∈ Measured
+assert measured.size = 3
+assert measured.start = 2
+assert asked = ["measurer:arrays", "measurer:arrays"]
+
+| The base's Exception is the emit's answer, as anywhere.
+send Load { source = "Try {} =>\n    send Anything {} to failing get answer\n    return Tried { failed = answer ∈ Exception, message = answer.message }\n", name = "trier", host = true } to plasmid get trier
+send Send { id = trier.id, particle = Try {} } to plasmid get tried
+assert tried.failed
+assert tried.message = "failing on purpose"
+
+| A held program does not end its base.
+send Load { source = "Leave {} =>\n    send Exit { code = 1 } to core get answer\n    return Tried { failed = answer ∈ Exception }\n", name = "leaver", host = true } to plasmid get leaver
+send Send { id = leaver.id, particle = Leave {} } to plasmid get stayed
+assert stayed.failed
+
+| A name the base does not offer refuses the whole program before any of it
+| runs: its top level never reached the base.
+before = asked
+send Load { source = "send Length { value = [1] } to arrays get one\nsend Note {} to secrets\n", name = "greedy", host = true } to plasmid get greedy
+assert greedy ∈ Exception
+assert greedy.message = "the host does not offer a module to this program: secrets"
+assert asked = before
+
+| Without `host`, a loaded program still links nothing, as before.
+send Load { source = "Measure {} =>\n    send Length { value = [1] } to arrays get size\n    return Measured { size = size.value }\n" } to plasmid get alone
+assert alone ∈ Exception
+
+| A program that links by name links what its base offers under that name,
+| under an alias of its own, and the base is asked the same way.
+linked = "link \"arrays\" as lists\n\nMeasure { items ∈ Array } =>\n    send Length { value = items } to lists get size\n    return Measured { size = size.value }\n"
+send Load { source = linked, name = "linker", host = true } to plasmid get linker
+assert linker ∈ Loaded
+send Send { id = linker.id, particle = Measure { items = [1, 2] } } to plasmid get by_link
+assert by_link.size = 2
+send Status { id = linker.id } to plasmid get reached
+assert reached.modules = ["arrays"]
+send Check { source = "link \"secrets\" as s\n", name = "linker", host = true } to plasmid get checked
+assert not checked.ok
+assert checked.missing = ["secrets"]
+send Unload { id = linker.id } to plasmid
+
+| It has no files: a path or a library's name is refused.
+loop path over ["anything.so", "./other", "folder/other", ".."]
+    send Load { source = "link \"$path\" as x\n", host = true } to plasmid get linking
+    assert linking ∈ Exception
+    assert linking.stage = "source"
+
+| What `code run` refuses before running, `Load` refuses too.
+send Load { source = "Point = { x = 1 }\ny = Point.z\n" } to plasmid get proven
+assert proven ∈ Exception
+assert proven.stage = "source"
+
+| What is loaded says which base modules each one reaches.
+send Loaded {} to plasmid get listing
+assert listing.items[0].name = "measurer"
+assert listing.items[0].modules = ["arrays"]
+assert listing.items[1].modules = ["failing"]

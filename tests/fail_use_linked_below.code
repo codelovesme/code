@@ -1,0 +1,3 @@
+link "modules/counts_together.code" as together
+    use fake for counter
+link "modules/counter_fake.code" as fake

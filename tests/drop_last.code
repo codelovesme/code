@@ -1,0 +1,42 @@
+| `name = name[0, length - 1)` lets the last element go where it stands
+| when nothing else holds the list (`code_drop_last`). These are the cases
+| it must answer exactly as the slice did: a list held twice, one element,
+| no elements, a text, and elements that hold heap blocks.
+stack = [1, 2, 3]
+stack = stack[0, length - 1)
+assert stack = [1, 2]
+
+| Held twice: the other holder keeps every element.
+a = [{ v = 1 }, { v = 2 }, { v = 3 }]
+b = a
+a = a[0, length - 1)
+assert a = [{ v = 1 }, { v = 2 }]
+assert b = [{ v = 1 }, { v = 2 }, { v = 3 }]
+
+| Down to one, then none, then still none.
+one = ["x", "y"]
+one = one[0, length - 1)
+assert one = ["x"]
+one = one[0, length - 1)
+assert one = []
+one = one[0, length - 1)
+assert one = []
+
+| A text is cut by characters.
+word = "çay☕"
+word = word[0, length - 1)
+assert word = "çay"
+
+| A pop loop over a tree, the way binary_trees walks it.
+tree = { l = { l = null, r = null }, r = { l = { l = null, r = null }, r = { l = null, r = null } } }
+todo = [tree]
+seen = 0
+loop
+    if todo = [], break
+    node = todo[length - 1]
+    todo = todo[0, length - 1)
+    seen += 1
+    if node.l ≠ null
+        todo += node.l
+        todo += node.r
+assert seen = 5

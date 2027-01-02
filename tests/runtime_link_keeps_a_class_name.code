@@ -1,0 +1,21 @@
+| A module written in `code` keeps the class of a particle it was sent, and
+| reads it back on the next call.
+|
+| `kept = particle._class` is the natural line for a program that remembers
+| what it was last asked. As a program of its own it is fine — the value is
+| the program's. Linked as a module, the particle came from the linking
+| program's dispatch, and once the call returns that program is done with
+| it; what the module kept would point into memory that was somebody else's.
+|
+| So it is copied. The module is
+| `native_modules/test_keeper.code`, built to a `.so` by the fixture runner
+| with `--target shared`, the same build any linked program gets.
+
+link "native_modules/test_keeper.so" as m
+
+send NoteClass { particle = TasksDelta { added = [] } } to m get noted
+assert noted ∈ Noted
+
+send RecallClass to m get back
+assert back ∈ Recalled
+assert back.class = "TasksDelta"

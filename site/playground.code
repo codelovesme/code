@@ -1,0 +1,536 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+| The playground of the website, written in Code and compiled with
+| `code build --target wasm`. What a reader writes runs in `interpreter`: a
+| program loaded by this one, which offers it `console` and nothing else.
+|
+| `site/playground.html` has the page as it is before this has arrived, and
+| `site/build.py` puts the examples into it as JSON.
+
+link "interpreter" as programs
+link "colours" as colouring
+link "syntax" as syntax
+link "dom" as page
+link "router" as router
+link "storage" as store
+link "clipboard" as clip
+link "timer" as timer
+link "time" as clock
+link "json" as json
+link "strings" as strings
+link "arrays" as arrays
+link "math" as math
+
+type Example = { name ∈ String, title ∈ String, category ∈ String, description ∈ String, code ∈ String }
+type Featured = { name ∈ String, title ∈ String, description ∈ String, code ∈ String, output ∈ String, … }
+
+| Where the draft is kept, how many cards a page of the collection has, and
+| how long after the last key auto-run waits, in milliseconds.
+draft_key = "code-playground-src"
+page_size = 12
+pause = 380
+
+dot_colors = {
+    "Printing" = "#60a5fa"
+    "Values" = "#5eead4"
+    "Handlers" = "#a78bfa"
+    "Failures" = "#f87171"
+    "A cart" = "#fbbf24"
+}
+
+examples ∈ Array of Example = []
+featured ∈ Array of Featured = []
+categories = ["all"]
+| Which engine this is, as the page says it.
+badge = ""
+
+| The editor.
+source = ""
+current ∈ String ∪ Null = null
+live = false
+waiting ∈ Number ∪ Null = null
+| The id of what the next drawing puts the reader in.
+focus ∈ String ∪ Null = null
+
+| The last run.
+printed ∈ Array of String = []
+said = ""
+failed = ""
+status = ""
+copied = ""
+
+| The collection.
+library_open = false
+category = "all"
+query = ""
+page_index = 0
+
+| ---- What a reader's program may reach ------------------------------------
+
+Offer { app ∈ String, name ∈ String } =>
+    if name = "console", return Offered {}
+    return Refused {}
+
+| `console`, as `Print` is everywhere: a text as itself, any other value as
+| JSON, and how many characters that was.
+Module { app ∈ String, name ∈ String, particle ∈ Particle } =>
+    if particle ∉ { _class ∈ "Print", value ∈ Any, … }, return Nothing {}
+    value = particle.value
+    text = "$value"
+    printed += [text]
+    send Length { value = text } to strings get size
+    return PrintResult { value = size.value }
+
+| ---- Drawing --------------------------------------------------------------
+
+| A path of an icon, as the page draws them.
+Icon { size ∈ Number, path ∈ String, line ∈ Boolean } =>
+    attrs ∈ Object = { width = size, height = size, viewBox = "0 0 24 24", "aria-hidden" = "true", fill = "currentColor" }
+    if line, attrs += { fill = "none", stroke = "currentColor", "stroke-width" = "2.2", "stroke-linecap" = "round", "stroke-linejoin" = "round" }
+    return Drawn { node = { tag = "svg", attrs = attrs, children = [{ tag = "path", attrs = { d = path } }] } }
+
+| The editor's half of the page, `#playground`.
+Draw {} =>
+    example ∈ Example ∪ Null = null
+    loop one over examples
+        if one.name ≠ current, continue
+        example = one
+        break
+    shown ∈ Featured ∪ Null = null
+    buttons ∈ Array of Any = []
+    loop one over featured
+        pressed = one.name = current
+        if pressed, shown = one
+        buttons += [{
+            tag = "button"
+            attrs = { type = "button", class = "pg-feature", "data-example" = one.name, "aria-pressed" = "$pressed" }
+            on = { click = Choose { name = one.name } }
+            children = [one.title]
+        }]
+    title = "Your program"
+    about = "Your saved draft or shared source. Run it, or choose a featured example."
+    if example ≠ null
+        title = example.title
+        about = example.description
+    expected ∈ Object = { id = "expected-panel", hidden = "" }
+    expected_output = ""
+    if shown ≠ null
+        title = shown.title
+        about = shown.description
+        expected = { id = "expected-panel" }
+        expected_output = shown.output
+    if example ≠ null
+        if source ≠ example.code, title += " · edited"
+
+    send Coloured { code = source } to colouring get colours
+    send Split { value = source, separator = "\n" } to strings get rows
+    send Length { value = rows.value } to arrays get lines
+    count = lines.value
+
+    results ∈ Array of Any = []
+    if said ≠ "", results += [{ tag = "span", children = [said] }]
+    if said ≠ "" and failed ≠ "", results += ["\n"]
+    if failed ≠ "", results += [{ tag = "span", attrs = { class = "out-err" }, children = [failed] }]
+    if results = [], results = ["(no output — a program is silent unless it sends something to a module)"]
+    output_class = ""
+    status_class = "status"
+    if failed ≠ ""
+        output_class = "error"
+        status_class = "status err"
+
+    run_focus ∈ Object = {}
+    source_focus ∈ Object = {}
+    if focus = "run", run_focus = { autofocus = "" }
+    if focus = "source", source_focus = { autofocus = "" }
+    focus = null
+    live_attrs ∈ Object = { type = "checkbox", id = "live" }
+    if live, live_attrs += { checked = "" }
+
+    send Icon { size = 13, line = true, path = "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" } to this get reset_icon
+    send Icon { size = 12, line = false, path = "M13 2 4 14h6l-1 8 9-12h-6z" } to this get live_icon
+    send Icon { size = 13, line = false, path = "M8 5v14l11-7z" } to this get run_icon
+    send Render { into = "#playground", tree = {
+        tag = "div"
+        children = [
+            { tag = "form", children = [
+                { tag = "div", attrs = { id = "featured-examples", class = "pg-featured", role = "group", "aria-label" = "Featured examples" }, children = buttons }
+            ] }
+            { tag = "div", attrs = { class = "pg-context" }, children = [
+                { tag = "div", children = [
+                    { tag = "h2", attrs = { id = "example-title" }, children = [title] }
+                    { tag = "p", attrs = { id = "example-description" }, children = [about] }
+                ] }
+                { tag = "div", attrs = expected, children = [
+                    { tag = "span", attrs = { class = "pg-expected-label" }, children = ["Original example output"] }
+                    { tag = "pre", attrs = { id = "expected-output" }, children = [expected_output] }
+                ] }
+            ] }
+            { tag = "p", attrs = { class = "pg-help", id = "editor-help" }, children = [
+                { tag = "b", children = ["Ctrl/⌘ + Enter"] }
+                " runs. "
+                { tag = "b", children = ["Escape"] }
+                " or "
+                { tag = "b", children = ["Shift + Tab"] }
+                " leaves the editor. "
+                { tag = "a", attrs = { href = "#output" }, children = ["View result ↓"] }
+            ] }
+            { tag = "div", attrs = { class = "pg-workspace" }, children = [
+                { tag = "div", attrs = { class = "pg-toolbar" }, children = [
+                    { tag = "div", attrs = { class = "row" }, children = [
+                        { tag = "div", attrs = { class = "badge" }, children = [
+                            { tag = "span", attrs = { class = "dot" } }
+                            " $badge"
+                        ] }
+                        { tag = "span", attrs = { class = "spacer" } }
+                        { tag = "button", attrs = { type = "button", class = "tool-btn pill", id = "reset", title = "Restore the current example" }, on = { click = "Reset" }, children = [reset_icon.node, "Reset"] }
+                    ] }
+                ] }
+                { tag = "div", attrs = { class = "pg-actions" }, children = [
+                    { tag = "label", attrs = { class = "switch", title = "Run automatically as you type" }, children = [
+                        { tag = "input", attrs = live_attrs, on = { change = "Live" } }
+                        { tag = "span", attrs = { class = "track" } }
+                        { tag = "span", attrs = { class = "switch-label" }, children = [live_icon.node, "auto-run"] }
+                    ] }
+                    { tag = "span", attrs = { class = "spacer" } }
+                    { tag = "span", attrs = { class = status_class, id = "status", role = "status" }, children = [status] }
+                    { tag = "button", attrs = { type = "button", class = "tool-btn run", id = "run" } + run_focus, on = { click = "Run" }, children = [run_icon.node, "Run"] }
+                ] }
+                { tag = "div", attrs = { class = "pg-grid" }, children = [
+                    { tag = "div", attrs = { class = "pane" }, children = [
+                        { tag = "div", attrs = { class = "pane-head" }, children = [
+                            { tag = "span", attrs = { class = "t" }, children = ["Source"] }
+                            { tag = "span", attrs = { class = "t", id = "line-count" }, children = ["$count lines"] }
+                        ] }
+                        { tag = "div", attrs = { class = "editor-wrap" }, children = [
+                            { tag = "div", attrs = { class = "editor-lay" }, children = [
+                                { tag = "pre", attrs = { "aria-hidden" = "true" }, children = [
+                                    { tag = "code", attrs = { id = "hl" }, children = colours.items + ["\n"] }
+                                ] }
+                                {
+                                    tag = "textarea"
+                                    attrs = {
+                                        id = "source"
+                                        class = "highlighted"
+                                        spellcheck = "false"
+                                        autocomplete = "off"
+                                        autocorrect = "off"
+                                        autocapitalize = "off"
+                                        "aria-label" = "code source"
+                                        "aria-describedby" = "editor-help"
+                                        value = source
+                                    } + source_focus
+                                    caret = true
+                                    on = { input = "Typed" }
+                                    keys = { Tab = "Indent", Escape = "Leave", "mod+Enter" = "Run" }
+                                }
+                            ] }
+                        ] }
+                    ] }
+                    { tag = "div", attrs = { class = "pane" }, children = [
+                        { tag = "div", attrs = { class = "pane-head" }, children = [
+                            { tag = "span", attrs = { class = "t" }, children = ["Result"] }
+                            { tag = "button", attrs = { type = "button", class = "mini", id = "copy-out", "aria-label" = "Copy result", title = "Copy result" }, on = { click = "CopyResult" }, children = ["copy"] }
+                        ] }
+                        { tag = "pre", attrs = { id = "output", class = output_class, tabindex = "0", role = "region", "aria-label" = "Program output", "aria-live" = "polite" }, children = results }
+                        { tag = "p", attrs = { class = "pg-result-copy-status", id = "result-copy-status", role = "status" }, children = [copied] }
+                    ] }
+                ] }
+            ] }
+        ]
+    } } to page
+    return Drew {}
+
+| The collection's half, `#all-examples` in `#examples`. Its cards are drawn
+| once it is opened.
+DrawLibrary {} =>
+    chips ∈ Array of Any = []
+    loop one over categories
+        chosen = one = category
+        class = "chip"
+        if chosen, class = "chip active"
+        label = one
+        if one = "all", label = "All"
+        chips += [{
+            tag = "button"
+            attrs = { type = "button", class = class, "aria-pressed" = "$chosen" }
+            on = { click = Filter { category = one } }
+            children = [label]
+        }]
+
+    found ∈ Array of Example = []
+    if library_open
+        loop one over examples
+            if category ≠ "all" and one.category ≠ category, continue
+            words = "$one.title $one.description $one.name"
+            send Contains { value = words, search = query, ignore_case = true } to strings get match
+            if match.value, found += [one]
+    send Length { value = found } to arrays get size
+    count = size.value
+    | A page past the end, once fewer match, is the last one.
+    loop
+        if page_index = 0 or page_index * page_size < count, break
+        page_index = page_index - 1
+    start = page_index * page_size
+    end = start + page_size
+    if end > count, end = count
+
+    cards ∈ Array of Any = []
+    loop one over found[start, end)
+        send Split { value = one.code, separator = "\n" } to strings get rows
+        | What it says about itself is on the card already.
+        skipped = 0
+        loop row over rows.value
+            send StartsWith { value = row, search = "|" } to strings get remark
+            if not remark.value and row ≠ "", break
+            skipped += 1
+        send Slice { value = rows.value, start = skipped, end = skipped + 6 } to arrays get first
+        send Join { value = first.value, separator = "\n" } to strings get opening
+        send Coloured { code = opening.value } to colouring get colours
+        color = dot_colors[one.category]
+        if color = null, color = "#9aa3b5"
+        cards += [{
+            tag = "button"
+            key = one.name
+            attrs = { type = "button", class = "ex-card", "data-cat" = one.category, "data-example" = one.name }
+            on = { click = Open { name = one.name } }
+            children = [
+                { tag = "span", attrs = { class = "ex-top" }, children = [
+                    { tag = "span", attrs = { class = "ex-dot", style = "background:$color" } }
+                    { tag = "span", attrs = { class = "ex-name" }, children = [one.title] }
+                ] }
+                { tag = "span", attrs = { class = "ex-desc" }, children = [one.description] }
+                { tag = "code", attrs = { class = "ex-code" }, children = colours.items }
+                { tag = "span", attrs = { class = "try" }, children = ["Load and run →"] }
+            ]
+        }]
+
+    range = ""
+    first_number = start + 1
+    if count > 0, range = "$first_number–$end of $count"
+    if library_open and count = 0, range = "No matching examples. Try another name or category."
+    previous ∈ Object = { type = "button", class = "tool-btn", id = "previous-examples" }
+    next ∈ Object = { type = "button", class = "tool-btn", id = "next-examples" }
+    if page_index = 0, previous += { disabled = "" }
+    if end ≥ count, next += { disabled = "" }
+    opened ∈ Object = {}
+    if library_open, opened = { open = "" }
+    send Length { value = examples } to arrays get all
+    total = all.value
+    send Render { into = "#collection", tree = {
+        tag = "details"
+        attrs = { id = "all-examples", class = "module-details pg-library" } + opened
+        on = { toggle = "Toggled" }
+        children = [
+            { tag = "summary", children = ["All $total examples"] }
+            { tag = "p", children = ["Short programs, each with one thing to see. Open one, change it, run it."] }
+            { tag = "label", attrs = { class = "pg-search" }, children = [
+                "Find an example"
+                { tag = "input", attrs = { id = "example-search", type = "search", placeholder = "Name or description", value = query }, on = { input = "Search" } }
+            ] }
+            { tag = "div", attrs = { class = "chips", id = "chips", role = "group", "aria-label" = "filter examples by category" }, children = chips }
+            { tag = "div", attrs = { class = "pg-pagination" }, children = [
+                { tag = "button", attrs = previous, on = { click = Turn { by = -1 } }, children = ["Previous"] }
+                { tag = "span", attrs = { id = "example-range", role = "status" }, children = [range] }
+                { tag = "button", attrs = next, on = { click = Turn { by = 1 } }, children = ["Next"] }
+            ] }
+            { tag = "div", attrs = { class = "ex-grid", id = "ex-grid" }, children = cards }
+        ]
+    } } to page
+    return Drew {}
+
+| ---- Running --------------------------------------------------------------
+
+| No auto-run left waiting.
+Settle {} =>
+    if waiting ≠ null
+        send Cancel { id = waiting } to timer
+        waiting = null
+    return Settled {}
+
+Run {} =>
+    send Settle {} to this
+    printed = []
+    failed = ""
+    copied = ""
+    send Elapsed to clock get started
+    send Load { source = source, name = "source", host = true } to programs get loaded
+    if loaded ∈ Exception, failed = "error: $loaded.message"
+    send Elapsed to clock get ended
+    if loaded ∈ Loaded
+        send Unload { id = loaded.id } to programs
+    | What the program said, and then how it ended: an error after some output
+    | still happened after it.
+    send Join { value = printed, separator = "\n" } to strings get joined
+    said = joined.value
+    send Round { value = ended.value - started.value } to math get took
+    ms = took.value
+    if ms < 1, ms = 1
+    status = "ran in $ms ms"
+    if failed ≠ "", status = "error"
+    send Draw {} to this
+    return Ran {}
+
+Keep {} =>
+    | A browser that keeps nothing only loses the draft.
+    send Set { key = draft_key, value = source } to store get kept
+    if kept ∈ Exception, return NotKept {}
+    return Kept {}
+
+| An example into the editor, and run. The address stops naming what the
+| reader came by, so that a reload brings back what they do next.
+Choose { name ∈ String } =>
+    loop one over examples
+        if one.name ≠ name, continue
+        source = one.code
+        current = name
+        send Route {} to router get here
+        path = here.value
+        send StartsWith { value = path, search = "src=" } to strings get shared
+        if shared.value or path = "/", path = "playground"
+        send Navigate { path = path, replace = true, search = "" } to router
+        send Keep {} to this
+        send Run {} to this
+        break
+    return Chosen {}
+
+| ---- What the reader does -------------------------------------------------
+
+Typed { value ∈ String, before ∈ String ∪ Null } =>
+    | A browser may tell of one change more than once: a text put in whole says
+    | so for each of its lines.
+    if value = source, return Heard {}
+    if before ≠ null
+        send Symbol { before = before } to syntax get found
+        if found.symbol ≠ null
+            | `!=` becomes `≠`. The box says so with a `Typed` of its own, which
+            | does the rest.
+            send Length { value = found.typed } to strings get width
+            send Type { into = "#source", text = found.symbol, replace = width.value } to page get wrote
+            if wrote.ok, return Heard {}
+    source = value
+    send Keep {} to this
+    if live
+        send Settle {} to this
+        send Delay { ms = pause, then = "Run" } to timer get delayed
+        waiting = delayed.value
+    send Draw {} to this
+    return Heard {}
+
+Indent {} =>
+    send Type { into = "#source", text = "    " } to page
+    return Heard {}
+
+Leave {} =>
+    focus = "run"
+    send Draw {} to this
+    return Heard {}
+
+Live { checked ∈ Boolean } =>
+    live = checked
+    return Heard {}
+
+Reset {} =>
+    name = featured[0].name
+    if current ≠ null, name = current
+    send Choose { name = name } to this
+    return Heard {}
+
+CopyResult {} =>
+    text = said
+    if said ≠ "" and failed ≠ "", text += "\n"
+    text += failed
+    copied = "Result copied."
+    send Copy { text = text } to clip get done
+    if done ∈ Exception or not done.ok
+        send CopyFailed { reason = "refused" } to this
+        return Heard {}
+    send Draw {} to this
+    return Heard {}
+
+| Also sent by `clipboard`, once the browser has said no.
+CopyFailed { reason ∈ String } =>
+    send Select { from = "#output" } to page
+    copied = "Result selected. Use your device’s copy command."
+    send Draw {} to this
+    return Heard {}
+
+Toggled { open ∈ Boolean } =>
+    if open = library_open, return Heard {}
+    library_open = open
+    send DrawLibrary {} to this
+    return Heard {}
+
+Search { value ∈ String } =>
+    query = value
+    page_index = 0
+    send DrawLibrary {} to this
+    return Heard {}
+
+Filter { category ∈ String as wanted } =>
+    category = wanted
+    page_index = 0
+    send DrawLibrary {} to this
+    return Heard {}
+
+Turn { by ∈ Number } =>
+    page_index += by
+    send DrawLibrary {} to this
+    return Heard {}
+
+Open { name ∈ String } =>
+    focus = "source"
+    send Choose { name = name } to this
+    return Heard {}
+
+| Old links to `#examples` mean the whole collection.
+Went { path ∈ String } =>
+    if path = "examples"
+        library_open = true
+        send DrawLibrary {} to this
+    return Heard {}
+
+| ---- Starting -------------------------------------------------------------
+
+send Read { from = "#examples-data" } to page get examples_text
+send Parse { text = examples_text.text } to json get examples_read
+examples = examples_read.value
+send Read { from = "#featured-data" } to page get featured_text
+send Parse { text = featured_text.text } to json get featured_read
+featured = featured_read.value
+send Read { from = "#playground .badge" } to page get badge_text
+send Trim { value = badge_text.text } to strings get badge_trimmed
+badge = badge_trimmed.value
+loop example over examples
+    send Contains { value = categories, item = example.category } to arrays get listed
+    if not listed.value, categories += [example.category]
+
+| What the editor starts with: a shared link before a saved draft, or whoever
+| got the link would see their own old text.
+Start {} =>
+    source = featured[0].code
+    send Get { key = draft_key } to store get draft
+    if draft ∉ Exception and draft.value ∈ String, source = draft.value
+    send Where {} to router get here
+    send Slice { value = here.search, start = 1 } to strings get search
+    send Split { value = search.value, separator = "&" } to strings get asked
+    loop example over examples
+        name = example.name
+        loop one over asked.value
+            if one = "example=$name", source = example.code
+    send Route {} to router get route
+    send StartsWith { value = route.value, search = "src=" } to strings get shared
+    if shared.value
+        send Slice { value = route.value, start = 4 } to strings get packed
+        send DecodeUri { value = packed.value } to strings get unpacked
+        if unpacked ∈ DecodeUriResult
+            source = unpacked.value
+            send Keep {} to this
+    | A draft that is an unchanged example is that example to Reset.
+    loop example over examples
+        if example.code = source, current = example.name
+    send Went { path = route.value } to this
+    if not library_open, send DrawLibrary {} to this
+    send Run {} to this
+    send Watch { then = "Went" } to router
+    return Started {}
+
+send Start {} to this

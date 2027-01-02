@@ -1,0 +1,3313 @@
+{
+  "status": "complete",
+  "source_revision": "b02a78a1ced20d0cacf3be00dfe1fdaf62320867",
+  "release_manifest": {
+    "path": "/home/runner/work/code/code/benchmarks/website-evidence/releases/v3.0.1.json",
+    "sha256": "4526b6184c55a551c5d257714df5f3a66f267fc6945f302b8c027d5c714f9257",
+    "bytes": 464
+  },
+  "release": {
+    "tag": "v3.0.1",
+    "source": "c05b157d61ef2727012a9e3babf90df8fd43cc75",
+    "launcher": {
+      "path": "/home/runner/work/_temp/website-release/code-v3.0.1-x86_64-linux/code",
+      "sha256": "f93910149e3ebc237d58b7d49817cac71e9129fef21feedf22bb66fa5c0a8600",
+      "bytes": 561000
+    },
+    "driver": {
+      "path": "/home/runner/work/_temp/website-release/code-v3.0.1-x86_64-linux/code-driver",
+      "sha256": "406508c075bc8bea91c870a465f940343da1ae2a54bcaf5ca935263746b16963",
+      "bytes": 63195552
+    }
+  },
+  "environment": {
+    "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+    "lscpu": "Architecture:                            x86_64\nCPU op-mode(s):                          32-bit, 64-bit\nAddress sizes:                           48 bits physical, 48 bits virtual\nByte Order:                              Little Endian\nCPU(s):                                  4\nOn-line CPU(s) list:                     0-3\nVendor ID:                               GenuineIntel\nModel name:                              Intel(R) Xeon(R) 6975P-C\nCPU family:                              6\nModel:                                   173\nThread(s) per core:                      2\nCore(s) per socket:                      2\nSocket(s):                               1\nStepping:                                1\nBogoMIPS:                                5400.00\nFlags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm constant_tsc arch_perfmon rep_good nopl xtopology nonstop_tsc cpuid aperfmperf tsc_known_freq pni pclmulqdq monitor vmx ssse3 fma cx16 pdcm pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves avx_vnni avx512_bf16 wbnoinvd ida arat vnmi avx512vbmi umip pku ospke waitpkg avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg tme avx512_vpopcntdq rdpid bus_lock_detect cldemote movdiri movdir64b md_clear serialize amx_bf16 avx512_fp16 amx_tile amx_int8 flush_l1d arch_capabilities\nVirtualization:                          VT-x\nHypervisor vendor:                       KVM\nVirtualization type:                     full\nL1d cache:                               96 KiB (2 instances)\nL1i cache:                               128 KiB (2 instances)\nL2 cache:                                4 MiB (2 instances)\nL3 cache:                                480 MiB (1 instance)\nNUMA node(s):                            1\nNUMA node0 CPU(s):                       0-3\nVulnerability Gather data sampling:      Not affected\nVulnerability Ghostwrite:                Not affected\nVulnerability Indirect target selection: Not affected\nVulnerability Itlb multihit:             Not affected\nVulnerability L1tf:                      Not affected\nVulnerability Mds:                       Not affected\nVulnerability Meltdown:                  Not affected\nVulnerability Mmio stale data:           Not affected\nVulnerability Old microcode:             Not affected\nVulnerability Reg file data sampling:    Not affected\nVulnerability Retbleed:                  Not affected\nVulnerability Spec rstack overflow:      Not affected\nVulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl\nVulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization\nVulnerability Spectre v2:                Mitigation; Enhanced / Automatic IBRS; IBPB conditional; PBRSB-eIBRS Not affected; BHI BHI_DIS_S\nVulnerability Srbds:                     Not affected\nVulnerability Tsa:                       Not affected\nVulnerability Tsx async abort:           Not affected\nVulnerability Vmscape:                   Not affected\n",
+    "github_run_id": "53236661877",
+    "runner_image": "20261129.29.1",
+    "tools": {
+      "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+    },
+    "rust_verbose": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+    "load_before_preparation": "0.96 0.38 0.14 1/287 3598\n",
+    "os_release": "PRETTY_NAME=\"Ubuntu 24.04.5 LTS\"\nNAME=\"Ubuntu\"\nVERSION_ID=\"24.04\"\nVERSION=\"24.04.5 LTS (Noble Numbat)\"\nVERSION_CODENAME=noble\nID=ubuntu\nID_LIKE=debian\nHOME_URL=\"https://www.ubuntu.com/\"\nSUPPORT_URL=\"https://help.ubuntu.com/\"\nBUG_REPORT_URL=\"https://bugs.launchpad.net/ubuntu/\"\nPRIVACY_POLICY_URL=\"https://www.ubuntu.com/legal/terms-and-policies/privacy-policy\"\nUBUNTU_CODENAME=noble\nLOGO=ubuntu-logo\n",
+    "tool_executables": {
+      "gcc": {
+        "path": "/usr/bin/x86_64-linux-gnu-gcc-13",
+        "sha256": "1b99826121ae6682a634e5efe09bd3e3df58ce58e0b28f849114ab5b89139c26",
+        "bytes": 1023032
+      },
+      "rustc": {
+        "path": "/home/runner/.cargo/bin/rustup",
+        "sha256": "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55",
+        "bytes": 21347088
+      }
+    },
+    "actual_rustc": {
+      "path": "/home/runner/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc",
+      "sha256": "4b5fa0c9e8728ad557ac46724cfeee63b8e5849dd3c3e93f9f21ff32967730df",
+      "bytes": 647384
+    },
+    "allowed_cpus": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "pinned_cpu": 0,
+    "pressure_before": "some avg10=0.27 avg60=0.45 avg300=0.20 total=1184658\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n",
+    "pressure_after": "some avg10=0.12 avg60=0.39 avg300=0.19 total=1237675\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"
+  },
+  "protocol": {
+    "runs": 15,
+    "seed": 20261105,
+    "versions_retained": 65,
+    "cases": [
+      [
+        "config_4k",
+        4096,
+        64,
+        false
+      ],
+      [
+        "config_64k",
+        65536,
+        64,
+        false
+      ],
+      [
+        "document_64k",
+        65536,
+        1,
+        true
+      ],
+      [
+        "document_1m",
+        1048576,
+        1,
+        true
+      ]
+    ],
+    "includes": "startup, construction, retaining, edits, full-value checks and cleanup",
+    "rss": "Linux wait4 largest process resident peak; not live heap or allocation count",
+    "boundary": "one machine; never ranked with a report of another one"
+  },
+  "sources": {
+    "benchmarks/history-pilot/history.code": {
+      "path": "/home/runner/work/code/code/benchmarks/history-pilot/history.code",
+      "sha256": "66ec625992546f837aff8fca0fa40f974c5cc8465e147bab636dcb4b09fb0bf1",
+      "bytes": 1152
+    },
+    "benchmarks/history-pilot/history.c": {
+      "path": "/home/runner/work/code/code/benchmarks/history-pilot/history.c",
+      "sha256": "c31a1df85d97f5b2b1be8c7b4934d22ee933f829953380d0cb375d819b7398f4",
+      "bytes": 3709
+    },
+    "benchmarks/history-pilot/history.rs": {
+      "path": "/home/runner/work/code/code/benchmarks/history-pilot/history.rs",
+      "sha256": "8e6b413ea581ea24de5726b4762b8987eba0eb345baa9196b8f5b7330072ec40",
+      "bytes": 2397
+    },
+    "benchmarks/history-pilot/run.py": {
+      "path": "/home/runner/work/code/code/benchmarks/history-pilot/run.py",
+      "sha256": "c5ea33cc0204a8ada340f0d92f6ab52c5b4a848f5f225e5618fbce4b45c7fbd9",
+      "bytes": 8718
+    },
+    "benchmarks/website-evidence/run.py": {
+      "path": "/home/runner/work/code/code/benchmarks/website-evidence/run.py",
+      "sha256": "b8a2bd0074aa375da953e653ee1105dc6eda42b854a7a07b33fd6a8288ab56dc",
+      "bytes": 18887
+    },
+    "benchmarks/language-comparison/peak.c": {
+      "path": "/home/runner/work/code/code/benchmarks/language-comparison/peak.c",
+      "sha256": "59019e0946ae15f3b8f33b9c7507e504821050b1461d8bc0645d11ac744d1611",
+      "bytes": 1553
+    }
+  },
+  "builds": [
+    {
+      "workload": "config_4k",
+      "mode": "Code automatic",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/config_4k.code",
+        "sha256": "28f71be7c2663414048add0d434f05ab0d7dad53fee14af3b48e7d6c112689db",
+        "bytes": 1128
+      },
+      "command": [
+        "/home/runner/work/_temp/website-release/code-v3.0.1-x86_64-linux/code",
+        "build",
+        "/home/runner/work/_temp/website-results/history/sources/config_4k.code",
+        "--release",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/config_4k-Code-automatic"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/config_4k-Code-automatic",
+        "sha256": "4fa51e0940d1a1beb308b9bc1da189aec4848a1e90785ed53d3211b3d1324d67",
+        "bytes": 166944
+      }
+    },
+    {
+      "workload": "config_4k",
+      "mode": "C eager",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/config_4k.c",
+        "sha256": "edcba6107605aedbb9aff3a639ad84badd4ee6fdfc869c32f34b3efadd1a09b6",
+        "bytes": 3681
+      },
+      "command": [
+        "/usr/bin/gcc",
+        "-std=c17",
+        "-O2",
+        "-march=native",
+        "/home/runner/work/_temp/website-results/history/sources/config_4k.c",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/config_4k-C-eager"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/config_4k-C-eager",
+        "sha256": "868a2e07becf0d6e8d1df9bf8da3cc1a411da12dd8aab2de242b1c5e865538b4",
+        "bytes": 16536
+      }
+    },
+    {
+      "workload": "config_4k",
+      "mode": "C shared",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/config_4k.c",
+        "sha256": "edcba6107605aedbb9aff3a639ad84badd4ee6fdfc869c32f34b3efadd1a09b6",
+        "bytes": 3681
+      },
+      "command": [
+        "/usr/bin/gcc",
+        "-std=c17",
+        "-O2",
+        "-march=native",
+        "-DCOW=1",
+        "/home/runner/work/_temp/website-results/history/sources/config_4k.c",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/config_4k-C-shared"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/config_4k-C-shared",
+        "sha256": "bb5332e8a91d19422522da746bfe5d14a1ebb4ca21af393be2cbe0ef9736a90d",
+        "bytes": 16536
+      }
+    },
+    {
+      "workload": "config_4k",
+      "mode": "Rust eager",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/config_4k.rs",
+        "sha256": "53506571504dac6396dbb076c596f25d8760d27e5d0cef55d55a5abc474a5545",
+        "bytes": 2373
+      },
+      "command": [
+        "/home/runner/.cargo/bin/rustc",
+        "--edition",
+        "2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "target-cpu=native",
+        "/home/runner/work/_temp/website-results/history/sources/config_4k.rs",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/config_4k-Rust-eager"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/config_4k-Rust-eager",
+        "sha256": "07e4d0a22af6ada398c4b028910451d4a2121f49ab7d67d7deb5915262dd1e8b",
+        "bytes": 4489784
+      }
+    },
+    {
+      "workload": "config_4k",
+      "mode": "Rust shared",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/config_4k.rs",
+        "sha256": "53506571504dac6396dbb076c596f25d8760d27e5d0cef55d55a5abc474a5545",
+        "bytes": 2373
+      },
+      "command": [
+        "/home/runner/.cargo/bin/rustc",
+        "--edition",
+        "2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "target-cpu=native",
+        "--cfg",
+        "cow",
+        "/home/runner/work/_temp/website-results/history/sources/config_4k.rs",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/config_4k-Rust-shared"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/config_4k-Rust-shared",
+        "sha256": "d3391ff2296f1384a607ebd52b6a0c5a87edb5663b042777a8d10417b782731f",
+        "bytes": 4492480
+      }
+    },
+    {
+      "workload": "config_64k",
+      "mode": "Code automatic",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/config_64k.code",
+        "sha256": "f1ffa672fced7804fe37a9b9cbf1fcdbe52ead1a56f3cb352eef9d24ee83cc08",
+        "bytes": 1129
+      },
+      "command": [
+        "/home/runner/work/_temp/website-release/code-v3.0.1-x86_64-linux/code",
+        "build",
+        "/home/runner/work/_temp/website-results/history/sources/config_64k.code",
+        "--release",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/config_64k-Code-automatic"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/config_64k-Code-automatic",
+        "sha256": "25d7a86c5879bd00708f4808509924c5e984351c30bf453b320fb04e9dd33795",
+        "bytes": 166944
+      }
+    },
+    {
+      "workload": "config_64k",
+      "mode": "C eager",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/config_64k.c",
+        "sha256": "eaed4f0eac4211fce606ee9cead20c66570cf7cff69262c3c5ee97841941a296",
+        "bytes": 3682
+      },
+      "command": [
+        "/usr/bin/gcc",
+        "-std=c17",
+        "-O2",
+        "-march=native",
+        "/home/runner/work/_temp/website-results/history/sources/config_64k.c",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/config_64k-C-eager"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/config_64k-C-eager",
+        "sha256": "b4843aace9bfb99a6bf3b0ba34e4125c42fc6a9932d642345ff747bf8db90879",
+        "bytes": 16536
+      }
+    },
+    {
+      "workload": "config_64k",
+      "mode": "C shared",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/config_64k.c",
+        "sha256": "eaed4f0eac4211fce606ee9cead20c66570cf7cff69262c3c5ee97841941a296",
+        "bytes": 3682
+      },
+      "command": [
+        "/usr/bin/gcc",
+        "-std=c17",
+        "-O2",
+        "-march=native",
+        "-DCOW=1",
+        "/home/runner/work/_temp/website-results/history/sources/config_64k.c",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/config_64k-C-shared"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/config_64k-C-shared",
+        "sha256": "7d46fad940dd79f3c5ff0997d544869fc55525a501350a7f97bbac0045f3c3ac",
+        "bytes": 16536
+      }
+    },
+    {
+      "workload": "config_64k",
+      "mode": "Rust eager",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/config_64k.rs",
+        "sha256": "994837aecfa7c6d4ff378cf6a713c2371f8c47478ed4e535953d159a1e92919d",
+        "bytes": 2374
+      },
+      "command": [
+        "/home/runner/.cargo/bin/rustc",
+        "--edition",
+        "2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "target-cpu=native",
+        "/home/runner/work/_temp/website-results/history/sources/config_64k.rs",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/config_64k-Rust-eager"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/config_64k-Rust-eager",
+        "sha256": "5af7ce075f7dbc641864a27b46288823a71a9b3cfd2c37892156164b9bbc008b",
+        "bytes": 4489864
+      }
+    },
+    {
+      "workload": "config_64k",
+      "mode": "Rust shared",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/config_64k.rs",
+        "sha256": "994837aecfa7c6d4ff378cf6a713c2371f8c47478ed4e535953d159a1e92919d",
+        "bytes": 2374
+      },
+      "command": [
+        "/home/runner/.cargo/bin/rustc",
+        "--edition",
+        "2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "target-cpu=native",
+        "--cfg",
+        "cow",
+        "/home/runner/work/_temp/website-results/history/sources/config_64k.rs",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/config_64k-Rust-shared"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/config_64k-Rust-shared",
+        "sha256": "01d94a0cdec4a8bada1d1aba59b370634ae5a8db58aa5ff39fa7099275005077",
+        "bytes": 4492592
+      }
+    },
+    {
+      "workload": "document_64k",
+      "mode": "Code automatic",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/document_64k.code",
+        "sha256": "dcda703bd673135defcd8d2d322a3551b89db8bc4b8a3f66c74f2018982931d7",
+        "bytes": 1127
+      },
+      "command": [
+        "/home/runner/work/_temp/website-release/code-v3.0.1-x86_64-linux/code",
+        "build",
+        "/home/runner/work/_temp/website-results/history/sources/document_64k.code",
+        "--release",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/document_64k-Code-automatic"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/document_64k-Code-automatic",
+        "sha256": "4c04a26b5bad2bc76cfa55767088b2ba150dcc1d484939b479ca134b6d5d2379",
+        "bytes": 166944
+      }
+    },
+    {
+      "workload": "document_64k",
+      "mode": "C eager",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/document_64k.c",
+        "sha256": "7a6872e9baf153285192e492e3ec23e0e7ef1f6495385df50be933cfe3911281",
+        "bytes": 3681
+      },
+      "command": [
+        "/usr/bin/gcc",
+        "-std=c17",
+        "-O2",
+        "-march=native",
+        "/home/runner/work/_temp/website-results/history/sources/document_64k.c",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/document_64k-C-eager"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/document_64k-C-eager",
+        "sha256": "35ff9c475eff3e944ac8515e6eab830c4370b163384a59aac3ce534612494fd2",
+        "bytes": 16568
+      }
+    },
+    {
+      "workload": "document_64k",
+      "mode": "C shared",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/document_64k.c",
+        "sha256": "7a6872e9baf153285192e492e3ec23e0e7ef1f6495385df50be933cfe3911281",
+        "bytes": 3681
+      },
+      "command": [
+        "/usr/bin/gcc",
+        "-std=c17",
+        "-O2",
+        "-march=native",
+        "-DCOW=1",
+        "/home/runner/work/_temp/website-results/history/sources/document_64k.c",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/document_64k-C-shared"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/document_64k-C-shared",
+        "sha256": "581706d4adcff5a41bfa588c0ba72ff04fac7aa0a0b8c43f195b408000b5b649",
+        "bytes": 16568
+      }
+    },
+    {
+      "workload": "document_64k",
+      "mode": "Rust eager",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/document_64k.rs",
+        "sha256": "2ade993cda5c9910e6270d16e573116000c8ff9dd21513cb7c62b339c61f7a37",
+        "bytes": 2372
+      },
+      "command": [
+        "/home/runner/.cargo/bin/rustc",
+        "--edition",
+        "2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "target-cpu=native",
+        "/home/runner/work/_temp/website-results/history/sources/document_64k.rs",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/document_64k-Rust-eager"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/document_64k-Rust-eager",
+        "sha256": "1b3d1743c3a7fa946b3d3cf17bab77edeb6896ee5a3ff18867ed7b26b2f80025",
+        "bytes": 4491800
+      }
+    },
+    {
+      "workload": "document_64k",
+      "mode": "Rust shared",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/document_64k.rs",
+        "sha256": "2ade993cda5c9910e6270d16e573116000c8ff9dd21513cb7c62b339c61f7a37",
+        "bytes": 2372
+      },
+      "command": [
+        "/home/runner/.cargo/bin/rustc",
+        "--edition",
+        "2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "target-cpu=native",
+        "--cfg",
+        "cow",
+        "/home/runner/work/_temp/website-results/history/sources/document_64k.rs",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/document_64k-Rust-shared"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/document_64k-Rust-shared",
+        "sha256": "601109720e190740bfe68c12af7382b95c463cd112e578423d5f665b33981564",
+        "bytes": 4494944
+      }
+    },
+    {
+      "workload": "document_1m",
+      "mode": "Code automatic",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/document_1m.code",
+        "sha256": "4ecb470c008dc8d1cf6b044e04c7f7b48626c47d6ad789cd8fe38c0152a7c2ce",
+        "bytes": 1129
+      },
+      "command": [
+        "/home/runner/work/_temp/website-release/code-v3.0.1-x86_64-linux/code",
+        "build",
+        "/home/runner/work/_temp/website-results/history/sources/document_1m.code",
+        "--release",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/document_1m-Code-automatic"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/document_1m-Code-automatic",
+        "sha256": "8f81ac6677986dd792c250b30fe1a5211f6fd2bde3720e0cf7b1749d44a0c5d7",
+        "bytes": 166944
+      }
+    },
+    {
+      "workload": "document_1m",
+      "mode": "C eager",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/document_1m.c",
+        "sha256": "d8a8ac5ad40a15798be7bf55d83c4ebfbfb420c7dd45bf430f9e74564ffe50bd",
+        "bytes": 3683
+      },
+      "command": [
+        "/usr/bin/gcc",
+        "-std=c17",
+        "-O2",
+        "-march=native",
+        "/home/runner/work/_temp/website-results/history/sources/document_1m.c",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/document_1m-C-eager"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/document_1m-C-eager",
+        "sha256": "ae76be75f1135941c0e59ce3ce0cf0cbb7a68a478b8d6a37c49f370a2dc59c79",
+        "bytes": 16568
+      }
+    },
+    {
+      "workload": "document_1m",
+      "mode": "C shared",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/document_1m.c",
+        "sha256": "d8a8ac5ad40a15798be7bf55d83c4ebfbfb420c7dd45bf430f9e74564ffe50bd",
+        "bytes": 3683
+      },
+      "command": [
+        "/usr/bin/gcc",
+        "-std=c17",
+        "-O2",
+        "-march=native",
+        "-DCOW=1",
+        "/home/runner/work/_temp/website-results/history/sources/document_1m.c",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/document_1m-C-shared"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/document_1m-C-shared",
+        "sha256": "072b387ec12cddaf20aa94b6bcce0b8158190b96d36d29eda4d06e2b0f7d0a26",
+        "bytes": 16568
+      }
+    },
+    {
+      "workload": "document_1m",
+      "mode": "Rust eager",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/document_1m.rs",
+        "sha256": "03de51e45b0344b3e9eca23da2449e00b4871d0c17e622e42d752a09f067a58e",
+        "bytes": 2374
+      },
+      "command": [
+        "/home/runner/.cargo/bin/rustc",
+        "--edition",
+        "2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "target-cpu=native",
+        "/home/runner/work/_temp/website-results/history/sources/document_1m.rs",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/document_1m-Rust-eager"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/document_1m-Rust-eager",
+        "sha256": "81a4817c181fb1ed94b0f649035c6a2a382e986fa3c78fcfd5cb0ed6c76cf5fc",
+        "bytes": 4491832
+      }
+    },
+    {
+      "workload": "document_1m",
+      "mode": "Rust shared",
+      "source": {
+        "path": "/home/runner/work/_temp/website-results/history/sources/document_1m.rs",
+        "sha256": "03de51e45b0344b3e9eca23da2449e00b4871d0c17e622e42d752a09f067a58e",
+        "bytes": 2374
+      },
+      "command": [
+        "/home/runner/.cargo/bin/rustc",
+        "--edition",
+        "2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "target-cpu=native",
+        "--cfg",
+        "cow",
+        "/home/runner/work/_temp/website-results/history/sources/document_1m.rs",
+        "-o",
+        "/home/runner/work/_temp/website-results/history/binaries/document_1m-Rust-shared"
+      ],
+      "artifact": {
+        "path": "/home/runner/work/_temp/website-results/history/binaries/document_1m-Rust-shared",
+        "sha256": "e20378b945890ecf319b36868d51aca47a4d9875c8ae152b017189f9e465c584",
+        "bytes": 4494992
+      }
+    }
+  ],
+  "samples": [
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 1,
+      "elapsed_seconds": 0.030048966,
+      "peak_rss_kib": 69092
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 1,
+      "elapsed_seconds": 0.117440835,
+      "peak_rss_kib": 268452
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 1,
+      "elapsed_seconds": 0.002169603,
+      "peak_rss_kib": 6204
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 1,
+      "elapsed_seconds": 0.001807108,
+      "peak_rss_kib": 5476
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 1,
+      "elapsed_seconds": 0.000584612,
+      "peak_rss_kib": 2312
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 1,
+      "elapsed_seconds": 0.000483194,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 1,
+      "elapsed_seconds": 0.006868915,
+      "peak_rss_kib": 18404
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 1,
+      "elapsed_seconds": 0.002086186,
+      "peak_rss_kib": 5604
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 1,
+      "elapsed_seconds": 0.043868363,
+      "peak_rss_kib": 71184
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 1,
+      "elapsed_seconds": 0.000464183,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 1,
+      "elapsed_seconds": 0.002358152,
+      "peak_rss_kib": 6056
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 1,
+      "elapsed_seconds": 0.000385759,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 1,
+      "elapsed_seconds": 0.028908318,
+      "peak_rss_kib": 70804
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 1,
+      "elapsed_seconds": 0.028632104,
+      "peak_rss_kib": 70116
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 1,
+      "elapsed_seconds": 0.11856441,
+      "peak_rss_kib": 267940
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 1,
+      "elapsed_seconds": 0.000568616,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 1,
+      "elapsed_seconds": 0.002309059,
+      "peak_rss_kib": 6172
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 1,
+      "elapsed_seconds": 0.006916034,
+      "peak_rss_kib": 18856
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 1,
+      "elapsed_seconds": 0.029722887,
+      "peak_rss_kib": 69768
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 1,
+      "elapsed_seconds": 0.000570843,
+      "peak_rss_kib": 2276
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 2,
+      "elapsed_seconds": 0.002441707,
+      "peak_rss_kib": 6056
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 2,
+      "elapsed_seconds": 0.000567156,
+      "peak_rss_kib": 2276
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 2,
+      "elapsed_seconds": 0.00204542,
+      "peak_rss_kib": 6172
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 2,
+      "elapsed_seconds": 0.006586941,
+      "peak_rss_kib": 18736
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 2,
+      "elapsed_seconds": 0.002048666,
+      "peak_rss_kib": 5476
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 2,
+      "elapsed_seconds": 0.029233407,
+      "peak_rss_kib": 70116
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 2,
+      "elapsed_seconds": 0.000533255,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 2,
+      "elapsed_seconds": 0.001891822,
+      "peak_rss_kib": 5600
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 2,
+      "elapsed_seconds": 0.000562439,
+      "peak_rss_kib": 2216
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 2,
+      "elapsed_seconds": 0.000424434,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 2,
+      "elapsed_seconds": 0.006745163,
+      "peak_rss_kib": 18400
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 2,
+      "elapsed_seconds": 0.118542629,
+      "peak_rss_kib": 268004
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 2,
+      "elapsed_seconds": 0.117847985,
+      "peak_rss_kib": 268436
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 2,
+      "elapsed_seconds": 0.00217419,
+      "peak_rss_kib": 6180
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 2,
+      "elapsed_seconds": 0.030182375,
+      "peak_rss_kib": 70808
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 2,
+      "elapsed_seconds": 0.029781556,
+      "peak_rss_kib": 69092
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 2,
+      "elapsed_seconds": 0.000556428,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 2,
+      "elapsed_seconds": 0.028255118,
+      "peak_rss_kib": 69872
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 2,
+      "elapsed_seconds": 0.000420908,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 2,
+      "elapsed_seconds": 0.037124587,
+      "peak_rss_kib": 71200
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 3,
+      "elapsed_seconds": 0.117456108,
+      "peak_rss_kib": 268004
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 3,
+      "elapsed_seconds": 0.000573329,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 3,
+      "elapsed_seconds": 0.030052612,
+      "peak_rss_kib": 69092
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 3,
+      "elapsed_seconds": 0.000403754,
+      "peak_rss_kib": 1504
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 3,
+      "elapsed_seconds": 0.000432196,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 3,
+      "elapsed_seconds": 0.002328507,
+      "peak_rss_kib": 6056
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 3,
+      "elapsed_seconds": 0.028297712,
+      "peak_rss_kib": 69932
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 3,
+      "elapsed_seconds": 0.002030457,
+      "peak_rss_kib": 5476
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 3,
+      "elapsed_seconds": 0.027857547,
+      "peak_rss_kib": 70116
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 3,
+      "elapsed_seconds": 0.117158616,
+      "peak_rss_kib": 268436
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 3,
+      "elapsed_seconds": 0.00062592,
+      "peak_rss_kib": 2396
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 3,
+      "elapsed_seconds": 0.000524791,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 3,
+      "elapsed_seconds": 0.030018997,
+      "peak_rss_kib": 70820
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 3,
+      "elapsed_seconds": 0.007059959,
+      "peak_rss_kib": 18404
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 3,
+      "elapsed_seconds": 0.006676146,
+      "peak_rss_kib": 18740
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 3,
+      "elapsed_seconds": 0.000530466,
+      "peak_rss_kib": 2236
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 3,
+      "elapsed_seconds": 0.001958181,
+      "peak_rss_kib": 5604
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 3,
+      "elapsed_seconds": 0.002010527,
+      "peak_rss_kib": 6312
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 3,
+      "elapsed_seconds": 0.001999499,
+      "peak_rss_kib": 6204
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 3,
+      "elapsed_seconds": 0.039374881,
+      "peak_rss_kib": 71200
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 4,
+      "elapsed_seconds": 0.037205542,
+      "peak_rss_kib": 71200
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 4,
+      "elapsed_seconds": 0.000415981,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 4,
+      "elapsed_seconds": 0.002162588,
+      "peak_rss_kib": 6312
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 4,
+      "elapsed_seconds": 0.028580104,
+      "peak_rss_kib": 70824
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 4,
+      "elapsed_seconds": 0.000431705,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 4,
+      "elapsed_seconds": 0.00197719,
+      "peak_rss_kib": 5476
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 4,
+      "elapsed_seconds": 0.000506412,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 4,
+      "elapsed_seconds": 0.006724423,
+      "peak_rss_kib": 18740
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 4,
+      "elapsed_seconds": 0.006304393,
+      "peak_rss_kib": 18404
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 4,
+      "elapsed_seconds": 0.001850468,
+      "peak_rss_kib": 5604
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 4,
+      "elapsed_seconds": 0.118131775,
+      "peak_rss_kib": 268004
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 4,
+      "elapsed_seconds": 0.030036724,
+      "peak_rss_kib": 69804
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 4,
+      "elapsed_seconds": 0.002456886,
+      "peak_rss_kib": 6056
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 4,
+      "elapsed_seconds": 0.000605782,
+      "peak_rss_kib": 2388
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 4,
+      "elapsed_seconds": 0.000551953,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 4,
+      "elapsed_seconds": 0.028943341,
+      "peak_rss_kib": 70116
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 4,
+      "elapsed_seconds": 0.117300729,
+      "peak_rss_kib": 268584
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 4,
+      "elapsed_seconds": 0.029994651,
+      "peak_rss_kib": 69092
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 4,
+      "elapsed_seconds": 0.002177495,
+      "peak_rss_kib": 6252
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 4,
+      "elapsed_seconds": 0.000517951,
+      "peak_rss_kib": 2140
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 5,
+      "elapsed_seconds": 0.001974591,
+      "peak_rss_kib": 5476
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 5,
+      "elapsed_seconds": 0.02840505,
+      "peak_rss_kib": 69028
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 5,
+      "elapsed_seconds": 0.036428919,
+      "peak_rss_kib": 71204
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 5,
+      "elapsed_seconds": 0.000595046,
+      "peak_rss_kib": 2276
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 5,
+      "elapsed_seconds": 0.002102721,
+      "peak_rss_kib": 6164
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 5,
+      "elapsed_seconds": 0.005921563,
+      "peak_rss_kib": 18728
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 5,
+      "elapsed_seconds": 0.000394039,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 5,
+      "elapsed_seconds": 0.001919113,
+      "peak_rss_kib": 5604
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 5,
+      "elapsed_seconds": 0.000514381,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 5,
+      "elapsed_seconds": 0.02898164,
+      "peak_rss_kib": 70116
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 5,
+      "elapsed_seconds": 0.006722417,
+      "peak_rss_kib": 18404
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 5,
+      "elapsed_seconds": 0.000483458,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 5,
+      "elapsed_seconds": 0.000529235,
+      "peak_rss_kib": 2128
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 5,
+      "elapsed_seconds": 0.119592759,
+      "peak_rss_kib": 268004
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 5,
+      "elapsed_seconds": 0.030068093,
+      "peak_rss_kib": 69784
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 5,
+      "elapsed_seconds": 0.002389151,
+      "peak_rss_kib": 6052
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 5,
+      "elapsed_seconds": 0.002035638,
+      "peak_rss_kib": 6232
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 5,
+      "elapsed_seconds": 0.116262945,
+      "peak_rss_kib": 268440
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 5,
+      "elapsed_seconds": 0.029530417,
+      "peak_rss_kib": 70952
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 5,
+      "elapsed_seconds": 0.000417798,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 6,
+      "elapsed_seconds": 0.029497343,
+      "peak_rss_kib": 70940
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 6,
+      "elapsed_seconds": 0.001912445,
+      "peak_rss_kib": 5412
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 6,
+      "elapsed_seconds": 0.11751435,
+      "peak_rss_kib": 268584
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 6,
+      "elapsed_seconds": 0.029724227,
+      "peak_rss_kib": 70116
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 6,
+      "elapsed_seconds": 0.029594587,
+      "peak_rss_kib": 69092
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 6,
+      "elapsed_seconds": 0.000569004,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 6,
+      "elapsed_seconds": 0.002134909,
+      "peak_rss_kib": 6316
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 6,
+      "elapsed_seconds": 0.001988089,
+      "peak_rss_kib": 6164
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 6,
+      "elapsed_seconds": 0.000526241,
+      "peak_rss_kib": 2280
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 6,
+      "elapsed_seconds": 0.00039295,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 6,
+      "elapsed_seconds": 0.002169165,
+      "peak_rss_kib": 6056
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 6,
+      "elapsed_seconds": 0.00048821,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 6,
+      "elapsed_seconds": 0.006915703,
+      "peak_rss_kib": 18340
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 6,
+      "elapsed_seconds": 0.000559376,
+      "peak_rss_kib": 2252
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 6,
+      "elapsed_seconds": 0.1195989,
+      "peak_rss_kib": 268000
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 6,
+      "elapsed_seconds": 0.039877147,
+      "peak_rss_kib": 71204
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 6,
+      "elapsed_seconds": 0.000483142,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 6,
+      "elapsed_seconds": 0.006342404,
+      "peak_rss_kib": 18744
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 6,
+      "elapsed_seconds": 0.002026516,
+      "peak_rss_kib": 5604
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 6,
+      "elapsed_seconds": 0.029589138,
+      "peak_rss_kib": 69796
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 7,
+      "elapsed_seconds": 0.000451234,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 7,
+      "elapsed_seconds": 0.037634596,
+      "peak_rss_kib": 71204
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 7,
+      "elapsed_seconds": 0.0004053,
+      "peak_rss_kib": 1444
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 7,
+      "elapsed_seconds": 0.002005676,
+      "peak_rss_kib": 5476
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 7,
+      "elapsed_seconds": 0.000614454,
+      "peak_rss_kib": 2276
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 7,
+      "elapsed_seconds": 0.000515995,
+      "peak_rss_kib": 2140
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 7,
+      "elapsed_seconds": 0.029637946,
+      "peak_rss_kib": 70116
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 7,
+      "elapsed_seconds": 0.030270224,
+      "peak_rss_kib": 70824
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 7,
+      "elapsed_seconds": 0.000519566,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 7,
+      "elapsed_seconds": 0.006683678,
+      "peak_rss_kib": 18404
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 7,
+      "elapsed_seconds": 0.029772426,
+      "peak_rss_kib": 69092
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 7,
+      "elapsed_seconds": 0.000557031,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 7,
+      "elapsed_seconds": 0.006457171,
+      "peak_rss_kib": 18732
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 7,
+      "elapsed_seconds": 0.002270941,
+      "peak_rss_kib": 6056
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 7,
+      "elapsed_seconds": 0.118535783,
+      "peak_rss_kib": 268004
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 7,
+      "elapsed_seconds": 0.030125542,
+      "peak_rss_kib": 69768
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 7,
+      "elapsed_seconds": 0.002207782,
+      "peak_rss_kib": 6228
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 7,
+      "elapsed_seconds": 0.001839482,
+      "peak_rss_kib": 5604
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 7,
+      "elapsed_seconds": 0.117207289,
+      "peak_rss_kib": 268584
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 7,
+      "elapsed_seconds": 0.00215596,
+      "peak_rss_kib": 6156
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 8,
+      "elapsed_seconds": 0.039652316,
+      "peak_rss_kib": 71188
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 8,
+      "elapsed_seconds": 0.002057422,
+      "peak_rss_kib": 5472
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 8,
+      "elapsed_seconds": 0.000405195,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 8,
+      "elapsed_seconds": 0.029334657,
+      "peak_rss_kib": 69092
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 8,
+      "elapsed_seconds": 0.006166298,
+      "peak_rss_kib": 18404
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 8,
+      "elapsed_seconds": 0.000402037,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 8,
+      "elapsed_seconds": 0.117859128,
+      "peak_rss_kib": 268000
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 8,
+      "elapsed_seconds": 0.000755192,
+      "peak_rss_kib": 2216
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 8,
+      "elapsed_seconds": 0.002321268,
+      "peak_rss_kib": 6312
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 8,
+      "elapsed_seconds": 0.000544252,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 8,
+      "elapsed_seconds": 0.000538887,
+      "peak_rss_kib": 2264
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 8,
+      "elapsed_seconds": 0.117682858,
+      "peak_rss_kib": 268584
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 8,
+      "elapsed_seconds": 0.006938783,
+      "peak_rss_kib": 18856
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 8,
+      "elapsed_seconds": 0.002071752,
+      "peak_rss_kib": 5604
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 8,
+      "elapsed_seconds": 0.000488468,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 8,
+      "elapsed_seconds": 0.002312574,
+      "peak_rss_kib": 6056
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 8,
+      "elapsed_seconds": 0.029939836,
+      "peak_rss_kib": 70808
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 8,
+      "elapsed_seconds": 0.029496322,
+      "peak_rss_kib": 70116
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 8,
+      "elapsed_seconds": 0.002019998,
+      "peak_rss_kib": 6316
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 8,
+      "elapsed_seconds": 0.029583065,
+      "peak_rss_kib": 69792
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 9,
+      "elapsed_seconds": 0.000439834,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 9,
+      "elapsed_seconds": 0.002026298,
+      "peak_rss_kib": 5540
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 9,
+      "elapsed_seconds": 0.029356041,
+      "peak_rss_kib": 69932
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 9,
+      "elapsed_seconds": 0.117068722,
+      "peak_rss_kib": 268580
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 9,
+      "elapsed_seconds": 0.00700069,
+      "peak_rss_kib": 18404
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 9,
+      "elapsed_seconds": 0.002022149,
+      "peak_rss_kib": 5476
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 9,
+      "elapsed_seconds": 0.000576218,
+      "peak_rss_kib": 2148
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 9,
+      "elapsed_seconds": 0.001987233,
+      "peak_rss_kib": 6188
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 9,
+      "elapsed_seconds": 0.001958069,
+      "peak_rss_kib": 6156
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 9,
+      "elapsed_seconds": 0.029979065,
+      "peak_rss_kib": 70052
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 9,
+      "elapsed_seconds": 0.000534802,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 9,
+      "elapsed_seconds": 0.000374376,
+      "peak_rss_kib": 1444
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 9,
+      "elapsed_seconds": 0.039100988,
+      "peak_rss_kib": 71204
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 9,
+      "elapsed_seconds": 0.028222525,
+      "peak_rss_kib": 69092
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 9,
+      "elapsed_seconds": 0.000612905,
+      "peak_rss_kib": 2376
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 9,
+      "elapsed_seconds": 0.006249206,
+      "peak_rss_kib": 18856
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 9,
+      "elapsed_seconds": 0.000488679,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 9,
+      "elapsed_seconds": 0.118374643,
+      "peak_rss_kib": 268004
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 9,
+      "elapsed_seconds": 0.029696896,
+      "peak_rss_kib": 70824
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 9,
+      "elapsed_seconds": 0.002410734,
+      "peak_rss_kib": 6056
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 10,
+      "elapsed_seconds": 0.000512695,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 10,
+      "elapsed_seconds": 0.029578804,
+      "peak_rss_kib": 69092
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 10,
+      "elapsed_seconds": 0.006178933,
+      "peak_rss_kib": 18736
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 10,
+      "elapsed_seconds": 0.001870589,
+      "peak_rss_kib": 5476
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 10,
+      "elapsed_seconds": 0.000568536,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 10,
+      "elapsed_seconds": 0.029153826,
+      "peak_rss_kib": 70116
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 10,
+      "elapsed_seconds": 0.029369267,
+      "peak_rss_kib": 69792
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 10,
+      "elapsed_seconds": 0.000405271,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 10,
+      "elapsed_seconds": 0.002189807,
+      "peak_rss_kib": 6328
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 10,
+      "elapsed_seconds": 0.000575365,
+      "peak_rss_kib": 2260
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 10,
+      "elapsed_seconds": 0.006433169,
+      "peak_rss_kib": 18404
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 10,
+      "elapsed_seconds": 0.000394459,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 10,
+      "elapsed_seconds": 0.118969704,
+      "peak_rss_kib": 268004
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 10,
+      "elapsed_seconds": 0.000592574,
+      "peak_rss_kib": 2140
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 10,
+      "elapsed_seconds": 0.002291192,
+      "peak_rss_kib": 6308
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 10,
+      "elapsed_seconds": 0.029690128,
+      "peak_rss_kib": 70828
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 10,
+      "elapsed_seconds": 0.039243147,
+      "peak_rss_kib": 71200
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 10,
+      "elapsed_seconds": 0.002384561,
+      "peak_rss_kib": 6056
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 10,
+      "elapsed_seconds": 0.117091575,
+      "peak_rss_kib": 268440
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 10,
+      "elapsed_seconds": 0.001983701,
+      "peak_rss_kib": 5540
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 11,
+      "elapsed_seconds": 0.002025434,
+      "peak_rss_kib": 6236
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 11,
+      "elapsed_seconds": 0.006803489,
+      "peak_rss_kib": 18400
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 11,
+      "elapsed_seconds": 0.000503635,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 11,
+      "elapsed_seconds": 0.002490404,
+      "peak_rss_kib": 6056
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 11,
+      "elapsed_seconds": 0.006544499,
+      "peak_rss_kib": 18736
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 11,
+      "elapsed_seconds": 0.029494542,
+      "peak_rss_kib": 70116
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 11,
+      "elapsed_seconds": 0.119228569,
+      "peak_rss_kib": 268004
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 11,
+      "elapsed_seconds": 0.118873062,
+      "peak_rss_kib": 268428
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 11,
+      "elapsed_seconds": 0.002027646,
+      "peak_rss_kib": 5604
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 11,
+      "elapsed_seconds": 0.000414047,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 11,
+      "elapsed_seconds": 0.029981639,
+      "peak_rss_kib": 69872
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 11,
+      "elapsed_seconds": 0.00060869,
+      "peak_rss_kib": 2284
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 11,
+      "elapsed_seconds": 0.029377182,
+      "peak_rss_kib": 70888
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 11,
+      "elapsed_seconds": 0.028926448,
+      "peak_rss_kib": 69092
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 11,
+      "elapsed_seconds": 0.03662535,
+      "peak_rss_kib": 71196
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 11,
+      "elapsed_seconds": 0.000573417,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 11,
+      "elapsed_seconds": 0.002156804,
+      "peak_rss_kib": 6184
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 11,
+      "elapsed_seconds": 0.000379002,
+      "peak_rss_kib": 1444
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 11,
+      "elapsed_seconds": 0.00189088,
+      "peak_rss_kib": 5476
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 11,
+      "elapsed_seconds": 0.000510857,
+      "peak_rss_kib": 2124
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 12,
+      "elapsed_seconds": 0.001847159,
+      "peak_rss_kib": 5476
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 12,
+      "elapsed_seconds": 0.00647926,
+      "peak_rss_kib": 18404
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 12,
+      "elapsed_seconds": 0.000549761,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 12,
+      "elapsed_seconds": 0.000489144,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 12,
+      "elapsed_seconds": 0.000393603,
+      "peak_rss_kib": 1444
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 12,
+      "elapsed_seconds": 0.000531416,
+      "peak_rss_kib": 2256
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 12,
+      "elapsed_seconds": 0.02980983,
+      "peak_rss_kib": 70116
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 12,
+      "elapsed_seconds": 0.038747268,
+      "peak_rss_kib": 71204
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 12,
+      "elapsed_seconds": 0.002168574,
+      "peak_rss_kib": 6316
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 12,
+      "elapsed_seconds": 0.002017755,
+      "peak_rss_kib": 6184
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 12,
+      "elapsed_seconds": 0.001837696,
+      "peak_rss_kib": 5604
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 12,
+      "elapsed_seconds": 0.006685653,
+      "peak_rss_kib": 18856
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 12,
+      "elapsed_seconds": 0.029419602,
+      "peak_rss_kib": 70952
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 12,
+      "elapsed_seconds": 0.002334006,
+      "peak_rss_kib": 6056
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 12,
+      "elapsed_seconds": 0.000387961,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 12,
+      "elapsed_seconds": 0.029385419,
+      "peak_rss_kib": 69028
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 12,
+      "elapsed_seconds": 0.119406745,
+      "peak_rss_kib": 268004
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 12,
+      "elapsed_seconds": 0.000655544,
+      "peak_rss_kib": 2400
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 12,
+      "elapsed_seconds": 0.119244718,
+      "peak_rss_kib": 268584
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 12,
+      "elapsed_seconds": 0.029722026,
+      "peak_rss_kib": 69768
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 13,
+      "elapsed_seconds": 0.027966537,
+      "peak_rss_kib": 69932
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 13,
+      "elapsed_seconds": 0.002191501,
+      "peak_rss_kib": 6184
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 13,
+      "elapsed_seconds": 0.028034733,
+      "peak_rss_kib": 70824
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 13,
+      "elapsed_seconds": 0.001964261,
+      "peak_rss_kib": 5604
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 13,
+      "elapsed_seconds": 0.03772299,
+      "peak_rss_kib": 71200
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 13,
+      "elapsed_seconds": 0.000435125,
+      "peak_rss_kib": 1504
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 13,
+      "elapsed_seconds": 0.027881509,
+      "peak_rss_kib": 70052
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 13,
+      "elapsed_seconds": 0.001912333,
+      "peak_rss_kib": 5476
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 13,
+      "elapsed_seconds": 0.000599169,
+      "peak_rss_kib": 2244
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 13,
+      "elapsed_seconds": 0.000382428,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 13,
+      "elapsed_seconds": 0.000513883,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 13,
+      "elapsed_seconds": 0.119244234,
+      "peak_rss_kib": 268424
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 13,
+      "elapsed_seconds": 0.030421179,
+      "peak_rss_kib": 69092
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 13,
+      "elapsed_seconds": 0.006149783,
+      "peak_rss_kib": 18404
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 13,
+      "elapsed_seconds": 0.000552576,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 13,
+      "elapsed_seconds": 0.002059102,
+      "peak_rss_kib": 6308
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 13,
+      "elapsed_seconds": 0.000533581,
+      "peak_rss_kib": 2264
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 13,
+      "elapsed_seconds": 0.002170364,
+      "peak_rss_kib": 6056
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 13,
+      "elapsed_seconds": 0.118746349,
+      "peak_rss_kib": 268004
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 13,
+      "elapsed_seconds": 0.007326471,
+      "peak_rss_kib": 18856
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 14,
+      "elapsed_seconds": 0.00053394,
+      "peak_rss_kib": 2264
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 14,
+      "elapsed_seconds": 0.029982673,
+      "peak_rss_kib": 69028
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 14,
+      "elapsed_seconds": 0.028415749,
+      "peak_rss_kib": 69804
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 14,
+      "elapsed_seconds": 0.006151663,
+      "peak_rss_kib": 18856
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 14,
+      "elapsed_seconds": 0.000420376,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 14,
+      "elapsed_seconds": 0.117793222,
+      "peak_rss_kib": 268436
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 14,
+      "elapsed_seconds": 0.000594282,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 14,
+      "elapsed_seconds": 0.119058916,
+      "peak_rss_kib": 268004
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 14,
+      "elapsed_seconds": 0.03004876,
+      "peak_rss_kib": 70952
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 14,
+      "elapsed_seconds": 0.002090604,
+      "peak_rss_kib": 5476
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 14,
+      "elapsed_seconds": 0.00204926,
+      "peak_rss_kib": 6168
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 14,
+      "elapsed_seconds": 0.000379698,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 14,
+      "elapsed_seconds": 0.030068197,
+      "peak_rss_kib": 70112
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 14,
+      "elapsed_seconds": 0.001926934,
+      "peak_rss_kib": 5604
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 14,
+      "elapsed_seconds": 0.000601076,
+      "peak_rss_kib": 2280
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 14,
+      "elapsed_seconds": 0.002142263,
+      "peak_rss_kib": 6056
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 14,
+      "elapsed_seconds": 0.001924557,
+      "peak_rss_kib": 6316
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 14,
+      "elapsed_seconds": 0.00685159,
+      "peak_rss_kib": 18404
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 14,
+      "elapsed_seconds": 0.03921702,
+      "peak_rss_kib": 71200
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 14,
+      "elapsed_seconds": 0.000546884,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 15,
+      "elapsed_seconds": 0.006192691,
+      "peak_rss_kib": 18856
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 15,
+      "elapsed_seconds": 0.000400991,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 15,
+      "elapsed_seconds": 0.000514183,
+      "peak_rss_kib": 1700
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 15,
+      "elapsed_seconds": 0.000538642,
+      "peak_rss_kib": 1828
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 15,
+      "elapsed_seconds": 0.00040576,
+      "peak_rss_kib": 1508
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 15,
+      "elapsed_seconds": 0.001930323,
+      "peak_rss_kib": 5604
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 15,
+      "elapsed_seconds": 0.038951382,
+      "peak_rss_kib": 71196
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 15,
+      "elapsed_seconds": 0.002204501,
+      "peak_rss_kib": 6316
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 15,
+      "elapsed_seconds": 0.028685221,
+      "peak_rss_kib": 70812
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 15,
+      "elapsed_seconds": 0.02832451,
+      "peak_rss_kib": 69092
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 15,
+      "elapsed_seconds": 0.117153318,
+      "peak_rss_kib": 268584
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 15,
+      "elapsed_seconds": 0.03094216,
+      "peak_rss_kib": 70116
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "sample": 15,
+      "elapsed_seconds": 0.002340481,
+      "peak_rss_kib": 6052
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 15,
+      "elapsed_seconds": 0.030056614,
+      "peak_rss_kib": 69780
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "sample": 15,
+      "elapsed_seconds": 0.002036695,
+      "peak_rss_kib": 5476
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 15,
+      "elapsed_seconds": 0.000553336,
+      "peak_rss_kib": 2176
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "sample": 15,
+      "elapsed_seconds": 0.000551663,
+      "peak_rss_kib": 2344
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 15,
+      "elapsed_seconds": 0.006406405,
+      "peak_rss_kib": 18400
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "sample": 15,
+      "elapsed_seconds": 0.11906959,
+      "peak_rss_kib": 268004
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "sample": 15,
+      "elapsed_seconds": 0.00236806,
+      "peak_rss_kib": 6312
+    }
+  ],
+  "summary": [
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "n": 15,
+      "median_seconds": 0.006722417,
+      "min_seconds": 0.006149783,
+      "max_seconds": 0.007059959,
+      "mad_seconds": 0.00024315699999999992,
+      "median_peak_rss_kib": 18404,
+      "min_peak_rss_kib": 18340,
+      "max_peak_rss_kib": 18404,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "n": 15,
+      "median_seconds": 0.000400991,
+      "min_seconds": 0.000374376,
+      "max_seconds": 0.000420908,
+      "mad_seconds": 1.498999999999999e-05,
+      "median_peak_rss_kib": 1508,
+      "min_peak_rss_kib": 1444,
+      "max_peak_rss_kib": 1508,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "n": 15,
+      "median_seconds": 0.000506412,
+      "min_seconds": 0.000483194,
+      "max_seconds": 0.000546884,
+      "mad_seconds": 1.7733000000000028e-05,
+      "median_peak_rss_kib": 1700,
+      "min_peak_rss_kib": 1700,
+      "max_peak_rss_kib": 1700,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "n": 15,
+      "median_seconds": 0.006544499,
+      "min_seconds": 0.005921563,
+      "max_seconds": 0.007326471,
+      "mad_seconds": 0.0002952929999999994,
+      "median_peak_rss_kib": 18744,
+      "min_peak_rss_kib": 18728,
+      "max_peak_rss_kib": 18856,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "config_4k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "n": 15,
+      "median_seconds": 0.000533581,
+      "min_seconds": 0.000510857,
+      "max_seconds": 0.000755192,
+      "mad_seconds": 1.758599999999999e-05,
+      "median_peak_rss_kib": 2216,
+      "min_peak_rss_kib": 2124,
+      "max_peak_rss_kib": 2280,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "n": 15,
+      "median_seconds": 0.118746349,
+      "min_seconds": 0.117456108,
+      "max_seconds": 0.1195989,
+      "mad_seconds": 0.0003717059999999994,
+      "median_peak_rss_kib": 268004,
+      "min_peak_rss_kib": 267940,
+      "max_peak_rss_kib": 268004,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "n": 15,
+      "median_seconds": 0.000424434,
+      "min_seconds": 0.000393603,
+      "max_seconds": 0.000483142,
+      "mad_seconds": 1.867399999999999e-05,
+      "median_peak_rss_kib": 1508,
+      "min_peak_rss_kib": 1444,
+      "max_peak_rss_kib": 1508,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "n": 15,
+      "median_seconds": 0.000556428,
+      "min_seconds": 0.000514381,
+      "max_seconds": 0.000594282,
+      "mad_seconds": 1.2188e-05,
+      "median_peak_rss_kib": 1828,
+      "min_peak_rss_kib": 1828,
+      "max_peak_rss_kib": 1828,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "n": 15,
+      "median_seconds": 0.117440835,
+      "min_seconds": 0.116262945,
+      "max_seconds": 0.119244718,
+      "mad_seconds": 0.00034925999999999013,
+      "median_peak_rss_kib": 268452,
+      "min_peak_rss_kib": 268424,
+      "max_peak_rss_kib": 268584,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "config_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "n": 15,
+      "median_seconds": 0.000599169,
+      "min_seconds": 0.000538887,
+      "max_seconds": 0.000655544,
+      "mad_seconds": 1.5284999999999973e-05,
+      "median_peak_rss_kib": 2280,
+      "min_peak_rss_kib": 2244,
+      "max_peak_rss_kib": 2400,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "n": 15,
+      "median_seconds": 0.029494542,
+      "min_seconds": 0.027857547,
+      "max_seconds": 0.03094216,
+      "mad_seconds": 0.0004845230000000006,
+      "median_peak_rss_kib": 70116,
+      "min_peak_rss_kib": 70052,
+      "max_peak_rss_kib": 70116,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "n": 15,
+      "median_seconds": 0.029594587,
+      "min_seconds": 0.028222525,
+      "max_seconds": 0.030421179,
+      "mad_seconds": 0.00040006400000000206,
+      "median_peak_rss_kib": 69092,
+      "min_peak_rss_kib": 69028,
+      "max_peak_rss_kib": 69092,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "n": 15,
+      "median_seconds": 0.038951382,
+      "min_seconds": 0.036428919,
+      "max_seconds": 0.043868363,
+      "mad_seconds": 0.000925765000000002,
+      "median_peak_rss_kib": 71200,
+      "min_peak_rss_kib": 71184,
+      "max_peak_rss_kib": 71204,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "n": 15,
+      "median_seconds": 0.029530417,
+      "min_seconds": 0.028034733,
+      "max_seconds": 0.030270224,
+      "mad_seconds": 0.0004885799999999989,
+      "median_peak_rss_kib": 70824,
+      "min_peak_rss_kib": 70804,
+      "max_peak_rss_kib": 70952,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "document_1m",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "n": 15,
+      "median_seconds": 0.029589138,
+      "min_seconds": 0.027966537,
+      "max_seconds": 0.030125542,
+      "mad_seconds": 0.0004475859999999998,
+      "median_peak_rss_kib": 69796,
+      "min_peak_rss_kib": 69768,
+      "max_peak_rss_kib": 69932,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C eager",
+      "n": 15,
+      "median_seconds": 0.001958181,
+      "min_seconds": 0.001837696,
+      "max_seconds": 0.002086186,
+      "mad_seconds": 6.811700000000035e-05,
+      "median_peak_rss_kib": 5604,
+      "min_peak_rss_kib": 5540,
+      "max_peak_rss_kib": 5604,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "C shared",
+      "n": 15,
+      "median_seconds": 0.00197719,
+      "min_seconds": 0.001807108,
+      "max_seconds": 0.002090604,
+      "mad_seconds": 6.48570000000002e-05,
+      "median_peak_rss_kib": 5476,
+      "min_peak_rss_kib": 5412,
+      "max_peak_rss_kib": 5476,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Code automatic",
+      "n": 15,
+      "median_seconds": 0.002340481,
+      "min_seconds": 0.002142263,
+      "max_seconds": 0.002490404,
+      "mad_seconds": 6.954000000000031e-05,
+      "median_peak_rss_kib": 6056,
+      "min_peak_rss_kib": 6052,
+      "max_peak_rss_kib": 6056,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust eager",
+      "n": 15,
+      "median_seconds": 0.002156804,
+      "min_seconds": 0.001958069,
+      "max_seconds": 0.00236806,
+      "mad_seconds": 0.00010754400000000022,
+      "median_peak_rss_kib": 6184,
+      "min_peak_rss_kib": 6156,
+      "max_peak_rss_kib": 6328,
+      "zero_rss_samples": 0
+    },
+    {
+      "workload": "document_64k",
+      "group": "prebuilt",
+      "mode": "Rust shared",
+      "n": 15,
+      "median_seconds": 0.002059102,
+      "min_seconds": 0.001924557,
+      "max_seconds": 0.002291192,
+      "mad_seconds": 7.580699999999978e-05,
+      "median_peak_rss_kib": 6252,
+      "min_peak_rss_kib": 6172,
+      "max_peak_rss_kib": 6316,
+      "zero_rss_samples": 0
+    }
+  ],
+  "wrapper": {
+    "path": "/home/runner/work/_temp/website-results/history/binaries/peak",
+    "sha256": "25a267817da30174783afaab1f7500d49fedd86d3310de4b86aa08a0d4f8accf",
+    "bytes": 16408
+  },
+  "sampling_started": "2027-01-02T02:37:01+00:00",
+  "sampling_finished": "2027-01-02T02:37:09+00:00"
+}

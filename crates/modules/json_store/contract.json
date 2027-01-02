@@ -1,0 +1,81 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "base_dir", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "ConfigResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "base_dir", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Store",
+      "fields": [
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "value", "type": "Any"}
+      ],
+      "answers": [
+        {
+          "name": "StoreResult",
+          "fields": [
+            {"wire_name": "key", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Fetch",
+      "fields": [
+        {"wire_name": "key", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "FetchResult",
+          "fields": [
+            {"wire_name": "exists", "type": "Boolean"},
+            {"wire_name": "key", "type": "String"},
+            {"wire_name": "value", "type": "Any"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Delete",
+      "fields": [
+        {"wire_name": "key", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "DeleteResult",
+          "fields": [
+            {"wire_name": "key", "type": "String"},
+            {"wire_name": "existed", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Remove",
+      "fields": [
+        {"wire_name": "key", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "DeleteResult",
+          "fields": [
+            {"wire_name": "key", "type": "String"},
+            {"wire_name": "existed", "type": "Boolean"}
+          ]
+        }
+      ]
+    }
+  ]
+}

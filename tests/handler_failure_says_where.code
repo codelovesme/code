@@ -1,0 +1,105 @@
+| A handler that fails answers an Exception whose `at` is the statement that
+| failed, as file:line:col, and whose `handler` is the class it is in.
+Divide { by ∈ Number } =>
+    x = 1
+    return Divided { x = x / by }
+
+Nested { items ∈ Array of (Number ∪ String ∪ Null) } =>
+    total = 0
+    loop item over items
+        if item ≠ null
+            total = total - item
+    return Total { total = total }
+
+Check { ok ∈ Boolean } =>
+    if ok = true
+        return Fine {}
+    assert ok
+    return Done
+
+Bare { value ∈ Any } =>
+    return value
+
+Outer {} =>
+    send Divide { by = 0 } to this get inner
+    if inner ∈ Exception
+        return Seen { at = inner.at }
+    return Done
+
+Deep { left ∈ Number } =>
+    if left = 0
+        return Reached { x = 1 / left }
+    send Deep { left = left - 1 } to this get r
+    return r
+
+send Divide { by = 0 } to this get r1
+assert r1 ∈ Exception
+assert r1.source = "core"
+assert r1.at ≠ null
+assert r1.at[length - 35, length) = "handler_failure_says_where.code:5:5"
+
+assert r1.handler = "Divide"
+
+send Nested { items = [1, null, "a"] } to this get r2
+assert r2 ∈ Exception
+assert r2.at ≠ null
+assert r2.at[length - 11, length) = ".code:11:13"
+assert r2.handler = "Nested"
+
+send Check { ok = false } to this get r3
+assert r3 ∈ Exception
+assert r3.at ≠ null
+assert r3.at[length - 10, length) = ".code:17:5"
+
+send Bare { value = 5 } to this get r4
+assert r4 ∈ Exception
+assert r4.at ≠ null
+assert r4.at[length - 10, length) = ".code:21:5"
+
+| The inner failure's place, and nothing left over from it.
+send Outer {} to this get r5
+assert r5.at ≠ null
+assert r5.at[length - 9, length) = ".code:5:5"
+
+send Deep { left = 3 } to this get r6
+assert r6 ∈ Exception
+assert r6.at ≠ null
+assert r6.at[length - 10, length) = ".code:31:9"
+assert r6.handler = "Deep"
+
+send Divide { by = 2 } to this get r7
+assert r7.x = 0.5
+
+| Passed on, whole or inside another particle, it keeps the first place. A
+| second failure on the way has its own.
+PassOn {} =>
+    send Divide { by = 0 } to this get inner
+    return inner
+Wrap {} =>
+    send Divide { by = 0 } to this get inner
+    if inner ∉ Exception, return Report { inner = null }
+    return Report { inner = inner }
+Trip {} =>
+    send Divide { by = 0 } to this get inner
+    if inner ∈ Exception, return Sum { x = 1 / 0 }
+    return Sum { x = 1 }
+send PassOn {} to this get r8
+assert r8 ∈ Exception
+assert r8 = r1
+send Wrap {} to this get r9
+assert r9.inner = r1
+send Trip {} to this get r10
+assert r10 ∈ Exception
+assert r10.handler = "Trip"
+assert r10.at ≠ r1.at
+
+| Refused before it started, so no statement of it ran: the place is that of the
+| emit it went up from.
+Again {} =>
+    send Again {} to this get r
+    return r
+send Again {} to this get r11
+assert r11 ∈ Exception
+assert r11.handler = "Again"
+assert r11.at ≠ null
+assert r11.at[length - 10, length) = ".code:99:5"

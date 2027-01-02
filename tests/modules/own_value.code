@@ -1,0 +1,5 @@
+tool = "a text"
+
+Told =>
+    send Sum { value = [1] } to tool get r
+    return Value { value = r.value }

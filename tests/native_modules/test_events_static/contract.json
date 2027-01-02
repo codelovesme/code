@@ -1,0 +1,46 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Answers",
+      "fields": [],
+      "answers": [
+        {
+          "name": "AnswersResult",
+          "fields": [
+            {"wire_name": "count", "type": "Number"},
+            {"wire_name": "last", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "StartThread",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "StartedResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Start",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "StartedResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    }
+  ]
+}

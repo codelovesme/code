@@ -1,0 +1,9 @@
+| Send a message to a handler for each name, and print what it answers.
+link "console" as out
+
+Greet { name ∈ String } =>
+    return Greeting { text = "Hello, $name!" }
+
+loop name over ["Ada", "Lin", "you"]
+    send Greet { name = name } to this get answer
+    emit Print { value = answer.text } to out

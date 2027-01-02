@@ -1,0 +1,9 @@
+| `tool` here is this file's, whatever it is in the file that links it.
+link "../native_modules/test_math.so" as tool
+
+Doubled { value ∈ Number } =>
+    send Double { value = value } to tool get r
+    return Value { value = r.value }
+
+HasValues =>
+    return Values { some = tool ≠ {} }

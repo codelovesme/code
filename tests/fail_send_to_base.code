@@ -1,0 +1,5 @@
+| Who links a file may be several or nobody: an `emit` tells them, and a `send`
+| has nobody to wait for.
+Ask =>
+    send Ping { value = 1 } to base get tmp
+    return tmp

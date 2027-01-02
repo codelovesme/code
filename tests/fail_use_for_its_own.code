@@ -1,0 +1,4 @@
+| The file opens one of its own, so no other can be its.
+link "modules/counter_fake.code" as fake
+link "modules/counts_alone.code" as alone
+    use fake for counter

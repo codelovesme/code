@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="330" viewBox="0 0 800 330" role="img" aria-label="Greet reaches this file, a Code module, a Rust module or a browser page">
+<rect x="1" y="1" width="798" height="328" rx="18" fill="#0b0e17" stroke="#262c3d" stroke-width="2"/>
+<path d="M300 165C400 165 400 57 512 57" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M501 48L514 57L501 66" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="520" y="26" width="252" height="62" rx="12" fill="#121725" stroke="#5eead4" stroke-width="2"/>
+<text x="646" y="66" fill="#e8ecf4" font-size="26" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">this file</text>
+<path d="M300 165C400 165 400 129 512 129" fill="none" stroke="#a78bfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M501 120L514 129L501 138" fill="none" stroke="#a78bfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="520" y="98" width="252" height="62" rx="12" fill="#121725" stroke="#a78bfa" stroke-width="2"/>
+<text x="646" y="138" fill="#e8ecf4" font-size="26" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">a Code module</text>
+<path d="M300 165C400 165 400 201 512 201" fill="none" stroke="#f472b6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M501 192L514 201L501 210" fill="none" stroke="#f472b6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="520" y="170" width="252" height="62" rx="12" fill="#121725" stroke="#f472b6" stroke-width="2"/>
+<text x="646" y="210" fill="#e8ecf4" font-size="26" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">a Rust module</text>
+<path d="M300 165C400 165 400 273 512 273" fill="none" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M501 264L514 273L501 282" fill="none" stroke="#fbbf24" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="520" y="242" width="252" height="62" rx="12" fill="#121725" stroke="#fbbf24" stroke-width="2"/>
+<text x="646" y="282" fill="#e8ecf4" font-size="26" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">a browser page</text>
+<rect x="28" y="115" width="272" height="100" rx="12" fill="#121725" stroke="#e8ecf4" stroke-width="3"/>
+<text x="164" y="177" fill="#5eead4" font-size="36" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">Greet</text>
+</svg>

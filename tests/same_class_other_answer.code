@@ -1,0 +1,39 @@
+| Two files answer one class with different things. What one of them answers
+| says nothing of the other, so each name below has the types of the file it
+| was sent to.
+link "modules/opens_too.code" as other
+
+Open =>
+    return Healthy { size = "small" }
+
+Take =>
+    send Open to other get took
+    if took ∈ Exception, took = Untaken {}
+    return took
+
+Measure =>
+    send Open to other get opened
+    send Open to this get own
+    return Measured { more = opened.size + 1, name = opened.name + "b", size = own.size + "er" }
+
+| What another file answered may come after something else in a name.
+Reserve =>
+    failed = null
+    loop n over [1, 2]
+        if n = 2, failed = Refused { reason = "no" }
+        send Open to other get opened
+        failed = opened
+        if n = 2, failed = Unavailable { reason = "gone" }
+    return failed
+
+send Reserve to this get reserved
+assert reserved ∈ Unavailable
+
+send Take to this get taken
+assert taken ∈ Opened
+assert taken.size = 1
+
+send Measure to this get measured
+assert measured.more = 2
+assert measured.name = "ab"
+assert measured.size = "smaller"

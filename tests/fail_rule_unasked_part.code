@@ -1,0 +1,5 @@
+| So is each part of it.
+Total { of ∈ Object } =>
+    return Sum { value = of.price + 1 }
+
+send Total { of = { price = 4 } } to this

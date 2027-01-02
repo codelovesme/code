@@ -1,0 +1,24 @@
+| Ordering is Number-only: `<` `>` `≤` `≥` accept nothing else, strings
+| included (see fail_string_ordering.code).
+a = 1 < 2
+b = 2 ≤ 2
+c = 3 > 5
+d = 3 ≥ 5
+
+| Equality is the opposite: `=` and `≠` are well-defined for *any* two
+| values, so mismatched kinds are simply unequal rather than an error.
+e = 1 = 1
+f = 1 = "1"
+g = [1, 2] = [1, 2]
+h = { x = 1 } = { x = 1 }
+
+| `=` inside an expression is equality; the `=` that follows a name at the
+| start of a statement is the assignment separator. Both appear here.
+assert a
+assert b
+assert not c
+assert not d
+assert e
+assert not f
+assert g
+assert h

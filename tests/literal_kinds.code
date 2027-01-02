@@ -1,0 +1,9 @@
+n = 2.5
+s = "hi"
+b = true
+z = null
+
+assert n = 2.5
+assert s = "hi"
+assert b = true
+assert z = null

@@ -1,0 +1,12 @@
+| Opened first, so its links run before its own lines do.
+link "each_other_b.code" as b
+
+calls = 0
+
+IsEven { n ∈ Number } =>
+    calls += 1
+    if n = 0, return Answer { yes = true }
+    send IsOdd { n = n - 1 } to b get answer
+    return answer
+
+Calls => return Count { total = calls }

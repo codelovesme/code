@@ -1,0 +1,27 @@
+| Interpolation is total: every kind has a spelling, so no value is
+| uninterpolable. A string splices in bare (quoting it would make
+| `"$s"` read `"hi"` instead of `hi`); everything else renders as the
+| same compact JSON the language uses everywhere else, which means a
+| string *nested* inside an array or object keeps its quotes.
+s = "hi"
+whole = 3
+frac = 2.5
+yes = true
+nothing = null
+arr = [1, "a"]
+obj = { k = 1 }
+
+assert "$s" = "hi"
+assert "$whole" = "3"
+assert "$frac" = "2.5"
+assert "$yes" = "true"
+assert "$nothing" = "null"
+assert "$arr" = "[1,\"a\"]"
+assert "$obj" = "{\"k\":1}"
+
+| Nesting and negatives, still JSON.
+nested = { items = [1, [2]], name = "ada" }
+assert "$nested" = "{\"items\":[1,[2]],\"name\":\"ada\"}"
+
+neg = -4
+assert "$neg" = "-4"

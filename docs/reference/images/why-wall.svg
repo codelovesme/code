@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="330" viewBox="0 0 800 330" role="img" aria-label="A message enters the counter and an answer comes out. Reaching for its variable stops at the wall">
+<rect x="1" y="1" width="798" height="328" rx="18" fill="#0b0e17" stroke="#262c3d" stroke-width="2"/>
+<rect x="24" y="60" width="210" height="210" rx="12" fill="#121725" stroke="#e8ecf4" stroke-width="2"/>
+<text x="129" y="152" fill="#e8ecf4" font-size="28" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">your</text>
+<text x="129" y="190" fill="#e8ecf4" font-size="28" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">program</text>
+<rect x="480" y="36" width="296" height="258" rx="18" fill="#0f2026" stroke="#5eead4" stroke-width="9"/>
+<text x="628" y="88" fill="#5eead4" font-size="28" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">counter</text>
+<rect x="536" y="130" width="184" height="72" rx="12" fill="#1b1830" stroke="#a78bfa" stroke-width="2"/>
+<text x="628" y="176" fill="#a78bfa" font-size="26" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">count = 2</text>
+<path d="M480 88V132" fill="none" stroke="#0b0e17" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M480 156V200" fill="none" stroke="#0b0e17" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M240 110H520" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M511 101L524 110L511 119" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="281" y="97" width="38" height="26" rx="4" fill="#0b0e17" stroke="#5eead4" stroke-width="2.5"/><path d="M282 100L300 114L318 100" fill="none" stroke="#5eead4" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="390" y="96" fill="#5eead4" font-size="25" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">Add</text>
+<path d="M522 178H248" fill="none" stroke="#86efac" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M257 169L244 178L257 187" fill="none" stroke="#86efac" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="281" y="165" width="38" height="26" rx="4" fill="#0b0e17" stroke="#86efac" stroke-width="2.5"/><path d="M282 168L300 182L318 168" fill="none" stroke="#86efac" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="390" y="164" fill="#86efac" font-size="25" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">Count</text>
+<path d="M240 244H452" fill="none" stroke="#f87171" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 10"/>
+<text x="338" y="230" fill="#f87171" font-size="25" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">count = 9</text>
+<path d="M446 232L468 256M468 232L446 256" fill="none" stroke="#f87171" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

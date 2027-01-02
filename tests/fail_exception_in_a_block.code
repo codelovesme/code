@@ -1,0 +1,8 @@
+| It is for the whole handler, not for a part of it.
+Fail {} =>
+    if 1 = 1
+        x = 1 / 0
+        Exception { … } =>
+            pass
+
+send Fail {} to this

@@ -1,0 +1,9 @@
+| `_` is a name like any other: it holds what it is given, and `get _` binds
+| it. A send whose answer nobody wants has no `get`.
+Ping { n ∈ Number } =>
+    return Pong { n = n }
+
+send Ping { n = 1 } to this
+send Ping { n = 2 } to this
+send Ping { n = 3 } to this get _
+assert _.n = 3

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="330" viewBox="0 0 800 330" role="img" aria-label="Elsewhere a failure flies past its callers. In Code it comes back to the next line">
+<rect x="1" y="1" width="798" height="328" rx="18" fill="#0b0e17" stroke="#262c3d" stroke-width="2"/>
+<path d="M400 28V302" fill="none" stroke="#262c3d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="210" y="46" fill="#9aa3b5" font-size="24" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">Elsewhere</text>
+<text x="600" y="46" fill="#5eead4" font-size="24" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">Code</text>
+<rect x="40" y="72" width="200" height="54" rx="12" fill="#121725" stroke="#9aa3b5" stroke-width="2"/>
+<text x="140" y="107" fill="#e8ecf4" font-size="26" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">a caller</text>
+<rect x="40" y="154" width="200" height="54" rx="12" fill="#121725" stroke="#9aa3b5" stroke-width="2"/>
+<text x="140" y="189" fill="#e8ecf4" font-size="26" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">a caller</text>
+<rect x="40" y="236" width="200" height="54" rx="12" fill="#121725" stroke="#f87171" stroke-width="2"/>
+<text x="140" y="271" fill="#f87171" font-size="26" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">fails</text>
+<path d="M240 263C350 263 345 150 318 84" fill="none" stroke="#f87171" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 10"/>
+<path d="M306 97L316 79L330 94" fill="none" stroke="#f87171" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="330" y="68" fill="#f87171" font-size="34" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">?</text>
+<rect x="430" y="72" width="340" height="54" rx="12" fill="#121725" stroke="#e8ecf4" stroke-width="2"/>
+<text x="600" y="107" fill="#e8ecf4" font-size="25" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">send Share</text>
+<path d="M600 128V148" fill="none" stroke="#f87171" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M591 138L600 151L609 138" fill="none" stroke="#f87171" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="480" y="154" width="240" height="54" rx="12" fill="#121725" stroke="#f87171" stroke-width="2"/>
+<text x="600" y="189" fill="#f87171" font-size="26" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">Exception</text>
+<path d="M600 210V230" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M591 220L600 233L609 220" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="430" y="236" width="340" height="54" rx="12" fill="#0f2a2c" stroke="#5eead4" stroke-width="3"/>
+<text x="600" y="271" fill="#5eead4" font-size="25" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">if each ∈ Exception</text>
+</svg>

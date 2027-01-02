@@ -1,0 +1,6 @@
+| `for` names a construct this language does not have. The error says so
+| by name.
+
+for x in [1, 2] {
+    y = x
+}

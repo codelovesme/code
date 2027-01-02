@@ -1,0 +1,11 @@
+| The same file, by a path written in two ways: one world, whose top level ran
+| once.
+link "modules/isolated_world"
+link "modules/isolated_world.code" as world
+link new "modules/isolated_world" as other
+
+send Bump { by = 2 } to world
+send Total to world get here
+send Total to other get there
+assert here.total = 2 and there.total = 0
+assert world = {}

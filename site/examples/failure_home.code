@@ -1,0 +1,5 @@
+link "console" as out
+Divide { a ∈ Number, b ∈ Number } =>
+    return Answer { value = a / b }
+send Divide { a = 12, b = 0 } to this get result
+if result ∈ Exception, emit Print { value = result.message } to out

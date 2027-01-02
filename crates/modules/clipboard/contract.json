@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Copy",
+      "fields": [
+        {"wire_name": "text", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "CopyResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    }
+  ]
+}

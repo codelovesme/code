@@ -1,0 +1,3 @@
+FarAway { n ∈ Number } =>
+    if n > 100, return Away { n = n, near = "no" }
+    return Away { n = n }

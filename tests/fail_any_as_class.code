@@ -1,0 +1,3 @@
+| `∈ Any` is true of every value, so no particle could be told by it.
+Any { x ∈ Number } =>
+    return Done

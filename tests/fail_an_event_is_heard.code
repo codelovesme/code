@@ -1,0 +1,7 @@
+| The other event fixtures assert in their listeners: this one fails only if a
+| listener runs.
+Heard =>
+    assert false
+    return Done
+
+emit Heard

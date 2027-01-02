@@ -1,0 +1,10 @@
+| Hears `Ordered`, as `events_mail.code` and the program that links both do.
+taken = 0
+
+Ordered { item ∈ String } =>
+    if item = "bad", return Exception { source = "stock", message = "no bad stock" }
+    taken += 1
+    return Done
+
+Stocked =>
+    return Is { taken = taken }

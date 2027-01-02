@@ -1,0 +1,3 @@
+| `send ... to <alias>` where <alias> was never `link`ed — a compile-time
+| error (`verify_defined`), same rule as an undefined variable.
+send Length { value = [] } to nosuchmodule

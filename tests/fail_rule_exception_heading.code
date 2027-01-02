@@ -1,0 +1,4 @@
+| An `Exception … =>` takes every failure there is.
+Exception { message ∈ String } =>
+    pass
+    return Done

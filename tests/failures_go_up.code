@@ -1,0 +1,59 @@
+| A failure nobody asks about under its emit goes up from there: to the
+| handler's own `Exception … =>`, or to whoever emitted to that handler.
+|
+Divide { by ∈ Number } =>
+    return Done { value = 10 / by }
+
+Middle { by ∈ Number } =>
+    send Divide { by = by } to this get r
+    return Done { value = r.value }
+
+Own { by ∈ Number } =>
+    before = "set"
+    send Divide { by = by } to this get r
+    after = r.value
+    return Done { value = after }
+    Exception { message ∈ String, at ∈ String ∪ Null, handler ∈ String ∪ Null, … } =>
+        assert after = null
+        assert before = "set"
+        return Saved { message = message, at = at, handler = handler }
+
+Asked { by ∈ Number } =>
+    send Divide { by = by } to this get r
+    if r ∈ Exception, return Saw { message = r.message }
+    return Done { value = r.value }
+
+Quiet {} =>
+    pass
+    return Done
+
+Fails {} =>
+    return Exception { message = "mine" }
+
+Last {} =>
+    x = 1 / 0
+    return Done
+    Exception { message ∈ String, … } =>
+        y = [1][4].z
+        return Never {}
+
+send Middle { by = 2 } to this get m
+assert m.value = 5
+send Middle { by = 0 } to this get m0
+if m0 ∈ Exception, assert m0.handler = "Divide"
+assert m0 ∈ Exception
+send Own { by = 5 } to this get o
+if o ∈ Done, assert o.value = 2
+send Own { by = 0 } to this get o0
+if o0 ∈ Saved, assert o0.handler = "Divide"
+assert o0 ∈ Saved
+send Asked { by = 0 } to this get a
+assert a ∈ Saw
+send Quiet {} to this get q
+assert q = Done
+send Fails {} to this get f
+if f ∈ Exception, assert f.message = "mine"
+assert f ∈ Exception
+send Last {} to this get l
+assert l ∈ Exception
+if l ∈ Exception, assert l.handler = "Last"

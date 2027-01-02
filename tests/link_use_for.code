@@ -1,0 +1,45 @@
+| `use mine for its`, under a link: what the linked file calls `its` is then
+| what this file calls `mine`.
+link "modules/counter.code" as counter
+link "modules/counter_fake.code" as fake
+link new "modules/counter.code" as mine
+link "modules/counts_together.code" as real
+link new "modules/counts_together.code" as tested
+    use fake for counter
+link new "modules/counts_together.code" as apart
+    use mine for counter
+
+send AddTogether { by = 1 } to real get a
+send AddTogether { by = 2 } to tested get b
+send AddTogether { by = 3 } to apart get c
+assert a.total = 1 and b.total = 2000 and c.total = 3
+send Counted { by = 0 } to counter get left
+assert left.total = 1
+
+| What is given goes on: the file between links none of its own.
+link new "modules/counts_through.code" as through
+    use fake for counter
+send AddThrough { by = 4 } to through get d
+assert d.total = 4000
+
+| What a file links is not looked for where something is used for it.
+link "modules/needs_a_store.code" as needs
+    use fake for store
+send Keep { by = 5 } to needs get e
+assert e.total = 5000
+
+| A native module can be used for a file's, and the other way round.
+link new "native_modules/vacuole.so" as cache
+send Config { budget_bytes = 10000 } to cache
+link "modules/keeps.code" as keeps
+    use cache for store
+link "modules/store_fake.code" as store_fake
+link new "modules/keeps.code" as keeps_nothing
+    use store_fake for store
+send Keep { key = "a", value = 7 } to keeps
+send Get { key = "a" } to cache get kept
+assert kept.value = 7
+send Keep { key = "a", value = 8 } to keeps_nothing get answer
+assert answer = Kept { where = "nowhere" }
+send Get { key = "a" } to cache get still
+assert still.value = 7

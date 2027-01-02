@@ -1,0 +1,66 @@
+<header class="page-intro">
+  <p class="breadcrumb"><a href="docs.html">Docs</a> / Execution</p>
+  <h1>One program.<br>Three places to run it.</h1>
+  <p>In your terminal while you write it, as one file you can give away, or in a web page. The program stays the same.</p>
+</header>
+
+<section class="module-section" id="native">
+  <h2>Run it, build it, or put it in a page.</h2>
+  <ol class="module-three">
+    <li><img src="page-pictures/run.svg" width="400" height="200" alt="main.code runs at once." /><h3>Run</h3><pre class="codeblock" tabindex="0"><code>cdlvsm code run</code></pre><p>For while you are writing it.</p></li>
+    <li><img src="page-pictures/build.svg" width="400" height="200" alt="main.code becomes one file, hello." /><h3>Build</h3><pre class="codeblock" tabindex="0"><code>cdlvsm code build --release</code></pre><p>One file of machine code. Whoever gets it does not need Code.</p></li>
+    <li><img src="page-pictures/page.svg" width="400" height="200" alt="main.code runs in a browser window." /><h3>Put it in a page</h3><pre class="codeblock" tabindex="0"><code>cdlvsm code build --target wasm</code></pre><p>The same program, in anybody’s browser.</p></li>
+  </ol>
+  <figure class="module-panel execution-source"><figcaption class="module-filename">main.code · all three print the line below</figcaption><pre class="codeblock"><code>__HOME_CODE__</code></pre><pre class="module-output"><span>Output</span>__HOME_OUTPUT__</pre></figure>
+  <details class="module-details"><summary>Try it: a project from nothing</summary>
+    <pre class="codeblock"><code>cdlvsm code init hello
+cd hello
+cdlvsm code install console</code></pre>
+    <p>Save the program above as <code>main.code</code>. Building needs a C compiler (<code>cc</code>). <a href="reference/install.html">Install Code first →</a></p>
+  </details>
+</section>
+
+<section class="module-section" id="cache">
+  <h2>The second run starts at once.</h2>
+  <p class="module-intro"><code>run</code> builds your program the first time and keeps the result. Nothing changed? It starts what it kept. Something changed? It builds again, by itself.</p>
+  <ol class="execution-cache" aria-label="What run does">
+    <li><strong>First run</strong><span aria-hidden="true">→</span><span>Build, keep</span><span aria-hidden="true">→</span><span>Run</span></li>
+    <li><strong>Nothing changed</strong><span aria-hidden="true">→</span><span>Use what was kept</span><span aria-hidden="true">→</span><span>Run</span></li>
+    <li><strong>You changed a line</strong><span aria-hidden="true">→</span><span>Build again</span><span aria-hidden="true">→</span><span>Run</span></li>
+  </ol>
+  <details class="module-details"><summary>Launcher, optimization and interpreter fallback</summary>
+    <p>The Linux release contains <code>code</code>, a lightweight launcher, and <code>code-driver</code>, the compiler/full CLI. Keep them together. A valid ordinary warm run starts the executable through the launcher; other commands and cache misses reach the driver.</p>
+    <p>Small programs get an optimized build before the first run. Larger programs can start on a quick build while an optimized build is prepared in the background for later runs. Your program still runs once per invocation.</p>
+    <p>When a native build is unavailable, such as without the required compiler/linker, <code>run</code> can use the interpreter. <code>--interpret</code> selects it explicitly; <code>code build</code> requests a compiled artifact. <a href="reference/output-modes.html">Versioned execution reference →</a></p>
+  </details>
+</section>
+
+<section class="module-section" id="same">
+  <h2>The same answer, every way.</h2>
+  <p class="module-intro">Code can also run a program without building it: <code>cdlvsm code run --interpret</code>. Every rule of the language is tested both ways, and both must give the same result, down to the words of an error. <a href="reference/output-modes.html">How that is kept →</a></p>
+</section>
+
+<section class="module-section" id="browser">
+  <h2>Two ways into a browser.</h2>
+  <div class="module-pair">
+    <article class="module-panel execution-browser"><h3>Your program, compiled</h3>
+      <p>For an application. The page gets your program as a <code>.wasm</code> file and a small <code>host.mjs</code> that starts it.</p>
+      <details class="module-details"><summary>Build and serve this greeting</summary>
+        <p>The browser build needs the WebAssembly linker (<code>wasm-ld</code>). From a separate working directory, create a browser project and save the same <code>main.code</code> above:</p>
+        <pre class="codeblock"><code>cdlvsm code init browser-hello
+cd browser-hello
+cdlvsm code install console --platform wasm32
+cdlvsm code build main.code --target wasm -o web/hello.wasm</code></pre>
+        <p>Download the <a href="execution-examples/index.html.txt" download="index.html">example host page ↓</a> into <code>web/index.html</code>, beside the generated <code>hello.wasm</code> and <code>host.mjs</code>.</p>
+        <pre class="codeblock"><code>python3 -m http.server 8000 --directory web</code></pre>
+        <p>Open <code>http://localhost:8000/</code>. The page’s output is <code>hello, world</code>. Keep native and browser projects separate here: their module installs select different target assets.</p>
+      </details>
+    </article>
+    <article class="module-panel execution-browser"><h3>All of Code, in the page</h3>
+      <p>For a page where people write programs, as in this site’s playground. It is the package <code>code-wasm@__ENGINE_VERSION__</code>.</p>
+      <a class="btn btn-primary" href="playground.html?example=hello_home#playground">Open the playground →</a>
+    </article>
+  </div>
+  <p class="module-note">A module says where it runs: on a machine, in a page, or both. <a href="modules.html#targets">Which module runs where →</a></p>
+  <div class="section-links"><a href="catalog.html">Modules →</a><a href="docs.html#embedding">Put Code in your own page →</a></div>
+</section>

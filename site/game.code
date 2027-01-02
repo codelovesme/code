@@ -1,0 +1,80 @@
+| Tic-tac-toe against this page. You are X.
+link "dom" as page
+
+lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]
+| The middle first, then the corners, then the sides.
+liked = [4, 0, 2, 6, 8, 1, 3, 5, 7]
+
+board = ["", "", "", "", "", "", "", "", ""]
+won = []
+said = "Your move."
+ended = false
+
+| The square that completes a line of this mark, if there is one.
+Winning { mark ∈ String } =>
+    loop line over lines
+        count = 0
+        free = -1
+        loop square over line
+            if board[square] = mark, count += 1
+            if board[square] = "", free = square
+        if count = 2 and free ≥ 0, return Square { at = free }
+    return Square { at = -1 }
+
+Put { at ∈ Number, mark ∈ String } =>
+    board[at] = mark
+    loop line over lines
+        if board[line[0]] = mark and board[line[1]] = mark and board[line[2]] = mark
+            won = line
+            ended = true
+            said = "The page wins."
+            if mark = "X", said = "You win!"
+    if ended, return Done {}
+    loop taken over board
+        if taken = "", return Done {}
+    ended = true
+    said = "A draw."
+    return Done {}
+
+| Win if it can, else stop you, else take the square it likes best.
+Answer {} =>
+    send Winning { mark = "O" } to this get move
+    if move.at < 0
+        send Winning { mark = "X" } to this get threat
+        move = threat
+    loop square over liked
+        if move.at < 0 and board[square] = "", move = Square { at = square }
+    send Put { at = move.at, mark = "O" } to this
+    return Done {}
+
+Play { square ∈ Number } =>
+    if ended or board[square] ≠ "", return Done {}
+    send Put { at = square, mark = "X" } to this
+    if not ended, send Answer {} to this
+    send Draw {} to this
+    return Done {}
+
+Again {} =>
+    board = ["", "", "", "", "", "", "", "", ""]
+    won = []
+    said = "Your move."
+    ended = false
+    send Draw {} to this
+    return Done {}
+
+Draw {} =>
+    squares ∈ Array of Any = []
+    loop at, mark over board
+        look = "square"
+        loop square over won
+            if square = at, look = "square won"
+        name = "Square $at: $mark"
+        squares += [{ tag = "button", attrs = { class = look, "aria-label" = name }, on = { click = Play { square = at } }, children = [mark] }]
+    send Render { into = "#game", tree = { tag = "div", attrs = { class = "game" }, children = [
+        { tag = "p", attrs = { role = "status" }, children = [said] }
+        { tag = "div", attrs = { class = "board" }, children = squares }
+        { tag = "button", attrs = { class = "btn btn-ghost" }, on = { click = "Again" }, children = ["New game"] }
+    ] } } to page
+    return Done {}
+
+send Draw {} to this

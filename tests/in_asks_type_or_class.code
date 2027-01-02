@@ -1,0 +1,58 @@
+| `∈` asks whether a value is in a type. A name this file declares no type for
+| is the particles of that class.
+link "support/declares_reply.code" as other
+
+type Point = { x ∈ Number, y ∈ Number }
+
+| A name with a type here asks for the type, a particle's fields and all.
+p ∈ Any = Point { x = "a", y = 2 }
+assert p ∉ Point
+assert Point { x = 1, y = 2 } ∈ Point
+assert { x = 1, y = 2 } ∈ Point
+| Its class alone is a type written out.
+assert p ∈ { _class ∈ "Point", … }
+
+| `type Reply` is the linked file's, and only that file's.
+r ∈ Any = Reply { text = "hi" }
+assert r ∈ Reply
+assert (r ∈ Reply) = (r ∈ { _class ∈ "Reply", … })
+
+| Never an error, and false for anything but a particle of that class.
+others ∈ Array of Any = [5, null, [r], { _class = 5 }, "blue"]
+assert others[0] ∉ Reply
+assert others[1] ∉ Reply
+assert others[2] ∉ Reply
+assert others[3] ∉ Reply
+assert others[4] ∉ Reply
+
+| A class in a label, by its name.
+g ∈ Greeting ∪ Reply = Greeting { text = "hello" }
+assert g ∈ Greeting
+assert g ∈ Reply ∪ Greeting
+Take { it ∈ Reply ∪ Null } =>
+    if it = null, return Nothing
+    return Taken { text = it.text }
+send Take { it = r } to this get taken
+assert taken ∈ Taken and taken.text = "hi"
+send Take {} to this get nothing
+assert nothing ∈ Nothing
+mixed = [r, g]
+send Take { it = mixed[1] } to this get refused
+assert refused ∈ Exception
+
+| Written above the line that declares the type.
+assert "red" ∈ Color and others[4] ∉ Color
+type Color = "red" ∪ "green"
+
+| On the ladder it sits between comparison and `+`.
+assert r ∈ Reply and others[0] ∉ Reply or false
+same = r ∈ Reply = true
+assert same
+
+Divide { a ∈ Number, b ∈ Number } =>
+    return Quotient { value = a / b }
+
+send Divide { a = 1, b = 0 } to this get failed
+assert failed ∈ Exception
+send Divide { a = 4, b = 2 } to this get fine
+assert fine ∉ Exception

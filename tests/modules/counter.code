@@ -1,0 +1,8 @@
+| Counts for whoever links it.
+count = 0
+
+Counted { by ∈ Number } =>
+    count += by
+    return Count { total = count }
+
+Ring => return Done

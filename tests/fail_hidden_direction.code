@@ -1,0 +1,3 @@
+| A character that changes the order a line is shown in makes it look like another
+| program. Written as what it is, `\u{202e}`, it may be in a text.
+name = "a‮b"

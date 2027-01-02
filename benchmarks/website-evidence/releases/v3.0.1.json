@@ -1,0 +1,8 @@
+{
+  "tag": "v3.0.1",
+  "source_commit": "c05b157d61ef2727012a9e3babf90df8fd43cc75",
+  "artifact_url": "https://github.com/codelovesme/code/releases/download/v3.0.1/code-v3.0.1-x86_64-linux.tar.gz",
+  "artifact_sha256": "e1154427ef4fbac70febe50dfe40b40ad380be33911c938ccbe8df4ffb7bc401",
+  "launcher_sha256": "f93910149e3ebc237d58b7d49817cac71e9129fef21feedf22bb66fa5c0a8600",
+  "driver_sha256": "406508c075bc8bea91c870a465f940343da1ae2a54bcaf5ca935263746b16963"
+}

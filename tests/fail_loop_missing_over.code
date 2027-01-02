@@ -1,0 +1,3 @@
+| `over` is required: `loop x` alone names nothing to go through.
+loop x
+    assert true

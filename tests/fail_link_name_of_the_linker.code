@@ -1,0 +1,4 @@
+| What the file that links this one links is not in its reach: a file sends to
+| what it links.
+link "native_modules/math.so" as tool
+link "modules/links_no_tool.code" as links_no_tool

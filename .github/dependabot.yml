@@ -1,0 +1,35 @@
+# Updates arrive by themselves, once a week, as pull requests like anyone
+# else's: CI runs on them and the owner merges them.
+#
+# `group-by: dependency-name` is what keeps sixty module workspaces from
+# making sixty pull requests: a package is updated in all of them at once.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+      - "/.github/actions/*"
+      - "/templates/module/.github/workflows"
+    schedule: { interval: weekly }
+    groups:
+      steps:
+        patterns: ["*"]
+
+  - package-ecosystem: cargo
+    directories:
+      - "/"
+      - "/crates/modules/*"
+      - "/editor/zed"
+      - "/tests/native_modules/*"
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+    groups:
+      packages:
+        group-by: dependency-name
+
+  - package-ecosystem: npm
+    directory: "/editor/vscode"
+    schedule: { interval: weekly }
+    groups:
+      packages:
+        patterns: ["*"]

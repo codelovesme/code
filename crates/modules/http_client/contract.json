@@ -1,0 +1,249 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Get",
+      "fields": [
+        {"wire_name": "url", "type": "String ∪ Number ∪ Boolean"},
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "network_policy", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "HttpResponse",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "status", "type": "Number"},
+            {"wire_name": "body", "type": "String"}
+          ]
+        },
+        {
+          "name": "Sent",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        },
+        {
+          "name": "HttpResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Delete",
+      "fields": [
+        {"wire_name": "url", "type": "String ∪ Number ∪ Boolean"},
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "network_policy", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "HttpResponse",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "status", "type": "Number"},
+            {"wire_name": "body", "type": "String"}
+          ]
+        },
+        {
+          "name": "Sent",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        },
+        {
+          "name": "HttpResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Head",
+      "fields": [
+        {"wire_name": "url", "type": "String ∪ Number ∪ Boolean"},
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "network_policy", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "HttpResponse",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "status", "type": "Number"},
+            {"wire_name": "body", "type": "String"}
+          ]
+        },
+        {
+          "name": "Sent",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        },
+        {
+          "name": "HttpResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Options",
+      "fields": [
+        {"wire_name": "url", "type": "String ∪ Number ∪ Boolean"},
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "network_policy", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "HttpResponse",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "status", "type": "Number"},
+            {"wire_name": "body", "type": "String"}
+          ]
+        },
+        {
+          "name": "Sent",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        },
+        {
+          "name": "HttpResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Post",
+      "fields": [
+        {"wire_name": "url", "type": "String ∪ Number ∪ Boolean"},
+        {"wire_name": "body", "type": "Any"},
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "network_policy", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "HttpResponse",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "status", "type": "Number"},
+            {"wire_name": "body", "type": "String"}
+          ]
+        },
+        {
+          "name": "Sent",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        },
+        {
+          "name": "HttpResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Put",
+      "fields": [
+        {"wire_name": "url", "type": "String ∪ Number ∪ Boolean"},
+        {"wire_name": "body", "type": "Any"},
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "network_policy", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "HttpResponse",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "status", "type": "Number"},
+            {"wire_name": "body", "type": "String"}
+          ]
+        },
+        {
+          "name": "Sent",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        },
+        {
+          "name": "HttpResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Patch",
+      "fields": [
+        {"wire_name": "url", "type": "String ∪ Number ∪ Boolean"},
+        {"wire_name": "body", "type": "Any"},
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "headers", "type": "Object ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"},
+        {"wire_name": "max_body_bytes", "type": "Number ∪ Null"},
+        {"wire_name": "network_policy", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "HttpResponse",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "status", "type": "Number"},
+            {"wire_name": "body", "type": "String"}
+          ]
+        },
+        {
+          "name": "Sent",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        },
+        {
+          "name": "HttpResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+greeting = "hello"
+
+Greet { who ∈ String } =>
+    return Reply { text = "$greeting, $who" }

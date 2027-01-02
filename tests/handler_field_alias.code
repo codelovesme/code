@@ -1,0 +1,18 @@
+| A handler's field list can rename what it reads. The sender still sends
+| `current` and `password`; the body reads words that say which is which.
+Change { email ∈ String, current ∈ String ∪ Null as current_password, password ∈ String ∪ Null as new_password } =>
+    return Changed {
+        who = email
+        was = current_password
+        now = new_password
+    }
+
+send Change { email = "a@b.c", current = "old", password = "new" } to this get answer
+assert answer.who = "a@b.c"
+assert answer.was = "old"
+assert answer.now = "new"
+
+| A listed field the particle does not carry is still null, alias or not.
+send Change { email = "x" } to this get { was, now as latest }
+assert was = null
+assert latest = null

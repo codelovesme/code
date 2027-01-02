@@ -1,0 +1,5 @@
+| A handler that runs to its end has said nothing to who asked.
+Note { text ∈ String } =>
+    seen = text
+
+send Note { text = "a" } to this

@@ -1,0 +1,3 @@
+| Stands for `counter.code` where a file is tried alone.
+Counted { by ∈ Number } =>
+    return Count { total = by * 1000 }

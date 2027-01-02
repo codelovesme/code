@@ -1,0 +1,3 @@
+| `Circle { r = 1 }` is a `{ _class ∈ "Circle", … }`, and `s` with it.
+s = Circle { r = 1 }
+s = Square { side = 2 }

@@ -1,0 +1,9 @@
+| A bare uppercase name in emit position is the empty particle of that
+| class: `send Timestamp to core` means exactly what
+| `send Timestamp {} to core` means. The assertions mirror
+| emit_timestamp.code, so the two spellings are proven identical rather
+| than merely both accepted.
+
+send Timestamp to core get t
+assert t._class = "TimestampResult"
+assert t.value ≥ 1700000000

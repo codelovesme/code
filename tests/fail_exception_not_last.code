@@ -1,0 +1,7 @@
+| A handler's `Exception … =>` is its last part.
+Fail {} =>
+    Exception { … } =>
+        pass
+    x = 1 / 0
+
+send Fail {} to this

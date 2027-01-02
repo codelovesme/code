@@ -1,0 +1,66 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "endpoint", "type": "String"},
+        {"wire_name": "max_results", "type": "Number ∪ Null"},
+        {"wire_name": "cache_seconds", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "ConfigResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Warm",
+      "fields": [
+        {"wire_name": "wait", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "WarmResult",
+          "fields": [
+            {"wire_name": "ready", "type": "Boolean"},
+            {"wire_name": "started", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Search",
+      "fields": [
+        {"wire_name": "query", "type": "String"},
+        {"wire_name": "limit", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "SearchResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "ready", "type": "Boolean ∪ Null"},
+            {"wire_name": "warming", "type": "Boolean ∪ Null"},
+            {"wire_name": "results", "type": "Array of { provider ∈ String, title ∈ String, description ∈ String, url ∈ String, score ∈ Number }"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Stop",
+      "fields": [],
+      "answers": [
+        {
+          "name": "Stopped",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+| Nothing is there by this name: whoever links this says what it is.
+link "a_store_of_yours" as store
+
+Keep { by ∈ Number } =>
+    send Counted { by = by } to store get count
+    return count

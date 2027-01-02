@@ -1,0 +1,3 @@
+link "console" as out
+send Print { value = "before" } to out
+value = missing_name

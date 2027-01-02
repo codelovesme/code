@@ -1,0 +1,17 @@
+| Two files may link each other: each link is of the one the program has.
+link "modules/each_other_a.code" as a
+link "modules/each_other_b.code" as b
+
+send IsEven { n = 7 } to a get seven
+send IsOdd { n = 7 } to b get odd
+assert not seven.yes and odd.yes
+send Calls to a get calls
+assert calls.total = 8
+
+| This file too: what links it back reaches its handlers.
+link "modules/links_the_program.code" as back
+
+Who => return Name { text = "main" }
+
+send AskWho to back get who
+assert who.text = "main"

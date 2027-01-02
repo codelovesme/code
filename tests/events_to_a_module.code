@@ -1,0 +1,28 @@
+| An event reaches a linked module that takes its class, named or not, and what
+| that module says to it is nobody's.
+link "native_modules/timer.so" as clock
+
+heard = []
+
+Rang { by ∈ String } =>
+    heard += by
+    return Done
+
+| One that a module does not take as it is given is a failure like any other.
+Exception { message ∈ String, … } =>
+    heard += message
+    return Done
+
+Wrong { ms ∈ Any } =>
+    asked = { _class = "Delay", ms = ms, then = Rang { by = "wrong" } }
+    emit asked
+    return Done
+
+Last =>
+    assert heard = ["'Delay' of module 'timer' takes 'ms' ∈ Number, and the string it is given is not one", "all", "named"]
+    return Done
+
+emit Delay { ms = 1, then = Rang { by = "all" } }
+emit Delay { ms = 40, then = Rang { by = "named" } } to clock
+send Delay { ms = 300, then = Last } to clock
+send Wrong { ms = "soon" } to this

@@ -1,0 +1,25 @@
+| A handler body's enclosing scope is the top level: it reads top-level
+| bindings, and reassigns them with a bare `name = ...` like any other
+| statement. A name the top level does not have is the body's own.
+suffix = "!"
+calls = 0
+last = null
+
+Shout { text ∈ String } =>
+    calls += 1
+    local = text + suffix
+    last = local
+    return Shouted { value = local }
+
+send Shout { text = "hi" } to this get a
+assert a.value = "hi!"
+assert calls = 1
+assert last = "hi!"
+
+send Shout { text = "bye" } to this get b
+assert b.value = "bye!"
+assert calls = 2
+assert last = "bye!"
+
+| `local` was a handler-local binding and never escaped to the top level.
+assert suffix = "!"

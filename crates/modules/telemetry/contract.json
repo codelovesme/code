@@ -1,0 +1,61 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Configure",
+      "fields": [
+        {"wire_name": "url", "type": "String"},
+        {"wire_name": "token", "type": "String ∪ Null"},
+        {"wire_name": "app", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "ConfigureResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Note",
+      "fields": [
+        {"wire_name": "level", "type": "String ∪ Null"},
+        {"wire_name": "message", "type": "String"},
+        {"wire_name": "kind", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "NoteResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Flush",
+      "fields": [],
+      "answers": [
+        {
+          "name": "FlushResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Kept",
+      "fields": [],
+      "answers": [
+        {
+          "name": "KeptResult",
+          "fields": [
+            {"wire_name": "items", "type": "Array of Object"}
+          ]
+        }
+      ]
+    }
+  ]
+}

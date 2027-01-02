@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
+<rect width="400" height="200" fill="#0b0e17"/>
+<rect x="24" y="56" width="150" height="88" rx="12" fill="#0f2a2c" stroke="#5eead4" stroke-width="3"/>
+<text x="99" y="108" fill="#5eead4" font-size="22" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">your code</text>
+<path d="M176 100H214" fill="none" stroke="#5eead4" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="212" y="84" width="22" height="32" rx="5" fill="#5eead4"/>
+<path d="M234 92H246M234 108H246" fill="none" stroke="#5eead4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="252" y="80" width="18" height="40" rx="5" fill="#a78bfa"/>
+<path d="M270 100H286" fill="none" stroke="#a78bfa" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="286" y="56" width="92" height="88" rx="12" fill="#1b1830" stroke="#a78bfa" stroke-width="3"/>
+<text x="332" y="108" fill="#a78bfa" font-size="22" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">math</text>
+</svg>

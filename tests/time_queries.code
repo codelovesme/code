@@ -1,0 +1,32 @@
+| Querying time is stateless; core's compatibility entry points still work.
+link "native_modules/time.so" as time
+send Timestamp to core get before
+send Timestamp to time get clock
+send Timestamp to core get after
+assert clock ∈ TimestampResult
+| Two readings of the wall clock, not one: core's may come from a coarser
+| source than the module's, so at a second's edge the module can already
+| be in the next second. One second either side is the same instant.
+assert clock.value ≥ before.value - 1
+assert clock.value ≤ after.value + 1
+send TimezoneOffset to time get local
+send TimezoneOffset to core get original
+assert local ∈ TimezoneOffsetResult
+assert local.value = original.value
+assert local.value ≥ -1440
+assert local.value ≤ 1440
+send UnknownClock to time get unknown
+assert unknown ∈ Exception
+
+ClockSnapshot =>
+    send Timestamp to core get core_time
+    send Timestamp to time get module_time
+    send TimezoneOffset to time get offset
+    return Snapshot { core_value = core_time.value, value = module_time.value, offset = offset.value }
+
+| A clock for how long something took: it never goes back.
+send Elapsed to time get started
+send Elapsed to time get ended
+assert started ∈ ElapsedResult
+assert started.value ≥ 0
+assert ended.value ≥ started.value

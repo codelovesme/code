@@ -1,0 +1,8 @@
+link "console" as out
+link "strings" as strings
+link "arrays" as arrays
+
+send Split { value = "milk, apples, bread", separator = ", " } to strings get items
+send Sort { value = items.value } to arrays get sorted
+send Join { value = sorted.value, separator = "\n" } to strings get list
+emit Print { value = list.value } to out

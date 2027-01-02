@@ -1,0 +1,3 @@
+| Nothing is counted from the end.
+xs = [1, 2]
+last = "$xs[-1]"

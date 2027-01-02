@@ -1,0 +1,4 @@
+| What another file links is not in reach by its name.
+link "modules/own_tool.code"
+
+send Double { value = 2 } to tool

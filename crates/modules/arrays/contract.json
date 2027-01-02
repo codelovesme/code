@@ -1,0 +1,167 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Length",
+      "fields": [
+        {"wire_name": "value", "type": "Array"}
+      ],
+      "answers": [
+        {
+          "name": "LengthResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Contains",
+      "fields": [
+        {"wire_name": "value", "type": "Array"},
+        {"wire_name": "item", "type": "Any"}
+      ],
+      "answers": [
+        {
+          "name": "ContainsResult",
+          "fields": [
+            {"wire_name": "value", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "IndexOf",
+      "fields": [
+        {"wire_name": "value", "type": "Array"},
+        {"wire_name": "item", "type": "Any"}
+      ],
+      "answers": [
+        {
+          "name": "IndexOfResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Reverse",
+      "fields": [
+        {"wire_name": "value", "type": "Array"}
+      ],
+      "answers": [
+        {
+          "name": "ReverseResult",
+          "fields": [
+            {"wire_name": "value", "type": "Array"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Unique",
+      "fields": [
+        {"wire_name": "value", "type": "Array"}
+      ],
+      "answers": [
+        {
+          "name": "UniqueResult",
+          "fields": [
+            {"wire_name": "value", "type": "Array"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Slice",
+      "fields": [
+        {"wire_name": "value", "type": "Array"},
+        {"wire_name": "start", "type": "Number ∪ Null"},
+        {"wire_name": "end", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "SliceResult",
+          "fields": [
+            {"wire_name": "value", "type": "Array"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Sort",
+      "fields": [
+        {"wire_name": "value", "type": "Array"},
+        {"wire_name": "by", "type": "String ∪ Null"},
+        {"wire_name": "descending", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "SortResult",
+          "fields": [
+            {"wire_name": "value", "type": "Array"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Range",
+      "fields": [
+        {"wire_name": "from", "type": "Number ∪ Null"},
+        {"wire_name": "until", "type": "Number"},
+        {"wire_name": "step", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "RangeResult",
+          "fields": [
+            {"wire_name": "value", "type": "Array of Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Sum",
+      "fields": [
+        {"wire_name": "value", "type": "Array of Number"}
+      ],
+      "answers": [
+        {
+          "name": "SumResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Min",
+      "fields": [
+        {"wire_name": "value", "type": "Array of Number"}
+      ],
+      "answers": [
+        {
+          "name": "MinResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number ∪ Null"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Max",
+      "fields": [
+        {"wire_name": "value", "type": "Array of Number"}
+      ],
+      "answers": [
+        {
+          "name": "MaxResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number ∪ Null"}
+          ]
+        }
+      ]
+    }
+  ]
+}

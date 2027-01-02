@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Parse",
+      "fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "header", "type": "Boolean ∪ Null"},
+        {"wire_name": "separator", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "ParseResult",
+          "fields": [
+            {"wire_name": "value", "type": "Array of Object of String ∪ Array of Array of String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Stringify",
+      "fields": [
+        {"wire_name": "value", "type": "Array"},
+        {"wire_name": "header", "type": "Boolean ∪ Null"},
+        {"wire_name": "separator", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "StringifyResult",
+          "fields": [
+            {"wire_name": "value", "type": "String"}
+          ]
+        }
+      ]
+    }
+  ]
+}

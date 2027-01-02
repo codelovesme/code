@@ -1,0 +1,35 @@
+| `{ who }` is `{ who = who }`: a field that takes its value from a variable
+| of the same name. In an object, in a particle, and in what is returned.
+who = "ada"
+times = 3
+assert { who } = { who = "ada" }
+assert { who, times, loud = true } = { who = "ada", times = 3, loud = true }
+
+| On lines of their own, and one inside another.
+several = {
+    who
+    times
+    inner = { times }
+    "X-Count" = times
+}
+assert several = { who = "ada", times = 3, inner = { times = 3 }, "X-Count" = 3 }
+
+Greet { name ∈ String, again ∈ Number } =>
+    return Greeting { name, again }
+
+send Greet { name = who, again = times } to this get r
+assert r = Greeting { name = "ada", again = 3 }
+
+| What the variable holds is what is checked.
+Call {} =>
+    name = "bob"
+    again = 1
+    send Greet { name, again } to this get answer
+    return Called { answer }
+send Call {} to this get called
+assert called.answer.name = "bob"
+
+| It is a copy, as `who = who` is.
+kept = { times }
+times = 4
+assert kept.times = 3

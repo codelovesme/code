@@ -1,0 +1,9 @@
+link "../emit_to_base_heard_once.code" as main
+
+count = 0
+
+Gone =>
+    count += 1
+    return Done
+
+Count => return Counted { value = count }

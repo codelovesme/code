@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
+<rect width="400" height="200" fill="#0b0e17"/>
+<rect x="24" y="62" width="112" height="76" rx="12" fill="#121725" stroke="#e8ecf4" stroke-width="2"/>
+<text x="80" y="107" fill="#e8ecf4" font-size="24" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">"Ada"</text>
+<path d="M142 86H250" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M241 77L254 86L241 95" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="177" y="73" width="38" height="26" rx="4" fill="#0b0e17" stroke="#5eead4" stroke-width="2.5"/><path d="M178 76L196 90L214 76" fill="none" stroke="#5eead4" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="260" y="46" width="118" height="108" rx="12" fill="#1b1830" stroke="#a78bfa" stroke-width="3"/>
+<text x="319" y="107" fill="#a78bfa" font-size="24" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">Greet</text>
+<path d="M254 122H148" fill="none" stroke="#86efac" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M157 113L144 122L157 131" fill="none" stroke="#86efac" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="198" y="158" fill="#86efac" font-size="20" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">hello, Ada</text>
+</svg>

@@ -1,0 +1,7 @@
+| By then a failure has gone up from the emit.
+Divide { a ∈ Number, b ∈ Number } =>
+    return Quotient { value = a / b }
+
+send Divide { a = 1, b = 0 } to this get r
+half = r.value / 2
+assert r ∈ Exception

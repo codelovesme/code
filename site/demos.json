@@ -1,0 +1,47 @@
+[
+  {
+    "name": "hello_home",
+    "title": "Say hello",
+    "description": "Link the console module and send it a greeting; change world to your name.",
+    "output": "hello, world"
+  },
+  {
+    "name": "reusable_greeting",
+    "title": "Reuse a handler",
+    "description": "Send two particles to the same handler and print the greetings it returns.",
+    "output": "hello, Ada\nhello, Lin"
+  },
+  {
+    "name": "value_snapshot",
+    "title": "Keep the original",
+    "description": "Update a copy while the saved original keeps its own value.",
+    "output": "original: Ada\nupdated: Lin"
+  },
+  {
+    "name": "returned_failure",
+    "title": "Handle a returned failure",
+    "description": "Check an Exception returned by a handler and print its message.",
+    "output": "Choose a non-zero divisor."
+  },
+  {
+    "name": "failure_home",
+    "home": true,
+    "title": "A failure is an answer",
+    "description": "A division by zero, answered as an Exception.",
+    "output": "division by zero"
+  },
+  {
+    "name": "emit_shop",
+    "home": true,
+    "title": "Say it once",
+    "description": "Two orders, and who reacts to them.",
+    "output": "shop: two orders in\nkitchen: one soup\nkitchen: one tea\nwaiter: soup is ready\nwaiter: tea is ready"
+  },
+  {
+    "name": "language_at_a_glance",
+    "home": true,
+    "title": "The language in one look",
+    "description": "A type, a handler, a loop, and the two words that reach a handler.",
+    "output": "cooking a small one\ncooking a large one\nthat is 5 euros"
+  }
+]

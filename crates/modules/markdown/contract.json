@@ -1,0 +1,38 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "RenderMarkdown",
+      "fields": [
+        {"wire_name": "src", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "RenderedMarkdown",
+          "fields": [
+            {"wire_name": "html", "type": "String"},
+            {"wire_name": "toc", "type": "Array of { level ∈ Number, text ∈ String, slug ∈ String }"},
+            {"wire_name": "links", "type": "Array of { text ∈ String, href ∈ String }"},
+            {"wire_name": "title", "type": "String"},
+            {"wire_name": "slug", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SplitByHeading",
+      "fields": [
+        {"wire_name": "src", "type": "String"},
+        {"wire_name": "level", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "Chapters",
+          "fields": [
+            {"wire_name": "chapters", "type": "Array of { slug ∈ String, title ∈ String, body ∈ String }"}
+          ]
+        }
+      ]
+    }
+  ]
+}

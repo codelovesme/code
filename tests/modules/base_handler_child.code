@@ -1,0 +1,8 @@
+| `to base` is whoever links THIS file, however its handler was reached.
+Ask =>
+    emit Ping { value = 3 } to base
+    return Asked
+
+Lost =>
+    emit Nobody { seen = true } to base
+    return Done

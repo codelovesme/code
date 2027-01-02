@@ -1,0 +1,8 @@
+link "greeter" as greeter
+link "console" as out
+greeting = "from main"
+send Greet { name = "Ada" } to greeter get first
+send Greet { name = "Lin" } to greeter get second
+emit Print { value = first.text } to out
+emit Print { value = second.text } to out
+emit Print { value = "caller: $greeting" } to out

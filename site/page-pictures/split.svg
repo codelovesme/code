@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
+<rect width="400" height="200" fill="#0b0e17"/>
+<rect x="24" y="22" width="140" height="58" rx="12" fill="#121725" stroke="#e8ecf4" stroke-width="3"/>
+<text x="94" y="59" fill="#e8ecf4" font-size="22" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">original</text>
+<rect x="24" y="120" width="140" height="58" rx="12" fill="#0f2a2c" stroke="#5eead4" stroke-width="3"/>
+<text x="94" y="157" fill="#5eead4" font-size="22" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">updated</text>
+<path d="M174 51H236" fill="none" stroke="#e8ecf4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M227 42L240 51L227 60" fill="none" stroke="#e8ecf4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M174 149H236" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M227 140L240 149L227 158" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="248" y="14" width="128" height="74" rx="12" fill="#121725" stroke="#e8ecf4" stroke-width="3"/>
+<text x="312" y="60" fill="#e8ecf4" font-size="26" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">"Ada"</text>
+<rect x="248" y="112" width="128" height="74" rx="12" fill="#0f2a2c" stroke="#5eead4" stroke-width="3"/>
+<text x="312" y="158" fill="#5eead4" font-size="26" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">"Lin"</text>
+</svg>

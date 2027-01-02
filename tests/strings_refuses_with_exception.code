@@ -1,0 +1,14 @@
+| `strings` refuses what it cannot work with by answering an Exception.
+link "native_modules/strings.so" as s
+
+send Join { value = ["a", 2, "c"], separator = "-" } to s get a
+assert a ∈ Exception
+assert a.source = "strings"
+assert a.message = "Join requires an array of strings"
+
+send Split { value = "a::b", separator = "" } to s get b
+assert b ∈ Exception
+assert b.message = "Split requires a non-empty 'separator' field"
+
+send Split { value = "a,b", separator = "," } to s get ok
+assert ok.value = ["a", "b"]

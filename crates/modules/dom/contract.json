@@ -1,0 +1,112 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Render",
+      "fields": [
+        {"wire_name": "into", "type": "String ∪ Null"},
+        {"wire_name": "styles", "type": "Object ∪ Null"},
+        {"wire_name": "page", "type": "String ∪ Null"},
+        {"wire_name": "tree", "type": "Any"}
+      ],
+      "answers": [
+        {
+          "name": "RenderResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Download",
+      "fields": [
+        {"wire_name": "uri", "type": "String"},
+        {"wire_name": "name", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "DownloadResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ReadFilePart",
+      "fields": [
+        {"wire_name": "handle", "type": "Any"},
+        {"wire_name": "start", "type": "Number"},
+        {"wire_name": "length", "type": "Number"},
+        {"wire_name": "then", "type": "Any"}
+      ],
+      "answers": [
+        {
+          "name": "ReadFilePartResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ForgetFile",
+      "fields": [
+        {"wire_name": "handle", "type": "Any"}
+      ],
+      "answers": [
+        {
+          "name": "ForgetFileResult",
+          "fields": [
+            {"wire_name": "existed", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Read",
+      "fields": [
+        {"wire_name": "from", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "ReadResult",
+          "fields": [
+            {"wire_name": "text", "type": "String ∪ Null"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Type",
+      "fields": [
+        {"wire_name": "into", "type": "String"},
+        {"wire_name": "text", "type": "String"},
+        {"wire_name": "replace", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "TypeResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Select",
+      "fields": [
+        {"wire_name": "from", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "SelectResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    }
+  ]
+}

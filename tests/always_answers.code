@@ -1,0 +1,19 @@
+| Every way through a handler comes to a `return`: a `loop` that only a
+| `return` ends is one, and so is a part that takes the handler's failures.
+First { xs ∈ Array of Number, above ∈ Number } =>
+    i = 0
+    loop
+        if i ≥ 3, return NoneAbove { above = above }
+        if xs[i] > above, return Found { value = xs[i] }
+        i += 1
+
+send First { xs = [1, 5, 9], above = 4 } to this get { value }
+assert value = 5
+
+Divide { a ∈ Number, b ∈ Number } =>
+    return Quotient { value = a / b }
+    Exception { message ∈ String, … } =>
+        return Refused { why = message }
+
+send Divide { a = 1, b = 0 } to this get refused
+assert refused = Refused { why = "division by zero" }

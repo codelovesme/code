@@ -1,0 +1,8 @@
+| A failure nobody takes is lost when a program runs. Whoever tests it is told
+| (`CODE_TEST`), and that is what fails this.
+|
+Bad { n ∈ Number } =>
+    assert n > 1
+    return Fine {}
+send Bad { n = 2 } to this
+send Bad { n = 1 } to this

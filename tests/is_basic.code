@@ -1,0 +1,13 @@
+| `expr ∈ ClassName` — the type test: true exactly when `expr` is a
+| particle of that class, false otherwise. Never an error — a wrong class
+| or a non-particle value simply answers false, the same spirit as `=`
+| being well-defined for mismatched kinds.
+
+send Timestamp to core get t
+assert t ∈ TimestampResult
+| `Any`: what the compiler knows is never so, it refuses to ask.
+others ∈ Array of Any = [t, t._class, 1, { x = 1 }]
+assert not (others[0] ∈ LengthResult)
+assert not (others[1] ∈ TimestampResult)  | a string is not a particle
+assert not (others[2] ∈ TimestampResult)  | neither is a number
+assert not (others[3] ∈ TimestampResult)  | nor an object without _class

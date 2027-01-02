@@ -1,0 +1,88 @@
+<header class="land-hero" id="top">
+  <div>
+    <h1>Say it once. <span>Everything reacts.</span></h1>
+    <p><code>emit</code> says what happened. Every file and module that cares hears it. Nobody subscribes, and nobody waits. One small language, compiled to native code and WebAssembly.</p>
+    <div class="cta"><a class="btn btn-primary" href="reference/install.html">Install Code</a><a class="btn btn-ghost" href="reference/why.html">Why Code</a></div>
+  </div>
+  <figure class="demo-window land-try">
+    <figcaption><span>orders.code</span><span>Change it. It runs as you type.</span></figcaption>
+    <div id="try"><div class="editor-wrap"><div class="editor-lay"><pre aria-hidden="true"><code>__TRY_COLOURED__
+</code></pre><textarea id="try-source" class="highlighted" readonly spellcheck="false" aria-label="A program you can change">__TRY_CODE__</textarea></div></div><pre id="try-output" role="region" aria-label="What it prints">__TRY_OUTPUT__</pre></div>
+  </figure>
+</header>
+
+<section class="land-shop" aria-labelledby="shop-title">
+  <h2 id="shop-title">One <span>emit</span>. The whole shop reacts.</h2>
+  <p class="land-lead">Order something. The shop says <code>Ordered</code> once and does not know who listens. On the third order the stock runs out and says <code>SoldOut</code>, and the supplier hears that.</p>
+  <div class="shop-box">
+    <div class="shop-live" id="shop">
+      <div id="menu"><div class="shop-menu"><button class="btn btn-primary" disabled>Order soup</button><button class="btn btn-primary" disabled>Order tea</button><button class="btn btn-primary" disabled>Order cake</button></div></div>
+      <p class="shop-says"><code>emit Ordered</code></p>
+      <div class="shop-cards" aria-live="polite"><div class="shop-card"><h3>kitchen.code</h3><div id="kitchen"><p>Waiting for an order</p></div></div><div class="shop-card"><h3>till.code</h3><div id="till"><p>€0 so far</p></div></div><div class="shop-card"><h3>stock.code</h3><div id="stock"><p>Portions left: 3</p></div></div><div class="shop-card"><h3>supplier.code</h3><div id="supplier"><p>Deliveries made: 0</p></div></div></div>
+    </div>
+    <div class="shop-files">
+      <fieldset class="roads-pick"><legend class="visually-hidden">Which file to read</legend><label class="shop"><input type="radio" name="shop-file" value="shop" checked />shop.code</label><label class="kitchen"><input type="radio" name="shop-file" value="kitchen" />kitchen.code</label><label class="till"><input type="radio" name="shop-file" value="till" />till.code</label><label class="stock"><input type="radio" name="shop-file" value="stock" />stock.code</label><label class="supplier"><input type="radio" name="shop-file" value="supplier" />supplier.code</label></fieldset>
+      <pre class="codeblock shop-code shop" tabindex="0" aria-label="The source of shop.code"><code>__SHOP_SHOP__</code></pre><pre class="codeblock shop-code kitchen" tabindex="0" aria-label="The source of kitchen.code"><code>__SHOP_KITCHEN__</code></pre><pre class="codeblock shop-code till" tabindex="0" aria-label="The source of till.code"><code>__SHOP_TILL__</code></pre><pre class="codeblock shop-code stock" tabindex="0" aria-label="The source of stock.code"><code>__SHOP_STOCK__</code></pre><pre class="codeblock shop-code supplier" tabindex="0" aria-label="The source of supplier.code"><code>__SHOP_SUPPLIER__</code></pre>
+    </div>
+  </div>
+  <p class="land-note">This is the whole program, running in this page. A fifth listener is a new file and one <code>link</code>; the <code>emit</code> stays as it is. When the next line needs an answer, <code>send</code> asks one of them and waits. <a href="reference/particles.html#emit">How emit works →</a></p>
+</section>
+
+<section class="land-play" aria-labelledby="play-title">
+  <h2 id="play-title">This game is __GAME_LINES__ lines of Code.</h2>
+  <p class="land-lead">You are X. The game is running in this page, __GAME_SIZE__ of it, and its whole source is beside it.</p>
+  <div class="play-box">
+    <div id="game"><div class="game"><p role="status">Your move.</p><div class="board"><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button><button disabled aria-label="Square"></button></div><button class="btn btn-ghost" disabled>New game</button></div></div>
+    <pre class="codeblock play-code" tabindex="0" aria-label="The game's source"><code>__GAME_CODE__</code></pre>
+  </div>
+</section>
+
+<section class="land-speed" aria-labelledby="speed-title">
+  <h2 id="speed-title">Run it like a script. Get compiled speed.</h2>
+  <div class="speed-box">
+    <div><p class="speed-big">__SCRIPT_TIMES__</p><h3>as fast as Python, from the second run on</h3>__HOME_RUN__</div>
+    <div><p class="speed-big">__COPIED_TIMES__</p><h3>less memory than full copies, by itself</h3>__HOME_MEMORY__</div>
+  </div>
+  <p class="land-note">A shorter bar is better. Built ahead of time, that loop takes __BUILT_CODE__ ms, and __BUILT_C__ ms in C. Results vary by program: in five others, __BROADER_SHORT__. <a href="compare.html">Every measurement, and how it was made →</a></p>
+</section>
+
+<section class="land-three" aria-labelledby="three-title">
+  <h2 id="three-title">Six things you stop worrying about.</h2>
+  <div class="three-grid">
+    <a href="reference/why.html#values-are-yours"><img src="reference/images/why-values.svg" width="800" height="330" loading="lazy" alt="Elsewhere two names hold one list. In Code each name has its own." /><h3>Who else changed it</h3><p>A value changes only where you name it.</p></a>
+    <a href="reference/why.html#a-failure-is-a-value"><img src="reference/images/why-failure.svg" width="800" height="330" loading="lazy" alt="Elsewhere a failure flies past its callers. In Code it comes back to the next line." /><h3>Where it blew up</h3><p>A failure comes back to the next line, as a value.</p></a>
+    <a href="reference/why.html#a-program-can-watch-itself"><img src="reference/images/why-trace.svg" width="800" height="330" loading="lazy" alt="Elsewhere all you know is that Tea took 5 minutes. In Code you also see that Boil took 4 of them and Pour 1." /><h3>Why it was slow</h3><p>Add one handler, and the program says where its time went.</p></a>
+    <a href="reference/why.html#one-program-the-same-behaviour-three-ways"><img src="reference/images/why-same.svg" width="800" height="330" loading="lazy" alt="Interpreted, built and in a browser, one third is the same number to the last digit." /><h3>Whether it runs the same there</h3><p>Interpreted, built or in a browser: the same answers.</p></a>
+    <a href="reference/why.html#one-way-to-write-each-thing"><img src="reference/images/why-one-way.svg" width="800" height="330" loading="lazy" alt="for, while, forEach, map, else and switch are crossed out. loop and if remain." /><h3>Which style to follow</h3><p>One loop, one if. Read one program and you can read the next.</p></a>
+    <a href="reference/why.html#modules-are-instances-behind-a-wall"><img src="reference/images/why-wall.svg" width="800" height="330" loading="lazy" alt="A message enters the counter and an answer comes out. Reaching for its variable stops at the wall." /><h3>Who reaches into your module</h3><p>Messages go through the wall. Nothing else does.</p></a>
+  </div>
+  <p class="land-next"><a href="reference/why.html">Why Code, and what each of these costs →</a></p>
+</section>
+
+<section class="land-aquarium" aria-labelledby="aquarium-title">
+  <a href="https://aqua.codeloves.me"><img src="app-aquarium.png" width="800" height="500" loading="lazy" decoding="async" alt="Colorful fish swimming above layered sand, plants and coral in Aquarium." /></a>
+  <div>
+    <h2 id="aquarium-title">Code keeps these fish alive.</h2>
+    <p class="land-lead">The fish, the plants, every wave: one Code program in your browser. Add fish and coral of your own. No account needed.</p>
+    <div class="cta"><a class="btn btn-primary" href="https://aqua.codeloves.me">Open the aquarium ↗</a><a class="btn btn-ghost" href="showcase.html">More made with Code</a></div>
+  </div>
+</section>
+
+<section class="land-modules" aria-labelledby="modules-title">
+  <h2 id="modules-title">__MODULE_COUNT__ modules, ready to link.</h2>
+  <p class="land-lead">Files, servers, databases, drawing, sound, local AI. Each one answers messages, like everything else.</p>
+  <ul class="module-chips">__MODULE_CHIPS__<li><a href="catalog.html">all of them →</a></li></ul>
+</section>
+
+<section class="land-install" aria-labelledby="install-title">
+  <h2 id="install-title">Install Code.</h2>
+  <p class="land-lead">Your turn: pick your system, copy, and paste it into a terminal.</p>
+  <div class="systems-box">
+    <fieldset class="roads-pick"><legend class="visually-hidden">Your system</legend><label class="linux"><input type="radio" name="system" value="linux" checked />Linux</label><label class="macos"><input type="radio" name="system" value="macos" />macOS</label><label class="windows"><input type="radio" name="system" value="windows" />Windows</label></fieldset>
+    <div class="system linux"><p><b>Linux</b>, x86_64 or ARM64</p><div class="install-line"><pre class="codeblock" tabindex="0"><code id="install-linux">__INSTALL_LINUX__</code></pre><button type="button" class="btn btn-ghost" data-copies="install-linux" aria-label="Copy the Linux commands">Copy</button></div></div>
+    <div class="system macos"><p><b>macOS</b>, Apple silicon</p><div class="install-line"><pre class="codeblock" tabindex="0"><code id="install-macos">__INSTALL_MACOS__</code></pre><button type="button" class="btn btn-ghost" data-copies="install-macos" aria-label="Copy the macOS commands">Copy</button></div></div>
+    <div class="system windows"><p><b>Windows</b>, x86_64 or ARM64, in PowerShell</p><div class="install-line"><pre class="codeblock" tabindex="0"><code id="install-windows">__INSTALL_WINDOWS__</code></pre><button type="button" class="btn btn-ghost" data-copies="install-windows" aria-label="Copy the Windows commands">Copy</button></div></div>
+  </div>
+  <p class="land-note">Then, in a new terminal, <code>cdlvsm code init hello</code> makes your first project.</p>
+  <p class="land-next"><a href="learn/quick-start.html">Learn it step by step →</a><a href="playground.html">Open the playground →</a><a href="agents.md">Give it to your coding agent →</a></p>
+</section>

@@ -1,0 +1,5 @@
+| A handler's field says what it is: whoever sends it has nothing else to go by.
+Greet { who, times ∈ Number, loud as shouting } =>
+    return Greeting { text = "$who $times $shouting" }
+
+send Greet { who = "ada", times = 1, loud = true } to this

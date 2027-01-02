@@ -1,0 +1,15 @@
+| A handler asked before its own file has got to a line: the name is null until
+| then. Compiled, a number read 0 there and said nothing; interpreted, it was an
+| undefined variable.
+link "modules/early_keeps.code" as early_keeps
+link "modules/early_asks.code" as early_asks
+send CheckEarly to early_asks get seen
+assert seen.was = Early { count = null, names = null, settings = null, on = null }
+assert seen.told = "not yet"
+assert seen.grew = "cannot apply '+' to a null and a number"
+send First to early_keeps get now_told
+assert now_told.value = "there"
+send Early to early_keeps get now
+assert now = Early { count = 5, names = ["a"], settings = { size = 2 }, on = true }
+send Grow to early_keeps get grown
+assert grown.count = 6

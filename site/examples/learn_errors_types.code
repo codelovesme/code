@@ -1,0 +1,10 @@
+link "console" as out
+Double { value ∈ Number } =>
+    return Result { value = value * 2 }
+values ∈ Array of Any = [3, "three"]
+loop value over values
+    if value ∉ Number
+        emit Print { value = "not a number: $value" } to out
+        continue
+    send Double { value = value } to this get answer
+    emit Print { value = answer.value } to out

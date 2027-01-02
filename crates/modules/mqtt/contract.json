@@ -1,0 +1,109 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "url", "type": "String"},
+        {"wire_name": "client_id", "type": "String ∪ Null"},
+        {"wire_name": "username", "type": "String ∪ Null"},
+        {"wire_name": "password", "type": "String ∪ Null"},
+        {"wire_name": "will", "type": "Object ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "ConfigResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Subscribe",
+      "fields": [
+        {"wire_name": "topic", "type": "String"},
+        {"wire_name": "then", "type": "Any"}
+      ],
+      "answers": [
+        {
+          "name": "Subscribed",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Unsubscribe",
+      "fields": [
+        {"wire_name": "topic", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "Unsubscribed",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Publish",
+      "fields": [
+        {"wire_name": "topic", "type": "String"},
+        {"wire_name": "payload", "type": "Any"},
+        {"wire_name": "retain", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "Published",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Status",
+      "fields": [],
+      "answers": [
+        {
+          "name": "BusStatus",
+          "fields": [
+            {"wire_name": "connected", "type": "Boolean"},
+            {"wire_name": "subscribed", "type": "Array of String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Disconnect",
+      "fields": [],
+      "answers": [
+        {
+          "name": "Disconnected",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SetWill",
+      "fields": [
+        {"wire_name": "topic", "type": "String ∪ Null"},
+        {"wire_name": "payload", "type": "Any"},
+        {"wire_name": "retain", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "WillSet",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    }
+  ]
+}

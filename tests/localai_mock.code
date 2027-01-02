@@ -1,0 +1,56 @@
+| `localai_mock` — a drop-in for `localai` with canned, deterministic
+| replies and no model server.
+link "native_modules/localai_mock.so" as ai
+
+send Chat { user = "hi" } to ai get early
+assert early ∈ Exception
+assert early.source = "localai_mock"
+
+send Config { endpoint = "mock", model = "tiny", max_tokens = 100, temperature = 0.1 } to ai get c
+assert c ∈ ConfigResult
+assert c.ok
+
+| Chat echoes the last user message, tagged with the model.
+send Chat { system = "be terse", user = "what is 2+2?" } to ai get r
+assert r ∈ ChatResult
+assert r.content = "[mock tiny] what is 2+2?"
+
+| messages works too — the last user turn wins.
+send Chat { messages = [
+    { role = "system", content = "s" }
+    { role = "user", content = "first" }
+    { role = "assistant", content = "ok" }
+    { role = "user", content = "second" }
+] } to ai get multi
+assert multi.content = "[mock tiny] second"
+
+| ChatJson returns valid JSON, so a downstream Parse succeeds.
+send ChatJson { user = "give me json" } to ai get j
+assert j.content = "{}"
+
+send Transcribe { audio_base64 = "aGVsbG8=", language = "en" } to ai get t
+assert t ∈ TranscribeResult
+assert t.text = "[mock transcript]"
+assert t.language = "en"
+
+send TranscribeWithOptions { audio_base64 = "aGVsbG8=" } to ai get t2
+assert t2.text = "[mock transcript]"
+
+| Speak hands back a few bytes and their kind; nothing to say is refused.
+send Speak { text = "hello" } to ai get spoken
+assert spoken ∈ SpeakResult
+assert spoken.format = "wav"
+assert spoken.audio_base64 = "UklGRg=="
+send Speak { text = "  " } to ai get silent
+assert silent ∈ Exception
+
+send Embed {} to ai get u
+assert u ∈ Exception
+
+| Pictures are counted, not looked at.
+send ValidateImages { images = [{ mime = "image/png" }, { mime = "image/png" }] } to ai get pictures
+assert pictures ∈ ImagesValidated
+assert pictures.value = 2
+send ValidateImages to ai get none
+assert none ∈ ImagesValidated
+assert none.value = 0

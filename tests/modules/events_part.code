@@ -1,0 +1,7 @@
+Begin =>
+    emit Up { n = 1 } to base
+    emit Both
+    return Done
+
+Both =>
+    return Done

@@ -1,0 +1,2 @@
+| `Particle` is the type of every particle, and no one class.
+p = Particle { x = 1 }
