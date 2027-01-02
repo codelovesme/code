@@ -1,8 +1,21 @@
 <header class="land-hero" id="top">
   <div>
     <h1>Say it once. <span>Everything reacts.</span> <small>And your values stay yours.</small></h1>
-    <p>Build a living cell. Each part you add is one small file of Code, and hears <code>Light</code> by itself. The line that says it never changes.</p>
-    <div class="cta"><a class="btn btn-primary" href="reference/install.html">Install Code</a><a class="btn btn-ghost" href="reference/why.html">Why Code</a></div>
+    <fieldset class="brief">
+      <legend class="visually-hidden">What Code is: press a word to see it</legend>
+      <div class="brief-says">Code is a <label class="small"><input type="radio" name="brief" value="small" />small</label> programming language. Its parts <label class="talk"><input type="radio" name="brief" value="talk" checked />talk</label> to each other. A copy <label class="values"><input type="radio" name="brief" value="values" />stays a copy</label>. A failure <label class="failure"><input type="radio" name="brief" value="failure" />comes back</label> as an answer. It runs <label class="fast"><input type="radio" name="brief" value="fast" />fast</label>, and <label class="anywhere"><input type="radio" name="brief" value="anywhere" />anywhere</label>.</div>
+      <div class="brief-panels">
+      <div class="small"><pre class="codeblock"><code>__BRIEF_SMALL__</code></pre><p>One loop and one if. Read one program, and you can read the next.</p></div>
+      <div class="talk"><pre class="codeblock"><code>__BRIEF_TALK__</code></pre><p>Say it once. Whoever listens reacts, and you need not know who.</p></div>
+      <div class="values"><pre class="codeblock"><code>__BRIEF_VALUES__</code></pre><p>It prints Old. Only the name you wrote to changes.</p></div>
+      <div class="failure"><pre class="codeblock"><code>__BRIEF_FAILURE__</code></pre><p>Nothing is thrown, and the next line still runs.</p></div>
+      <div class="fast"><strong>__SCRIPT_TIMES__</strong><p>as fast as Python from the second run on, in one loop. <a href="compare.html">Against C and Rust too →</a></p></div>
+      <div class="anywhere"><pre class="codeblock"><code>code run game.code
+code build game.code
+code build game.code --target wasm</code></pre><p>Run it, build it for Linux, macOS or Windows, or open it in a browser.</p></div>
+      </div>
+    </fieldset>
+    <div class="cta"><a class="btn btn-primary" href="reference/install.html">Install Code</a><a class="btn btn-ghost" href="reference/why.html">Why Code</a><a class="btn btn-ghost" href="compare.html">Performance</a></div>
   </div>
   <div class="bench">
     <div class="pond"><div id="pond-a"></div><div id="pond-b"></div><div id="pond-again"></div></div>

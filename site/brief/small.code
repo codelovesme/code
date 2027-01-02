@@ -1,0 +1,6 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+link "console" as out
+
+| One loop, one if, and plain words.
+loop name over ["Ada", "Alan", "Grace"]
+    if name ≠ "Alan", emit Print { value = "Hello, $name" } to out

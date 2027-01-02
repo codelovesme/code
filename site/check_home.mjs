@@ -76,6 +76,25 @@ async function cell() {
   assert.deepEqual(wrong, []);
 }
 
+// What Code is: every word of the briefing shows its own panel, and only that.
+async function briefing() {
+  for (const width of [1440, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.goto(home);
+    const words = page.locator('.brief label');
+    assert.equal(await words.count(), 6);
+    for (let at = 0; at < 6; at++) {
+      const word = await words.nth(at).getAttribute('class');
+      await words.nth(at).click();
+      assert.deepEqual(await page.locator('.brief-panels > div').evaluateAll(all => all.filter(one => getComputedStyle(one).visibility === 'visible').map(one => one.className)), [word]);
+    }
+    assert.ok(await page.locator('.brief').evaluate(el => el.scrollWidth <= el.clientWidth), `the briefing fits ${width}`);
+    // The lights behind the page are wider than it, and are cut off.
+    assert.equal(await page.evaluate(() => { scrollTo(200, 0); return scrollX; }), 0, `the page moves sideways at ${width}`);
+    await page.close();
+  }
+}
+
 async function bacteria() {
   const page = await desk(), wrong = await watched(page, 'showcase.html');
   await page.locator('.play-box').scrollIntoViewIfNeeded();
@@ -179,6 +198,7 @@ async function phone() {
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 800 } });
   const page = await context.newPage(), wrong = await watched(page);
   await says(page, 'Touch the water');
+  await page.locator('.pond canvas').scrollIntoViewIfNeeded();
   const water = await page.locator('.pond canvas').boundingBox();
   await page.touchscreen.tap(water.x + 60, water.y + 80);
   await says(page, 'cannot swim');
@@ -212,6 +232,6 @@ async function plain() {
 }
 
 try {
-  await Promise.all([cell(), bacteria(), questions(), race(), differences(), install(), phone(), systems(), plain()]);
-  console.log('Home: a cell built part by part, bacteria and their genes, the questions, the race, the line to install on each system, a phone and no scripts passed');
+  await Promise.all([briefing(), cell(), bacteria(), questions(), race(), differences(), install(), phone(), systems(), plain()]);
+  console.log('Home: what Code is, a cell built part by part, bacteria and their genes, the questions, the race, the line to install on each system, a phone and no scripts passed');
 } finally { await browser.close(); }
