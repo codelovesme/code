@@ -88,7 +88,7 @@ class SiteBuild(unittest.TestCase):
             self.assertEqual(len(page.ids), len(set(page.ids)), name)
             self.assertIn('main', page.ids)
             current = 'learn.html' if name.startswith('learn/') else ('docs.html' if name in REFERENCE or name in ('execution.html', 'memory.html') else name)
-            current = {'modules.html': 'catalog.html', 'reference/why.html': name, 'reference/install.html': name}.get(name, current)
+            current = {'modules.html': 'catalog.html', 'reference/why.html': name}.get(name, current)
             self.assertEqual(page.current, [] if name in ('showcase.html', 'compare.html', '404.html') else [prefix + current], name)
 
     def test_the_showcase_opens_applications_and_never_their_hub(self):
