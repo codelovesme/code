@@ -37,7 +37,7 @@ if (listed) {
     waiting = false;
     const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
     let now = 0;
-    parts.forEach((part, at) => { if (part.getBoundingClientRect().top <= 150) now = at; });
+    parts.forEach((part, at) => { if (part.getBoundingClientRect().top <= 60) now = at; });
     // The last parts of a page may be too short to reach the top.
     if (atEnd) now = Math.max(now, parts.findLastIndex(part => part.id === location.hash.slice(1)));
     if (links[now] === reading) return;

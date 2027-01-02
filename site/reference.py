@@ -213,7 +213,7 @@ def page(root: Path, name: str, groups: list) -> str:
         around += f'<a href="{order[at + 1][0]}.html">{html.escape(order[at + 1][1])} →</a>'
     return (
         '<header class="page-intro">\n'
-        f'  <p class="breadcrumb"><a href="__ROOT__docs.html">Docs</a> / {html.escape(title)}</p>\n'
+        f'  <p class="breadcrumb"><a href="__ROOT__learn.html">Learn</a> / <a href="__ROOT__docs.html">Docs</a> / {html.escape(title)}</p>\n'
         f"  <h1>{html.escape(title)}</h1>\n</header>\n"
         '<section class="reference-page">\n'
         + body

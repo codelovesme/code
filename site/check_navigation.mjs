@@ -20,8 +20,8 @@ async function waitFor(test, label) {
 try {
   for (const file of ['index.html', 'learn.html', 'playground.html', 'docs.html', 'compare.html', 'showcase.html', 'modules.html', 'catalog.html', 'execution.html', 'memory.html', 'learn/quick-start.html', 'learn/first-program.html', 'learn/values.html', 'learn/messages.html', 'learn/small-program.html', 'learn/use-a-module.html', 'learn/errors.html', 'learn/tests.html', 'learn/service.html', 'learn/trace.html']) {
     await page.goto(url(file), { waitUntil: 'networkidle' });
-    assert.equal(await page.locator('.site-nav a').count(), 6, file);
-    for (const label of ['Why Code', 'Learn', 'Playground', 'Modules', 'Docs']) {
+    assert.equal(await page.locator('.site-nav a').count(), 5, file);
+    for (const label of ['Why Code', 'Learn', 'Playground', 'Modules']) {
       assert.equal(await page.locator('.site-nav').getByRole('link', { name: label, exact: true }).count(), 1);
     }
     await page.keyboard.press('Tab');
@@ -60,7 +60,7 @@ try {
     await list.getByRole('link', { name, exact: true }).click();
     await waitFor(async () => (await list.locator('[aria-current]').innerText()) === name, `${name} is not marked`);
     const top = await page.getByRole('heading', { name, exact: true }).evaluate(el => el.getBoundingClientRect().top);
-    assert.ok(top > 60 && top < 300, `${name} is at ${top}`);
+    assert.ok(top >= 0 && top < 300, `${name} is at ${top}`);
   }
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(url('reference/why.html'), { waitUntil: 'networkidle' });
@@ -118,10 +118,10 @@ try {
   assert.ok((await page.locator('#source').inputValue()).includes('name = "world"'));
   await page.goBack({ waitUntil: 'networkidle' });
   assert.equal(new URL(page.url()).pathname, new URL('learn.html', base).pathname);
-  await page.locator('.site-nav').getByRole('link', { name: 'Docs', exact: true }).click();
+  await page.locator('.learn-hero a[href="docs.html"]').click();
   await page.locator('a[href="compare.html"]').first().click();
   assert.ok(page.url().endsWith('/compare.html'));
-  await page.locator('.site-nav').getByRole('link', { name: 'Docs', exact: true }).click();
+  await page.locator('.site-footer').getByRole('link', { name: 'Docs', exact: true }).click();
   assert.ok(page.url().endsWith('/docs.html'));
   checks++;
 

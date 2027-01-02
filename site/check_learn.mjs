@@ -79,9 +79,12 @@ try {
       }
     }
   }
-  await page.locator('.site-nav').getByRole('link', { name: 'Docs', exact: true }).click();
+  // The docs are behind Learn, and the first thing in them leads back to it.
+  await page.locator('.site-nav').getByRole('link', { name: 'Learn', exact: true }).click();
+  await page.locator('.learn-hero').getByRole('link', { name: 'Open the docs', exact: true }).click();
   await page.waitForURL('**/docs.html');
-  await page.locator('.site-footer').getByRole('link', { name: 'Learn', exact: true }).click();
+  assert.equal(await page.locator('.site-nav [aria-current="page"]').innerText(), 'Learn');
+  await page.locator('.docs-start').click();
   await page.waitForURL('**/learn.html');
   assert.deepEqual(engineRequests, []);
   assert.deepEqual(errors, []);

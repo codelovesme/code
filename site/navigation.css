@@ -1,9 +1,9 @@
 /* Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License. */
 /* Shared navigation/footer only, also used by the comparison page. */
 .site-nav {
-  position: sticky; top: 0; z-index: 50; width: 100%; max-width: 1400px;
+  position: relative; z-index: 50; width: 100%; max-width: 1400px;
   margin: 0 auto; padding: .85rem 1.5rem; border-bottom: 1px solid var(--border);
-  background: rgba(7,9,15,.88); backdrop-filter: blur(14px);
+  background: rgba(7,9,15,.88);
   font-family: var(--sans); line-height: 1.6;
 }
 .site-nav .nav-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; width: 100%; gap: .7rem 1.2rem; padding: 0; }
@@ -37,6 +37,4 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .site-footer .foot-inner { padding: 2rem 1rem 5rem; }
   .site-footer .footer-links { gap: 0 1.1rem; }
   .site-footer .footer-links a { display: inline-flex; align-items: center; min-height: 40px; }
-  /* The bar is two rows high: what a link leads to stands below it. */
-  :is(h1, h2, h3, h4, section, article, details, div, li, p)[id] { scroll-margin-top: 140px; }
 }
