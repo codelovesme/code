@@ -394,9 +394,13 @@ Paint { hue ∈ Number } =>
     painted += hue
     outline = ["M", 55, 0, "C", 46, -19, 6, -23, -26, -13, "Q", -46, -5, -65, 0, "Q", -46, 5, -26, 13, "C", 6, 23, 46, 19, 55, 0, "Z"]
     commands ∈ Array of Any = [
+        | Its light: a circle pressed flat, so that it is gone at every edge alike.
         {
-            op = "ellipse", x = -4, y = 0, rx = 84, ry = 44
-            fill = { type = "radial", x0 = -4, y0 = 0, r0 = 8, x1 = -4, y1 = 0, r1 = 84, stops = [{ at = 0, color = "hsl($hue 90% 60% / .34)" }, { at = 0.5, color = "hsl($hue 90% 55% / .12)" }, { at = 1, color = "hsl($hue 90% 50% / 0)" }] }
+            op = "group", transform = [1, 0, 0, 0.62, -6, 0]
+            commands = [{
+                op = "ellipse", x = 0, y = 0, rx = 108, ry = 108
+                fill = { type = "radial", x0 = 0, y0 = 0, r0 = 0, x1 = 0, y1 = 0, r1 = 108, stops = [{ at = 0, color = "hsl($hue 95% 62% / .62)" }, { at = 0.3, color = "hsl($hue 95% 58% / .4)" }, { at = 0.55, color = "hsl($hue 90% 55% / .17)" }, { at = 0.78, color = "hsl($hue 90% 52% / .045)" }, { at = 1, color = "hsl($hue 90% 50% / 0)" }] }
+            }]
         }
         {
             op = "path", d = outline

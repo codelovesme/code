@@ -1,0 +1,8 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+| A cell in the dark has no tail. Light gives it one.
+Light =>
+    link "flagellum.so" as tail
+    emit Swim to tail
+    return Done
+
+emit Light

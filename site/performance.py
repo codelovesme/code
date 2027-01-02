@@ -168,6 +168,7 @@ def render(repo_root):
                      "explicitly shared C is shown too. Code provides sharing automatically rather than requiring a shared representation in application code.")
     warm = value(rows['source', 'sum_squares', 'Code warm run'], 'time')
     script_times = value(rows['source', 'sum_squares', 'Python'], 'time') / warm
+    script_times_js = value(rows['source', 'sum_squares', 'Node/V8'], 'time') / warm
     racers = [{'name': name, 'ms': time, 'as': swimmer} for name, time, swimmer in [
         ('Code', warm, 'euglena'),
         ('JavaScript', value(rows['source', 'sum_squares', 'Node/V8'], 'time'), 'paramecium'),
@@ -206,6 +207,7 @@ def render(repo_root):
         '__RACE_SCALE__': f'{1000 / warm:.0f}',
         '__FIRST_RUN__': f"{value(rows['source', 'sum_squares', 'Code cold run'], 'time'):.0f}",
         '__SCRIPT_TIMES__': f'{script_times:.0f}×',
+        '__SCRIPT_TIMES_JS__': f'{script_times_js:.0f}×',
         '__BUILT_CODE__': number('prebuilt', 'sum_squares', 'Code release'),
         '__BUILT_C__': number('prebuilt', 'sum_squares', 'C O2'),
         '__COPIED_TIMES__': f'{copied_times:.0f}×',

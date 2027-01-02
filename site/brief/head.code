@@ -1,0 +1,9 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+found = ["amoeba", "virus", 42]
+alive = []
+
+loop it over found
+    if it ∈ String and it ≠ "virus"
+        alive += it
+
+assert alive = ["amoeba"]

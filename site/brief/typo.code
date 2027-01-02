@@ -1,5 +1,0 @@
-| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
-link "console" as out
-
-cell = { name = "amoeba" }
-emit Print { value = cell.nmae } to out
