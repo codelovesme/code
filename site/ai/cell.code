@@ -1,0 +1,7 @@
+| With enough food, one cell is two.
+Divide { food ∈ Number } =>
+    if food < 10, return Hungry {}
+    return Divided { cells = 2 }
+
+send Divide { food = 12 } to this get now
+count = now.cells

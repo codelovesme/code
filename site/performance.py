@@ -169,6 +169,10 @@ def render(repo_root):
     warm = value(rows['source', 'sum_squares', 'Code warm run'], 'time')
     script_times = value(rows['source', 'sum_squares', 'Python'], 'time') / warm
     script_times_js = value(rows['source', 'sum_squares', 'Node/V8'], 'time') / warm
+    interpreted = value(rows['source', 'sum_squares', 'Code interpret'], 'time')
+    interpreter_claim = f"Without any building, Code’s interpreter is {value(rows['source', 'sum_squares', 'Python'], 'time') / interpreted:.1f}× as fast as Python here, and slower than Node."
+    if not value(rows['source', 'sum_squares', 'Node/V8'], 'time') < interpreted < value(rows['source', 'sum_squares', 'Python'], 'time'):
+        raise ValueError('The interpreter no longer stands between Node and Python: say so')
     racers = [{'name': name, 'ms': time, 'as': swimmer} for name, time, swimmer in [
         ('Code', warm, 'euglena'),
         ('JavaScript', value(rows['source', 'sum_squares', 'Node/V8'], 'time'), 'paramecium'),
@@ -206,6 +210,7 @@ def render(repo_root):
         '__RACE_WORDS__': ', '.join(f"{one['name']} {one['ms']:.1f} ms" for one in racers),
         '__RACE_SCALE__': f'{1000 / warm:.0f}',
         '__FIRST_RUN__': f"{value(rows['source', 'sum_squares', 'Code cold run'], 'time'):.0f}",
+        '__INTERPRETER_CLAIM__': html.escape(interpreter_claim),
         '__SCRIPT_TIMES__': f'{script_times:.0f}×',
         '__SCRIPT_TIMES_JS__': f'{script_times_js:.0f}×',
         '__BUILT_CODE__': number('prebuilt', 'sum_squares', 'Code release'),

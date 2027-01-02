@@ -8,6 +8,8 @@
 }
 .site-nav .nav-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; width: 100%; gap: .7rem 1.2rem; padding: 0; }
 .site-nav .logo { display: inline-flex; align-items: center; gap: .6rem; color: var(--text); font-size: 1.1rem; font-weight: 700; text-decoration: none; }
+.site-nav .logo > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6rem; line-height: 1.3; }
+.site-nav .logo small { color: var(--muted); font-size: .9rem; font-weight: 400; }
 .site-nav .logo img { width: 34px; height: 34px; object-fit: contain; }
 .site-nav .nav-links { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1.3rem; font-size: .92rem; }
 .site-nav .nav-links a { display: inline-flex; color: var(--muted); text-decoration: none; }
@@ -29,6 +31,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .site-nav .nav-links { margin-left: auto; }
 @media (max-width: 760px) {
   .site-nav .logo { margin-right: auto; }
+  .site-nav .logo > span { display: grid; }
   .site-nav .nav-links { width: 100%; margin: 0; justify-content: space-between; gap: .5rem .8rem; }
 }
 @media (max-width: 700px) {

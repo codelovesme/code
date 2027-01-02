@@ -1,0 +1,40 @@
+<header class="page-intro">
+  <p class="breadcrumb"><a href="learn.html">Learn</a> / <a href="docs.html">Docs</a> / Code for AI</p>
+  <h1>Code, for your AI.</h1>
+  <p>It learns the language from one page. Then it asks the program itself, instead of guessing.</p>
+  __GIVE__
+</header>
+
+<section class="module-section" id="ask">
+  <h2>It asks. Code answers.</h2>
+  <p class="module-intro">Four questions, one command each. The answer is always data, so nothing has to be read out of a page of text.</p>
+  __ASK_ROWS__
+  <p class="module-note">The answers are shortened here. <a href="reference/command.html">Every command →</a></p>
+</section>
+
+<section class="module-section" id="modules">
+  <h2>Every module says what it takes.</h2>
+  <div class="module-pair">
+    <div class="module-panel"><h3>Before it runs</h3><p><code>code handlers</code> lists the modules a program links too: each message, its fields and its answers. What a program sends is held to that list before it runs.</p></div>
+    <div class="module-panel"><h3>While it runs</h3><p>The module is held to it as well. An answer that is not what it promised never reaches your program; it gets an <code>Exception</code> that says what was wrong.</p></div>
+  </div>
+  <p class="module-note"><a href="catalog.html">All modules, with every message they take →</a></p>
+</section>
+
+<section class="module-section" id="running">
+  <h2>It can write while the program runs.</h2>
+  <p class="module-intro">A cell can take in a new gene while it lives. So can your program: the <a href="catalog.html#interpreter">interpreter</a> module takes Code as text.</p>
+  <div class="module-pair one">
+    <figure class="module-panel"><figcaption class="module-filename">gene.code · complete program</figcaption><pre class="codeblock" tabindex="0"><code>__GENE_CODE__</code></pre></figure>
+    <div class="module-panel"><h3>Look first, then let it in</h3><p><code>Check</code> reads the text and runs nothing. <code>Load</code> gives it a place of its own.</p><p>It sees only the messages you send it: no files, no network, nothing of your program, unless you offer it.</p><pre class="module-output"><span>Output</span>3</pre></div>
+  </div>
+</section>
+
+<section class="module-section" id="give">
+  <h2>Give it the language.</h2>
+  <ul class="reference-list">
+    <li><a href="agents.md">The whole language on one page</a><p>Made for an AI to read before it writes.</p></li>
+    <li><a href="https://github.com/codelovesme/code/tree/main/skills/code-language">The same as a skill ↗</a><p>For an agent that keeps skills: it reads it when it needs it.</p></li>
+    <li><a href="llms.txt">Every page, as a list</a><p>For an AI that looks things up by itself.</p></li>
+  </ul>
+</section>

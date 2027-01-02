@@ -27,6 +27,12 @@ function unfold() {
 if (location.hash) unfold();
 addEventListener("hashchange", unfold);
 
+// A button that copies what it names; where that is refused, it is selected instead.
+for (const button of document.querySelectorAll("[data-copies]")) button.addEventListener("click", async () => {
+  const text = document.getElementById(button.dataset.copies).textContent;
+  try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; } catch { getSelection().selectAllChildren(document.getElementById(button.dataset.copies)); }
+});
+
 // The list of the page's headings says which one is being read, and closes once one is chosen.
 const listed = document.getElementById("page-contents");
 if (listed) {

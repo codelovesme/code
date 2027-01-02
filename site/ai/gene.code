@@ -1,0 +1,10 @@
+link "interpreter" as plasmid
+link "console" as term
+
+gene = "Light {} =>\n    return Sugar { amount = 3 }\n"
+
+send Check { source = gene } to plasmid get looked
+if looked.ok
+    send Load { source = gene } to plasmid get loaded
+    send Send { id = loaded.id, particle = Light {} } to plasmid get made
+    emit Print { value = made.amount } to term

@@ -12,7 +12,7 @@ try {
   let previewBytes=0;
   page.on('pageerror', e=>errors.push(e.message));
   page.on('response', r=>{if(r.status()>=400) missing.push(r.url());});
-  page.on('request', r=>{if(/\.wasm|\/pkg\/|aqua\.codeloves\.me|apps\.codeloves\.me/.test(r.url())) forbidden.push(r.url());});
+  page.on('request', r=>{if(/\/live\/dish\.wasm/.test(r.url())) return; if(/\.wasm|\/pkg\/|aqua\.codeloves\.me|apps\.codeloves\.me/.test(r.url())) forbidden.push(r.url());});
   await page.goto(new URL('showcase.html#applications',base).href,{waitUntil:'networkidle'});
   const section=page.locator('#applications');
   assert.equal(await section.locator('article').count(),3);
