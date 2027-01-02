@@ -53,7 +53,7 @@ libc = "0.2"
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 rustyline = { version = "19", default-features = false, optional = true }
-wasmparser = { version = "0.239", optional = true }
+wasmparser = { version = "0.264", optional = true }
 
 # Test-only, and for exactly one test: `tests/azure_mailer_module.rs`
 # recomputes Azure's HMAC-SHA256 request signature from the same key the
