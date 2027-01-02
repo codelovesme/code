@@ -881,6 +881,7 @@ h1, h2, h3, p, .learning-path li > div { overflow-wrap: anywhere; }
 .land-hero { max-width: 1240px; margin: 0 auto; padding: 4.5rem 1.5rem 3rem; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 3.5rem; align-items: center; }
 .land-hero h1 { display: block; font-size: clamp(2.9rem, 7.2vw, 5.2rem); line-height: 1; letter-spacing: -.045em; margin: 0 0 1.4rem; text-wrap: balance; }
 .land-hero h1 span { display: block; color: var(--teal); }
+.land-hero h1 small { display: block; margin-top: .55em; font-size: .5em; line-height: 1.15; letter-spacing: -.03em; }
 .land-hero p { font-size: clamp(1.05rem, 2vw, 1.25rem); color: var(--muted); max-width: 44ch; margin: 0 0 1.8rem; }
 .land-hero .cta, .land-aquarium .cta { margin: 0; }
 .land-try { margin: 0; }
@@ -902,26 +903,31 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 .roads-pick label:has(:checked) { color: #0a0c12; background: var(--teal); border-color: var(--teal); font-weight: 600; }
 .roads-pick label:has(:focus-visible) { outline: 2px solid var(--text); outline-offset: 3px; }
 
-.land-hero p code, .land-shop .land-lead code, .land-shop .land-note code { color: var(--teal); }
-#shop-title span { color: var(--teal); font-family: var(--mono); letter-spacing: -.06em; }
-.shop-box { border: 1px solid var(--border); border-radius: 18px; background: var(--bg-2); overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
-.shop-live { padding: 1.5rem; align-self: center; }
-.shop-menu { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; }
-.shop-menu .btn { min-height: 48px; }
-.shop-says { position: relative; margin: 0; padding: 1.5rem 0; text-align: center; }
-.shop-says::before { content: ""; position: absolute; inset: 0 auto 0 50%; border-left: 2px solid var(--border-2); }
-.shop-says code { position: relative; display: inline-block; padding: .35rem .9rem; font-size: 1.05rem; color: var(--teal); background: var(--bg-2); border: 1px solid var(--teal); border-radius: 8px; }
-.shop-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
-.shop-card { padding: .9rem 1rem; border: 1px solid var(--border-2); border-radius: 12px; background: #141a28; }
-.shop-card h3 { margin: 0 0 .3rem; font: .85rem var(--mono); color: var(--muted); }
-.shop-card p { margin: 0; font-size: 1.1rem; font-weight: 600; }
-.shop-files { border-left: 1px solid var(--border); min-width: 0; }
-.shop-code { display: none; margin: 0; border: 0; background: none; font-size: .9rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-.shop-files:has([value=shop]:checked) .shop-code.shop,
-.shop-files:has([value=kitchen]:checked) .shop-code.kitchen,
-.shop-files:has([value=till]:checked) .shop-code.till,
-.shop-files:has([value=stock]:checked) .shop-code.stock,
-.shop-files:has([value=supplier]:checked) .shop-code.supplier { display: block; }
+.land-hero p code, .land-pizza .land-lead code, .land-pizza .land-note code { color: var(--teal); }
+#pizza-title span { color: var(--teal); font-family: var(--mono); letter-spacing: -.06em; }
+.pizza-box { border: 1px solid var(--border); border-radius: 18px; background: var(--bg-2); overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+.pizza-live { padding: 1.5rem; align-self: center; }
+.pizza-menu { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; }
+.pizza-menu .btn { min-height: 48px; }
+.pizza-says { position: relative; margin: 0; padding: 1.5rem 0; text-align: center; }
+.pizza-says::before { content: ""; position: absolute; inset: 0 auto 0 50%; border-left: 2px solid var(--border-2); }
+.pizza-says code { position: relative; display: inline-block; padding: .35rem .9rem; font-size: 1.05rem; color: var(--teal); background: var(--bg-2); border: 1px solid var(--teal); border-radius: 8px; }
+.pizza-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.pizza-card { padding: .9rem 1rem; border: 1px solid var(--border-2); border-radius: 12px; background: #141a28; }
+.pizza-card h3 { margin: 0 0 .3rem; font: .85rem var(--mono); color: var(--muted); }
+.pizza-card p { margin: 0; font-size: 1.1rem; font-weight: 600; }
+.pizza-card.yours { grid-column: 1 / -1; border-color: var(--teal); }
+.pizza-card ul { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.pizza-card li { margin: 0; padding: .15rem .55rem; border: 1px solid var(--border-2); border-radius: 7px; white-space: nowrap; }
+.pizza-card li:nth-child(n+3) { border-color: var(--teal); color: var(--teal); font-weight: 600; }
+.pizza-card li:nth-child(n+3)::before { content: "+ "; }
+.pizza-card.yours > p { margin-top: .6rem; font-size: .95rem; color: var(--muted); }
+.pizza-files { border-left: 1px solid var(--border); min-width: 0; }
+.pizza-code { display: none; margin: 0; border: 0; background: none; font-size: .9rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pizza-files:has([value=table]:checked) .pizza-code.table,
+.pizza-files:has([value=ada]:checked) .pizza-code.ada,
+.pizza-files:has([value=ben]:checked) .pizza-code.ben,
+.pizza-files:has([value=plate]:checked) .pizza-code.plate { display: block; }
 
 .play-box { display: grid; grid-template-columns: minmax(0, 25rem) minmax(0, 1fr); gap: 1.5rem; align-items: stretch; }
 .play-box #game { border: 1px solid var(--border); border-radius: 18px; background: var(--bg-2); padding: 1.5rem; display: grid; align-items: center; }
@@ -968,9 +974,9 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 .install-line .btn { flex: none; align-items: center; }
 .land-next { display: flex; flex-wrap: wrap; gap: .7rem 2rem; margin: 1.6rem 0 0; }
 @media (max-width: 900px) {
-  .land-hero, .shop-box, .play-box, .land-aquarium { grid-template-columns: minmax(0, 1fr); }
+  .land-hero, .pizza-box, .play-box, .land-aquarium { grid-template-columns: minmax(0, 1fr); }
   .land-hero { padding-top: 2.5rem; gap: 2rem; }
-  .shop-files { border-left: 0; border-top: 1px solid var(--border); }
+  .pizza-files { border-left: 0; border-top: 1px solid var(--border); }
   .speed-box, .three-grid { grid-template-columns: minmax(0, 1fr); }
   .play-code { max-height: 20rem; }
 }

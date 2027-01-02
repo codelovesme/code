@@ -1,0 +1,21 @@
+| Say what happened with emit. Whoever hears it gets a value of its own.
+link "console" as out
+
+pizza = ["cheese", "tomato"]
+
+| A handler: it runs every time
+| a Served is emitted.
+Served { slice ∈ Array of String } =>
+    slice += "mushroom"
+    emit Print { value = "Ada has $slice" } to out
+    return Done
+
+| And this one for every Look.
+Look =>
+    emit Print { value = "I have $pizza" } to out
+    return Done
+
+| It starts here: say what
+| happened, and call nobody.
+emit Served { slice = pizza }
+emit Look

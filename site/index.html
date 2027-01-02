@@ -1,31 +1,31 @@
 <header class="land-hero" id="top">
   <div>
-    <h1>Say it once. <span>Everything reacts.</span></h1>
-    <p><code>emit</code> says what happened. Every file and module that cares hears it. Nobody subscribes, and nobody waits. One small language, compiled to native code and WebAssembly.</p>
+    <h1>Say it once. <span>Everything reacts.</span> <small>And your values stay yours.</small></h1>
+    <p><code>emit</code> says what happened. Every file and module that cares hears it, and gets a value of its own to change. Nobody subscribes, and nobody waits. One small language, compiled to native code and WebAssembly.</p>
     <div class="cta"><a class="btn btn-primary" href="reference/install.html">Install Code</a><a class="btn btn-ghost" href="reference/why.html">Why Code</a></div>
   </div>
   <figure class="demo-window land-try">
-    <figcaption><span>orders.code</span><span>Change it. It runs as you type.</span></figcaption>
+    <figcaption><span>pizza.code</span><span>Change it. It runs as you type.</span></figcaption>
     <div id="try"><div class="editor-wrap"><div class="editor-lay"><pre aria-hidden="true"><code>__TRY_COLOURED__
 </code></pre><textarea id="try-source" class="highlighted" readonly spellcheck="false" aria-label="A program you can change">__TRY_CODE__</textarea></div></div><pre id="try-output" role="region" aria-label="What it prints">__TRY_OUTPUT__</pre></div>
   </figure>
 </header>
 
-<section class="land-shop" aria-labelledby="shop-title">
-  <h2 id="shop-title">One <span>emit</span>. The whole shop reacts.</h2>
-  <p class="land-lead">Order something. The shop says <code>Ordered</code> once and does not know who listens. On the third order the stock runs out and says <code>SoldOut</code>, and the supplier hears that.</p>
-  <div class="shop-box">
-    <div class="shop-live" id="shop">
-      <div id="menu"><div class="shop-menu"><button class="btn btn-primary" disabled>Order soup</button><button class="btn btn-primary" disabled>Order tea</button><button class="btn btn-primary" disabled>Order cake</button></div></div>
-      <p class="shop-says"><code>emit Ordered</code></p>
-      <div class="shop-cards" aria-live="polite"><div class="shop-card"><h3>kitchen.code</h3><div id="kitchen"><p>Waiting for an order</p></div></div><div class="shop-card"><h3>till.code</h3><div id="till"><p>€0 so far</p></div></div><div class="shop-card"><h3>stock.code</h3><div id="stock"><p>Portions left: 3</p></div></div><div class="shop-card"><h3>supplier.code</h3><div id="supplier"><p>Deliveries made: 0</p></div></div></div>
+<section class="land-pizza" aria-labelledby="pizza-title">
+  <h2 id="pizza-title">One <span>emit</span>. Everyone gets a slice.</h2>
+  <p class="land-lead">Serve the pizza. Ada and Ben both hear <code>Served</code>, and each puts something on it. Each changes only their own, and yours stays as it was.</p>
+  <div class="pizza-box">
+    <div class="pizza-live" id="pizza">
+      <div class="pizza-menu" id="menu"><button class="btn btn-primary" disabled>Serve pizza</button></div>
+      <p class="pizza-says"><code>emit Served</code></p>
+      <div class="pizza-cards" aria-live="polite"><div class="pizza-card"><h3>Ada</h3><div id="ada"><p>Waiting for a slice</p></div></div><div class="pizza-card"><h3>Ben</h3><div id="ben"><p>Waiting for a slice</p></div></div><div class="pizza-card yours"><h3>Your pizza</h3><div id="table"><ul><li>cheese</li><li>tomato</li></ul></div><p>Unchanged</p></div></div>
     </div>
-    <div class="shop-files">
-      <fieldset class="roads-pick"><legend class="visually-hidden">Which file to read</legend><label class="shop"><input type="radio" name="shop-file" value="shop" checked />shop.code</label><label class="kitchen"><input type="radio" name="shop-file" value="kitchen" />kitchen.code</label><label class="till"><input type="radio" name="shop-file" value="till" />till.code</label><label class="stock"><input type="radio" name="shop-file" value="stock" />stock.code</label><label class="supplier"><input type="radio" name="shop-file" value="supplier" />supplier.code</label></fieldset>
-      <pre class="codeblock shop-code shop" tabindex="0" aria-label="The source of shop.code"><code>__SHOP_SHOP__</code></pre><pre class="codeblock shop-code kitchen" tabindex="0" aria-label="The source of kitchen.code"><code>__SHOP_KITCHEN__</code></pre><pre class="codeblock shop-code till" tabindex="0" aria-label="The source of till.code"><code>__SHOP_TILL__</code></pre><pre class="codeblock shop-code stock" tabindex="0" aria-label="The source of stock.code"><code>__SHOP_STOCK__</code></pre><pre class="codeblock shop-code supplier" tabindex="0" aria-label="The source of supplier.code"><code>__SHOP_SUPPLIER__</code></pre>
+    <div class="pizza-files">
+      <fieldset class="roads-pick"><legend class="visually-hidden">Which file to read</legend><label class="table"><input type="radio" name="pizza-file" value="table" checked />table.code</label><label class="ada"><input type="radio" name="pizza-file" value="ada" />ada.code</label><label class="ben"><input type="radio" name="pizza-file" value="ben" />ben.code</label><label class="plate"><input type="radio" name="pizza-file" value="plate" />plate.code</label></fieldset>
+      <pre class="codeblock pizza-code table" tabindex="0" aria-label="The source of table.code"><code>__PIZZA_TABLE__</code></pre><pre class="codeblock pizza-code ada" tabindex="0" aria-label="The source of ada.code"><code>__PIZZA_ADA__</code></pre><pre class="codeblock pizza-code ben" tabindex="0" aria-label="The source of ben.code"><code>__PIZZA_BEN__</code></pre><pre class="codeblock pizza-code plate" tabindex="0" aria-label="The source of plate.code"><code>__PIZZA_PLATE__</code></pre>
     </div>
   </div>
-  <p class="land-note">This is the whole program, running in this page. A fifth listener is a new file and one <code>link</code>; the <code>emit</code> stays as it is. When the next line needs an answer, <code>send</code> asks one of them and waits. <a href="reference/particles.html#emit">How emit works →</a></p>
+  <p class="land-note">This is the whole program, running in this page. Everyone who hears an <code>emit</code> gets a value of their own; in many languages all three would hold one list, and each change would reach the others. <a href="reference/particles.html#emit">How emit works →</a> <a href="reference/why.html#values-are-yours">Why values are yours →</a></p>
 </section>
 
 <section class="land-play" aria-labelledby="play-title">

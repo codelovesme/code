@@ -1,0 +1,7 @@
+link "plate" as plate
+
+| Ben hears the same, and adds olives.
+Served { slice ∈ Array of String } =>
+    slice += "olives"
+    emit Show { who = "ben", toppings = slice } to plate
+    return Done

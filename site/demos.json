@@ -31,11 +31,11 @@
     "output": "division by zero"
   },
   {
-    "name": "emit_shop",
+    "name": "emit_pizza",
     "home": true,
     "title": "Say it once",
-    "description": "Two orders, and who reacts to them.",
-    "output": "shop: two orders in\nkitchen: one soup\nkitchen: one tea\nwaiter: soup is ready\nwaiter: tea is ready"
+    "description": "A pizza, somebody who changes a slice, and your own.",
+    "output": "Ada has [\"cheese\",\"tomato\",\"mushroom\"]\nI have [\"cheese\",\"tomato\"]"
   },
   {
     "name": "language_at_a_glance",

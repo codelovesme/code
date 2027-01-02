@@ -28,7 +28,7 @@ Look at what the build makes, not at the files here: they are parts of pages.
 
 | Page | Made from |
 |---|---|
-| Home | `index.html`, `home.mjs`, `home.code`, `game.code`, `shop/`, `colours.code` |
+| Home | `index.html`, `home.mjs`, `home.code`, `game.code`, `pizza/`, `colours.code` |
 | Learn and its lessons | `learn.html`, `lesson.html`, `lessons.json`, `learn/` ([how to write a lesson](learn/README.md)) |
 | Playground | `playground.html`, `playground.code`, `demos.json`, `gallery.json` |
 | Made with Code | `showcase.html`, `apps.html` (the home page has the same cards) |

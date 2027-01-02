@@ -109,7 +109,7 @@ def build_playground(site_dir: Path, dist_dir: Path) -> str:
     # The home page's three, by themselves: a visitor there downloads no playground.
     live = dist_dir / "live"
     live.mkdir(exist_ok=True)
-    for name, source in (("game", "game.code"), ("home", "home.code"), ("shop", "shop/shop.code")):
+    for name, source in (("game", "game.code"), ("home", "home.code"), ("pizza", "pizza/table.code")):
         subprocess.run([code, "build", str(site_dir / source), "--target", "wasm", "-o", str(live / f"{name}.wasm")], check=True)
     return (
         '<link rel="modulepreload" href="host.mjs">'
@@ -393,9 +393,9 @@ def main() -> None:
         if filename in ("compare", "index"):
             replacements.update(render_performance(repo_root))
         if filename == "index":
-            orders = next(demo for demo in demos if demo["name"] == "emit_shop")
+            first = next(demo for demo in demos if demo["name"] == "emit_pizza")
             # Without its comment: the page says what it is.
-            shown = orders["code"].split("\n", 1)[1].strip()
+            shown = first["code"].split("\n", 1)[1].strip()
             game = (site_dir / "game.code").read_text().strip()
             built = dist_dir / "live/game.wasm"
             size = f"{round(len(gzip.compress(built.read_bytes(), 9)) / 1024)} KB" if built.is_file() else "a small file"
@@ -403,9 +403,9 @@ def main() -> None:
             commands = {name: re.search(rf"^## {name}\n.*?^```\w+\n(.*?)\n```", install, re.M | re.S)[1] for name in ("Linux", "macOS", "Windows")}
             replacements.update({
                 "__TRY_CODE__": html.escape(shown), "__TRY_COLOURED__": reference.coloured(shown),
-                "__TRY_OUTPUT__": html.escape(orders["output"]),
+                "__TRY_OUTPUT__": html.escape(first["output"]),
                 "__GAME_CODE__": reference.coloured(game), "__GAME_LINES__": str(len(game.splitlines())), "__GAME_SIZE__": size,
-                **{f"__SHOP_{path.stem.upper()}__": reference.coloured(file_text(path.read_text()).strip()) for path in (site_dir / "shop").glob("*.code")},
+                **{f"__PIZZA_{path.stem.upper()}__": reference.coloured(file_text(path.read_text()).strip()) for path in (site_dir / "pizza").glob("*.code")},
                 **{f"__INSTALL_{name.upper()}__": html.escape(command) for name, command in commands.items()},
                 "__MODULE_CHIPS__": "".join(f'<li><a href="catalog.html#{m["name"]}">{m["name"]}</a></li>' for m in index["modules"] if not m["name"].endswith("_mock")),
             })
