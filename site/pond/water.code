@@ -32,7 +32,7 @@ most_cells = 6
 reach = 125
 
 width = 560
-height = 440
+height = 390
 going = false
 last ∈ Number ∪ Null = null
 seconds = 0
@@ -76,28 +76,33 @@ Feed { rate ∈ Number, … } =>
     food_rate = rate
     return Done
 
-Say { text ∈ String, step ∈ String ∪ Null } =>
-    if text = said, return Done
-    said = text
+| The cell speaks, above the water: a heading whose end is in colour, and what
+| it would like.
+Say { text ∈ String, end ∈ String, wish ∈ String, step ∈ String ∪ Null } =>
+    if text + end = said, return Done
+    said = text + end
     mark = ""
     if step ≠ null, mark = step
-    send Render { into = ".pond-says", tree = { tag = "span", attrs = { "data-step" = mark }, children = [text] } } to page
+    send Render { into = ".pond-says", tree = { tag = "span", attrs = { "data-step" = mark }, children = [
+        { tag = "strong", children = ["$text ", { tag = "b", children = [end] }] }
+        " "
+        { tag = "small", children = [wish] }
+    ] } } to page
     return Done
 
 | What to try next.
 Advise =>
     if seconds < hold, return Done
     if light = null
-        emit Say { text = "Touch the water", step = "touch" } to this
+        emit Say { text = "Hello,", end = "I am a cell.", wish = "Touch the water, and I will see a light.", step = "touch" } to this
         return Done
-    advice = "It eats until its bar is full"
-    if cells[1] ≠ null, advice = "Touch one cell: only it changes"
-    if not has.nucleus, advice = "It cannot divide yet"
-    if not has.chloroplast, advice = "It cannot eat the light yet"
-    if not has.eyespot, advice = "It cannot see the light yet"
-    if not has.flagellum, advice = "It cannot swim yet"
-    if not has.flagellum and not has.eyespot, advice = "It cannot see, and cannot swim"
-    emit Say { text = advice } to this
+    say = Say { text = "I am", end = "eating.", wish = "When my bar is full, I become two." }
+    if cells[1] ≠ null, say = Say { text = "Now touch", end = "one of us.", wish = "Only that one changes its colour." }
+    if not has.nucleus, say = Say { text = "I cannot", end = "divide yet.", wish = "Would you add a nucleus for me? Then I can become two." }
+    if not has.chloroplast, say = Say { text = "I cannot", end = "eat light yet.", wish = "Would you add a chloroplast for me? It makes food of it." }
+    if not has.eyespot, say = Say { text = "I cannot", end = "see light yet.", wish = "Would you add an eyespot for me?" }
+    if not has.flagellum, say = Say { text = "I cannot", end = "swim yet.", wish = "Would you add a flagellum for me?" }
+    emit say to this
     return Done
 
 | Too much light, right on a cell, changes its genes.
@@ -110,7 +115,7 @@ Light { x ∈ Number, y ∈ Number } =>
         if off_x * off_x + off_y * off_y < 500
             send Mod { value = cell.hue + 130, by = 360 } to math get turned
             cells[at].hue = turned.value
-            emit Say { text = "Only this one changed" } to this
+            emit Say { text = "You changed", end = "only me.", wish = "The others stay as they were." } to this
             hold = seconds + 3
             return Done
     emit Advise to this
@@ -135,8 +140,11 @@ Divided { cell ∈ Any, daughter ∈ Any } =>
     child.ahead_y = mother.ahead_x
     next_id += 1
     cells += child
-    emit Say { text = "Full, so it divided in two!" } to this
-    hold = seconds + 2.5
+    count = 0
+    loop one over cells
+        count += 1
+    emit Say { text = "Now we", end = "are $count.", wish = "One of us was full, and divided. Each has its own genes." } to this
+    hold = seconds + 3.5
     return Done
 
 | One program goes, and the next goes on from here.
@@ -153,10 +161,10 @@ Leave =>
 Begin { fresh ∈ Boolean, added ∈ String } =>
     emit New { part = added } to this
     send Render { into = "body", tree = { tag = "div", attrs = { class = "pond-water" }, children = [
-        { tag = "canvas", attrs = { id = "water", "aria-label" = "A drop of water under a microscope. Touch it to shine a light." } }
         { tag = "p", attrs = { class = "pond-says", role = "status" }, children = [""] }
+        { tag = "canvas", attrs = { id = "water", "aria-label" = "A drop of water under a microscope. Touch it to shine a light." } }
     ] } } to page
-    cells = [{ id = 1, x = 235, y = 250, ahead_x = 0.94, ahead_y = -0.34, food = 0, hue = 128, age = 1, fed = false }]
+    cells = [{ id = 1, x = 235, y = 200, ahead_x = 0.94, ahead_y = -0.34, food = 0, hue = 128, age = 1, fed = false }]
     send Get { key = "home.pond" } to store get kept
     if kept.value ≠ null and not fresh
         send Parse { text = kept.value } to json get before
@@ -192,7 +200,7 @@ Dust =>
             seed = next.value
             place += seed / 2147483647
         size = 0.6 + place[2] * 1.6
-        specks += { op = "ellipse", x = place[0] * 620 - 30, y = place[1] * 490 - 25, rx = size, ry = size, fill = "rgba(190,240,225,.3)" }
+        specks += { op = "ellipse", x = place[0] * 620 - 30, y = place[1] * 440 - 25, rx = size, ry = size, fill = "rgba(190,240,225,.3)" }
     send Keep { into = "#water", name = "dust", commands = specks } to canvas
     rings ∈ Array of Any = []
     loop disc over discs
@@ -208,7 +216,7 @@ Tick =>
     send Scene to this get scene
     send Draw { into = "#water", width = width, height = height, event = "Touched", commands = scene.commands } to canvas get drawn
     | Nobody sees it while it has no size: then it waits.
-    if drawn.view_width = null or drawn.view_height = null or drawn.time = null or drawn.view_width = 0
+    if drawn.view_width = null or drawn.view_height = null or drawn.time = null or drawn.view_width < 50
         last = null
         send Delay { ms = 400, then = "Tick" } to clock
         return Done
@@ -266,7 +274,7 @@ Move { time ∈ Number } =>
             step = pace
             if near and has.eyespot, step = pace * 0.4
         | Away from the edge of the drop.
-        if cell.x < 46 or cell.x > width - 46 or cell.y < 130 or cell.y > height - 50
+        if cell.x < 46 or cell.x > width - 46 or cell.y < 50 or cell.y > height - 50
             send Turn { ahead_x = cell.ahead_x, ahead_y = cell.ahead_y, to_x = width / 2 - cell.x, to_y = height / 2 - cell.y, much = time * 2.4 } to this get turned
             cell.ahead_x = turned.x
             cell.ahead_y = turned.y
@@ -286,7 +294,7 @@ Move { time ∈ Number } =>
                 cell.y += gap_y * push
         if cell.x < 34, cell.x = 34
         if cell.x > width - 34, cell.x = width - 34
-        if cell.y < 90, cell.y = 90
+        if cell.y < 36, cell.y = 36
         if cell.y > height - 34, cell.y = height - 34
         if near and food_rate > 0 and cell.food < 1, cell.food += food_rate * time
         tell = false
@@ -327,7 +335,7 @@ Scene =>
                 commands += { op = "ellipse", x = light.x, y = light.y, rx = since * 260, ry = since * 260, stroke = "#5eead4", line_width = 2, alpha = 0.6 * (1 - since / 1.3) }
     send Sin { value = seconds * 0.3 } to math get drift
     send Cos { value = seconds * 0.24 } to math get sink
-    commands += { op = "use", name = "dust", transform = [width / 560, 0, 0, height / 440, drift.value * 10, sink.value * 10] }
+    commands += { op = "use", name = "dust", transform = [width / 560, 0, 0, height / 390, drift.value * 10, sink.value * 10] }
     | Nothing yet: here is where to touch.
     if light = null
         loop behind over [0, 0.5]

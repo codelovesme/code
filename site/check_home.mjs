@@ -21,26 +21,34 @@ const desk = async () => {
 };
 const says = (page, text) => page.locator('.pond p', { hasText: text }).waitFor();
 
+// It has a size, and something bright in it.
+const drawn = (page, canvas) => page.waitForFunction(name => {
+  const seen = document.querySelector(name);
+  if (!seen || seen.width < 300) return false;
+  const dots = seen.getContext('2d').getImageData(0, 0, seen.width, seen.height).data;
+  return dots.some((value, at) => at % 4 === 1 && value > 180);
+}, canvas);
+
 // Every part that is linked changes what the cell does, and the line stays.
 async function cell() {
   const page = await desk(), wrong = await watched(page);
   await says(page, 'Touch the water');
   const links = () => page.locator('.pond-code.pond-file [data-link]:visible').allInnerTexts();
   assert.deepEqual((await links()).map(line => line.trim()), ['link "eyespot"']);
-  const water = await page.locator('.pond').boundingBox();
+  const water = await page.locator('.pond canvas').boundingBox();
   const touch = (x, y) => page.mouse.click(water.x + x, water.y + y);
-  await touch(330, 230);
-  await says(page, 'cannot swim yet');
-  for (const [part, next] of [['flagellum', 'cannot eat the light yet'], ['chloroplast', 'cannot divide yet'], ['nucleus', 'divided in two']]) {
-    await page.locator(`#pond-next [data-next=${part}]`).click();
+  await touch(330, 180);
+  await says(page, 'I cannot swim yet');
+  for (const [part, next] of [['flagellum', 'cannot eat light yet'], ['chloroplast', 'cannot divide yet'], ['nucleus', 'Now we are 2']]) {
+    await page.locator(`.parts .next[data-part=${part}]`).click();
     await says(page, next);
   }
   assert.equal((await links()).length, 4);
   assert.equal(await page.locator('.pond canvas').count(), 1);
   await page.reload();
-  await says(page, 'Touch one cell');
+  await says(page, 'touch one of us');
   await page.locator('.parts .on[data-part=eyespot]').click();
-  await says(page, 'cannot see the light yet');
+  await says(page, 'cannot see light yet');
   for (const file of ['eyespot', 'flagellum', 'chloroplast', 'nucleus']) {
     await page.locator(`.bench label.${file}`).click();
     assert.equal(await page.locator('.pond-code:visible').count(), 1);
@@ -54,6 +62,16 @@ async function cell() {
   // Out of sight, it waits.
   await page.locator('.land-install').scrollIntoViewIfNeeded();
   await page.locator('.pond.unseen').waitFor();
+  await page.waitForTimeout(600);
+  await page.locator('.pond').scrollIntoViewIfNeeded();
+  await drawn(page, '#water');
+  await page.locator('#water').click({ position: { x: 300, y: 200 } });
+  // A part taken away has it written down where everyone is.
+  await page.evaluate(() => localStorage.removeItem('home.pond'));
+  await page.locator('.parts .on[data-part=nucleus]').click();
+  await says(page, 'I cannot divide yet');
+  const swims = JSON.parse(await page.evaluate(() => localStorage.getItem('home.pond'))).cells;
+  assert.ok(swims.length && swims.every(one => one.x > 30), 'it was moved while nobody saw it');
   assert.deepEqual(wrong, []);
 }
 
@@ -99,6 +117,8 @@ async function questions() {
     await page.locator('.quiz-why button').click();
   }
   await page.locator('.quiz-box h3', { hasText: 'Question 1' }).waitFor();
+  await page.locator('#race').scrollIntoViewIfNeeded();
+  await drawn(page, '#race');
   await page.locator('#race-below button').click();
   await page.locator('#race-below', { hasText: 'Code won. Python is' }).waitFor();
   await page.locator('#race-below button', { hasText: 'Again' }).click();
@@ -108,6 +128,7 @@ async function questions() {
 
 async function install() {
   const page = await desk(), wrong = await watched(page);
+  assert.equal(await page.locator('.three-grid a').count(), 6);
   for (const [system, says] of [['linux', /^curl .*sh -s code$/], ['macos', /^curl .*sh -s code$/], ['windows', /^irm /]]) {
     await page.locator(`.systems-box label.${system}`).click();
     assert.equal(await page.locator('.system:visible').count(), 1);
@@ -124,12 +145,14 @@ async function phone() {
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 800 } });
   const page = await context.newPage(), wrong = await watched(page);
   await says(page, 'Touch the water');
-  const water = await page.locator('.pond').boundingBox();
-  await page.touchscreen.tap(water.x + 60, water.y + 200);
+  const water = await page.locator('.pond canvas').boundingBox();
+  await page.touchscreen.tap(water.x + 60, water.y + 80);
   await says(page, 'cannot swim');
+  const words = await page.locator('.pond p span').boundingBox();
+  assert.ok(words.y + words.height <= (await page.locator('.pond canvas').boundingBox()).y, 'the words are over the water');
   await page.locator('.play-box').scrollIntoViewIfNeeded();
   await page.locator('.genes-edits').waitFor();
-  for (const control of await page.locator('.roads-pick label, .parts button, #pond-next button, .genes-edits button, .quiz-answers button, #dish-below button, #race-below button').all()) assert.ok((await control.boundingBox()).height >= 44);
+  for (const control of await page.locator('.roads-pick label, .parts button, .genes-edits button, .quiz-answers button, #dish-below button, #race-below button').all()) assert.ok((await control.boundingBox()).height >= 44);
   assert.equal(await page.locator('#genes-source').evaluate(el => getComputedStyle(el).fontSize), '16px');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page is wider than the phone');
   // Nothing that is cut off at its side can be scrolled there by accident.

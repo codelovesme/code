@@ -132,7 +132,7 @@ Dropped { x ∈ Number, y ∈ Number, … } =>
 DishTick =>
     send DishScene to this get scene
     send Draw { into = "#dish", width = 340, height = 340, event = "Dropped", commands = scene.commands } to canvas get drawn
-    if drawn.view_width = null or drawn.time = null or drawn.view_width = 0
+    if drawn.view_width = null or drawn.time = null or drawn.view_width < 50
         last = null
         send Delay { ms = 400, then = "DishTick" } to clock
         return Done

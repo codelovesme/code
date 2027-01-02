@@ -878,7 +878,8 @@ h1, h2, h3, p, .learning-path li > div { overflow-wrap: anywhere; }
 .page-intro + .reference-page { padding-top: .5rem; }
 
 /* ---------- the home page ---------- */
-.land-hero { max-width: 1240px; margin: 0 auto; padding: 3.2rem 1.5rem 3rem; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 3.5rem; align-items: center; }
+.land-hero { max-width: 1240px; margin: 0 auto; padding: 3.2rem 1.5rem 3rem; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 3.5rem; align-items: start; }
+.land-hero > div:first-child { padding-top: 3.5rem; }
 .land-hero h1 { display: block; font-size: clamp(2.9rem, 7.2vw, 5.2rem); line-height: 1; letter-spacing: -.045em; margin: 0 0 1.4rem; text-wrap: balance; }
 .land-hero h1 span { display: block; color: var(--teal); }
 .land-hero h1 small { display: block; margin-top: .55em; font-size: .5em; line-height: 1.15; letter-spacing: -.03em; }
@@ -898,13 +899,14 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 .land-hero p code { color: var(--teal); }
 .bench, .dish, .quiz-box, .race-box { border: 1px solid var(--border); border-radius: 18px; background: var(--bg-2); min-width: 0; }
 .bench { overflow: hidden; }
-.pond { position: relative; height: 440px; background: #04110f; }
+.pond { --says: 7rem; position: relative; height: calc(var(--says) + 390px); background: linear-gradient(var(--bg-2) var(--says), #04110f 0); }
 #pond-a, #pond-b { position: absolute; inset: 0; pointer-events: none; }
-.pond canvas { display: block; width: 100%; height: 440px; pointer-events: auto; cursor: crosshair; touch-action: manipulation; }
-.pond p { position: absolute; inset: 1rem 1rem auto; margin: 0; max-width: none; text-align: center; font-size: 1.7rem; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; color: #fff; text-shadow: 0 1px 8px #000, 0 0 16px #000; }
-#pond-next { position: absolute; top: 4rem; left: 50%; translate: -50%; }
-#pond-next .btn { padding: .8rem 1.6rem; font-size: 1.2rem; white-space: nowrap; color: #0a0c12; background: var(--teal); border-color: var(--teal); animation: wanted 1.6s ease-in-out infinite; }
-.pond:has([data-step=touch]) #pond-next { display: none; }
+.pond canvas { display: block; width: 100%; height: 390px; pointer-events: auto; cursor: crosshair; touch-action: manipulation; }
+.pond p { display: flex; align-items: center; height: var(--says); margin: 0; padding: 0 1.2rem; max-width: none; }
+.pond p :is(strong, small) { display: block; }
+.pond p strong { font-size: 2.3rem; line-height: 1.1; font-weight: 800; letter-spacing: -.035em; color: var(--text); }
+.pond p b { color: var(--teal); }
+.pond p small { margin-top: .35rem; font-size: 1.1rem; line-height: 1.35; color: #c3cbdb; }
 #pond-again { position: absolute; bottom: .6rem; right: .6rem; }
 #pond-again button { min-height: 44px; padding: .3rem .8rem; font: .9rem var(--sans); color: #d6efe8; background: rgba(4,17,15,.7); border: 1px solid var(--border-2); border-radius: 9px; cursor: pointer; }
 .unseen canvas { display: none !important; }
@@ -926,7 +928,7 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 @keyframes wanted { 50% { box-shadow: 0 0 0 5px rgba(94,234,212,.28); } }
 @keyframes linked { from { background: #1d6a60; } }
 .pond-code [data-link] { animation: linked 2s ease-out; }
-@media (prefers-reduced-motion: reduce) { .parts button, .parts .next, #pond-next .btn, .pond-code [data-link] { animation: none !important; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .parts button, .parts .next, .pond-code [data-link] { animation: none !important; transition: none; } }
 .bench .roads-pick { min-width: 0; gap: 0; padding: 0; flex-wrap: nowrap; overflow-x: auto; }
 .bench .roads-pick label { padding: .4rem .45rem; font: .76rem var(--mono); border: 0; border-radius: 0; }
 .bench .roads-pick label:has(:checked) { color: var(--teal); background: none; box-shadow: inset 0 -2px var(--teal); }
@@ -939,7 +941,7 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 .play-box { display: grid; grid-template-columns: minmax(0, 25rem) minmax(0, 1fr); gap: 1.5rem; align-items: stretch; }
 .dish { padding: 1.3rem; text-align: center; }
 .dish canvas { display: block; width: 100%; max-width: 360px; aspect-ratio: 1; margin: auto; cursor: crosshair; touch-action: manipulation; }
-.dish #dish-says { margin: 0 0 .8rem; font-size: 1.5rem; font-weight: 700; color: var(--teal); }
+.dish #dish-says { margin: 0 0 .8rem; font-size: 1.9rem; line-height: 1.15; letter-spacing: -.03em; font-weight: 800; color: var(--teal); }
 #dish-below { min-height: 5.4rem; padding-top: .8rem; }
 .dish-view { position: relative; }
 .dish-view .btn { position: absolute; top: calc((100% - 5.4rem) / 2); left: 50%; translate: -50% -50%; padding: 1rem 2.4rem; font-size: 1.35rem; }
@@ -974,6 +976,18 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 #race-below > div { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; margin-top: 1rem; }
 #race-below p { margin: 0; color: var(--muted); }
 
+.speed-box { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin-top: 2.5rem; }
+.speed-box h3 { font-size: 1.3rem; margin: 0 0 .3rem; }
+.speed-box p { margin: 0; color: var(--muted); }
+.speed-box .speed-big { margin: 0 0 .4rem; font-size: clamp(3.6rem, 11vw, 6.5rem); font-weight: 800; line-height: 1; letter-spacing: -.05em; color: var(--teal); }
+
+.three-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem 1.5rem; margin-top: 2rem; }
+.three-grid a { color: var(--text); text-decoration: none; }
+.three-grid img { display: block; width: 100%; height: auto; transition: transform .2s; }
+.three-grid a:hover img { transform: translateY(-3px); }
+.three-grid h3 { font-size: 1.35rem; margin: 1rem 0 .3rem; }
+.three-grid p { color: var(--muted); margin: 0; }
+
 .land-aquarium { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 2.5rem; align-items: center; }
 .land-aquarium img { display: block; width: 100%; height: auto; border-radius: 18px; }
 
@@ -995,13 +1009,19 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 @media (max-width: 900px) {
   .land-hero, .play-box, .quiz-box, .land-aquarium { grid-template-columns: minmax(0, 1fr); }
   .land-hero { padding-top: 2.5rem; gap: 2rem; }
+  .land-hero > div:first-child { padding-top: 0; }
   .quiz-box pre { min-height: 0; }
+  .speed-box, .three-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 560px) {
   .land-hero, main > section[class^="land-"] { padding-inline: 1rem; }
   main > section[class^="land-"] { padding-top: 4rem; }
-    .pond, .pond canvas { height: 400px; }
-  .pond p { font-size: 1.35rem; }
+  .pond { --says: 7.6rem; height: calc(var(--says) + 330px); }
+  .pond canvas { height: 330px; }
+  .pond p { padding: 0 1rem; }
+  .pond p strong { font-size: 1.65rem; }
+  .pond p small { font-size: 1rem; }
+
   .parts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .parts span { min-height: 0; }
   #parts { min-height: 24rem; }
@@ -1012,6 +1032,8 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
   .systems-box .roads-pick { padding-inline: .8rem; }
   .systems-box .roads-pick label { padding-inline: 1rem; }
 }
+
+@media (prefers-reduced-motion: reduce) { .three-grid img { transition: none; } }
 
 /* ---------- on a phone ---------- */
 .lesson-example figcaption { margin-bottom: .7rem; }

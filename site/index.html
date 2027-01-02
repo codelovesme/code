@@ -5,7 +5,7 @@
     <div class="cta"><a class="btn btn-primary" href="reference/install.html">Install Code</a><a class="btn btn-ghost" href="reference/why.html">Why Code</a></div>
   </div>
   <div class="bench">
-    <div class="pond"><div id="pond-a"></div><div id="pond-b"></div><div id="pond-next"></div><div id="pond-again"></div></div>
+    <div class="pond"><div id="pond-a"></div><div id="pond-b"></div><div id="pond-again"></div></div>
     <div id="parts"></div>
     <fieldset class="roads-pick"><legend class="visually-hidden">Which file to read</legend><label class="pond-file"><input type="radio" name="pond-file" value="pond" checked />pond.code</label><label class="eyespot"><input type="radio" name="pond-file" value="eyespot" />eyespot.code</label><label class="flagellum"><input type="radio" name="pond-file" value="flagellum" />flagellum.code</label><label class="chloroplast"><input type="radio" name="pond-file" value="chloroplast" />chloroplast.code</label><label class="nucleus"><input type="radio" name="pond-file" value="nucleus" />nucleus.code</label></fieldset>
     <pre class="codeblock pond-code pond-file" tabindex="0" aria-label="The source of pond.code"><code>__POND__</code></pre><pre class="codeblock pond-code eyespot" tabindex="0" aria-label="The source of eyespot.code"><code>__EYESPOT__</code></pre><pre class="codeblock pond-code flagellum" tabindex="0" aria-label="The source of flagellum.code"><code>__FLAGELLUM__</code></pre><pre class="codeblock pond-code chloroplast" tabindex="0" aria-label="The source of chloroplast.code"><code>__CHLOROPLAST__</code></pre><pre class="codeblock pond-code nucleus" tabindex="0" aria-label="The source of nucleus.code"><code>__NUCLEUS__</code></pre>
@@ -25,6 +25,19 @@
   </div>
 </section>
 
+<section class="land-three" aria-labelledby="three-title">
+  <h2 id="three-title">Six things you stop worrying about.</h2>
+  <div class="three-grid">
+    <a href="reference/why.html#values-are-yours"><img src="reference/images/why-values.svg" width="800" height="330" loading="lazy" alt="Elsewhere two names hold one list. In Code each name has its own." /><h3>Who else changed it</h3><p>A value changes only where you name it.</p></a>
+    <a href="reference/why.html#a-failure-is-a-value"><img src="reference/images/why-failure.svg" width="800" height="330" loading="lazy" alt="Elsewhere a failure flies past its callers. In Code it comes back to the next line." /><h3>Where it blew up</h3><p>A failure comes back to the next line, as a value.</p></a>
+    <a href="reference/why.html#a-program-can-watch-itself"><img src="reference/images/why-trace.svg" width="800" height="330" loading="lazy" alt="Elsewhere all you know is that Tea took 5 minutes. In Code you also see that Boil took 4 of them and Pour 1." /><h3>Why it was slow</h3><p>Add one handler, and the program says where its time went.</p></a>
+    <a href="reference/why.html#one-program-the-same-behaviour-three-ways"><img src="reference/images/why-same.svg" width="800" height="330" loading="lazy" alt="Interpreted, built and in a browser, one third is the same number to the last digit." /><h3>Whether it runs the same there</h3><p>Interpreted, built or in a browser: the same answers.</p></a>
+    <a href="reference/why.html#one-way-to-write-each-thing"><img src="reference/images/why-one-way.svg" width="800" height="330" loading="lazy" alt="for, while, forEach, map, else and switch are crossed out. loop and if remain." /><h3>Which style to follow</h3><p>One loop, one if. Read one program and you can read the next.</p></a>
+    <a href="reference/why.html#modules-are-instances-behind-a-wall"><img src="reference/images/why-wall.svg" width="800" height="330" loading="lazy" alt="A message enters the counter and an answer comes out. Reaching for its variable stops at the wall." /><h3>Who reaches into your module</h3><p>Messages go through the wall. Nothing else does.</p></a>
+  </div>
+  <p class="land-next"><a href="reference/why.html">Why Code, and what each of these costs →</a><a href="reference/particles.html#emit">How emit works →</a></p>
+</section>
+
 <section class="land-quiz" aria-labelledby="quiz-title">
   <h2 id="quiz-title">What does it print?</h2>
   <p class="land-lead">Three short programs from the lab. What you know from another language may fool you. Your answer is checked by running the program, here.</p>
@@ -36,7 +49,11 @@
   <h2 id="race-title">Race them.</h2>
   <p class="land-lead">The same loop, ten million steps, each started from its source file.</p>
   <div class="race-box"><canvas id="race" role="img" aria-label="__RACE_WORDS__">__RACE_WORDS__</canvas><div id="race-below"></div></div>
-  <p class="land-note">__RACE_WORDS__. Code’s first run compiles too, and takes __FIRST_RUN__ ms; every run after that is this one. Results vary by program. Keeping 65 versions of a configuration, Code uses __COPIED_TIMES__ less memory than full copies. <a href="compare.html">Every measurement, and how it was made →</a></p>
+  <div class="speed-box">
+    <div><p class="speed-big">__SCRIPT_TIMES__</p><h3>as fast as Python, from the second run on</h3><p>The first run compiles too, and takes __FIRST_RUN__ ms.</p></div>
+    <div><p class="speed-big">__COPIED_TIMES__</p><h3>less memory than full copies, by itself</h3><p>Keeping 65 versions of one configuration.</p></div>
+  </div>
+  <p class="land-note">Built ahead of time, that loop takes __BUILT_CODE__ ms, and __BUILT_C__ ms in C. Results vary by program: in five others, __BROADER_SHORT__. <a href="compare.html">Every measurement, and how it was made →</a></p>
   <div hidden id="race-times">__RACE_TIMES__</div>
 </section>
 

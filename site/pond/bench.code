@@ -122,10 +122,6 @@ Draw =>
         { tag = "p", attrs = { class = "parts-title" }, children = [{ tag = "b", children = ["Build the cell"] }, { tag = "span", children = ["$count of 4 parts"] }] }
         { tag = "div", attrs = { class = "parts" }, children = buttons }
     ] } } to page
-    | The one thing to do now, over the water.
-    now ∈ Array of Any = []
-    if next ≠ "", now = [{ tag = "button", attrs = { type = "button", class = "btn", "data-next" = next }, on = { click = Link { part = next } }, children = ["+ Add $next"] }]
-    send Render { into = "#pond-next", tree = { tag = "span", children = now } } to page
     again ∈ Array of Any = []
     if linked ≠ { eyespot = true, flagellum = false, chloroplast = false, nucleus = false }
         again = [{ tag = "button", attrs = { type = "button" }, on = { click = "Again" }, children = ["Start over"] }]

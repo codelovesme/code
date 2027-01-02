@@ -42,7 +42,7 @@ RaceTick =>
     send Lanes { passed = 0 } to this get before
     | The clock is the canvas's: what it says when a frame is painted.
     send Draw { into = "#race", width = width, height = lane * 3, commands = [], clear = false } to canvas get seen
-    if seen.time = null or seen.view_width = null or seen.view_width = 0
+    if seen.time = null or seen.view_width = null or seen.view_width < 50
         send Delay { ms = 400, then = "RaceTick" } to clock
         return Done
     width = seen.view_width
