@@ -1,7 +1,7 @@
 | Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
 link "console" as out
 
-draft = { title = "Old" }
-sent = draft
-draft.title = "New"
-emit Print { value = sent.title } to out
+mother = { genes = "AAT" }
+daughter = mother
+daughter.genes = "ACT"
+emit Print { value = mother.genes } to out

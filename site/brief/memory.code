@@ -1,7 +1,7 @@
 | Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
 
-plan = ["draw", "build"]
-other = plan
+dna = ["A", "C", "T"]
+copy = dna
 
 | Only now is anything copied.
-other += "ship"
+copy += "G"

@@ -21,12 +21,14 @@ async function run(seed) {
   await page.goto(home);
   await page.locator('.parts button').first().waitFor();
   // What should be there, as somebody who counts their own presses knows it.
-  let there = new Set(['eyespot']), lit = false;
+  let there = new Set(), lit = false;
   for (let round = 0; round < 4; round++) {
     for (let turn = 0; turn < 7; turn++) {
       const what = chance(10);
       if (what < 6) {
-        const part = parts[chance(4)];
+        // One that is there, or the first that is not.
+        const open = parts.filter((part, at) => there.has(part) || parts.slice(0, at).every(one => there.has(one)));
+        const part = open[chance(open.length)];
         done.push(part);
         await page.locator(`.parts [data-part=${part}]`).click();
         if (!there.delete(part)) there.add(part);
@@ -37,7 +39,7 @@ async function run(seed) {
       } else if (what === 8 && await page.locator('#pond-again button').count()) {
         done.push('again');
         await page.locator('#pond-again button').click();
-        there = new Set(['eyespot']);
+        there = new Set();
       } else if (what === 9 && turn === 0) {
         done.push('reload');
         await page.reload();
@@ -52,11 +54,13 @@ async function run(seed) {
     if (done.at(-1) === 'again' || !done.slice(done.lastIndexOf('again') + 1).includes('nucleus')) assert.equal(kept, 1, `one cell, ${story}`);
     const on = await page.locator('.parts .on').evaluateAll(all => all.map(one => one.dataset.part));
     assert.deepEqual(new Set(on), there, `the buttons, ${story}`);
+    const closed = await page.locator('.parts button:disabled').evaluateAll(all => all.map(one => one.dataset.part));
+    assert.deepEqual(closed, parts.filter(part => !there.has(part)).slice(1), `the closed ones, ${story}`);
     assert.equal(await page.locator('.parts-title span').innerText(), `${there.size} of 4 parts`, story);
     const shown = await page.locator('.pond-code [data-link]:visible').evaluateAll(all => all.map(one => one.dataset.link));
     assert.deepEqual(new Set(shown), there, `the file, ${story}`);
     assert.equal(await page.locator('.pond canvas').count(), 1, `one drop of water, ${story}`);
-    const said = await page.locator('.pond p strong').innerText(), lacks = ['flagellum', 'eyespot', 'chloroplast', 'nucleus'].find(part => !there.has(part));
+    const said = await page.locator('.pond p strong').innerText(), lacks = parts.find(part => !there.has(part));
     if (/^I cannot/.test(said)) assert.ok(lacks && said.includes(missing[lacks]), `it says "${said}", ${story}`);
     else if (!lacks) assert.match(said, /Hello|eating|one of us|Now we|only me/, story);
   }

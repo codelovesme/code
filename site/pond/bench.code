@@ -17,7 +17,7 @@ parts = [
     { name = "chloroplast", does = "turns light into food", drawn = [{ tag = "ellipse", attrs = { cx = 22, cy = 16, rx = 15, ry = 9, fill = "#22c55e" } }, { tag = "path", attrs = { d = "M13 13v6M19 10v12M25 10v12M31 13v6", stroke = "#86efac", "stroke-width" = 2 } }] }
     { name = "nucleus", does = "lets it divide", drawn = [{ tag = "circle", attrs = { cx = 22, cy = 16, r = 11, fill = "#d9c8ff" } }, { tag = "circle", attrs = { cx = 22, cy = 16, r = 4.5, fill = "#7c5fd0" } }] }
 ]
-linked ∈ Object of Boolean = { eyespot = true, flagellum = false, chloroplast = false, nucleus = false }
+linked ∈ Object of Boolean = { eyespot = false, flagellum = false, chloroplast = false, nucleus = false }
 
 | The program that runs, the one on its way, and where each of them draws.
 running = ""
@@ -92,7 +92,7 @@ Link { part ∈ String } =>
 
 Again =>
     fresh = true
-    wanted = { eyespot = true, flagellum = false, chloroplast = false, nucleus = false }
+    wanted = { eyespot = false, flagellum = false, chloroplast = false, nucleus = false }
     send Draw to this
     send Run to this
     return Done
@@ -112,13 +112,18 @@ Draw =>
             count += 1
             look = "on"
             press = "✓ Added"
+        | One after the other: the first that is missing is the one to add.
+        locked = not on and next ≠ ""
         if not on and next = ""
             next = part.name
             look = "next"
         if wanted[part.name] ≠ linked[part.name] or running = "", look += " coming"
+        attrs = { type = "button", class = look, "data-part" = part.name, "aria-pressed" = "$on" }
+        | The attribute closes a button whatever it holds, so an open one has none.
+        if locked, attrs.disabled = true
         buttons += {
             tag = "button"
-            attrs = { type = "button", class = look, "data-part" = part.name, "aria-pressed" = "$on" }
+            attrs = attrs
             on = { click = Link { part = part.name } }
             children = [
                 { tag = "svg", attrs = { viewBox = "0 0 44 32", width = 44, height = 32, "aria-hidden" = "true" }, children = part.drawn }

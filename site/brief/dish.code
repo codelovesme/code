@@ -1,6 +1,6 @@
 | Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
 link "console" as out
 
-Paid { order ∈ Number } =>
-    emit Print { value = "Mail for order $order" } to out
+Divide { cell ∈ String } =>
+    emit Print { value = cell } to out
     return Done

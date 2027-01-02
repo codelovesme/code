@@ -1,6 +1,6 @@
 | Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
 link "console" as out
 
-Paid { order ∈ Number } =>
-    emit Print { value = "Pack order $order" } to out
+Virus { count ∈ Number } =>
+    emit Print { value = "Warmer, because of $count" } to out
     return Done

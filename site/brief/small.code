@@ -2,5 +2,5 @@
 link "console" as out
 
 | One loop, one if, and plain words.
-loop name over ["Ada", "Alan", "Grace"]
-    if name ≠ "Alan", emit Print { value = "Hello, $name" } to out
+loop name over ["amoeba", "virus", "yeast"]
+    if name ≠ "virus", emit Print { value = "$name divides" } to out

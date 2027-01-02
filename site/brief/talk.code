@@ -1,6 +1,6 @@
 | Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
-link "mail"
-link "stock"
+link "antibodies"
+link "fever"
 
 | Both files hear it, each by itself.
-emit Paid { order = 7 }
+emit Virus { count = 7 }
