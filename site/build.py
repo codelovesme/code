@@ -343,11 +343,11 @@ def main() -> None:
             content = contents.beside(content)
         output = layout.replace("__CONTENT__", content)
         nav = navigation
-        # Three pages of the docs stand in the menu by themselves.
-        here = {"reference/why": "why", "reference/install": "install", "catalog": "modules", "modules": "modules"}.get(
+        # Two pages of the docs stand in the menu by themselves.
+        here = {"reference/why": "why", "catalog": "modules", "modules": "modules"}.get(
             filename, "modules" if filename.startswith("modules/") else page
         )
-        for key in ["home", "why", "learn", "playground", "modules", "docs", "install"]:
+        for key in ["home", "why", "learn", "playground", "modules", "docs"]:
             nav = nav.replace(
                 f"__CURRENT_{key.upper()}__",
                 'aria-current="page"' if here == key else "",

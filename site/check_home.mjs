@@ -75,7 +75,7 @@ async function phone() {
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 800 }, reducedMotion: 'reduce' });
   const page = await context.newPage(), wrong = await watched(page);
   await page.locator('#try-source:not([readonly])').waitFor();
-  for (const control of await page.locator('.nav-install, .roads-pick label, .pizza-menu button, .board button').all()) assert.ok((await control.boundingBox()).height >= 44);
+  for (const control of await page.locator('.roads-pick label, .pizza-menu button, .board button').all()) assert.ok((await control.boundingBox()).height >= 44);
   assert.equal(await page.locator('#try-source').evaluate(el => getComputedStyle(el).fontSize), '16px');
   await page.locator('.board button:enabled').first().waitFor({ timeout: 100 }).catch(() => {});
   assert.deepEqual(wrong, []);

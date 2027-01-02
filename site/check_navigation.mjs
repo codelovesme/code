@@ -20,8 +20,8 @@ async function waitFor(test, label) {
 try {
   for (const file of ['index.html', 'learn.html', 'playground.html', 'docs.html', 'compare.html', 'showcase.html', 'modules.html', 'catalog.html', 'execution.html', 'memory.html', 'learn/quick-start.html', 'learn/first-program.html', 'learn/values.html', 'learn/messages.html', 'learn/small-program.html', 'learn/use-a-module.html', 'learn/errors.html', 'learn/tests.html', 'learn/service.html', 'learn/trace.html']) {
     await page.goto(url(file), { waitUntil: 'networkidle' });
-    assert.equal(await page.locator('.site-nav a').count(), 7, file);
-    for (const label of ['Why Code', 'Learn', 'Playground', 'Modules', 'Docs', 'Install']) {
+    assert.equal(await page.locator('.site-nav a').count(), 6, file);
+    for (const label of ['Why Code', 'Learn', 'Playground', 'Modules', 'Docs']) {
       assert.equal(await page.locator('.site-nav').getByRole('link', { name: label, exact: true }).count(), 1);
     }
     await page.keyboard.press('Tab');
