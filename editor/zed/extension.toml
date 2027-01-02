@@ -8,7 +8,7 @@ repository = "https://github.com/codelovesme/code"
 
 [grammars.code]
 repository = "https://github.com/codelovesme/code"
-rev = "47deae54cb2eb7969dfa104132c756a30841b5a2"
+rev = "ee425aabe5028a785607e18f6b55d43cb655d71d"
 path = "editor/tree-sitter-code"
 
 [language_servers.code-lsp]
