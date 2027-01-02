@@ -5,7 +5,7 @@ import html
 
 # Drawn on 24 by 24, in lines of the need's own colour.
 NEEDS = [
-    ("Text, numbers and time", "teal", '<path d="M4 7V5h11v2M9.5 5v11M7.5 16h4M15 12h6M18 12v7"/>', "strings math regex time timer uuid"),
+    ("Text, numbers and time", "teal", '<path d="M4 7V5h11v2M9.5 5v11M7.5 16h4M15 12h6M18 12v7"/>', "strings math random regex time timer uuid"),
     ("Lists and formats", "violet", '<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>', "arrays objects json csv xml markdown syntax"),
     ("Keep things", "amber", '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>', "fs json_store mongodb blob_fs blob_storage azure_blob cloud_drive vacuole"),
     ("Talk over the network", "pink", '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>', "http_client http_server net_client net_server mqtt"),

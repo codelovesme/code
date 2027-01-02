@@ -374,7 +374,7 @@
   // Names in `on` the page reads as gestures rather than forwarding as
   // events. Nothing is held between renders here either: what a gesture
   // needs to remember lives on the node, and goes when the node does.
-  const GESTURES = new Set(["swipeleft", "swiperight", "doubletap", "drag", "edgeclose", "reorder", "longreorder", "viewport", "longpress", "carry", "resize"]);
+  const GESTURES = new Set(["swipeleft", "swiperight", "doubletap", "drag", "edgeclose", "reorder", "longreorder", "viewport", "longpress", "carry", "resize", "seen"]);
 
   // SVG needs its own namespace when it is created through the DOM API. A
   // plain `createElement("svg")` looks like an element in the HTML namespace
@@ -1009,6 +1009,31 @@
         timer = setTimeout(tell, last === "" ? 0 : RESIZE_MS);
       });
       watcher.observe(el);
+      return;
+    }
+    if (name === "seen") {
+      // Whether any of the node can be seen: said once when it is on the page,
+      // and again when that changes. Nobody sees a page behind another tab.
+      if (typeof IntersectionObserver !== "function") return;
+      let near = null;
+      let last = null;
+      const tell = () => {
+        if (el.isConnected === false) {
+          watcher.disconnect();
+          doc.removeEventListener?.("visibilitychange", tell);
+          return;
+        }
+        const seen = near && doc.visibilityState !== "hidden";
+        if (near === null || seen === last) return;
+        last = seen;
+        fire({ ...particle, seen });
+      };
+      const watcher = new IntersectionObserver((entries) => {
+        near = entries[entries.length - 1].isIntersecting;
+        tell();
+      });
+      watcher.observe(el);
+      doc.addEventListener?.("visibilitychange", tell);
       return;
     }
     if (name === "carry") {

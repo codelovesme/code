@@ -1,0 +1,39 @@
+| Without a seed: nobody knows which, but every one is what was asked for.
+link "native_modules/random.so" as r
+
+send Fractions { count = 1000 } to r get many
+assert many.next = null
+low = 0
+loop value over many.value
+    assert value ≥ 0 and value < 1
+    if value < 0.5, low += 1
+| Half of them, give or take far more than chance does.
+assert low > 350 and low < 650
+
+send Fractions { count = 1000 } to r get others
+assert many.value ≠ others.value
+
+seen ∈ Object of Boolean = {}
+loop turn over many.value
+    send Whole { min = 1, max = 6 } to r get die
+    assert die.value ≥ 1 and die.value ≤ 6
+    side = "$die.value"
+    seen[side] = true
+assert seen["1"] = true and seen["2"] = true and seen["3"] = true
+assert seen["4"] = true and seen["5"] = true and seen["6"] = true
+
+send Pick { value = ["a", "b"] } to r get pick
+assert pick.value = "a" or pick.value = "b"
+
+send Pick { value = [] } to r get nothing
+assert nothing ∈ Exception
+assert nothing.message = "Pick has nothing to pick from: 'value' is empty"
+send Whole { min = 6, max = 1 } to r get turned
+assert turned ∈ Exception
+assert turned.message = "Whole requires a 'min' that is not above 'max'"
+send Whole { min = 0.5, max = 1 } to r get half
+assert half ∈ Exception
+assert half.message = "Whole requires a whole number 'min'"
+send Fractions { count = 100001 } to r get too_many
+assert too_many ∈ Exception
+assert too_many.message = "Fractions requires a whole 'count' from 0 to 100000"

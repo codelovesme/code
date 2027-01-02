@@ -357,6 +357,7 @@ mod compile {
             "objects",
             include_str!("../crates/modules/objects/page.mjs"),
         ),
+        ("random", include_str!("../crates/modules/random/page.mjs")),
         ("router", include_str!("../crates/modules/router/page.mjs")),
         (
             "telemetry",
