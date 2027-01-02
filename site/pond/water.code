@@ -93,15 +93,18 @@ Say { text ∈ String, end ∈ String, wish ∈ String, step ∈ String ∪ Null
 | What to try next.
 Advise =>
     if seconds < hold, return Done
-    if light = null
-        emit Say { text = "Hello,", end = "I am a cell.", wish = "Touch the water, and shine a light on me.", step = "touch" } to this
+    if not has.eyespot and not has.flagellum and not has.chloroplast and not has.nucleus
+        emit Say { text = "Hello,", end = "I am a cell.", wish = "I cannot see yet. Would you add an eyespot for me?" } to this
+        return Done
+    if light = null and has.eyespot
+        emit Say { text = "Now", end = "I can see.", wish = "Touch the water, and shine a light on me.", step = "touch" } to this
         return Done
     say = Say { text = "I am", end = "eating.", wish = "When my bar is full, I become two." }
     if cells[1] ≠ null, say = Say { text = "Now touch", end = "one of us.", wish = "Only that one changes its colour." }
     if not has.nucleus, say = Say { text = "I cannot", end = "divide yet.", wish = "Would you add a nucleus for me? Then I can become two." }
     if not has.chloroplast, say = Say { text = "I cannot", end = "eat light yet.", wish = "Would you add a chloroplast for me? It makes food of it." }
-    if not has.eyespot, say = Say { text = "I cannot", end = "see light yet.", wish = "Would you add an eyespot for me?" }
     if not has.flagellum, say = Say { text = "I cannot", end = "swim yet.", wish = "Would you add a flagellum for me?" }
+    if not has.eyespot, say = Say { text = "I cannot", end = "see light yet.", wish = "Would you add an eyespot for me?" }
     emit say to this
     return Done
 
@@ -337,7 +340,7 @@ Scene =>
     send Cos { value = seconds * 0.24 } to math get sink
     commands += { op = "use", name = "dust", transform = [width / 560, 0, 0, height / 390, drift.value * 10, sink.value * 10] }
     | Nothing yet: here is where to touch.
-    if light = null
+    if light = null and has.eyespot
         loop behind over [0, 0.5]
             send Mod { value = seconds * 0.6 + behind, by = 1 } to math get wave
             commands += { op = "ellipse", x = width * 0.76, y = height * 0.5, rx = 8 + wave.value * 34, ry = 8 + wave.value * 34, stroke = "#ffe69a", line_width = 2.5, alpha = 1 - wave.value }

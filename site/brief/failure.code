@@ -2,5 +2,5 @@
 link "console" as out
 link "fs" as files
 
-send ReadFile { path = "notes.txt" } to files get notes
-if notes ∈ Exception, emit Print { value = "No notes yet" } to out
+send ReadFile { path = "genome.txt" } to files get genome
+if genome ∈ Exception, emit Print { value = "No genome yet" } to out

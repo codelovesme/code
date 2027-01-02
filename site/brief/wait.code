@@ -1,6 +1,6 @@
 | Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
 link "timer" as clock
-link "cups"
+link "dish"
 
-emit Delay { ms = 900, then = Ready { cup = "Tea" } } to clock
-emit Delay { ms = 300, then = Ready { cup = "Coffee" } } to clock
+emit Delay { ms = 900, then = Divide { cell = "yeast" } } to clock
+emit Delay { ms = 300, then = Divide { cell = "E. coli" } } to clock

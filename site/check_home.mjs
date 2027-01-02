@@ -33,8 +33,13 @@ const drawn = (page, canvas) => page.waitForFunction(name => {
 // Every part that is linked changes what the cell does, and the line stays.
 async function cell() {
   const page = await desk(), wrong = await watched(page);
-  await says(page, 'Touch the water');
+  await says(page, 'I cannot see yet');
   const links = () => page.locator('.pond-code.pond-file [data-link]:visible').allInnerTexts();
+  assert.deepEqual(await links(), []);
+  // One part after the other: what comes later cannot be pressed yet.
+  assert.deepEqual(await page.locator('.parts button:enabled').evaluateAll(all => all.map(one => one.dataset.part)), ['eyespot']);
+  await page.locator('.parts .next[data-part=eyespot]').click();
+  await says(page, 'Touch the water');
   assert.deepEqual((await links()).map(line => line.trim()), ['link "eyespot"']);
   const water = await page.locator('.pond canvas').boundingBox();
   const touch = (x, y) => page.mouse.click(water.x + x, water.y + y);
@@ -56,9 +61,9 @@ async function cell() {
     assert.ok(await page.locator(`.pond-code.${file}`).isVisible());
   }
   await page.getByRole('button', { name: 'Start over' }).click();
-  await says(page, 'Touch the water');
+  await says(page, 'I cannot see yet');
   // Pressed faster than they can come, they all come.
-  for (const part of ['flagellum', 'chloroplast', 'nucleus']) await page.locator(`.parts [data-part=${part}]`).click();
+  for (const part of ['eyespot', 'flagellum', 'chloroplast', 'nucleus']) await page.locator(`.parts [data-part=${part}]`).click();
   await page.waitForFunction(() => document.querySelectorAll('.parts .on').length === 4);
   // Out of sight, it waits.
   await page.locator('.land-install').scrollIntoViewIfNeeded();
@@ -197,6 +202,7 @@ async function install() {
 async function phone() {
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 800 } });
   const page = await context.newPage(), wrong = await watched(page);
+  await page.locator('.parts .next[data-part=eyespot]').tap();
   await says(page, 'Touch the water');
   await page.locator('.pond').scrollIntoViewIfNeeded();
   await page.locator('.pond canvas').waitFor();

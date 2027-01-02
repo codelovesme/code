@@ -957,6 +957,8 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 .parts :is(.on, .next) svg { opacity: 1; }
 .parts .on i { border-color: transparent; }
 .parts .coming i { opacity: .55; }
+/* Its turn comes after the one before it. */
+.parts button:disabled { opacity: .45; cursor: default; transform: none; border-color: var(--border-2); }
 .bench:not(:has([data-step=touch])) .parts .next { border-color: var(--teal); animation: wanted 1.6s ease-in-out infinite; }
 .bench:not(:has([data-step=touch])) .parts .next i { color: #0a0c12; background: var(--teal); }
 @keyframes wanted { 50% { box-shadow: 0 0 0 5px rgba(94,234,212,.28); } }
@@ -1087,6 +1089,8 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
   .parts span { min-height: 0; }
   #parts { min-height: 24rem; }
   .dish, .quiz-box, .race-box { padding: 1rem; }
+  .land-hero .cta { flex-wrap: nowrap; gap: .5rem; }
+  .land-hero .cta .btn { flex: 1 1 auto; padding: .8rem .5rem; font-size: .92rem; text-align: center; justify-content: center; white-space: nowrap; }
   .race-foot > .btn { width: 100%; padding: .9rem .6rem; font-size: 1rem; text-align: center; justify-content: center; }
   .ideas { gap: .7rem; }
   .ideas a { padding: 1rem; }
