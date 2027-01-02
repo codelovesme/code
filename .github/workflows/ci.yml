@@ -405,4 +405,4 @@ jobs:
           mkdir -p dist/pkg
           cp crates/code-wasm/npm/dist/* dist/pkg/
           python3 site/build.py . dist
-          node site/check_examples.mjs dist
+          node site/check_examples.mjs dist --built-here

@@ -44,6 +44,10 @@ const needsNoCheck = new Set([
 ]);
 // It ends itself, and a page goes on.
 const notInAPage = new Set(["exit_ends_the_program"]);
+// Tests of what was corrected after the pinned engine was published. Each has to
+// fail there: one that passes is for the engine that has it, and leaves this list.
+// Not where the engine is this checkout's own (`--built-here`, as in ci.yml).
+const aheadOfTheEngine = new Set(process.argv.includes("--built-here") ? [] : ["trace_emits"]);
 
 const tests = new URL("../tests/", import.meta.url);
 const fixtures = readdirSync(tests)
@@ -61,6 +65,7 @@ examples.push(...JSON.parse(readFileSync(`${dist}/lesson-examples.json`, "utf8")
 examples.push(...fixtures);
 const failures = [];
 for (const example of examples) {
+  const ahead = aheadOfTheEngine.has(example.name);
   try {
     printed = [];
     const result = run_with_modules(example.code, { console: consoleModule });
@@ -71,7 +76,9 @@ for (const example of examples) {
     if (example.output !== undefined && printed.join("\n") !== example.output) {
       throw new Error(`expected output ${JSON.stringify(example.output)}, got ${JSON.stringify(printed.join("\n"))}`);
     }
+    if (ahead) failures.push(`${example.name}: runs in the pinned engine, so take it off \`aheadOfTheEngine\``);
   } catch (error) {
+    if (ahead) continue;
     failures.push(`${example.name}: ${String(error).split("\n")[0]}`);
   }
 }
