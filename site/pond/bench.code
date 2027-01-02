@@ -7,6 +7,7 @@
 link "canvas" as canvas
 link "dom" as page
 link "guest" as guests
+| The cell uses these two, and a page has what the program that holds it links.
 link "json" as json
 link "storage" as store
 link "timer" as clock
@@ -25,8 +26,9 @@ coming = ""
 leaving = ""
 wanted ∈ Object of Boolean = linked
 building ∈ Object of Boolean = linked
-| Whether the next one begins with one cell, and not with what swims now.
-fresh = false
+| Whether the next one begins with one cell, and not with what swims now. The
+| first one of a visit does: nothing is left of the visit before.
+fresh = true
 spot = "a"
 turn = 0
 
@@ -47,7 +49,7 @@ Run =>
     send Load { app = coming, url = "live/pond-" + file + ".wasm", into = "#pond-$spot" } to guests get load
     if load.ok ≠ true
         coming = ""
-        fresh = false
+        fresh = running = ""
         wanted = linked
     send Draw to this
     return Done
@@ -79,7 +81,7 @@ Drop =>
 Exception { … } =>
     if coming = "", return Done
     coming = ""
-    fresh = false
+    fresh = running = ""
     wanted = linked
     send Draw to this
     return Done
@@ -100,7 +102,6 @@ Again =>
 | The buttons show what is wanted, at once: a press that seems to do nothing is
 | pressed again. Until the cell has it too, a part is `coming`.
 Draw =>
-    send Set { key = "home.parts", value = "$wanted" } to store
     buttons ∈ Array of Any = []
     next = ""
     count = 0
@@ -140,10 +141,5 @@ Draw =>
     send Render { into = "#pond-again", tree = { tag = "span", children = again } } to page
     return Done
 
-send Get { key = "home.parts" } to store get kept
-if kept.value ≠ null
-    send Parse { text = kept.value } to json get before
-    if before ∉ Exception
-        if before.value ∈ { eyespot ∈ Boolean, flagellum ∈ Boolean, chloroplast ∈ Boolean, nucleus ∈ Boolean }, wanted = before.value
 send Draw to this
 send Run to this

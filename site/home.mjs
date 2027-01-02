@@ -7,8 +7,7 @@ start("bench");
 const near = new IntersectionObserver(seen => {
   if (seen.some(one => one.isIntersecting)) { near.disconnect(); start("lab"); }
 }, { rootMargin: "900px" });
-// One of them may be jumped over.
-for (const box of document.querySelectorAll(".race-box, .three-grid")) near.observe(box);
+near.observe(document.querySelector(".race-box"));
 
 // A drawing that nobody sees has no size, and its program waits.
 const shown = new IntersectionObserver(seen => {

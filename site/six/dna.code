@@ -1,0 +1,5 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+| Nothing to copy from, so a copy fails.
+Copy =>
+    strand ∈ Array of Any = []
+    return strand[0] as String

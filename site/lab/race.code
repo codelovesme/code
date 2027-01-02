@@ -18,12 +18,20 @@ runners ∈ Array of { name ∈ String, ms ∈ Number, as ∈ String } = []
 width = 700
 since ∈ Number ∪ Null = null
 racing = false
+| Whether two were there once: then the page's next step is no longer this one.
+raced = false
 there = 0
 said = -1
 
+| The button and the words each have their place, whatever they say. While the
+| race cannot be started again the button stays, and is closed.
 Starter { label ∈ String, text ∈ String } =>
+    attrs = { type = "button", class = "btn btn-primary" }
+    if label = "Again", raced = true
+    if raced, attrs.class = "btn btn-ghost raced"
+    if label = "Racing", attrs.disabled = true
     send Render { into = "#race-below", tree = { tag = "div", children = [
-        { tag = "button", attrs = { type = "button", class = "btn btn-primary" }, on = { click = "Race" }, children = [label] }
+        { tag = "button", attrs = attrs, on = { click = "Race" }, children = [label] }
         { tag = "p", attrs = { role = "status" }, children = [text] }
     ] } } to page
     return Done

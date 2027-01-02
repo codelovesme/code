@@ -26,10 +26,12 @@ loop b over [2, 0]
 10 / 0: division by zero
 ```
 
-On Linux, install it with:
+On Linux, install [cdlvsm](https://codelovesme.github.io/cdlvsm/), our package manager, and with it Code:
 
 ```sh
-curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh -s code
+curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh
+# then, in a new terminal
+cdlvsm install code
 ```
 
 macOS, Windows and your first program: [Installing Code](docs/reference/install.md).

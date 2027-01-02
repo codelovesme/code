@@ -267,8 +267,9 @@ class SiteBuild(unittest.TestCase):
     def test_the_site_has_one_address(self):
         named = subprocess.run(['git', 'grep', '-hoiE', r'https?://[a-z0-9.-]*github\.io[^ )"\'`<>;]*', '--', ':!benchmarks'],
                                cwd=ROOT, text=True, capture_output=True, check=True).stdout.split()
-        # What the tree-sitter grammar's files name as their format is not ours.
-        ours = [link for link in named if not link.startswith('https://tree-sitter.github.io/')]
+        # What the tree-sitter grammar's files name as their format is not ours,
+        # and the package manager has a site of its own.
+        ours = [link for link in named if not link.startswith(('https://tree-sitter.github.io/', 'https://codelovesme.github.io/cdlvsm/'))]
         for link in ours:
             self.assertTrue(link.startswith('https://code.codeloves.me'), link)
 

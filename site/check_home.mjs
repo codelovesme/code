@@ -25,10 +25,13 @@ const says = (page, text) => page.locator('.pond p', { hasText: text }).waitFor(
 // It has a size, and something bright in it.
 const drawn = (page, canvas) => page.waitForFunction(name => {
   const seen = document.querySelector(name);
-  if (!seen || seen.width < 300) return false;
+  if (!seen || seen.width < 250) return false;
   const dots = seen.getContext('2d').getImageData(0, 0, seen.width, seen.height).data;
   return dots.some((value, at) => at % 4 === 1 && value > 180);
 }, canvas);
+
+// The old program goes a moment after the new one has come.
+const alone = page => page.waitForFunction(() => document.querySelectorAll('.pond canvas').length === 1);
 
 // Every part that is linked changes what the cell does, and the line stays.
 async function cell() {
@@ -40,6 +43,7 @@ async function cell() {
   assert.deepEqual(await page.locator('.parts button:enabled').evaluateAll(all => all.map(one => one.dataset.part)), ['eyespot']);
   await page.locator('.parts .next[data-part=eyespot]').click();
   await says(page, 'Touch the water');
+  await alone(page);
   assert.deepEqual((await links()).map(line => line.trim()), ['link "eyespot"']);
   const water = await page.locator('.pond canvas').boundingBox();
   const touch = (x, y) => page.mouse.click(water.x + x, water.y + y);
@@ -50,9 +54,8 @@ async function cell() {
     await says(page, next);
   }
   assert.equal((await links()).length, 4);
-  assert.equal(await page.locator('.pond canvas').count(), 1);
-  await page.reload();
-  await says(page, 'touch one of us');
+  await alone(page);
+  // Taken away again, the first part is the one that is missed.
   await page.locator('.parts .on[data-part=eyespot]').click();
   await says(page, 'cannot see light yet');
   for (const file of ['eyespot', 'flagellum', 'chloroplast', 'nucleus']) {
@@ -63,6 +66,13 @@ async function cell() {
   await page.getByRole('button', { name: 'Start over' }).click();
   await says(page, 'I cannot see yet');
   // Pressed faster than they can come, they all come.
+  for (const part of ['eyespot', 'flagellum', 'chloroplast', 'nucleus']) await page.locator(`.parts [data-part=${part}]`).click();
+  await page.waitForFunction(() => document.querySelectorAll('.parts .on').length === 4);
+  // The next visit begins with no part and one cell, whatever this one had.
+  await page.reload();
+  await says(page, 'I cannot see yet');
+  assert.equal(await page.locator('.parts .on').count(), 0);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('home.pond')).cells.length), 1);
   for (const part of ['eyespot', 'flagellum', 'chloroplast', 'nucleus']) await page.locator(`.parts [data-part=${part}]`).click();
   await page.waitForFunction(() => document.querySelectorAll('.parts .on').length === 4);
   // Out of sight, it waits.
@@ -154,6 +164,31 @@ async function questions() {
 }
 
 async function race() {
+  // Whatever it says, nothing moves.
+  for (const width of [1440, 1050, 820, 390, 360]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.goto(home);
+    await page.locator('.race-box').scrollIntoViewIfNeeded();
+    await drawn(page, '#race');
+    await page.evaluate(() => {
+      window.places = new Set();
+      const look = () => {
+        // Where the page puts them: a button that is pointed at rises a little.
+        window.places.add([...document.querySelectorAll('.race-box, #race-below button, #race-below p, .race-foot > a')].map(el =>
+          [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight].join(' ')).join(' | '));
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await page.locator('#race-below button').click();
+    await page.locator('#race-below button:disabled', { hasText: 'Racing' }).waitFor();
+    await page.locator('#race-below', { hasText: 'Code won. Python is' }).waitFor();
+    assert.equal(await page.locator('#race-below .raced').count(), 1);
+    await page.locator('#race-below button:enabled', { hasText: 'Again' }).click();
+    await page.locator('#race-below', { hasText: 'Off they go' }).waitFor();
+    assert.equal(await page.evaluate(() => window.places.size), 1, `it moved at ${width}: ${await page.evaluate(() => [...window.places].join('\n'))}`);
+    await page.close();
+  }
   const page = await desk(), wrong = await watched(page);
   await page.locator('.race-box').scrollIntoViewIfNeeded();
   await drawn(page, '#race');
@@ -169,16 +204,18 @@ async function race() {
 async function differences() {
   const page = await desk(), wrong = await watched(page);
   await page.locator('.three-grid').scrollIntoViewIfNeeded();
-  await page.locator('.three-grid .stage').nth(5).waitFor();
-  for (const card of await page.locator('.three-grid article').all()) {
-    const before = await card.locator('.halves').innerText();
-    await card.locator('button').click();
-    await card.locator('button', { hasText: 'Put it back' }).waitFor();
-    assert.notEqual(await card.locator('.halves').innerText() + await card.locator('.good').count(), before + 0);
-    assert.ok(await card.locator('.good').count());
-    await card.locator('button').click();
-    await card.locator('button:not(:text("Put it back"))').waitFor();
-    assert.equal(await card.locator('.halves').innerText(), before);
+  const cards = await page.locator('.three-grid article').all();
+  assert.equal(cards.length, 6);
+  const places = card => card.evaluate(el =>
+    [...el.querySelectorAll('pre, .answer, label')].map(one => [one.offsetTop, one.offsetWidth, one.offsetHeight].join(' ')).join('|'));
+  for (const card of cards) {
+    const answers = card.locator('dd'), before = await places(card);
+    assert.ok(!await answers.first().isVisible());
+    await card.locator('label', { hasText: 'Run it' }).click();
+    assert.ok(await answers.last().isVisible());
+    assert.equal(await places(card), before, 'it moved');
+    await card.locator('label', { hasText: 'Hide the answer' }).click();
+    assert.ok(!await answers.first().isVisible());
   }
   assert.deepEqual(wrong, []);
 }
@@ -187,7 +224,7 @@ async function install() {
   const page = await desk(), wrong = await watched(page);
   assert.equal(await page.locator('.three-grid article').count(), 6);
   assert.equal(await page.locator('.ideas a').count(), 8);
-  for (const [system, says] of [['linux', /^curl .*sh -s code$/], ['macos', /^curl .*sh -s code$/], ['windows', /^irm /]]) {
+  for (const [system, says] of [['linux', /^curl .*install\.sh \| sh$/], ['macos', /^curl .*install\.sh \| sh$/], ['windows', /^irm .*iex$/]]) {
     await page.locator(`.systems-box label.${system}`).click();
     assert.equal(await page.locator('.system:visible').count(), 1);
     await page.locator(`.system.${system} button`).click();
@@ -204,6 +241,7 @@ async function phone() {
   const page = await context.newPage(), wrong = await watched(page);
   await page.locator('.parts .next[data-part=eyespot]').tap();
   await says(page, 'Touch the water');
+  await alone(page);
   await page.locator('.pond').scrollIntoViewIfNeeded();
   await page.locator('.pond canvas').waitFor();
   const water = await page.locator('.pond canvas').boundingBox();

@@ -448,7 +448,13 @@ def main() -> None:
             output = output.replace("__SCRIPTS__", '<script type="module" src="showcase.mjs"></script>')
         if filename == "index":
             install = (repo_root / "docs/reference/install.md").read_text()
-            commands = {name: re.search(rf"^## {name}\n.*?^```\w+\n(.*?)\n```", install, re.M | re.S)[1] for name in ("Linux", "macOS", "Windows")}
+            # The package manager's own line for each system, and then the same one for all.
+            commands = {}
+            for name in ("Linux", "macOS", "Windows"):
+                section = re.search(rf"^## {name}\n(.*?)^## ", install, re.M | re.S)[1]
+                commands[name], code_itself = re.findall(r"^```\w+\n(.*?)\n```", section, re.M | re.S)
+                if code_itself != "cdlvsm install code":
+                    raise SystemExit(f"build.py: {name} installs Code with {code_itself!r}")
             # A link line is shown while the part is pressed.
             pond = reference.coloured(source("pond/pond.code"))
             for part in POND_PARTS:
@@ -460,6 +466,7 @@ def main() -> None:
                 "__POND__": pond,
                 **{f"__{part.upper()}__": reference.coloured(source(f"pond/{part}.code")) for part in POND_PARTS},
                 **{f"__BRIEF_{name.upper()}__": reference.coloured(source(f"brief/{name}.code")) for name in ("small", "talk", "values", "failure", "wait", "typo", "memory")},
+                **{f"__SIX_{name.upper()}__": reference.coloured(source(f"six/{name}.code")) for name in ("values", "failure", "slow", "same", "style", "wall")},
                 **{f"__INSTALL_{name.upper()}__": html.escape(command) for name, command in commands.items()},
             })
             scripts = '<script type="module" src="home.mjs"></script>'

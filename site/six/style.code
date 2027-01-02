@@ -1,0 +1,5 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+loop food over [3, 0, 5]
+    if food > 0, emit Divide
+
+| How else could this be written?
