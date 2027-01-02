@@ -39,14 +39,13 @@
 <section class="land-race" aria-labelledby="race-title">
   <h2 id="race-title">Race them.</h2>
   <p class="land-lead">The same work for all three. If Code took one second, how long would the others take?</p>
-  <div class="race-box"><canvas id="race" role="img" aria-label="__RACE_WORDS__">__RACE_WORDS__</canvas><div id="race-below"></div></div>
+  <div class="race-box"><canvas id="race" role="img" aria-label="__RACE_WORDS__">__RACE_WORDS__</canvas><div class="race-foot"><div id="race-below"></div><a class="btn btn-ghost" href="compare.html">More races, against C and Rust →</a></div></div>
   <p class="land-note">Measured: one loop of ten million steps, started from its source file. __RACE_WORDS__. The race shows the same runs in slow motion, every time multiplied by __RACE_SCALE__.</p>
   <div class="speed-box">
     <div><p class="speed-big">__SCRIPT_TIMES__</p><h3>as fast as Python, from the second run on</h3><p>The first run compiles too, and takes __FIRST_RUN__ ms.</p></div>
     <div><p class="speed-big">__COPIED_TIMES__</p><h3>less memory than full copies, by itself</h3><p>Keeping 65 versions of one configuration.</p></div>
   </div>
   <p class="land-note">Built ahead of time, that loop takes __BUILT_CODE__ ms, and __BUILT_C__ ms in C. Results vary by program: in five others, __BROADER_SHORT__.</p>
-  <div class="cta race-more"><a class="btn btn-ghost" href="compare.html">See every measurement →</a></div>
   <div hidden id="race-times">__RACE_TIMES__</div>
 </section>
 
