@@ -446,6 +446,36 @@ check("a size was not said once it stood still", fired.slice(1), [{{ _class: "Si
 ruler.isConnected = false;
 measured();
 check("a node that went is still watched", stopped, 1);
+
+// Whether a node can be seen: once when it is drawn, again when that changes,
+// and not while the page is behind another tab.
+let looked = null;
+stopped = 0;
+globalThis.IntersectionObserver = class {{
+  constructor(fn) {{ looked = (...seen) => fn(seen.map(isIntersecting => ({{ isIntersecting }}))); }}
+  observe() {{}}
+  disconnect() {{ stopped += 1; }}
+}};
+let tabs = [];
+doc.addEventListener = (name, fn) => {{ if (name === "visibilitychange") tabs.push(fn); }};
+doc.removeEventListener = (name, fn) => {{ tabs = tabs.filter(one => one !== fn); }};
+doc.visibilityState = "visible";
+dom({{ _class: "Render", into: "body", tree: {{ tag: "canvas", on: {{ seen: "Looked" }} }} }});
+const drawing = body.children[0];
+fired.length = 0;
+tabs[0]();
+check("it was said before it was known", fired, []);
+looked(false); looked(false); looked(false, true); looked(true);
+check("it was not said once each time it changed", fired, [{{ _class: "Looked", seen: false }}, {{ _class: "Looked", seen: true }}]);
+fired.length = 0;
+doc.visibilityState = "hidden"; tabs[0]();
+looked(true);
+doc.visibilityState = "visible"; tabs[0]();
+check("another tab did not hide it", fired, [{{ _class: "Looked", seen: false }}, {{ _class: "Looked", seen: true }}]);
+fired.length = 0;
+drawing.isConnected = false;
+looked(false);
+check("a node that went is still looked at", [fired, stopped, tabs.length], [[], 1, 0]);
 "#
         ),
     )

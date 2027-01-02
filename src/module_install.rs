@@ -399,6 +399,7 @@ pub const FIRST_PARTY: &[&str] = &[
     "oauth",
     "oauth_mock",
     "process",
+    "random",
     "strings",
     "clipboard",
     "telemetry",

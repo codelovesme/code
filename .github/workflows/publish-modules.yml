@@ -616,6 +616,11 @@ jobs:
               # Exception now, not something queued.
               printf 'send Config { topic = "demo", url = "http://127.0.0.1:1", timeout_seconds = 2 } to mod get c\nassert c.ok\nsend Notify { message = "hi", priority = 9 } to mod get bad\nassert bad ∈ Exception\nsend Notify { message = "hi" } to mod get n\nassert n ∈ Exception\n' >> dogfood/demo.code
               ;;
+            random)
+              # The same seed gives the same, and without one a die stays a
+              # die — proof the artifact loads, routes and finds where to start.
+              printf 'send Shuffle { value = [1, 2, 3, 4, 5], seed = 7 } to mod get a\nsend Shuffle { value = [1, 2, 3, 4, 5], seed = 7 } to mod get b\nassert a.value = b.value\nsend Whole { min = 1, max = 6 } to mod get die\nassert die.value ≥ 1 and die.value ≤ 6\nsend Pick { value = [] } to mod get none\nassert none ∈ Exception\n' >> dogfood/demo.code
+              ;;
             uuid)
               # Two made one after the other: both version 7, in order, and
               # read back with their time — proof the artifact loads and routes.

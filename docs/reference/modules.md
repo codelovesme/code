@@ -387,6 +387,7 @@ keeps no state; one that keeps state and offers neither is refused.
 | [`dom`](../../crates/modules/dom/README.md) | A page drawn from a value: a tree of tags, attributes and text, with its stylesheet in the same particle and nothing else in either |
 | [`guest`](../../crates/modules/guest/README.md) | One application running inside another in a browser — the same two questions a machine host answers, where there is no dlopen and a container stands in for a process |
 | [`math`](../../crates/modules/math/README.md) | Numeric utilities |
+| [`random`](../../crates/modules/random/README.md) | Random numbers, a pick and a shuffle, repeatable from a seed |
 | [`arrays`](../../crates/modules/arrays/README.md) | Array utilities |
 | [`strings`](../../crates/modules/strings/README.md) | Text utilities |
 | [`time`](../../crates/modules/time/README.md) | Stateless clock queries, separate from timer |

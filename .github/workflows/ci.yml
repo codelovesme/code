@@ -22,8 +22,10 @@ permissions:
 # takes 80 minutes to build again (`actions/llvm17-windows`).
 # A newer push to a pull request ends the run before it. On `main` each has its
 # own: one that touches a page alone must not end the full run of the one before.
+# So has each tag: those of one release stand on one commit, and the Windows one
+# would end the macOS tests.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}-${{ github.event_name }}
+  group: ci-${{ (github.event_name == 'pull_request' || github.ref_type == 'tag') && github.ref || github.sha }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:

@@ -277,6 +277,28 @@ a program is not woken for every point a finger passes:
   phone has: an empty `div` as wide as the page is enough. A node that is not
   shown says nothing.
 
+- **`seen`** — whether any of the node can be seen: **`seen`** is a Boolean,
+  said once when it has been drawn and again when that changes. It is `false`
+  while the node is scrolled out of sight or hidden, and while the page is
+  behind another tab. A drawing that moves rests until it is looked at:
+
+```code
+going = false
+
+Looked { seen ∈ Boolean } =>
+    if seen and not going, emit Tick
+    going = seen
+    return Done
+
+Tick =>
+    if not going, return Done
+    send Draw { width = 400, height = 300, commands = [] } to canvas
+    send Delay { ms = 16, then = "Tick" } to clock
+    return Done
+
+send Render { tree = { tag = "canvas", attrs = { id = "aquarium-canvas" }, on = { seen = "Looked" } } } to page
+```
+
 - **`viewport`** — on a map or a timeline: one finger (or a mouse) carries
   it, two fingers pinch it, a wheel zooms it. While it moves the page moves
   the node's first child itself (a CSS transform), and when it is let go —
