@@ -984,9 +984,11 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 #race-below p { margin: 0; color: var(--muted); }
 
 .speed-box { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin-top: 2.5rem; }
-.speed-box h3 { font-size: 1.3rem; margin: 0 0 .3rem; }
+.race-more { margin: 1.4rem 0 0; }
+.race-more .btn { padding: .95rem 1.6rem; font-size: 1.15rem; color: var(--teal); border-color: var(--teal); }
+.speed-box h3 { font-size: 1.15rem; margin: 0 0 .3rem; }
 .speed-box p { margin: 0; color: var(--muted); }
-.speed-box .speed-big { margin: 0 0 .4rem; font-size: clamp(3.6rem, 11vw, 6.5rem); font-weight: 800; line-height: 1; letter-spacing: -.05em; color: var(--teal); }
+.speed-box .speed-big { margin: 0 0 .4rem; font-size: 2.6rem; font-weight: 800; line-height: 1; letter-spacing: -.04em; color: var(--teal); }
 
 .three-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem 1.5rem; margin-top: 2rem; }
 .three-grid img { display: block; width: 100%; height: auto; }
