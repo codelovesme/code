@@ -3,7 +3,7 @@
     <h1>Say it once. <span>Everything reacts.</span> <small>And your values stay yours.</small></h1>
     <fieldset class="brief">
       <legend class="visually-hidden">What Code is: press a word to see it</legend>
-      <div class="brief-says">Code is a programming language that <label class="head"><input type="radio" name="brief" value="head" />fits in your head</label>. Its parts <label class="talk"><input type="radio" name="brief" value="talk" checked />just talk</label> to each other. It waits <label class="wait"><input type="radio" name="brief" value="wait" />without async</label>, fails <label class="failure"><input type="radio" name="brief" value="failure" />without crashing</label> and takes new parts <label class="restart"><input type="radio" name="brief" value="restart" />without a restart</label>. It <label class="replay"><input type="radio" name="brief" value="replay" />leaves footprints</label> you can replay. <label class="values"><input type="radio" name="brief" value="values" />Nothing changes</label> behind your back. It makes <label class="memory"><input type="radio" name="brief" value="memory" />no garbage</label>, is so fast it <label class="fast"><input type="radio" name="brief" value="fast" />leaves others behind</label>, and runs <label class="anywhere"><input type="radio" name="brief" value="anywhere" />everywhere</label>.</div>
+      <div class="brief-says">Code is a programming language that <label class="head"><input type="radio" name="brief" value="head" />fits in your head</label>. Its parts <label class="talk"><input type="radio" name="brief" value="talk" checked />just talk</label> to each other. It waits <label class="wait"><input type="radio" name="brief" value="wait" />without async</label>, fails <label class="failure"><input type="radio" name="brief" value="failure" />without crashing</label> and takes new parts <label class="restart"><input type="radio" name="brief" value="restart" />without a restart</label>. It <label class="replay"><input type="radio" name="brief" value="replay" />leaves footprints</label> you can replay. <label class="values"><input type="radio" name="brief" value="values" />Nothing changes</label> behind your back. It makes <label class="memory"><input type="radio" name="brief" value="memory" />no garbage</label>, is so fast it <label class="fast"><input type="radio" name="brief" value="fast" />leaves others behind</label>, and runs <label class="anywhere"><input type="radio" name="brief" value="anywhere" />everywhere</label>. It is <label class="both"><input type="radio" name="brief" value="both" />interpreted and compiled</label>, as you like. It <label class="wasm"><input type="radio" name="brief" value="wasm" />turns into WebAssembly</label>, and <label class="browser"><input type="radio" name="brief" value="browser" />runs in the browser</label> with nothing built at all.</div>
       <div class="brief-panels">
       <div class="head"><pre class="codeblock"><code>__BRIEF_HEAD__</code></pre><p>One loop, one if, and signs you know from maths. Read one program, and you can read the next.</p></div>
       <div class="talk"><pre class="codeblock"><code>__BRIEF_TALK__</code></pre><p>Say it once. Whoever listens reacts, and you need not know who.</p></div>
@@ -15,9 +15,14 @@
 code replay run.json cell.code</code></pre><p>Record a run. Change the program, play the same run again, and see every answer that is not the same any more.</p></div>
       <div class="memory"><pre class="codeblock"><code>__BRIEF_MEMORY__</code></pre><p>No garbage collector. Memory is freed when the last name lets go of it, and nothing else runs beside your program.</p></div>
       <div class="fast"><strong>__SCRIPT_TIMES__</strong><p>as fast as Python, __SCRIPT_TIMES_JS__ JavaScript and next to C, in one loop. From the second run on. <a href="compare.html">See every number →</a></p></div>
-      <div class="anywhere"><pre class="codeblock"><code>code run cell.code
-code build cell.code
-code build cell.code --target wasm</code></pre><p>Run it, build it for Linux, macOS or Windows, or open it in a browser.</p></div>
+      <div class="anywhere"><pre class="codeblock"><code>code run cell.code</code></pre><p>The same file on Linux, macOS and Windows, and in a browser. Not one version for each.</p></div>
+      <div class="both"><pre class="codeblock"><code>code run --interpret cell.code
+code build --release cell.code</code></pre><p>Start it at once, or make a native program of it. Both give the same answers, down to the text of an error.</p></div>
+      <div class="wasm"><pre class="codeblock"><code>code build cell.code --target wasm</code></pre><p>One command makes a program for a web page. The cell on this page is made that way.</p></div>
+      <div class="browser"><pre class="codeblock"><code>import init, { run } from "code-wasm";
+
+await init();
+run("cells = 1 + 1\nassert cells = 2\n");</code></pre><p>The interpreter is WebAssembly too. A page runs Code somebody typed a second ago, with no server. <a href="playground.html">Try it →</a></p></div>
       </div>
     </fieldset>
     <div class="cta"><a class="btn btn-primary" href="reference/install.html">Install Code</a><a class="btn btn-ghost" href="reference/why.html">Why Code</a><a class="btn btn-ghost" href="compare.html">Comparison</a></div>

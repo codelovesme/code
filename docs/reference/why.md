@@ -1,11 +1,32 @@
 # Why Code
 
-For someone who already knows a language: seven things that work differently
-here, what each one costs, and the questions people arrive with.
+**Code is a small language for programs made of parts that talk to each other.**
+You write what a part does when a message reaches it. Then you run the file, or
+build it, or open it in a browser, and it does the same in all three.
+
+Why take it, when you already have a language?
+
+- **Less to learn.** One loop, one `if`, and one way to ask for anything, be it
+  your own file, a module or a web page.
+- **Fewer ways to go wrong.** No value changes behind your back, no failure flies
+  past you, no two threads race, and there is no memory to manage.
+- **Quick to start and quick to run.** You run a file as you would in Python. It
+  is compiled on the way, and from the second run on the loop we measured is next
+  to C. [Every number](https://code.codeloves.me/compare.html), the bad ones too.
+- **It tells you what it did.** Which part ran, what it answered and how long it
+  took: for you, and for [your AI](https://code.codeloves.me/ai.html).
+
+Below are the seven differences behind this. Each says what it is about, shows
+it, and says what it costs. Then come the questions people arrive with, and
+[when not to use Code](#when-not-to-use-code).
 
 ## Everything is a message
 
 **One line calls anything.**
+
+Parts of a program have to reach each other. Here they do it in one way: you send
+a message, a small piece of data, and get one back. The example asks for a
+greeting.
 
 ![Greet reaches this file, a Code module, a Rust module or a browser page.](images/why-message.svg)
 
@@ -31,6 +52,10 @@ expression.
 
 **Nothing changes behind your back.**
 
+Give a value to somebody else, or a second name, and it is still yours: what they
+do to it does not reach you. In the example a plan has been sent, and is then
+edited. What was sent stays as it was.
+
 ![Elsewhere two names hold one list. In Code each name has its own.](images/why-values.svg)
 
 ```code
@@ -41,8 +66,6 @@ assert sent.tags = ["new"]
 assert draft.tags = ["new", "edited"]
 ```
 
-Changing a value changes the variable you name and nothing else.
-
 *In JavaScript or Python* both names hold the same object, and `sent` has
 changed too.
 
@@ -52,6 +75,10 @@ change is sent a message.
 ## A failure is a value
 
 **It comes back to the next line. You decide there.**
+
+Things go wrong: a file is not there, a number is divided by zero. Here that is an
+answer like any other, and the line under the question can look at it. The example
+shares 10 between nobody, and goes on with 0.
 
 ![Elsewhere a failure flies past its callers. In Code it comes back to the next line.](images/why-failure.svg)
 
@@ -81,6 +108,12 @@ say it.
 
 **Try it at once, build it native, open it in a browser.**
 
+While you write, you want to run a file at once. When it is done, you want a fast
+program, or a web page. Code has an interpreter, a compiler and WebAssembly for
+that, and one file goes through all three. The example holds two things that
+two versions of a program easily disagree on: a third as text, and a letter with
+dots.
+
 ![Interpreted, built and in a browser, one third is the same number to the last digit.](images/why-same.svg)
 
 ```code
@@ -101,6 +134,10 @@ module, which may be there for only some of them.
 ## A program can watch itself
 
 **It was slow. Which part?**
+
+When a program is slow or wrong, you want to see inside. In Code you add one
+handler, and the program tells it every step and how long that took. The example
+makes tea, and finds out what the waiting was for.
 
 ![Elsewhere all you know is that Tea took 5 minutes. In Code you also see that Boil took 4 of them and Pour 1.](images/why-trace.svg)
 
@@ -150,6 +187,10 @@ that does not carries none of it.
 
 **Read one program and you can read the next.**
 
+Most languages let you write the same thing in five ways, so every team writes
+another dialect. Code has one way for each. The example adds up prices and skips
+the small ones, with the only loop and the only `if` there are.
+
 ![for, while, forEach, map, else and switch are crossed out. loop and if remain.](images/why-one-way.svg)
 
 ```code
@@ -172,6 +213,10 @@ longer.
 ## Modules are instances behind a wall
 
 **Messages go through. Nothing else does.**
+
+A program grows, and its parts begin to lean on each other's insides. Here they
+cannot: a file is asked with a message, and what it keeps stays its own. The
+example has a file that counts, and another that can only ask it to.
 
 ![A message enters the counter and an answer comes out. Reaching for its variable stops at the wall.](images/why-wall.svg)
 
@@ -321,8 +366,9 @@ it is used.
 ### How fast is it?
 
 Built, on five programs measured beside C: from about as fast to twice the time.
-The interpreter is many times slower, and is for trying things out. The numbers,
-the unfavourable ones included, are on
+`code run` builds too, so that holds for a file you run. By the interpreter alone,
+without building, the loop we measured takes many times longer, and is still about
+three times as fast as Python. The numbers, the unfavourable ones included, are on
 [the comparison page](https://code.codeloves.me/compare.html).
 
 ### Is there a garbage collector? Are values copied all the time?

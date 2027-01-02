@@ -4,22 +4,22 @@
   <p class="module-note">Code __CURRENT_RELEASE__, measured __MEASURED_DATE__ on one Linux machine. In every chart, shorter is better.</p>
 </header>
 
+<section class="module-section" id="execution">
+  <h2>How fast is it when you just run the file?</h2>
+  <p class="module-intro">A loop that counts ten million times, started from its source. Code builds on the first run (<em>cold</em>) and uses that build afterwards (<em>cached</em>). <em>Interpreted</em> is without building at all.</p>
+  __PERF_SOURCE__
+  <p class="module-note">__INTERPRETER_CLAIM__ Node translates while it runs, Python does not. The playground’s interpreter is not in this chart.</p>
+</section>
+
 <section class="module-section" id="performance">
-  <h2>How fast is a built program?</h2>
-  <p class="module-intro">A loop that counts ten million times. Building is not in the time, starting is.</p>
+  <h2>And when it is built ahead?</h2>
+  <p class="module-intro">The same loop, next to C and Rust. Building is not in the time, starting is.</p>
   __PERF_NATIVE__
   <p class="module-note">On this loop Code is next to C and Rust. Other programs differ: __BROADER_CLAIM__</p>
   <div class="comparison-context"><h3>Five other programs</h3><p>In milliseconds, on the same machine.</p>
     <div class="module-table-wrap" tabindex="0" role="region" aria-label="Broader native workload times"><table id="broader-native-results" class="module-table perf-table"><caption>Prebuilt program runtime · 15 launches per entry</caption><thead><tr><th scope="col">Program</th><th scope="col">Code</th><th scope="col">C O2</th><th scope="col">Rust O3</th></tr></thead><tbody>__PERF_BROADER__</tbody></table></div>
     <p class="module-note">Where Code does best comes first. The programs give the same results, each written the way its language does it.</p>
   </div>
-</section>
-
-<section class="module-section" id="execution">
-  <h2>And when you just run the file?</h2>
-  <p class="module-intro">The same loop, started from its source. Code builds on the first run (<em>cold</em>) and uses that build afterwards (<em>cached</em>). <em>Interpreted</em> is without building at all.</p>
-  __PERF_SOURCE__
-  <p class="module-note">Node translates while it runs, Python does not. The playground’s interpreter is not in this chart.</p>
 </section>
 
 <section class="module-section" id="compilation">

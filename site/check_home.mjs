@@ -103,8 +103,8 @@ async function briefing() {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     await page.goto(home);
     const words = page.locator('.brief label');
-    assert.equal(await words.count(), 10);
-    for (let at = 0; at < 10; at++) {
+    assert.equal(await words.count(), 13);
+    for (let at = 0; at < 13; at++) {
       const word = await words.nth(at).getAttribute('class');
       await words.nth(at).click();
       assert.deepEqual(await page.locator('.brief-panels > div').evaluateAll(all => all.filter(one => getComputedStyle(one).visibility === 'visible').map(one => one.className)), [word]);
