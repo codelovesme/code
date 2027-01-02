@@ -23,7 +23,11 @@ Shout { text ∈ String } =>
 
 Ping { who ∈ String } =>
     send Shout { text = who } to this get loud
+    if who = "shipped", emit Kept
     return Pong { text = loud.text }
+
+| Said because a trace was written here: no interaction of its own.
+Kept => return Ack
 
 Kick {} =>
     send Start { value = 2 } to ev

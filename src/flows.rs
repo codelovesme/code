@@ -73,8 +73,8 @@ struct Interaction {
 #[derive(Debug, Default)]
 pub struct Flows {
     current: Option<Interaction>,
-    /// Set while the `Trace` handler runs, so delivering a trace never
-    /// records another one.
+    /// Set while the `Trace` handler runs, and while what it emitted is heard,
+    /// so delivering a trace never records another one.
     delivering: bool,
     /// Whole interactions a held program had on its own — a timer of its
     /// own firing, its top level running — waiting to be handed to `Trace`
@@ -161,9 +161,14 @@ impl Flows {
         Some(done.into_particle())
     }
 
-    /// Brackets the `Trace` handler's own run.
+    /// Brackets the `Trace` handler's own run, and the hearing of what it
+    /// emitted.
     pub fn set_delivering(&mut self, delivering: bool) {
         self.delivering = delivering;
+    }
+
+    pub fn delivering(&self) -> bool {
+        self.delivering
     }
 
     /// What a held program reported after this program called into it or

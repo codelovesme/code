@@ -84,6 +84,8 @@ struct RuntimeModule {
     /// The traces it finished since last asked, when this program defines
     /// `Trace` and asked it to record (see `crate::flows`).
     flows_take: FlowsTake,
+    /// Has it record nothing while this program's `Trace` runs.
+    flows_quiet: Rc<dyn Fn(bool)>,
     /// The path it was linked from — what a trace calls it.
     program: Value,
 }
@@ -338,6 +340,9 @@ pub struct State {
 struct Event {
     particle: Value,
     to: Heard,
+    /// Said while `Trace` ran: it is no interaction of its own either, nor is
+    /// what hearing it leads to.
+    quiet: bool,
 }
 
 /// Who hears an event.
@@ -926,7 +931,18 @@ impl Environment {
         };
         let to = Heard::File(Some(handler), file, "base".into());
         let particle = particle.clone();
-        self.st_mut().events.push_back(Event { particle, to });
+        self.say(particle, to);
+    }
+
+    /// An event waits for its turn.
+    fn say(&self, particle: Value, to: Heard) {
+        let mut st = self.st_mut();
+        let quiet = st.flows.as_ref().is_some_and(|flows| flows.delivering());
+        st.events.push_back(Event {
+            particle,
+            to,
+            quiet,
+        });
     }
 
     /// `file` is about to send a module something.
@@ -1114,12 +1130,20 @@ fn hear_events(env: &Environment) -> Result<usize, String> {
         let Some(event) = env.st_mut().events.pop_front() else {
             break;
         };
-        hear(event, env)?;
+        let quiet = event.quiet;
+        if quiet {
+            set_delivering(env, true);
+        }
+        let heard = hear(event, env);
+        if quiet {
+            set_delivering(env, false);
+        }
+        heard?;
     }
     Ok(round)
 }
 
-fn hear(Event { particle, to }: Event, env: &Environment) -> Result<(), String> {
+fn hear(Event { particle, to, .. }: Event, env: &Environment) -> Result<(), String> {
     let class = class_of(&particle).to_string();
     let listeners = Rc::clone(&env.st().listeners);
     match &to {
@@ -2049,10 +2073,12 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
                 });
                 // A program that answers `Trace` wants to see inside what
                 // it holds too: asked once, before anything runs in it.
-                if env.st().flows.is_some() {
+                if let Some(flows) = &env.st().flows {
                     module.flows_on();
+                    module.flows_quiet(flows.delivering());
                 }
                 let taking = Rc::clone(&module);
+                let quieting = Rc::clone(&module);
                 let asker = Rc::clone(&env.st().asker);
                 let module = RuntimeModule {
                     file,
@@ -2068,6 +2094,7 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
                     guest,
                     inbound,
                     flows_take: Rc::new(move || taking.flows_take()),
+                    flows_quiet: Rc::new(move |on| quieting.flows_quiet(on)),
                     program: Value::Str(path.into()),
                 };
                 let address = env.open_module(module);
@@ -2493,7 +2520,7 @@ fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
                     }
                 }
             };
-            env.st_mut().events.push_back(Event { particle, to });
+            env.say(particle, to);
             Ok(Flow::Normal)
         }
         Stmt::Break => Ok(Flow::Break),
@@ -2813,9 +2840,19 @@ fn absorb_guests(env: &Environment, address: Option<&Value>, under: Option<crate
     }
 }
 
+/// What this program holds keeps quiet with it: what the held one emits would
+/// otherwise be an interaction of its own, traced, written to it again, and on.
 fn set_delivering(env: &Environment, delivering: bool) {
-    if let Some(flows) = env.st_mut().flows.as_mut() {
-        flows.set_delivering(delivering);
+    let held: Vec<Rc<dyn Fn(bool)>> = {
+        let mut st = env.st_mut();
+        if let Some(flows) = st.flows.as_mut() {
+            flows.set_delivering(delivering);
+        }
+        let held = st.runtime_modules.iter().flatten();
+        held.map(|one| Rc::clone(&one.flows_quiet)).collect()
+    };
+    for quiet in held {
+        quiet(delivering);
     }
 }
 

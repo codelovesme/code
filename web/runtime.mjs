@@ -287,6 +287,10 @@ export function createHost({
     },
     code_host_now: () => Math.floor(Date.now() / 1000),
     code_host_flow_on: () => { flowsOn = true; enableFlowEvents(); },
+    code_host_flow_quiet: on => {
+      if (on >= 0) graph.delivering = !!on;
+      return graph.delivering ? 1 : 0;
+    },
     code_host_flow_handles: (ptr, len) => handled.add(str(ptr, len)),
     code_host_flow_begin(target, targetLen, name, nameLen, from, fromLen, json, jsonLen) {
       return BigInt(beginFlow(str(target, targetLen), str(name, nameLen),
