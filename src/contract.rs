@@ -10,7 +10,7 @@ use crate::ast::{EmitTarget, Label, LabelValue, NativeFormat, Program, Stmt};
 use crate::diagnostics::contracts_of;
 use crate::entry::{answered, class_sent, spelled, union};
 use crate::introspection::{
-    described, AnswerDescription, FieldDescription, HandlerDescription, LinkDescription,
+    described, AnswerDescription, Comments, FieldDescription, HandlerDescription, LinkDescription,
 };
 use crate::module_install::{Manifest, CAPABILITIES_SCHEMA_VERSION};
 use crate::types::{answer_name, Types, FAILURE, UNSAID};
@@ -94,7 +94,8 @@ pub(crate) fn of_linked_files(program: &Program) -> Vec<(String, Vec<HandlerDesc
         let mut found = Vec::new();
         for statement in numbered(&program.statements, number).unwrap_or_default() {
             if matches!(statement, Stmt::HandlerDef { .. }) {
-                each(std::slice::from_ref(statement), &types, &mut found);
+                let statement = std::slice::from_ref(statement);
+                each(statement, &Comments::default(), &types, &mut found);
             }
         }
         (alias.clone(), found)
@@ -190,17 +191,23 @@ fn handlers(program: &Program) -> Vec<HandlerDescription> {
         Some(&Default::default()),
     );
     let mut found = Vec::new();
-    each(&program.statements, &types, &mut found);
+    let comments = Comments::of(&program.starts, program.origin.as_ref());
+    each(&program.statements, &comments, &types, &mut found);
     found
 }
 
-fn each(statements: &[Stmt], types: &Types, found: &mut Vec<HandlerDescription>) {
-    for statement in statements {
-        if let Stmt::Import { body, .. } = statement {
-            each(body, types, found);
+fn each(
+    statements: &[Stmt],
+    comments: &Comments,
+    types: &Types,
+    found: &mut Vec<HandlerDescription>,
+) {
+    for (at, statement) in statements.iter().enumerate() {
+        if let Stmt::Import { body, origin, .. } = statement {
+            each(body, &Comments::of_linked(body, origin), types, found);
         }
         let (Stmt::HandlerDef { fields, .. }, Some(mut handler)) =
-            (statement, described(statement))
+            (statement, described(statement, comments.above(at)))
         else {
             continue;
         };

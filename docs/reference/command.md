@@ -196,5 +196,8 @@ above it. An empty comment line starts a paragraph, `` `backticks` `` are code,
 and a paragraph indented by two spaces keeps its lines. The same source gives
 the same bytes.
 
+`code handlers [path]` says the same as JSON, for a program or an AI to read:
+the comment is the handler's `comment`, and is left out where there is none.
+
 Handed a module's `module.json` instead, it writes the module's page. The
 site's own module pages are made so, from the newest release.

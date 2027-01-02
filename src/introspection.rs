@@ -1,5 +1,6 @@
 // Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
-use crate::ast::{Expr, Program, Stmt};
+use crate::ast::{Body, Expr, Program, Stmt};
+use crate::span::Origin;
 
 /// The statically discoverable shape of one source handler.
 ///
@@ -10,6 +11,13 @@ use crate::ast::{Expr, Program, Stmt};
 #[cfg_attr(feature = "install", derive(serde::Serialize, serde::Deserialize))]
 pub struct HandlerDescription {
     pub name: String,
+    /// The comment right above it, without its bars: what it is for, in its
+    /// author's words.
+    #[cfg_attr(
+        feature = "install",
+        serde(default, skip_serializing_if = "String::is_empty")
+    )]
+    pub comment: String,
     pub fields: Vec<FieldDescription>,
     /// Whether it reads fields beyond `fields`, whatever they are called —
     /// one that passes a particle on, say. Only a module's contract says so.
@@ -140,7 +148,8 @@ impl ModuleKind {
 /// machine-readable module metadata rather than guesses.
 pub fn describe_handlers(program: &Program) -> Vec<HandlerDescription> {
     let mut handlers = Vec::new();
-    collect_handlers(&program.statements, &mut handlers);
+    let comments = Comments::of(&program.starts, program.origin.as_ref());
+    collect_handlers(&program.statements, &comments, &mut handlers);
     handlers
 }
 
@@ -154,7 +163,8 @@ pub fn describe_source_modules(program: &Program) -> Vec<ModuleDescription> {
         .as_ref()
         .map(|origin| origin.file.clone())
         .unwrap_or_else(|| "<entry>".to_string());
-    collect_source_module(&name, &program.statements, &mut modules);
+    let comments = Comments::of(&program.starts, program.origin.as_ref());
+    collect_source_module(&name, &program.statements, &comments, &mut modules);
     modules
 }
 
@@ -182,8 +192,13 @@ fn collect_native_links(statements: &[Stmt], links: &mut Vec<(String, String)>) 
     }
 }
 
-fn collect_source_module(name: &str, statements: &[Stmt], modules: &mut Vec<ModuleDescription>) {
-    let handlers = direct_handlers(statements);
+fn collect_source_module(
+    name: &str,
+    statements: &[Stmt],
+    comments: &Comments,
+    modules: &mut Vec<ModuleDescription>,
+) {
+    let handlers = direct_handlers(statements, comments);
     modules.push(ModuleDescription {
         name: name.to_string(),
         kind: ModuleKind::Source,
@@ -200,26 +215,82 @@ fn collect_source_module(name: &str, statements: &[Stmt], modules: &mut Vec<Modu
     });
     for statement in statements {
         if let Stmt::Import { body, origin, .. } = statement {
-            collect_source_module(&origin.file, body, modules);
+            let comments = Comments::of_linked(body, origin);
+            collect_source_module(&origin.file, body, &comments, modules);
         }
     }
 }
 
-fn direct_handlers(statements: &[Stmt]) -> Vec<HandlerDescription> {
-    statements.iter().filter_map(described).collect()
+fn direct_handlers(statements: &[Stmt], comments: &Comments) -> Vec<HandlerDescription> {
+    let each = statements.iter().enumerate();
+    each.filter_map(|(at, statement)| described(statement, comments.above(at)))
+        .collect()
 }
 
-fn collect_handlers(statements: &[Stmt], handlers: &mut Vec<HandlerDescription>) {
-    for statement in statements {
+fn collect_handlers(
+    statements: &[Stmt],
+    comments: &Comments,
+    handlers: &mut Vec<HandlerDescription>,
+) {
+    for (at, statement) in statements.iter().enumerate() {
         match statement {
-            Stmt::Import { body, .. } => collect_handlers(body, handlers),
-            other => handlers.extend(described(other)),
+            Stmt::Import { body, origin, .. } => {
+                collect_handlers(body, &Comments::of_linked(body, origin), handlers)
+            }
+            other => handlers.extend(described(other, comments.above(at))),
         }
     }
 }
 
-/// What `statement` says it takes and answers, when it is a handler.
-pub(crate) fn described(statement: &Stmt) -> Option<HandlerDescription> {
+/// The comments of one file, by the statement each stands above.
+#[derive(Default)]
+pub(crate) struct Comments<'a> {
+    source: Vec<char>,
+    starts: &'a [u32],
+}
+
+impl<'a> Comments<'a> {
+    /// Of the file whose statements start at `starts`.
+    pub(crate) fn of(starts: &'a [u32], origin: Option<&Origin>) -> Self {
+        let source = origin.map_or_else(Vec::new, |origin| origin.source.chars().collect());
+        Self { source, starts }
+    }
+
+    pub(crate) fn of_linked(body: &'a Body, origin: &Origin) -> Self {
+        Self::of(&body.starts, Some(origin))
+    }
+
+    /// The comment lines right above statement `at`, without their bars.
+    pub(crate) fn above(&self, at: usize) -> String {
+        let start = self.starts.get(at);
+        start.map_or_else(String::new, |at| comment_above(&self.source, *at as usize))
+    }
+}
+
+/// The comment lines right above `at` (a char offset), without their bars.
+pub fn comment_above(source: &[char], at: usize) -> String {
+    let start_of = |at: usize| {
+        let newline = source[..at].iter().rposition(|c| *c == '\n');
+        newline.map_or(0, |newline| newline + 1)
+    };
+    let mut line = start_of(at.min(source.len()));
+    let mut found = Vec::new();
+    while line > 0 {
+        let above = start_of(line - 1);
+        let text: String = source[above..line - 1].iter().collect();
+        let Some(comment) = text.trim().strip_prefix('|') else {
+            break;
+        };
+        found.push(comment.strip_prefix(' ').unwrap_or(comment).to_string());
+        line = above;
+    }
+    found.reverse();
+    found.join("\n")
+}
+
+/// What `statement` says it takes and answers, when it is a handler, and the
+/// `comment` above it.
+pub(crate) fn described(statement: &Stmt, comment: String) -> Option<HandlerDescription> {
     let Stmt::HandlerDef {
         class_name,
         fields,
@@ -231,6 +302,7 @@ pub(crate) fn described(statement: &Stmt) -> Option<HandlerDescription> {
     };
     let mut handler = HandlerDescription {
         name: class_name.clone(),
+        comment,
         fields: fields
             .iter()
             .map(|field| FieldDescription {
@@ -352,6 +424,7 @@ mod tests {
             describe_handlers(&program),
             vec![HandlerDescription {
                 name: "Greet".to_string(),
+                comment: String::new(),
                 fields: vec![FieldDescription {
                     wire_name: "who".to_string(),
                     binding_name: Some("person".to_string()),
@@ -366,6 +439,15 @@ mod tests {
                 other_answers: false,
             }]
         );
+    }
+
+    #[test]
+    fn a_comment_is_the_lines_right_above() {
+        let source: Vec<char> = "a = 1 | not this\n| One.\n|\n|  Two.\nGo =>"
+            .chars()
+            .collect();
+        assert_eq!(comment_above(&source, source.len() - 5), "One.\n\n Two.");
+        assert_eq!(comment_above(&source, 0), "");
     }
 
     #[test]

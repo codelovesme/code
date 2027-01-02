@@ -432,8 +432,8 @@ const HANDLERS_HELP: &str = "\
 usage: code handlers [path]
 
 Prints a deterministic JSON description of source handlers and linked modules
-in a file or project. Defaults to `.`. Source handler contracts come from the
-source declarations. Native handler names, effects, configuration, timeouts,
+in a file or project. Defaults to `.`. Source handler contracts, and the
+comment above each handler, come from the source. Native handler names, effects, configuration, timeouts,
 and contracts are included only when explicit module metadata provides them.";
 
 const REPL_HELP: &str = "\
@@ -1526,9 +1526,16 @@ fn render_handler(handler: &code::introspection::HandlerDescription, base: &str)
     let field_base = format!("{base}  ");
     let field_indent = format!("{field_base}  ");
     let mut output = format!(
-        "{base}{{\n{field_base}\"name\": {},\n{field_base}\"fields\": [",
+        "{base}{{\n{field_base}\"name\": {},\n",
         json_quote(&handler.name)
     );
+    if !handler.comment.is_empty() {
+        output.push_str(&format!(
+            "{field_base}\"comment\": {},\n",
+            json_quote(&handler.comment)
+        ));
+    }
+    output.push_str(&format!("{field_base}\"fields\": ["));
     for (index, field) in handler.fields.iter().enumerate() {
         if index == 0 {
             output.push('\n');

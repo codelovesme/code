@@ -101,13 +101,13 @@ Said { text ∈ String } =>
     assert_eq!(
         parts(&found),
         [
-            ("missing-field", 4, Some("search"), Some("saerch")),
+            ("missing-field", 4, Some("search"), Some("search")),
             ("unknown-handler", 5, None, Some("Print")),
             ("unknown-field", 6, Some("value"), None),
             ("missing-field", 6, Some("text"), None),
             ("unknown-field", 7, Some("valeu"), Some("value")),
             ("type-mismatch", 8, Some("value"), None),
-            ("missing-field", 10, Some("value"), Some("valu")),
+            ("missing-field", 10, Some("value"), Some("value")),
             ("unknown-field", 11, Some("extra"), None),
         ]
     );

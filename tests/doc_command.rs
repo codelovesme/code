@@ -99,7 +99,7 @@ fn a_module_is_a_page_from_its_manifest() {
     let dir = temp_dir("module");
     fs::write(
         dir.join("box.json"),
-        r#"{"name":"box","version":"1.2.3","abi_version":2,"setup":"Config","platforms":{},"capabilities":{"schema_version":2,"handler_contracts":[{"name":"Config","fields":[{"wire_name":"path","type":"String"}],"answers":[{"name":"Configured","fields":[]},{"name":"Kept","fields":[]}]},{"name":"Put","fields":[],"other_fields":true,"answers":[{"name":"PutResult","fields":[{"wire_name":"value","type":"Number"}]}],"other_answers":true}]}}"#,
+        r#"{"name":"box","version":"1.2.3","abi_version":2,"setup":"Config","platforms":{},"capabilities":{"schema_version":2,"handler_contracts":[{"name":"Config","comment":"Where it is kept.","fields":[{"wire_name":"path","type":"String"}],"answers":[{"name":"Configured","fields":[]},{"name":"Kept","fields":[]}]},{"name":"Put","fields":[],"other_fields":true,"answers":[{"name":"PutResult","fields":[{"wire_name":"value","type":"Number"}]}],"other_answers":true}]}}"#,
     )
     .unwrap();
     let whole = page(&dir, &["box.json"]);
@@ -111,6 +111,7 @@ fn a_module_is_a_page_from_its_manifest() {
             "Version 1.2.3",
             "Config { path ∈ String }",
             "Sent first",
+            "<p>Where it is kept.</p>",
             "Answers <code>Configured</code> or <code>Kept</code>",
             "Put { … }",
             "Answers <code>PutResult { value ∈ Number }</code> or any particle",

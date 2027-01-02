@@ -267,7 +267,8 @@ assert parts.value = ["a", "b"]
 ```
 
 - What a module takes and answers: `code handlers`, after linking it, lists
-  every handler with its fields. Read it rather than guess.
+  every handler with its fields. Read it rather than guess. A comment right
+  above a handler of yours is listed with it: say there what it is for.
 - Another file of yours: `link "shapes" as shapes` for `shapes.code`, and
   `send … to shapes`. Its variables are not reachable. `to this` is the file the
   `send` is in.
@@ -356,7 +357,9 @@ The command is `cdlvsm code`, written `code` for short below.
 3. `code run` runs it. A message names the file, the line and the column.
 4. `code trace main.code -o trace.json` writes every `send` and `emit` with its particle
    and its answer. Read it when the result is wrong and nothing failed.
-5. `code test` runs every file in `tests/`. A test is a program that asserts;
+5. `code replay trace.json main.code`, after a change, asks the same messages
+   again and says which answer is another one now.
+6. `code test` runs every file in `tests/`. A test is a program that asserts;
    one whose name starts with `fail_` has to fail.
 
 `code check` exits with an error when it finds one. Do not use `--no-check` to

@@ -464,7 +464,7 @@ impl<'i> Reader<'i> {
 
     fn handler(&mut self, to: usize) {
         let Some(class) = self.named() else { return };
-        let comment = code::doc::comment_above(&self.index.chars, class.place.start);
+        let comment = code::introspection::comment_above(&self.index.chars, class.place.start);
         self.at += 1;
         let (fields, header) = self.fields();
         let last = (self.at..to)

@@ -380,6 +380,37 @@ fn handlers_lists_the_names_a_source_emits_to() {
 }
 
 #[test]
+fn handlers_say_what_is_written_above_them() {
+    let dir = temp_dir("handlers-comments");
+    fs::write(
+        dir.join("module.code"),
+        "| Far from it.\n\n| Says \"hi\".\nHello {} =>\n    return Said {}\n",
+    )
+    .expect("write linked module");
+    fs::write(
+        dir.join("main.code"),
+        "link \"module.code\" as module\n\n| With enough food, one cell is two.\n|\n| `food` in grams.\nDivide { food ∈ Number } =>\n    return Divided {}\n\nRest {} =>\n    return Rested {}\n",
+    )
+    .expect("write entry source");
+
+    let out = code(&dir, &["handlers"]);
+    assert!(out.status.success());
+    let catalog: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("catalog must be valid JSON");
+    let handlers = &catalog["handlers"];
+    assert_eq!(handlers[0]["comment"], "Says \"hi\".");
+    let divide = "With enough food, one cell is two.\n\n`food` in grams.";
+    assert_eq!(handlers[1]["comment"], divide);
+    assert_eq!(handlers[2].get("comment"), None);
+    let modules = &catalog["modules"];
+    let contracts = |at: usize| &modules[at]["capabilities"]["handler_contracts"];
+    assert_eq!(contracts(0)[0]["comment"], divide);
+    assert_eq!(contracts(1)[0]["comment"], "Says \"hi\".");
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn handlers_includes_linked_source_modules_in_source_order() {
     let dir = temp_dir("handlers-linked");
     fs::write(
@@ -636,8 +667,9 @@ fn check_reports_typed_handler_contract_violations_as_json() {
         stdout.contains("\"code\": \"missing-field\""),
         "got: {stdout}"
     );
+    assert!(stdout.contains("\"actual\": \"scoer\""), "got: {stdout}");
     assert!(
-        stdout.contains("\"suggestion\": \"scoer\""),
+        stdout.contains("\"suggestion\": \"score\""),
         "got: {stdout}"
     );
 

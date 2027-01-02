@@ -254,6 +254,7 @@ What a module takes and answers is in the `capabilities` of its manifest:
     "handler_contracts": [
       {
         "name": "Send",
+        "comment": "Posts to one address, and waits for it.",
         "fields": [{"wire_name": "url", "type": "String"}],
         "answers": [
           {
@@ -275,6 +276,7 @@ What a module takes and answers is in the `capabilities` of its manifest:
 without one is refused (`no-contract`): nothing it sends could be checked, nor
 what comes back. It lists every handler, with
 
+- `comment`, which may be left out: what the handler is for;
 - `fields`: every field the handler reads. A `type` is written as a label is in
   the language (`Array of String`, `String ∪ Number`), and a field may be left
   out exactly when its type takes null;
@@ -300,7 +302,7 @@ says which:
 
 `code build --target shared` and `--target static` write the manifest of a
 module written in Code beside the library, `greet.json` for `greet.so`, from
-its headings and what its handlers return. Such a manifest has two entries more:
+its headings, the comments above them and what its handlers return. Such a manifest has two entries more:
 
 - `emits`: the classes it [emits to its base](modules.md#to-who-links-this-file);
 - `links`, for a `.so`: the name of each of its links and the classes it sends
