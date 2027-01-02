@@ -918,7 +918,7 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 .brief .failure { --word: #fbbf24; } .brief .wait { --word: #7dd3fc; } .brief .typo { --word: #fb7185; }
 .brief .replay { --word: #a3e635; } .brief .memory { --word: #fdba74; } .brief .fast { --word: #f472b6; } .brief .anywhere { --word: #86efac; }
 .brief-says { font-size: clamp(1.15rem, 2.2vw, 1.35rem); line-height: 1.65; color: #c3cbdb; text-wrap: pretty; }
-.brief label { margin: 0 -.06em; padding: .06em .14em; font-weight: 700; color: var(--word); border-bottom: 2px solid var(--word); border-radius: 6px 6px 0 0; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
+.brief label { position: relative; margin: 0 -.06em; padding: .06em .14em; font-weight: 700; color: var(--word); border-bottom: 2px solid var(--word); border-radius: 6px 6px 0 0; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
 .brief label:hover { background: color-mix(in srgb, var(--word) 20%, transparent); }
 .brief label:has(:checked) { color: #0a0c12; background: var(--word); border-radius: 6px; }
 .brief label:has(:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
@@ -964,7 +964,8 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 .pond-code [data-link] { animation: linked 2s ease-out; }
 @media (prefers-reduced-motion: reduce) { .parts button, .parts .next, .pond-code [data-link] { animation: none !important; transition: none; } }
 .bench .roads-pick { min-width: 0; gap: 0; padding: 0; flex-wrap: nowrap; overflow-x: auto; }
-.bench .roads-pick label { padding: .4rem .45rem; font: .76rem var(--mono); border: 0; border-radius: 0; }
+/* Its hidden input stays in it, and does not widen the page. */
+.bench .roads-pick label { position: relative; padding: .4rem .45rem; font: .76rem var(--mono); border: 0; border-radius: 0; }
 .bench .roads-pick label:has(:checked) { color: var(--teal); background: none; box-shadow: inset 0 -2px var(--teal); }
 .pond-code { display: none; margin: 0; border: 0; border-radius: 0; background: #05070c; font-size: .88rem; line-height: 1.6; min-height: 21em; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bench:has([value=pond]:checked) .pond-code.pond-file, .bench:has([value=eyespot]:checked) .pond-code.eyespot, .bench:has([value=flagellum]:checked) .pond-code.flagellum, .bench:has([value=chloroplast]:checked) .pond-code.chloroplast, .bench:has([value=nucleus]:checked) .pond-code.nucleus { display: block; }

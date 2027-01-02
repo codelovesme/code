@@ -89,8 +89,8 @@ async function briefing() {
       assert.deepEqual(await page.locator('.brief-panels > div').evaluateAll(all => all.filter(one => getComputedStyle(one).visibility === 'visible').map(one => one.className)), [word]);
     }
     assert.ok(await page.locator('.brief').evaluate(el => el.scrollWidth <= el.clientWidth), `the briefing fits ${width}`);
-    // The lights behind the page are wider than it, and are cut off.
-    assert.equal(await page.evaluate(() => { scrollTo(200, 0); return scrollX; }), 0, `the page moves sideways at ${width}`);
+    await page.locator('.parts button').first().waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `the page is wider than ${width}`);
     await page.close();
   }
 }
