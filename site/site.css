@@ -916,8 +916,8 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 
 /* What Code is, in one breath: a word pressed shows its panel. */
 .brief { --word: var(--teal); min-width: 0; margin: 0 0 1.8rem; padding: 0; border: 0; }
-.brief .functions { --word: #60a5fa; } .brief .talk { --word: #5eead4; } .brief .values { --word: #c4a1ff; }
-.brief .failure { --word: #fbbf24; } .brief .wait { --word: #7dd3fc; } .brief .grow { --word: #fb7185; }
+.brief .compact { --word: #60a5fa; } .brief .talk { --word: #5eead4; } .brief .values { --word: #c4a1ff; }
+.brief .failure { --word: #fbbf24; } .brief .wait { --word: #7dd3fc; } .brief .restart { --word: #fb7185; }
 .brief .replay { --word: #a3e635; } .brief .memory { --word: #fdba74; } .brief .fast { --word: #f472b6; } .brief .anywhere { --word: #86efac; }
 .brief-says { font-size: clamp(1.15rem, 2.2vw, 1.35rem); line-height: 1.65; color: #c3cbdb; text-wrap: pretty; }
 .brief label { position: relative; margin: 0 -.06em; padding: .06em .14em; font-weight: 700; color: var(--word); border-bottom: 2px solid var(--word); border-radius: 6px 6px 0 0; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
@@ -928,7 +928,7 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 .brief-panels > div { display: flex; flex-direction: column; justify-content: center; visibility: hidden; grid-area: 1 / 1; padding: 1rem 1.2rem; border-left: 3px solid var(--word); background: var(--bg-2); border-radius: 0 12px 12px 0; }
 .brief-panels { display: grid; margin-top: 1.2rem; }
 .brief .codeblock { margin: 0; padding: 0; border: 0; background: none; font-size: .9rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.brief:has([value=functions]:checked) .brief-panels .functions, .brief:has([value=talk]:checked) .brief-panels .talk, .brief:has([value=values]:checked) .brief-panels .values, .brief:has([value=failure]:checked) .brief-panels .failure, .brief:has([value=fast]:checked) .brief-panels .fast, .brief:has([value=anywhere]:checked) .brief-panels .anywhere, .brief:has([value=wait]:checked) .brief-panels .wait, .brief:has([value=grow]:checked) .brief-panels .grow, .brief:has([value=replay]:checked) .brief-panels .replay, .brief:has([value=memory]:checked) .brief-panels .memory { visibility: visible; }
+.brief:has([value=compact]:checked) .brief-panels .compact, .brief:has([value=talk]:checked) .brief-panels .talk, .brief:has([value=values]:checked) .brief-panels .values, .brief:has([value=failure]:checked) .brief-panels .failure, .brief:has([value=fast]:checked) .brief-panels .fast, .brief:has([value=anywhere]:checked) .brief-panels .anywhere, .brief:has([value=wait]:checked) .brief-panels .wait, .brief:has([value=restart]:checked) .brief-panels .restart, .brief:has([value=replay]:checked) .brief-panels .replay, .brief:has([value=memory]:checked) .brief-panels .memory { visibility: visible; }
 .brief-panels strong { display: block; font-size: 4rem; line-height: 1.1; letter-spacing: -.04em; color: var(--word); }
 .brief-panels p { margin: .7rem 0 0; font-size: 1rem; color: var(--text); max-width: none; }
 .bench, .dish, .quiz-box, .race-box { border: 1px solid var(--border); border-radius: 18px; background: var(--bg-2); min-width: 0; }
