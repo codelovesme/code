@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::ast::{Program, Stmt};
-use crate::introspection::{described, FieldDescription, HandlerDescription};
+use crate::introspection::{described, Comments, FieldDescription, HandlerDescription};
 use crate::span::Origin;
 
 pub struct Page {
@@ -33,27 +33,6 @@ pub struct Part {
 pub struct Entry<T> {
     pub item: T,
     pub comment: String,
-}
-
-/// The comment lines right above `at` (a char offset), without their bars.
-pub fn comment_above(source: &[char], at: usize) -> String {
-    let start_of = |at: usize| {
-        let newline = source[..at].iter().rposition(|c| *c == '\n');
-        newline.map_or(0, |newline| newline + 1)
-    };
-    let mut line = start_of(at.min(source.len()));
-    let mut found = Vec::new();
-    while line > 0 {
-        let above = start_of(line - 1);
-        let text: String = source[above..line - 1].iter().collect();
-        let Some(comment) = text.trim().strip_prefix('|') else {
-            break;
-        };
-        found.push(comment.strip_prefix(' ').unwrap_or(comment).to_string());
-        line = above;
-    }
-    found.reverse();
-    found.join("\n")
 }
 
 /// The page of a resolved program: a part for each file that has something to
@@ -91,7 +70,7 @@ fn of_file(
     if !seen.insert(origin.file.clone()) {
         return;
     }
-    let source: Vec<char> = origin.source.chars().collect();
+    let comments = Comments::of(starts, Some(origin));
     let mut part = Part {
         title: shown(&origin.file, home),
         types: Vec::new(),
@@ -99,17 +78,17 @@ fn of_file(
     };
     let mut linked = Vec::new();
     for (at, statement) in statements.iter().enumerate() {
-        let comment = || comment_above(&source, starts.get(at).copied().unwrap_or(0) as usize);
+        let comment = || comments.above(at);
         match statement {
             Stmt::TypeDef { name, label } => part.types.push(Entry {
                 item: format!("type {name} = {}", label.spelling()),
                 comment: comment(),
             }),
             Stmt::HandlerDef { .. } => {
-                let handlers = described(statement).into_iter();
+                let handlers = described(statement, comment()).into_iter();
                 part.handlers.extend(handlers.map(|item| Entry {
+                    comment: item.comment.clone(),
                     item,
-                    comment: comment(),
                 }));
             }
             Stmt::Import { body, origin, .. } => linked.push((body, origin)),
@@ -144,8 +123,11 @@ pub fn of_module(manifest: &crate::module_install::Manifest) -> Result<Page, Str
         .ok_or_else(|| format!("the manifest of '{name}' does not say what its handlers take"))?;
     let handlers = handlers.into_iter().map(|handler| Entry {
         comment: match manifest.setup.as_ref() == Some(&handler.name) {
-            true => "Sent first: the others answer after it.".to_string(),
-            false => String::new(),
+            true => format!(
+                "Sent first: the others answer after it.\n\n{}",
+                handler.comment
+            ),
+            false => handler.comment.clone(),
         },
         item: handler,
     });
@@ -347,15 +329,6 @@ pub fn document(page: &Page) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_comment_is_the_lines_right_above() {
-        let source: Vec<char> = "a = 1 | not this\n| One.\n|\n|  Two.\nGo =>"
-            .chars()
-            .collect();
-        assert_eq!(comment_above(&source, source.len() - 5), "One.\n\n Two.");
-        assert_eq!(comment_above(&source, 0), "");
-    }
 
     #[test]
     fn a_comment_is_read_as_prose() {

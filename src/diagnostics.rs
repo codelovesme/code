@@ -1441,6 +1441,7 @@ fn core_contract() -> ModuleContract {
         };
         HandlerDescription {
             name: class.to_string(),
+            comment: String::new(),
             fields: Vec::from_iter(ends.then(|| field("code", "Number"))),
             other_fields: false,
             answers: Vec::from_iter((!ends).then_some(answer)),
@@ -1671,11 +1672,11 @@ fn check_missing<'a>(
         let others = given.iter().map(|(field, _)| *field).filter(|field| {
             *field != "_class" && !asked.iter().any(|(asked, _, _)| asked == field)
         });
-        let suggestion = closest_name(name, others);
-        let misspelt = suggestion.is_some();
+        let written = closest_name(name, others);
+        let misspelt = written.is_some();
         let expected = label.spelling();
         let shown = in_a_sentence(&expected);
-        let hint = match &suggestion {
+        let hint = match &written {
             Some(near) => format!(" — the send gives '{near}': is that the one meant?"),
             // A module's label is not the program's to widen.
             None if declared_at.is_none() => String::new(),
@@ -1696,7 +1697,7 @@ fn check_missing<'a>(
                     .zip(span)
                     .is_none_or(|(at, emit)| at.start < emit.start || at.end > emit.end)
                 || other.origin.as_ref().map(|o| &o.file) != context.origin.map(|o| &o.file)
-                || other.field != suggestion
+                || other.field != written
         });
         context.diagnostics.push(Diagnostic {
             code: "missing-field",
@@ -1709,8 +1710,8 @@ fn check_missing<'a>(
             target: Some(target.to_string()),
             field: Some(name.to_string()),
             expected: Some(expected),
-            actual: None,
-            suggestion,
+            actual: written,
+            suggestion: misspelt.then(|| name.to_string()),
             span,
             origin: context.origin.cloned(),
             declared_at: declared_at.clone(),
@@ -2596,7 +2597,8 @@ mod tests {
         assert_eq!(diagnostics[1].field.as_deref(), Some("by"));
         // One missing and one too many, nearly the same: one slip, said once.
         assert_eq!(diagnostics[2].code, "missing-field");
-        assert_eq!(diagnostics[2].suggestion.as_deref(), Some("scoer"));
+        assert_eq!(diagnostics[2].actual.as_deref(), Some("scoer"));
+        assert_eq!(diagnostics[2].suggestion.as_deref(), Some("score"));
         assert_eq!(
             diagnostics[2].span,
             place("send Grade { scoer = 1 } to this")
