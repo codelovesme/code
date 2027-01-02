@@ -696,7 +696,7 @@ summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
 .pg-library .ex-top { min-width: 0; }
 .pg-feature, .tool-btn, .pane-head .mini, .chip { min-height: 36px; }
 @media (pointer: coarse) {
-  .pg-feature, .tool-btn, .pane-head .mini, .chip, .site-nav .nav-links a, .site-nav .nav-install, .switch { min-height: 44px; align-items: center; }
+  .pg-feature, .tool-btn, .pane-head .mini, .chip, .site-nav .nav-links a, .switch { min-height: 44px; align-items: center; }
 }
 @media (max-width: 560px) {
   .playground-intro { padding-top: 1rem; }

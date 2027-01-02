@@ -81,7 +81,7 @@ class SiteBuild(unittest.TestCase):
 
     def test_direct_pages_share_working_navigation(self):
         self.assertEqual(set(self.pages), {'index.html', 'learn.html', 'playground.html', 'showcase.html', 'docs.html', 'compare.html', 'modules.html', 'catalog.html', 'execution.html', 'memory.html', 'learn/quick-start.html', 'learn/first-program.html', 'learn/values.html', 'learn/messages.html', 'learn/small-program.html', 'learn/use-a-module.html', 'learn/errors.html', 'learn/tests.html', 'learn/service.html', 'learn/trace.html', '404.html'} | REFERENCE)
-        expected = ['index.html', 'reference/why.html', 'learn.html', 'playground.html', 'catalog.html', 'docs.html', 'reference/install.html']
+        expected = ['index.html', 'reference/why.html', 'learn.html', 'playground.html', 'catalog.html', 'docs.html']
         for name, page in self.pages.items():
             prefix = '/' if name == '404.html' else '../' if '/' in name else ''
             self.assertEqual(page.navigation, [prefix + href if not href.startswith('https:') else href for href in expected], name)
