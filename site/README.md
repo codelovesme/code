@@ -36,7 +36,7 @@ address of a built site.
 
 | Page | Made from |
 |---|---|
-| Home | `index.html`, `home.mjs`, `home.code`, `game.code`, `pizza/`, `colours.code` |
+| Home | `index.html`, `home.mjs`, `pond/` (the microscope), `lab/` (the bacteria, the questions, the race), `colours.code` |
 | Learn and its lessons | `learn.html`, `lesson.html`, `lessons.json`, `learn/` ([how to write a lesson](learn/README.md)) |
 | Playground | `playground.html`, `playground.code`, `demos.json`, `gallery.json` |
 | Made with Code | `showcase.html`, `apps.html` (the home page has the same cards) |

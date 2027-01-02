@@ -1,0 +1,7 @@
+link "water" as water
+emit Grow { part = "eyespot" } to water
+
+| Light somewhere: turn that way.
+Light { x ∈ Number, y ∈ Number } =>
+    emit Steer { x = x, y = y } to water
+    return Done

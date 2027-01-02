@@ -1,32 +1,19 @@
 // Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
-// Starts the home page's three Code programs, each when it is near or wanted:
-// the page is there to read before either has arrived.
+// What can be played with on the home page is Code: `pond/` and `lab/`. This
+// starts those two programs, and does what belongs to the page around them.
 const start = name => import("./live/host.mjs").then(({ runWasm }) => runWasm(`live/${name}.wasm`)).catch(error => console.error(error));
-const once = run => { let going; return () => going ??= run(); };
 
-for (const [name, place] of [["pizza", "pizza"], ["game", "game"]]) {
-  const run = once(() => start(name));
-  new IntersectionObserver((seen, watcher) => {
-    if (seen.some(one => one.isIntersecting)) { watcher.disconnect(); run(); }
-  }, { rootMargin: "600px" }).observe(document.getElementById(place));
-}
+start("bench");
+const near = new IntersectionObserver(seen => {
+  if (seen.some(one => one.isIntersecting)) { near.disconnect(); start("lab"); }
+}, { rootMargin: "900px" });
+near.observe(document.querySelector(".play-box"));
 
-// Who hears it lights up. The program draws; this only points at it.
-if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-  document.getElementById("menu").addEventListener("click", () => {
-    for (const card of document.querySelectorAll(".pizza-card:not(.yours)"))
-      card.animate([{ borderColor: "#5eead4", background: "#16313a" }, {}], { duration: 1100, easing: "ease-out" });
-  });
-
-const editor = once(() => start("home"));
-const box = document.getElementById("try");
-for (const wanted of ["pointerdown", "focusin"]) box.addEventListener(wanted, editor, { once: true });
-// By itself where the network is not a narrow or a metered one.
-const network = navigator.connection;
-if (!network?.saveData && !/2g|3g/.test(network?.effectiveType ?? "")) {
-  const idle = globalThis.requestIdleCallback ?? (run => setTimeout(run, 800));
-  if (document.readyState === "complete") idle(editor); else addEventListener("load", () => idle(editor), { once: true });
-}
+// A drawing that nobody sees has no size, and its program waits.
+const shown = new IntersectionObserver(seen => {
+  for (const one of seen) one.target.classList.toggle("unseen", !one.isIntersecting);
+});
+for (const box of document.querySelectorAll(".pond, .dish")) shown.observe(box);
 
 // The visitor's own system first; Linux where it is none of the three.
 const system = /Windows/.test(navigator.userAgent) ? "windows" : /Macintosh/.test(navigator.userAgent) ? "macos" : "linux";

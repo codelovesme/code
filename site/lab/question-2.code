@@ -1,0 +1,8 @@
+link "console" as out
+
+Share { sugar ∈ Number, cells ∈ Number } =>
+    return Each { value = sugar / cells }
+
+send Share { sugar = 10, cells = 0 } to this get each
+if each ∈ Exception, emit Print { value = "No cells yet." } to out
+emit Print { value = "Still alive." } to out

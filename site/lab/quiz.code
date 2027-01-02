@@ -1,0 +1,112 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+| What does it print? Nothing here says which answer is right: the program is
+| run, and what it prints is compared with what the visitor said. The programs
+| are `question-1.code` and the ones after it, which the page is served with.
+
+link "../colours" as colouring
+link "dom" as page
+link "interpreter" as programs
+link "strings" as texts
+
+questions = [
+    {
+        answers = ["[\"algae\",\"yeast\",\"virus\"]", "[\"algae\",\"yeast\"]"]
+        why = "In JavaScript and Python both names hold one list, and the virus is in both. In Code each name has its own, so the copy stays clean."
+    }
+    {
+        answers = ["Infinity", "Nothing: it stops with an error", "No cells yet.\nStill alive."]
+        why = "A failure is not thrown past you. It comes back to the next line as a value, and you decide there."
+    }
+    {
+        answers = ["Two cells now.\nBack to swimming.", "Back to swimming.\nTwo cells now."]
+        why = "emit does not wait. Who listens hears it when the job at hand is done, so nobody holds you up."
+    }
+]
+asked = 0
+source = ""
+score = 0
+picked ∈ String ∪ Null = null
+printed ∈ Array of String = []
+
+| The program that is run may print, and reaches nothing else.
+Offer { app ∈ String, name ∈ String } =>
+    if name = "console", return Offered
+    return Refused
+
+Module { app ∈ String, name ∈ String, particle ∈ Particle } =>
+    if particle ∈ { _class ∈ "Print", value ∈ Any, … }
+        value = particle.value
+        printed += ["$value"]
+    return PrintResult { value = 0 }
+
+Ask =>
+    picked = null
+    printed = []
+    number = asked + 1
+    send Read { from = "#question-$number" } to page get shown
+    if shown.text ≠ null, source = shown.text
+    emit DrawQuiz to this
+    return Done
+
+Pick { answer ∈ String } =>
+    if picked ≠ null, return Done
+    picked = answer
+    printed = []
+    send Load { source = source, name = "question", host = true } to programs get loaded
+    if loaded ∈ Loaded, send Unload { id = loaded.id } to programs
+    | What it emitted is heard once this is done, so the answer comes after it.
+    emit Judge to this
+    return Done
+
+Judge =>
+    send Join { value = printed, separator = "\n" } to texts get said
+    if said.value = picked, score += 1
+    emit DrawQuiz to this
+    return Done
+
+NextQuestion =>
+    asked += 1
+    if questions[asked] = null
+        asked = 0
+        score = 0
+    send Ask to this
+    return Done
+
+DrawQuiz =>
+    send Coloured { code = source } to colouring get colours
+    send Join { value = printed, separator = "\n" } to texts get said
+    question = questions[asked]
+    number = asked + 1
+    count = 0
+    loop one over questions
+        count += 1
+    buttons ∈ Array of Any = []
+    loop answer over question.answers
+        class = ""
+        if picked = answer, class = "wrong"
+        if picked ≠ null and answer = said.value, class = "right"
+        buttons += { tag = "button", attrs = { type = "button", class = class }, on = { click = Pick { answer = answer } }, children = [answer] }
+    under ∈ Array of Any = []
+    if picked ≠ null
+        words = "Not in Code. "
+        if picked = said.value, words = "Right. "
+        words += question.why
+        last = asked = count - 1
+        label = "Next one"
+        if last, label = "Once more"
+        if last, words += " That makes $score of $count."
+        under = [
+            { tag = "p", attrs = { class = "why" }, children = [words] }
+            { tag = "button", attrs = { type = "button", class = "btn btn-ghost" }, on = { click = "NextQuestion" }, children = [label] }
+        ]
+    send Render { into = "#quiz", tree = { tag = "div", attrs = { class = "quiz-box" }, children = [
+        { tag = "pre", children = [{ tag = "code", children = colours.items }] }
+        { tag = "div", children = [
+            { tag = "h3", children = ["Question $number of $count"] }
+            { tag = "div", attrs = { class = "quiz-answers" }, children = buttons }
+            { tag = "div", attrs = { class = "quiz-why", role = "status" }, children = under }
+        ] }
+    ] } } to page
+    return Done
+
+send Ask to this

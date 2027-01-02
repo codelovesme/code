@@ -1,0 +1,10 @@
+link "water" as water
+emit Grow { part = "nucleus" } to water
+
+| A cell that has eaten enough becomes two,
+| and each has genes of its own.
+Fed { cell ∈ { hue ∈ Number, … } } =>
+    daughter = cell
+    daughter.hue += 18  | cell keeps its colour
+    emit Divided { cell = cell, daughter = daughter } to water
+    return Done

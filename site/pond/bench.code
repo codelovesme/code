@@ -1,0 +1,122 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+| The microscope on the home page. It runs the cell, `pond.code`, in the drop of
+| water, and a press on a part runs `pond.code` with that `link` more or less:
+| `build.py` builds one for every choice. The new one starts where the old one
+| was, and takes over only once it is there.
+
+link "canvas" as canvas
+link "dom" as page
+link "guest" as guests
+link "json" as json
+link "storage" as store
+link "timer" as clock
+
+parts = [
+    { name = "eyespot", does = "finds the light" }
+    { name = "flagellum", does = "swims" }
+    { name = "chloroplast", does = "turns light into food" }
+    { name = "nucleus", does = "divides" }
+]
+linked ∈ Object of Boolean = { eyespot = true, flagellum = false, chloroplast = false, nucleus = false }
+
+| The program that runs, the one on its way, and where each of them draws.
+running = ""
+coming = ""
+leaving = ""
+wanted ∈ Object of Boolean = linked
+building ∈ Object of Boolean = linked
+| Whether the next one begins with one cell, and not with what swims now.
+fresh = false
+spot = "a"
+turn = 0
+
+| One at a time. What is pressed meanwhile is `wanted`, and comes after.
+Run =>
+    if coming ≠ "" or leaving ≠ "", return Done
+    building = wanted
+    file = ""
+    loop part over parts
+        bit = "0"
+        if wanted[part.name] = true, bit = "1"
+        file += bit
+    spot_next = "a"
+    if spot = "a", spot_next = "b"
+    spot = spot_next
+    turn += 1
+    coming = "pond-$turn"
+    send Load { app = coming, url = "live/pond-" + file + ".wasm", into = "#pond-$spot" } to guests get load
+    if load.ok ≠ true
+        coming = ""
+        wanted = linked
+    return Done
+
+Loaded { app ∈ String } =>
+    old = running
+    if old ≠ "", send Tell { app = old, particle = Leave } to guests
+    send Tell { app = app, particle = Begin { fresh = fresh } } to guests
+    running = app
+    coming = ""
+    fresh = false
+    linked = building
+    leaving = old
+    send Set { key = "home.parts", value = "$linked" } to store
+    send Draw to this
+    | It is told first, and let go of once it has heard.
+    send Delay { ms = 60, then = "Drop" } to clock
+    return Done
+
+Drop =>
+    if leaving ≠ "", send Unload { app = leaving } to guests
+    leaving = ""
+    if wanted ≠ linked or fresh, send Run to this
+    return Done
+
+| It could not be fetched: what ran goes on.
+Exception { … } =>
+    coming = ""
+    wanted = linked
+    send Draw to this
+    return Done
+
+Link { part ∈ String } =>
+    wanted[part] = wanted[part] ≠ true
+    send Run to this
+    return Done
+
+Again =>
+    fresh = true
+    wanted = { eyespot = true, flagellum = false, chloroplast = false, nucleus = false }
+    send Run to this
+    return Done
+
+Draw =>
+    buttons ∈ Array of Any = []
+    next = ""
+    loop part over parts
+        on = linked[part.name] = true
+        look = ""
+        title = part.name
+        if on, look = "on"
+        if not on, title = "+ $part.name"
+        if not on and next = ""
+            next = part.name
+            look = "next"
+        buttons += {
+            tag = "button"
+            attrs = { type = "button", class = look, "data-part" = part.name, "aria-pressed" = "$on" }
+            on = { click = Link { part = part.name } }
+            children = [title, { tag = "span", children = [part.does] }]
+        }
+    send Render { into = "#parts", tree = { tag = "div", attrs = { class = "parts" }, children = buttons } } to page
+    again ∈ Array of Any = []
+    if linked ≠ { eyespot = true, flagellum = false, chloroplast = false, nucleus = false }
+        again = [{ tag = "button", attrs = { type = "button" }, on = { click = "Again" }, children = ["Start over"] }]
+    send Render { into = "#pond-again", tree = { tag = "span", children = again } } to page
+    return Done
+
+send Get { key = "home.parts" } to store get kept
+if kept.value ≠ null
+    send Parse { text = kept.value } to json get before
+    if before ∉ Exception
+        if before.value ∈ { eyespot ∈ Boolean, flagellum ∈ Boolean, chloroplast ∈ Boolean, nucleus ∈ Boolean }, wanted = before.value
+send Run to this

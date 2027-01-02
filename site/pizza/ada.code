@@ -1,7 +1,0 @@
-link "plate" as plate
-
-| Ada hears it, and adds mushroom.
-Served { slice ∈ Array of String } =>
-    slice += "mushroom"
-    emit Show { who = "ada", toppings = slice } to plate
-    return Done

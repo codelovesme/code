@@ -1,0 +1,107 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+| The race on the home page. The times are the measured ones, which the page is
+| served with; they are played `slower` times as long, to be seen.
+
+link "canvas" as canvas
+link "dom" as page
+link "json" as json
+link "math" as math
+link "timer" as clock
+
+slower = 5
+lane = 66
+
+runners ∈ Array of { name ∈ String, ms ∈ Number, as ∈ String } = []
+width = 700
+since ∈ Number ∪ Null = null
+racing = false
+told = false
+
+Starter { label ∈ String, text ∈ String } =>
+    send Render { into = "#race-below", tree = { tag = "div", children = [
+        { tag = "button", attrs = { type = "button", class = "btn btn-primary" }, on = { click = "Race" }, children = [label] }
+        { tag = "p", attrs = { role = "status" }, children = [text] }
+    ] } } to page
+    return Done
+
+Race =>
+    if racing, return Done
+    racing = true
+    told = false
+    since = null
+    emit Starter { label = "Racing", text = "Off they go…" } to this
+    emit RaceTick to this
+    return Done
+
+RaceTick =>
+    send Lanes { passed = 0 } to this get before
+    | The clock is the canvas's: what it says when a frame is painted.
+    send Draw { into = "#race", width = width, height = lane * 3, commands = [], clear = false } to canvas get seen
+    if seen.time = null or seen.view_width = null or seen.view_width = 0
+        send Delay { ms = 400, then = "RaceTick" } to clock
+        return Done
+    width = seen.view_width
+    now = seen.time
+    if since = null, since = now
+    passed = now - since
+    if not racing, passed = 0
+    send Lanes { passed = passed } to this get scene
+    send Draw { into = "#race", width = width, height = lane * 3, commands = scene.commands } to canvas
+    if not racing, return Done
+    if scene.home = 2 and not told
+        told = true
+        emit Starter { label = "Racing", text = "Code is there. Python is on its way…" } to this
+    if scene.home = 3
+        racing = false
+        emit Starter { label = "Again", text = "And you wrote no build step: it compiled itself, the first time." } to this
+        return Done
+    send Delay { ms = 12, then = "RaceTick" } to clock
+    return Done
+
+Lanes { passed ∈ Number } =>
+    commands ∈ Array of Any = []
+    home = 0
+    loop at, runner over runners
+        top = at * lane
+        part = passed / (runner.ms * slower)
+        if part > 1, part = 1
+        commands += { op = "text", text = runner.name, x = 0, y = top + 15, size = 15, weight = 600, fill = "#e8ecf4" }
+        commands += { op = "poly", xy = [14, top + 41, width - 14, top + 41], stroke = "#0c2422", line_width = 28 }
+        if part = 1
+            home += 1
+            send Round { value = runner.ms * 10 } to math get tenths
+            shown = tenths.value / 10
+            commands += { op = "text", text = "$shown ms", x = width, y = top + 15, size = 15, align = "right", fill = "#e8ecf4" }
+        send Sin { value = passed / 60 } to math get wave
+        commands += { op = "use", name = runner.as, transform = [1, 0, 0, 1 + wave.value * 0.06, 46 + part * (width - 96), top + 41] }
+    return Lanes { commands = commands, home = home }
+
+Swimmers =>
+    send Keep { into = "#race", name = "euglena", commands = [
+        { op = "path", d = ["M", 26, 0, "Q", 36, -9, 44, 1], stroke = "#bdf7e9", line_width = 2 }
+        { op = "path", d = ["M", 28, 0, "C", 18, -13, -10, -14, -22, -6, "Q", -32, -3, -40, 0, "Q", -32, 3, -22, 6, "C", -10, 14, 18, 13, 28, 0, "Z"], fill = "#2fae74", stroke = "#a7f3d0", line_width = 1.5 }
+        { op = "ellipse", x = -6, y = 0, rx = 5, ry = 5, fill = "#d9c8ff" }
+        { op = "ellipse", x = 18, y = 0, rx = 3, ry = 3, fill = "#ff4b3a" }
+    ] } to canvas
+    hairs ∈ Array of Any = []
+    loop at over [-28, -21, -14, -7, 0, 7, 14, 21, 28]
+        hairs += { op = "poly", xy = [at, -14, at - 3, -18], stroke = "#bfdbfe", line_width = 1.4 }
+        hairs += { op = "poly", xy = [at, 14, at - 3, 18], stroke = "#bfdbfe", line_width = 1.4 }
+    send Keep { into = "#race", name = "paramecium", commands = hairs + [
+        { op = "path", d = ["M", 36, 0, "C", 36, -12, 10, -15, -12, -11, "C", -28, -9, -36, -5, -36, 0, "C", -36, 7, -24, 12, -6, 12, "C", 16, 13, 36, 11, 36, 0, "Z"], fill = "#3b76c4", stroke = "#bfdbfe", line_width = 1.5 }
+        { op = "ellipse", x = 2, y = 0, rx = 11, ry = 5, fill = "#dbeafe" }
+    ] } to canvas
+    send Keep { into = "#race", name = "amoeba", commands = [
+        { op = "path", d = ["M", 32, -3, "C", 38, 7, 20, 5, 16, 11, "C", 10, 19, -2, 10, -10, 13, "C", -22, 18, -24, 8, -34, 6, "C", -42, 2, -30, -3, -28, -9, "C", -24, -18, -10, -10, -2, -14, "C", 10, -19, 12, -10, 20, -11, "C", 28, -12, 28, -8, 32, -3, "Z"], fill = "#c2578f", stroke = "#fbcfe8", line_width = 1.5 }
+        { op = "ellipse", x = -2, y = 0, rx = 6, ry = 6, fill = "#fde7f2" }
+    ] } to canvas
+    return Done
+
+send Read { from = "#race-times" } to page get served
+if served.text ≠ null
+    send Parse { text = served.text } to json get times
+    if times ∉ Exception
+        runners = times.value as Array of { name ∈ String, ms ∈ Number, as ∈ String }
+send Swimmers to this
+emit Starter { label = "Start", text = "Measured times, played five times slower so that you can see them." } to this
+emit RaceTick to this

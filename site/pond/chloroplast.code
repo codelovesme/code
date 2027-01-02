@@ -1,0 +1,7 @@
+link "water" as water
+emit Grow { part = "chloroplast" } to water
+
+| Light is food, for who is close to it.
+Light { x ∈ Number, y ∈ Number } =>
+    emit Feed { x = x, y = y, rate = 0.3 } to water
+    return Done

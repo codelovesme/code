@@ -1,0 +1,10 @@
+link "water"
+link "eyespot"
+link "flagellum"
+link "chloroplast"
+link "nucleus"
+
+| You touched the water. Say so, once.
+Touched { x ∈ Number, y ∈ Number, … } =>
+    emit Light { x = x, y = y }
+    return Done

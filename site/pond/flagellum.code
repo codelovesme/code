@@ -1,0 +1,7 @@
+link "water" as water
+emit Grow { part = "flagellum" } to water
+
+| Light, wherever it is: swim.
+Light { … } =>
+    emit Swim { speed = 84 } to water
+    return Done
