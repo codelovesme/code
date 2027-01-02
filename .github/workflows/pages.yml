@@ -95,7 +95,7 @@ jobs:
           curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh
           CDLVSM_CODE_VERSION="v${PLAYGROUND_CODE_WASM_VERSION}" "$HOME/.local/bin/cdlvsm" install code
           cd site
-          for module in $(sed -n 's/^link "\([a-z_]*\)".*/\1/p' *.code pond/*.code lab/*.code | sort -u); do
+          for module in $(sed -n 's/^link "\([a-z_]*\)".*/\1/p' *.code pond/*.code lab/*.code quiz/quiz.code | sort -u); do
             # A file beside it is linked the same way, and is not a module.
             [ -e "$module.code" ] || [ -e "pond/$module.code" ] || [ -e "lab/$module.code" ] || "$HOME/.local/bin/cdlvsm-code" install "$module" --platform wasm32
           done

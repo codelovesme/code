@@ -10,7 +10,8 @@ link "json" as json
 link "math" as math
 link "timer" as clock
 
-slower = 150
+| Set so that the first one takes a second.
+slower = 1
 lane = 66
 
 runners ∈ Array of { name ∈ String, ms ∈ Number, as ∈ String } = []
@@ -82,11 +83,11 @@ Lanes { passed ∈ Number } =>
         commands += { op = "text", text = runner.name, x = 0, y = top + 15, size = 15, weight = 600, fill = "#e8ecf4" }
         commands += { op = "poly", xy = [14, top + 41, width - 14, top + 41], stroke = "#0c2422", line_width = 28 }
         if passed > 0, commands += { op = "poly", xy = [14, top + 41, here, top + 41], stroke = "#1b5f55", line_width = 28 }
-        if part = 1
-            home += 1
-            send Round { value = runner.ms * 10 } to math get tenths
-            shown = tenths.value / 10
-            commands += { op = "text", text = "$shown ms", x = width, y = top + 15, size = 15, align = "right", fill = "#e8ecf4" }
+        if part = 1, home += 1
+        | A stopwatch for each, which stops when it is there.
+        send Round { value = part * runner.ms * slower / 100 } to math get tenths
+        shown = tenths.value / 10
+        if passed > 0, commands += { op = "text", text = "$shown s", x = width, y = top + 15, size = 17, weight = 700, align = "right", fill = "#e8ecf4" }
         send Sin { value = passed / 60 } to math get wave
         commands += { op = "use", name = runner.as, transform = [1, 0, 0, 1 + wave.value * 0.06, here, top + 41] }
     return Lanes { commands = commands, home = home, last = last }
@@ -117,6 +118,7 @@ if served.text ≠ null
     send Parse { text = served.text } to json get times
     if times ∉ Exception
         runners = times.value as Array of { name ∈ String, ms ∈ Number, as ∈ String }
+        slower = 1000 / runners[0].ms
 send Swimmers to this
-emit Starter { label = "Start", text = "Measured times, all slowed down $slower times so that you can see them." } to this
+emit Starter { label = "Start", text = "Ready?" } to this
 emit RaceTick to this

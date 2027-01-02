@@ -203,6 +203,7 @@ def render(repo_root):
         '__PERF_SOURCE__': chart('source-runtime', 'Source-run program runtime', source, 'time', 1200),
         '__RACE_TIMES__': html.escape(json.dumps(racers)),
         '__RACE_WORDS__': ', '.join(f"{one['name']} {one['ms']:.1f} ms" for one in racers),
+        '__RACE_SCALE__': f'{1000 / warm:.0f}',
         '__FIRST_RUN__': f"{value(rows['source', 'sum_squares', 'Code cold run'], 'time'):.0f}",
         '__SCRIPT_TIMES__': f'{script_times:.0f}×',
         '__BUILT_CODE__': number('prebuilt', 'sum_squares', 'Code release'),

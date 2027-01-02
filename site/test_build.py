@@ -116,6 +116,7 @@ class SiteBuild(unittest.TestCase):
 
     def test_local_links_and_assets_exist_at_github_pages_subpath(self):
         modules = {m['name'] for m in json.loads((ROOT / 'site/test-modules-index.json').read_text())['modules']}
+        modules |= {path.name for path in (ROOT / 'crates/modules').iterdir() if path.is_dir()}
         for name, page in self.pages.items():
             for link in page.links:
                 url = urlsplit(link)

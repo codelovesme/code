@@ -146,7 +146,8 @@ def build_playground(site_dir: Path, dist_dir: Path) -> str:
     # what the others need.
     with tempfile.TemporaryDirectory() as made:
         build_pond(code, site_dir, Path(made))
-        subprocess.run([code, "build", str(site_dir / "lab/lab.code"), "--target", "wasm", "-o", f"{made}/lab.wasm"], check=True)
+        for name in ("lab", "quiz"):
+            subprocess.run([code, "build", str(site_dir / f"{name}/{name}.code"), "--target", "wasm", "-o", f"{made}/{name}.wasm"], check=True)
         for built in Path(made).glob("*.wasm"):
             shutil.move(built, live)
     subprocess.run([code, "build", str(site_dir / "pond/bench.code"), "--target", "wasm", "-o", str(live / "bench.wasm")], check=True)
@@ -213,7 +214,7 @@ SITE = "https://code.codeloves.me/"
 
 
 # The files of ours that the pages load.
-PAGE_FILES = ["site.css", "navigation.css", "navigation.js", "lesson.mjs", "catalog.mjs", "home.mjs"]
+PAGE_FILES = ["site.css", "navigation.css", "navigation.js", "lesson.mjs", "catalog.mjs", "home.mjs", "learn.mjs"]
 
 
 def with_marks(page: str, marks: dict) -> str:
@@ -431,10 +432,16 @@ def main() -> None:
         }
         if filename in ("compare", "index"):
             replacements.update(render_performance(repo_root))
-        if filename == "index":
-            def source(path: str) -> str:
-                return file_text((site_dir / path).read_text()).strip()
+        def source(path: str) -> str:
+            return file_text((site_dir / path).read_text()).strip()
 
+        if filename == "learn":
+            replacements.update({
+                "__QUESTION__": reference.coloured(source("quiz/question-1.code")),
+                "__QUESTIONS__": "".join(f'<pre id="question-{n}">{html.escape(source(f"quiz/question-{n}.code"))}</pre>' for n in (1, 2, 3)),
+            })
+            output = output.replace("__SCRIPTS__", '<script type="module" src="learn.mjs"></script>')
+        if filename == "index":
             install = (repo_root / "docs/reference/install.md").read_text()
             commands = {name: re.search(rf"^## {name}\n.*?^```\w+\n(.*?)\n```", install, re.M | re.S)[1] for name in ("Linux", "macOS", "Windows")}
             # A link line is shown while the part is pressed.
@@ -448,10 +455,7 @@ def main() -> None:
                 "__POND__": pond,
                 **{f"__{part.upper()}__": reference.coloured(source(f"pond/{part}.code")) for part in POND_PARTS},
                 "__GENES__": html.escape(source("lab/genes.code")), "__GENES_COLOURED__": reference.coloured(source("lab/genes.code")),
-                "__QUESTION__": reference.coloured(source("lab/question-1.code")),
-                "__QUESTIONS__": "".join(f'<pre id="question-{n}">{html.escape(source(f"lab/question-{n}.code"))}</pre>' for n in (1, 2, 3)),
                 **{f"__INSTALL_{name.upper()}__": html.escape(command) for name, command in commands.items()},
-                "__MODULE_CHIPS__": "".join(f'<li><a href="catalog.html#{m["name"]}">{m["name"]}</a></li>' for m in index["modules"] if not m["name"].endswith("_mock")),
             })
             scripts = '<script type="module" src="home.mjs"></script>'
             output = output.replace("__SCRIPTS__", scripts)
