@@ -16,7 +16,7 @@ try {
   await page.waitForFunction(() => document.querySelector('#status').textContent.startsWith('Could not run the compiled program:'));
   assert.equal(await page.locator('#output').innerText(), '');
   assert.deepEqual(errors, []);
-  console.log('Published v3.0.1 compiled WASM: real Chromium output and missing-artifact handling passed');
+  console.log('Published v3.0.2 compiled WASM: real Chromium output and missing-artifact handling passed');
 } finally {
   await browser.close();
 }
