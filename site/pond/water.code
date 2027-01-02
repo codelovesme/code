@@ -33,6 +33,9 @@ reach = 125
 
 width = 560
 height = 390
+| Where the place to touch is, as a part of the width: behind the cell, and far
+| from it, so that it is seen to turn.
+lure = 0.16
 going = false
 last ∈ Number ∪ Null = null
 seconds = 0
@@ -341,10 +344,15 @@ Scene =>
     commands += { op = "use", name = "dust", transform = [width / 560, 0, 0, height / 390, drift.value * 10, sink.value * 10] }
     | Nothing yet: here is where to touch.
     if light = null and has.eyespot
+        lure_x = width * lure
+        lure_y = height * 0.26
+        away_x = cells[0].x - lure_x
+        away_y = cells[0].y - lure_y
+        if away_x * away_x + away_y * away_y < 17000, lure = 1 - lure
         loop behind over [0, 0.5]
             send Mod { value = seconds * 0.6 + behind, by = 1 } to math get wave
-            commands += { op = "ellipse", x = width * 0.76, y = height * 0.5, rx = 8 + wave.value * 34, ry = 8 + wave.value * 34, stroke = "#ffe69a", line_width = 2.5, alpha = 1 - wave.value }
-        commands += { op = "ellipse", x = width * 0.76, y = height * 0.5, rx = 7, ry = 7, fill = "#ffe69a" }
+            commands += { op = "ellipse", x = lure_x, y = lure_y, rx = 8 + wave.value * 34, ry = 8 + wave.value * 34, stroke = "#ffe69a", line_width = 2.5, alpha = 1 - wave.value }
+        commands += { op = "ellipse", x = lure_x, y = lure_y, rx = 7, ry = 7, fill = "#ffe69a" }
     | It comes out in front, bends back beside the body, and pulls.
     tail ∈ Array of Number = []
     loop bit over [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]

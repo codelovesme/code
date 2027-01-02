@@ -7,7 +7,7 @@
 #   first-steps.sh upgrade   moving to a new release (docs/reference/versions.md)
 set -euo pipefail
 case "${1:-first-steps}" in
-    first-steps) mark=first-steps page=install.md first="sh -s code" last="build --release" ;;
+    first-steps) mark=first-steps page=install.md first="cdlvsm install code" last="build --release" ;;
     upgrade) mark=upgrade-steps page=versions.md first="upgrade code" last="cdlvsm code upgrade" ;;
     *) echo "usage: first-steps.sh [upgrade]" >&2; exit 2 ;;
 esac

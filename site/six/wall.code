@@ -1,0 +1,6 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+link "cell" as cell
+
+cell.genes = "ACT"
+
+| Did the cell's genes change?

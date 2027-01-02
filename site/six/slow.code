@@ -1,0 +1,10 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+link "console" as out
+
+Trace { steps ∈ Array of Object, … } =>
+    loop step over steps
+        line = "$step.class $step.ms ms"
+        send Print { value = line } to out
+    return Done
+
+| The cell divides slowly. Which step is it?

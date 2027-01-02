@@ -1,34 +1,50 @@
 # Installing Code
 
-Pick your system: [Linux](#linux), [macOS](#macos) or [Windows](#windows). Each
-installs [cdlvsm](https://github.com/codelovesme/cdlvsm), the small tool that
-installs and upgrades Code, and then Code itself.
+Pick your system: [Linux](#linux), [macOS](#macos) or [Windows](#windows). It
+takes two steps: first [cdlvsm](https://codelovesme.github.io/cdlvsm/), our package
+manager, and with it Code.
 
 ## Linux
 
-For x86_64 and ARM64. One line installs the newest release, all under
-`~/.local`:
+For x86_64 and ARM64. First cdlvsm, which goes under `~/.local`:
 
 <!-- first-steps: .github/workflows/install-check.yml runs the `sh` blocks between these marks as written -->
 ```sh
-curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh -s code
+curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh
+```
+
+Then, in a new terminal, which knows `cdlvsm`, the newest Code:
+
+```sh
+cdlvsm install code
 ```
 <!-- /first-steps -->
 
 ## macOS
 
-For Apple silicon. In the terminal:
+For Apple silicon. First cdlvsm:
 
 ```sh
-curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh -s code
+curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh
+```
+
+Then, in a new terminal, Code:
+
+```sh
+cdlvsm install code
 ```
 
 ## Windows
 
-For x86_64 and ARM64. In PowerShell:
+For x86_64 and ARM64. First cdlvsm, in PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.ps1 | iex
+```
+
+Then Code:
+
+```powershell
 cdlvsm install code
 ```
 
@@ -39,7 +55,7 @@ for Unix terminals.
 
 ## First program
 
-In a new terminal, which knows `cdlvsm`, on Linux and macOS:
+On Linux and macOS:
 
 <!-- first-steps -->
 ```sh

@@ -44,6 +44,7 @@ async function run(seed) {
         done.push('reload');
         await page.reload();
         await page.locator('.parts button').first().waitFor();
+        there = new Set();
       }
       await page.waitForTimeout(chance(250));
     }
@@ -51,7 +52,7 @@ async function run(seed) {
     await page.waitForTimeout(700);
     const story = `seed ${seed}: ${done.join(' ')}`;
     const kept = await page.evaluate(() => JSON.parse(Object.entries(localStorage).find(([key]) => key.endsWith('home.pond'))[1]).cells.length);
-    if (done.at(-1) === 'again' || !done.slice(done.lastIndexOf('again') + 1).includes('nucleus')) assert.equal(kept, 1, `one cell, ${story}`);
+    if (!done.slice(Math.max(done.lastIndexOf('again'), done.lastIndexOf('reload')) + 1).includes('nucleus')) assert.equal(kept, 1, `one cell, ${story}`);
     const on = await page.locator('.parts .on').evaluateAll(all => all.map(one => one.dataset.part));
     assert.deepEqual(new Set(on), there, `the buttons, ${story}`);
     const closed = await page.locator('.parts button:disabled').evaluateAll(all => all.map(one => one.dataset.part));
