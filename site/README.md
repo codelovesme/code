@@ -91,7 +91,8 @@ node site/check_examples.mjs /tmp/site
 
 The first looks at the built pages: links, addresses, titles, numbers. The
 second runs every program the site shows with the engine it ships. `pages.yml`
-runs both.
+runs both. A test of what that engine does not have yet goes on the list
+`aheadOfTheEngine` there, until the engine moves.
 
 The checks in a browser take the address of the served site, and Playwright:
 
