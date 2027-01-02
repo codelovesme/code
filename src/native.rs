@@ -1023,6 +1023,16 @@ impl NativeModule {
         }
     }
 
+    /// Whether it is to record nothing for now, because this program's
+    /// `Trace` runs (`runtime.c`'s `code_module_flows_quiet`).
+    pub fn flows_quiet(&self, on: bool) {
+        type Quiet = unsafe extern "C" fn(std::ffi::c_int);
+        // SAFETY: resolved from a library that is still loaded.
+        if let Ok(quiet) = unsafe { self.lib.get::<Quiet>(b"code_module_flows_quiet") } {
+            unsafe { quiet(on.into()) }
+        }
+    }
+
     /// The traces it finished since the last call, copied out of its heap
     /// and released there (`runtime.c`'s `code_module_flows_take`).
     pub fn flows_take(&self) -> Vec<Value> {

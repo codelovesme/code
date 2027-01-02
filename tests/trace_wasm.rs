@@ -15,6 +15,13 @@ fn wasm_trace_matches_native_contract_and_quiet_builds_have_no_hooks() {
         format!("{fixture}\nReadTraces => return Recorded {{ traces = traces }}\n"),
     )
     .unwrap();
+    let emits = dir.join("emits.code");
+    let fixture = fs::read_to_string("tests/trace_emits.code").unwrap();
+    fs::write(
+        &emits,
+        format!("{fixture}\nRead => return Heard {{ traces = traces, notes = notes }}\n"),
+    )
+    .unwrap();
     let quiet = dir.join("quiet.code");
     fs::write(
         &quiet,
@@ -29,6 +36,13 @@ fn wasm_trace_matches_native_contract_and_quiet_builds_have_no_hooks() {
             &source,
             code::BuildTarget::Wasm,
             &dir.join("traced.wasm"),
+            release,
+        )
+        .unwrap();
+        code::compile_file(
+            &emits,
+            code::BuildTarget::Wasm,
+            &dir.join("emits.wasm"),
             release,
         )
         .unwrap();
@@ -73,6 +87,14 @@ trace = host.ask({_class:'ReadTraces'}).traces.at(-1);
 assert.equal(trace.root.particle.word, 'fired');
 host.stop();
 assert.equal(host.ask({_class:'Outer'}), null);
+// What `Trace` emits makes no trace, here as well.
+const emits = await WebAssembly.compile(readFileSync(new URL('./emits.wasm', import.meta.url)));
+const talks = createHost();
+assert.equal(talks.start(await WebAssembly.instantiate(emits, {env:talks.env})), 0);
+const heard = talks.ask({_class:'Read'});
+assert.deepEqual(heard.traces.slice(0, 3), ['Work', 'Show', 'Last']);
+assert(!heard.traces.some(name => ['Note', 'Noted', 'Inner'].includes(name)));
+talks.stop();
 const plain = createHost();
 const p = await WebAssembly.instantiate(quiet, {env:plain.env});
 assert.equal(plain.start(p), 0);

@@ -180,9 +180,9 @@ Trace {
   particle or its answer. A message may quote a value, so read what you send
   elsewhere.
 - At most 500 steps are kept. The rest are counted in `dropped`.
-- `Trace` itself is never traced, so writing a trace somewhere never makes
-  another one. It runs after the root has answered, with nothing else
-  running.
+- `Trace` itself is never traced, nor is what hears an event that it emits, so
+  writing a trace somewhere never makes another one. It runs after the root has
+  answered, with nothing else running.
 
 **A host sees inside what it holds.** When a program that defines `Trace`
 links a `--target shared` library while running (`link path as app`), the

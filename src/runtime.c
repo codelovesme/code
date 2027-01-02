@@ -4100,6 +4100,8 @@ typedef struct {
     /* Its `code_module_flows_take`, when this program defines `Trace` and the
      * library can record — NULL otherwise. */
     void (*flows_take)(CodeValue *out);
+    /* And its `code_module_flows_quiet`. */
+    void (*flows_quiet)(int on);
 } RuntimeModule;
 
 static RuntimeModule *runtime_modules = NULL;
@@ -4278,6 +4280,12 @@ static void flow_failure(CodeValue *out, const CodeValue *answer) {
     for (int f = 0; f < 2; f++) code_release(slot_at(fields, f));
 }
 
+/* Whether nothing is recorded just now, because `Trace` runs or what it emitted
+ * is heard: asked with -1, set with 0 or 1. Null in a program without `Trace`,
+ * which then links none of this: not `static`, or the C compiler sees the one
+ * thing it is ever set to and links that into every program. */
+int (*code_flow_quiet)(int) = NULL;
+
 #ifndef CODE_WASM
 /* ---- Flows — what one interaction did, for the program's `Trace` --------
  *
@@ -4340,7 +4348,23 @@ static const char *flow_class(const CodeValue *particle) {
 }
 static double flow_round(double ms) { return floor(ms * 1000.0 + 0.5) / 1000.0; }
 
-void code_flow_on(void) { flows_on = 1; }
+/* What this program holds keeps quiet with it: what the held one emits would
+ * otherwise be an interaction of its own, traced, written to it again, and on. */
+static int flow_quiet_here(int on) {
+    if (on >= 0 && on != flows_delivering) {
+        flows_delivering = on;
+        for (long long i = 0; i < runtime_module_count; i++) {
+            if (runtime_modules[i].handle && runtime_modules[i].flows_quiet) {
+                runtime_modules[i].flows_quiet(on);
+            }
+        }
+    }
+    return flows_delivering;
+}
+void code_flow_on(void) {
+    flows_on = 1;
+    code_flow_quiet = flow_quiet_here;
+}
 
 /* A class the program answers. A pushed particle nobody answers is dropped
  * rather than handled, so it is no interaction — the interpreter asks its
@@ -4412,10 +4436,10 @@ static void flow_hand_over(CodeValue trace) {
     }
     if (code_program_dispatch) {
         CodeValue answer = {0};
-        flows_delivering = 1;
+        flow_quiet_here(1);
         code_program_dispatch(&answer, &trace);
         code_nobody_took(&trace, &answer, 0);
-        flows_delivering = 0;
+        flow_quiet_here(0);
         code_release(&answer);
     }
     code_release(&trace);
@@ -4628,7 +4652,12 @@ static void flow_deliver(void) {
 void code_module_flows(void) {
     flows_on = 1;
     flows_hosted = 1;
+    code_flow_quiet = flow_quiet_here;
 }
+
+/* While the host's `Trace` runs, and what that emitted is heard, this library
+ * records nothing either. Optional as well. */
+void code_module_flows_quiet(int on) { flow_quiet_here(on); }
 
 /* Every interaction finished since the last call, as an array of `Trace`
  * particles, oldest first. The host calls it right after each call into
@@ -4678,7 +4707,12 @@ extern long long code_host_flow_begin(const char *, unsigned int,
     const char *, unsigned int);
 extern void code_host_flow_finish(long long, int, const char *, unsigned int);
 void code_to_text(CodeValue *out, const CodeValue *v);
-void code_flow_on(void) { code_host_flow_on(); }
+extern int code_host_flow_quiet(int);
+static int flow_quiet_here(int on) { return code_host_flow_quiet(on); }
+void code_flow_on(void) {
+    code_host_flow_on();
+    code_flow_quiet = flow_quiet_here;
+}
 void code_flow_handles(const char *name) {
     code_host_flow_handles(name, (unsigned int)strlen(name));
 }
@@ -6016,6 +6050,7 @@ void code_runtime_link(CodeValue *out, const CodeValue *path, const char *name, 
     runtime_modules[row].guest = guest;
     runtime_modules[row].name = name;
     runtime_modules[row].flows_take = NULL;
+    runtime_modules[row].flows_quiet = NULL;
 #ifndef CODE_WASM
     /* A program that answers `Trace` wants to see inside what it holds too:
      * asked once, before anything runs in it. */
@@ -6025,6 +6060,9 @@ void code_runtime_link(CodeValue *out, const CodeValue *path, const char *name, 
             record();
             runtime_modules[row].flows_take =
                 (void (*)(CodeValue *))dlsym(nh->lib, "code_module_flows_take");
+            void (*quiet)(int) = (void (*)(int))dlsym(nh->lib, "code_module_flows_quiet");
+            runtime_modules[row].flows_quiet = quiet;
+            if (quiet) quiet(flows_delivering);
         }
     }
 #endif
@@ -6229,6 +6267,9 @@ typedef struct {
     CodeValue particle;
     /* The module it is for, when a handler linked that one. */
     CodeValue address;
+    /* Said while `Trace` ran: it is no interaction of its own either, nor is
+     * what hearing it leads to. */
+    int quiet;
 } Emitted;
 
 static Emitted *emitted = NULL;
@@ -6261,6 +6302,7 @@ void code_emitted_put(CodeHearFn hear, long long who, const CodeValue *particle,
     memset(next, 0, sizeof *next);
     next->hear = hear;
     next->who = who;
+    next->quiet = code_flow_quiet && code_flow_quiet(-1);
     code_copy(&next->particle, particle);
     if (address) {
         code_copy(&next->address, address);
@@ -6279,7 +6321,10 @@ long long code_emitted_round(void) {
         emitted_first = (emitted_first + 1) % emitted_room;
         emitted_count--;
         emitted_busy++;
+        int before = one.quiet ? code_flow_quiet(-1) : 0;
+        if (one.quiet) code_flow_quiet(1);
         one.hear(one.who, &one.particle, &one.address);
+        if (one.quiet) code_flow_quiet(before);
         emitted_busy--;
         code_release(&one.particle);
         code_release(&one.address);

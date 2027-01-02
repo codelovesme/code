@@ -1,0 +1,40 @@
+| What `Trace` emits is heard, and makes no trace: nor does what hearing it
+| leads to. A program that writes its traces with `emit` comes to an end.
+traces = []
+notes = []
+
+Trace { root ∈ { class ∈ String, … }, … } =>
+    traces += root.class
+    | So that it ends, and says so, should it ever be told of a note.
+    if root.class ∈ "Note" ∪ "Noted" ∪ "Inner", return Done
+    emit Note { about = root.class }
+    return Done
+
+Note { about ∈ String } =>
+    notes += about
+    send Inner to this
+    emit Noted { about = about }
+    return Done
+
+Inner => return Done
+
+Noted { about ∈ String } =>
+    notes += "$about again"
+    return Done
+
+Work => return Done
+
+Show =>
+    assert traces = ["Work"]
+    assert notes = ["Work"]
+    emit Last
+    return Done
+
+| `Show` was told of after it was heard, and the note about it is still to come.
+Last =>
+    assert traces = ["Work", "Show"]
+    assert notes = ["Work", "Work again"]
+    return Done
+
+send Work to this
+emit Show

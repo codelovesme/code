@@ -984,6 +984,7 @@ mod compile {
         "code_module_use",
         "code_module_flows",
         "code_module_flows_take",
+        "code_module_flows_quiet",
     ];
 
     /// A library with Visual C++'s `link.exe`: the same inputs as `cc_link`
