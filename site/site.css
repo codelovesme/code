@@ -923,6 +923,7 @@ section[class^="land-"] h2 { font-size: clamp(2rem, 5.4vw, 3.5rem); line-height:
 .parts .on { background: #0f2b28; border-color: #1f5a52; }
 .parts :is(.on, .next) svg { opacity: 1; }
 .parts .on i { border-color: transparent; }
+.parts .coming i { opacity: .55; }
 .bench:not(:has([data-step=touch])) .parts .next { border-color: var(--teal); animation: wanted 1.6s ease-in-out infinite; }
 .bench:not(:has([data-step=touch])) .parts .next i { color: #0a0c12; background: var(--teal); }
 @keyframes wanted { 50% { box-shadow: 0 0 0 5px rgba(94,234,212,.28); } }

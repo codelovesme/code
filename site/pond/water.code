@@ -94,7 +94,7 @@ Say { text ∈ String, end ∈ String, wish ∈ String, step ∈ String ∪ Null
 Advise =>
     if seconds < hold, return Done
     if light = null
-        emit Say { text = "Hello,", end = "I am a cell.", wish = "Touch the water, and I will see a light.", step = "touch" } to this
+        emit Say { text = "Hello,", end = "I am a cell.", wish = "Touch the water, and shine a light on me.", step = "touch" } to this
         return Done
     say = Say { text = "I am", end = "eating.", wish = "When my bar is full, I become two." }
     if cells[1] ≠ null, say = Say { text = "Now touch", end = "one of us.", wish = "Only that one changes its colour." }
@@ -109,6 +109,8 @@ Advise =>
 Light { x ∈ Number, y ∈ Number } =>
     light = { x = x, y = y }
     light_age = 0
+    | The light that was there already changes nobody.
+    if not going, return Done
     loop at, cell over cells
         off_x = cell.x - x
         off_y = cell.y - y
@@ -117,8 +119,10 @@ Light { x ∈ Number, y ∈ Number } =>
             cells[at].hue = turned.value
             emit Say { text = "You changed", end = "only me.", wish = "The others stay as they were." } to this
             hold = seconds + 3
+            send Keep to this
             return Done
     emit Advise to this
+    send Keep to this
     return Done
 
 | A nucleus says what comes of a cell; that it is two cells is asked here.
@@ -145,9 +149,10 @@ Divided { cell ∈ Any, daughter ∈ Any } =>
         count += 1
     emit Say { text = "Now we", end = "are $count.", wish = "One of us was full, and divided. Each has its own genes." } to this
     hold = seconds + 3.5
+    send Keep to this
     return Done
 
-| One program goes, and the next goes on from here.
+| One program goes, or the page is opened again, and the next goes on from here.
 Keep =>
     state = { cells = cells, light = light }
     send Set { key = "home.pond", value = "$state" } to store
@@ -180,6 +185,7 @@ Begin { fresh ∈ Boolean, added ∈ String } =>
     if light ≠ null, emit Light { x = light.x, y = light.y }
     emit Advise to this
     going = true
+    send Keep to this
     emit Tick to this
     return Done
 
@@ -202,12 +208,6 @@ Dust =>
         size = 0.6 + place[2] * 1.6
         specks += { op = "ellipse", x = place[0] * 620 - 30, y = place[1] * 440 - 25, rx = size, ry = size, fill = "rgba(190,240,225,.3)" }
     send Keep { into = "#water", name = "dust", commands = specks } to canvas
-    rings ∈ Array of Any = []
-    loop disc over discs
-        rings += { op = "ellipse", x = disc[0], y = disc[1], rx = disc[2] * 1.5, ry = disc[2], rotation = disc[0] / 29, stroke = "#5eead4", line_width = 2.2 }
-    send Keep { into = "#water", name = "missing-chloroplast", commands = rings } to canvas
-    send Keep { into = "#water", name = "missing-nucleus", commands = [{ op = "ellipse", x = -8, y = 0, rx = 10, ry = 10, fill = "rgba(217,200,255,.5)", stroke = "#eafff9", line_width = 3.5 }] } to canvas
-    send Keep { into = "#water", name = "missing-eyespot", commands = [{ op = "ellipse", x = 42, y = 1.5, rx = 6, ry = 6, stroke = "#5eead4", line_width = 3 }] } to canvas
     return Done
 
 | One frame: everything moves as far as the time since the last one says.
@@ -348,13 +348,6 @@ Scene =>
         send Sin { value = bit * 8 - seconds * 15 } to math get beat
         rest = 1 - bit
         tail += [54 * rest * rest + 176 * bit * rest + 2 * bit * bit, 0 - 54 * bit * rest - 36 * bit * bit + beat.value * 6 * bit]
-    | The part to add next shows where it will be.
-    missing = ""
-    if light ≠ null
-        loop part over ["nucleus", "chloroplast", "flagellum", "eyespot"]
-            if has[part] ≠ true, missing = part
-    send Sin { value = seconds * 4 } to math get pulse
-    hint = 0.55 + 0.35 * pulse.value
     loop cell over cells
         if cell.hue ∉ Number, continue
         send Contains { value = painted, item = cell.hue } to arrays get known
@@ -366,8 +359,6 @@ Scene =>
         parts ∈ Array of Any = []
         if has.flagellum, parts += { op = "poly", xy = tail, stroke = "hsl($cell.hue 70% 82%)", line_width = 1.8 }
         parts += { op = "use", name = "cell-$cell.hue" }
-        if missing = "flagellum", parts += { op = "poly", xy = tail, stroke = "#5eead4", line_width = 3, alpha = hint }
-        if missing ≠ "" and missing ≠ "flagellum", parts += { op = "use", name = "missing-$missing", alpha = hint }
         if newest_age < 1.4 and newest ≠ "" and has[newest] = true
             at = spots[newest]
             parts += { op = "ellipse", x = at, y = 0, rx = 8 + newest_age * 46, ry = 8 + newest_age * 46, stroke = "#5eead4", line_width = 4 * (1.4 - newest_age), alpha = 1 - newest_age / 1.4 }

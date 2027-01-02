@@ -29,17 +29,17 @@ Look at what the build makes, not at the files here: they are parts of pages.
 A change to `site/`, `docs/`, `skills/` or `README.md` alone runs the site's
 tests, every example in the engine, and the tests that read a page; the
 compiler's own are left out (`scripts/pages_only.py`). No job opens the pages in
-a browser: after a change to the home page or to Learn's questions, run `site/check_home.mjs` with the
+a browser: after a change to the home page or to the programs of Learn and Made with Code, run `site/check_home.mjs` (and `site/check_cell.mjs`, which presses the microscope's parts at random) with the
 address of a built site.
 
 ## Where a page comes from
 
 | Page | Made from |
 |---|---|
-| Home | `index.html`, `home.mjs`, `pond/` (the microscope), `lab/` (the bacteria, the race), `colours.code` |
+| Home | `index.html`, `home.mjs`, `pond/` (the microscope), `lab/` (the race, the six things), `colours.code` |
 | Learn and its lessons | `learn.html`, `learn.mjs`, `quiz/` (the questions), `lesson.html`, `lessons.json`, `learn/` ([how to write a lesson](learn/README.md)) |
 | Playground | `playground.html`, `playground.code`, `demos.json`, `gallery.json` |
-| Made with Code | `showcase.html`, `apps.html` (the home page has the same cards) |
+| Made with Code | `showcase.html`, `showcase.mjs`, `dish/` (the bacteria), `apps.html` (the home page has the same cards) |
 | Docs | `docs.html` |
 | Reference | `docs/reference/`, through `reference.py` |
 | Modules | `catalog.html`, `catalog.mjs`, `module_needs.py`, `module-pictures/` |

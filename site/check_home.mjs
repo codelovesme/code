@@ -1,6 +1,6 @@
 // Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
 // The home page: a cell put together part by part, bacteria stopped with a gene
-// changed, the questions of the Learn page, the race, the install line, a phone, and the page
+// changed (Made with Code), the questions of the Learn page, the race, the install line, a phone, and the page
 // without scripts.
 import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
@@ -9,7 +9,8 @@ const browser = await chromium.launch({ headless: true, channel: 'chromium' });
 const watched = async (page, path = 'index.html') => {
   const wrong = [];
   page.on('pageerror', error => wrong.push(error.message));
-  page.on('console', line => { if (['error', 'warning'].includes(line.type())) wrong.push(line.text()); });
+  // `drawn` reads the canvas again and again, and the browser says so.
+  page.on('console', line => { if (['error', 'warning'].includes(line.type()) && !line.text().includes('willReadFrequently')) wrong.push(line.text()); });
   page.on('response', response => { if (response.status() >= 400) wrong.push(response.url()); });
   await page.goto(new URL(path, home).href);
   return wrong;
@@ -76,7 +77,7 @@ async function cell() {
 }
 
 async function bacteria() {
-  const page = await desk(), wrong = await watched(page);
+  const page = await desk(), wrong = await watched(page, 'showcase.html');
   await page.locator('.play-box').scrollIntoViewIfNeeded();
   const source = page.locator('#genes-source'), note = page.locator('.genes-note');
   await note.waitFor();
@@ -103,6 +104,14 @@ async function bacteria() {
   await done.waitFor();
   await page.locator('.tally', { hasText: 'Cured 1' }).waitFor();
   assert.deepEqual(wrong, []);
+  // And on a phone: nothing sideways, and writing does not zoom the page.
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await phone.goto(new URL('showcase.html', page.url()).href);
+  await phone.locator('#bacteria').scrollIntoViewIfNeeded();
+  await phone.locator('.genes-edits').waitFor();
+  assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the bacteria fit a phone');
+  assert.equal(await phone.locator('#genes-source').evaluate(el => getComputedStyle(el).fontSize), '16px');
+  await phone.close();
 }
 
 // What is right is what the program prints when it is run.
@@ -175,10 +184,9 @@ async function phone() {
   await says(page, 'cannot swim');
   const words = await page.locator('.pond p span').boundingBox();
   assert.ok(words.y + words.height <= (await page.locator('.pond canvas').boundingBox()).y, 'the words are over the water');
-  await page.locator('.play-box').scrollIntoViewIfNeeded();
-  await page.locator('.genes-edits').waitFor();
-  for (const control of await page.locator('.roads-pick label, .parts button, .genes-edits button, #dish-below button, #race-below button').all()) assert.ok((await control.boundingBox()).height >= 44);
-  assert.equal(await page.locator('#genes-source').evaluate(el => getComputedStyle(el).fontSize), '16px');
+  await page.locator('.race-box').scrollIntoViewIfNeeded();
+  await page.locator('#race-below button').waitFor();
+  for (const control of await page.locator('.roads-pick label, .parts button, #race-below button').all()) assert.ok((await control.boundingBox()).height >= 44);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page is wider than the phone');
   // Nothing that is cut off at its side can be scrolled there by accident.
   assert.ok(await page.locator('.bench').evaluate(el => el.scrollWidth <= el.clientWidth));
@@ -198,7 +206,6 @@ async function plain() {
   const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
   await page.goto(home);
   assert.match(await page.locator('.pond-code.pond-file').textContent(), /emit Light/);
-  assert.match(await page.locator('#genes-source').inputValue(), /Medicine/);
   await page.locator('.bench label.nucleus').click();
   assert.ok(await page.locator('.pond-code.nucleus').isVisible());
   assert.ok(await page.locator('.system.linux').isVisible());

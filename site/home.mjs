@@ -8,13 +8,13 @@ const near = new IntersectionObserver(seen => {
   if (seen.some(one => one.isIntersecting)) { near.disconnect(); start("lab"); }
 }, { rootMargin: "900px" });
 // One of them may be jumped over.
-for (const box of document.querySelectorAll(".play-box, .race-box, .three-grid")) near.observe(box);
+for (const box of document.querySelectorAll(".race-box, .three-grid")) near.observe(box);
 
 // A drawing that nobody sees has no size, and its program waits.
 const shown = new IntersectionObserver(seen => {
   for (const one of seen) one.target.classList.toggle("unseen", !one.isIntersecting);
 });
-for (const box of document.querySelectorAll(".pond, .dish, .race-box")) shown.observe(box);
+for (const box of document.querySelectorAll(".pond, .race-box")) shown.observe(box);
 
 // The visitor's own system first; Linux where it is none of the three.
 const system = /Windows/.test(navigator.userAgent) ? "windows" : /Macintosh/.test(navigator.userAgent) ? "macos" : "linux";
