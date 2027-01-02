@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
-"""Check lesson 3's two local files and error semantics with public v3.0.1.
+"""Check lesson 3's two local files and error semantics with public v3.0.2.
 
 Usage: python3 site/check_messages.py /path/to/public/code /path/to/built-site
 Needs Linux x86_64, curl/cc/network. Uses a temporary project and isolated cache.
@@ -17,7 +17,7 @@ import tempfile
 from lesson_command import path_with
 
 SITE = Path(__file__).resolve().parent
-RELEASE = 'https://github.com/codelovesme/code/releases/tag/v3.0.1'
+RELEASE = 'https://github.com/codelovesme/code/releases/tag/v3.0.2'
 
 
 def main():
@@ -43,12 +43,12 @@ def main():
                 assert result.stdout.strip() == expected, result.stdout
             return result
 
-        assert run(['--version'], root).stdout.split(' (')[0].strip() == 'Code v3.0.1'
+        assert run(['--version'], root).stdout.split(' (')[0].strip() == 'Code v3.0.2'
         run(['init', 'hello'], root)
         project = root / 'hello'
         run(['install', 'console'], project)
         console = json.loads((project / '.code/lock.json').read_text())['modules']['console']
-        assert console['version'] == '3.0.0' and console['source'] == RELEASE
+        assert console['version'] == '3.0.2' and console['source'] == RELEASE
         installed = project / '.code/modules/console' / console['version'] / console['asset']
         assert hashlib.sha256(installed.read_bytes()).hexdigest() == console['sha256']
         for name in ['greeter.code', 'main.code']:
@@ -105,9 +105,9 @@ def main():
                 assert (native.returncode != 0) == bool(error), native.stderr
                 assert native.stdout.strip() == case['output'], native.stdout
                 if error:
-                    assert 'assertion failed' in native.stderr
+                    assert error in native.stderr, native.stderr
             probe.unlink()
-    print('Public v3.0.1: exact local files/commands, console provenance/hash, private-name refusals, '
+    print('Public v3.0.2: exact local files/commands, console provenance/hash, private-name refusals, '
           'independent file bindings, edited/empty greetings and all four error-boundary probes passed interpreted/compiled')
 
 

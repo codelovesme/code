@@ -143,6 +143,11 @@ try {
   await page.locator('#catalog-detail h2').filter({ hasText: /^json$/ }).waitFor();
   assert.equal(new URL(page.url()).hash, '#json');
   await waitFor(async () => page.locator('#catalog').evaluate(el => Math.abs(el.getBoundingClientRect().top) < 200), 'the catalog did not come into view');
+  // A README's list of handlers is drawn one by one, and its table as a table.
+  assert.equal(await page.locator('.catalog-contract li').first().locator('.contract-takes').innerText(), 'Parse { text, wide_as_text? }');
+  assert.equal(await page.locator('.catalog-contract li').first().locator('.contract-answers').innerText(), '→ ParseResult { value }');
+  await page.goto(url('catalog.html#math'), { waitUntil: 'networkidle' });
+  assert.ok((await page.locator('.catalog-table th').allInnerTexts()).includes('Handler'));
   await page.locator('#catalog-query').fill('Sqrt');
   assert.ok((await page.locator('.catalog-name').allInnerTexts()).includes('math'));
   checks++;

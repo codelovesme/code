@@ -8,7 +8,7 @@ release that `pages.yml` names.
 ## Build it
 
 ```sh
-npm install --prefix /tmp/engine --no-save code-wasm@3.0.0
+npm install --prefix /tmp/engine --no-save code-wasm@3.0.2
 mkdir -p /tmp/site/pkg
 cp /tmp/engine/node_modules/code-wasm/dist/* /tmp/site/pkg/
 CODE_CLI=/path/to/code PLAYGROUND_CODE=/path/to/code python3 site/build.py . /tmp/site
