@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
-"""Verify the downloadable cart programs using public v3.0.2 in a fresh project."""
+"""Verify the downloadable cart programs using public v3.1.0 in a fresh project."""
 import hashlib
 import json
 import os
@@ -16,7 +16,7 @@ cli = Path(sys.argv[1]).resolve(strict=True)
 built = Path(sys.argv[2]).resolve(strict=True)
 files = built / 'lesson-examples/cart'
 lesson = next(x for x in json.loads((site / 'lessons.json').read_text()) if x['id'] == 'small-program')
-release = 'https://github.com/codelovesme/code/releases/tag/v3.0.2'
+release = 'https://github.com/codelovesme/code/releases/tag/v3.1.0'
 source = (site / 'examples/learn_cart_final.code').read_text()
 assert (files / 'receipt.code').read_text() == source
 with tempfile.TemporaryDirectory(prefix='code-cart space-') as directory:
@@ -31,12 +31,12 @@ with tempfile.TemporaryDirectory(prefix='code-cart space-') as directory:
         assert result.returncode == 0, result.stdout + result.stderr
         return result.stdout.strip()
 
-    assert run(['--version'], root).split(' (')[0].strip() == 'Code v3.0.2'
+    assert run(['--version'], root).split(' (')[0].strip() == 'Code v3.1.0'
     run(['init', 'hello'], root)
     project = root / 'hello'
     run(['install', 'console'], project)
     console = json.loads((project / '.code/lock.json').read_text())['modules']['console']
-    assert console['version'] == '3.0.2' and console['source'] == release
+    assert console['version'] == '3.1.0' and console['source'] == release
     asset = project / '.code/modules/console' / console['version'] / console['asset']
     assert hashlib.sha256(asset.read_bytes()).hexdigest() == console['sha256']
 
@@ -65,4 +65,4 @@ with tempfile.TemporaryDirectory(prefix='code-cart space-') as directory:
         verify(caller.replace(edit['find'], edit['replace']), edit['output'])
     invalid = next(x for x in lesson['steps'] if x['id'] == 'invalid')
     verify(caller.replace('count = 2, price = 3', 'count = -1, price = 3'), invalid['output'])
-print('Public v3.0.2: seven standalone variants, exact local files/commands, four local edits, check schema and console provenance/hash passed interpreted/compiled')
+print('Public v3.1.0: seven standalone variants, exact local files/commands, four local edits, check schema and console provenance/hash passed interpreted/compiled')
