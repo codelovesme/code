@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Record",
+      "fields": [
+        {"wire_name": "until_silence_ms", "type": "Number"},
+        {"wire_name": "max_ms", "type": "Number"},
+        {"wire_name": "level_every_ms", "type": "Number"}
+      ],
+      "result_class": "RecordResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "StopRecording",
+      "fields": [],
+      "result_class": "StopResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "StopCamera",
+      "fields": [],
+      "result_class": "StopResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "StopPlaying",
+      "fields": [],
+      "result_class": "StopResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "StartCamera",
+      "fields": [
+        {"wire_name": "camera_id", "type": "String"},
+        {"wire_name": "facing", "type": "String"}
+      ],
+      "result_class": "StartCameraResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "SwitchCamera",
+      "fields": [
+        {"wire_name": "camera_id", "type": "String"},
+        {"wire_name": "facing", "type": "String"}
+      ],
+      "result_class": "SwitchCameraResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "ZoomCamera",
+      "fields": [
+        {"wire_name": "zoom", "type": "Number"}
+      ],
+      "result_class": "ZoomCameraResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "zoom", "type": "Number"}
+      ]
+    },
+    {
+      "name": "TakePhoto",
+      "fields": [
+        {"wire_name": "max_side", "type": "Number"},
+        {"wire_name": "quality", "type": "Number"},
+        {"wire_name": "orientation", "type": "String"}
+      ],
+      "result_class": "TakePhotoResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Play",
+      "fields": [
+        {"wire_name": "audio_base64", "type": "String"},
+        {"wire_name": "format", "type": "String"}
+      ],
+      "result_class": "PlayResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Locate",
+      "fields": [
+        {"wire_name": "precise", "type": "Boolean"},
+        {"wire_name": "timeout_ms", "type": "Number"},
+        {"wire_name": "max_age_ms", "type": "Number"}
+      ],
+      "result_class": "LocateResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Shrink",
+      "fields": [
+        {"wire_name": "image_base64", "type": "String"},
+        {"wire_name": "content_type", "type": "String"},
+        {"wire_name": "max_side", "type": "Number"},
+        {"wire_name": "quality", "type": "Number"},
+        {"wire_name": "ref", "type": "Any"}
+      ],
+      "result_class": "ShrinkResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    }
+  ]
+}

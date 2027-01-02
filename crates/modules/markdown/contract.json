@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "RenderMarkdown",
+      "fields": [
+        {"wire_name": "src", "type": "String"}
+      ],
+      "result_class": "RenderedMarkdown",
+      "result_fields": [
+        {"wire_name": "html", "type": "String"},
+        {"wire_name": "toc", "type": "Array of Object"},
+        {"wire_name": "links", "type": "Array of Object"},
+        {"wire_name": "title", "type": "String"},
+        {"wire_name": "slug", "type": "String"}
+      ]
+    },
+    {
+      "name": "SplitByHeading",
+      "fields": [
+        {"wire_name": "src", "type": "String"},
+        {"wire_name": "level", "type": "Number"}
+      ],
+      "result_class": "Chapters",
+      "result_fields": [
+        {"wire_name": "chapters", "type": "Array of Object"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2754 @@
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::fmt;
+use std::rc::Rc;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
+
+use crate::ast::{BinOp, IsTest, NativeFormat, Program, UnOp, ValueKind};
+#[path = "interpreter/bytecode.rs"]
+mod bytecode;
+#[path = "interpreter/expression.rs"]
+mod expression;
+#[path = "interpreter/numeric.rs"]
+mod numeric;
+#[path = "interpreter_tree.rs"]
+mod tree;
+#[cfg(feature = "native-modules")]
+use crate::native::NativeModule;
+use crate::value::Value;
+use tree::{
+    Binding, Block, EmitResult, EmitTarget, Expr, Field, FieldKey, Layout, NumberExpr, NumberOp,
+    Stmt,
+};
+
+/// A linked module's live dispatch entry point — what `emit ... to <alias>`
+/// calls. Closure-based rather than a trait `Environment` is generic over:
+/// a `.so` module (`native.rs`, `NativeFormat::Dynamic`) and a
+/// `crates/code-wasm` JS callback (`NativeFormat::JsBridge`) wrap their very
+/// different underlying mechanisms into the exact same shape, the way the
+/// old language's `NativeFnPtr` let a `dlopen`'d `.so` and a `wasmi`-hosted
+/// `.wasm` share one module type. Exported *variables*, unlike dispatch,
+/// need no such abstraction — they're read once at `link` time and stored
+/// as an ordinary `Value` binding (see `link_module`), the same for every
+/// format.
+pub type ModuleDispatch = Rc<dyn Fn(&Value) -> Result<Value, String>>;
+
+/// How many invocations of one handler may be live at once. An ordinary
+/// exchange nests a handful deep — a base module asks a linked module,
+/// which asks back, which asks on — and the runtime's stack carries
+/// thousands; this sits where a program that is looping is caught long
+/// before it can overflow, and a program that is merely deep never notices.
+/// `runtime.c`'s `CODE_MOST_LIVE` is the same number, on purpose.
+pub const MOST_LIVE: usize = 64;
+
+/// The field an address value carries. Underscore-prefixed for the same
+/// reason `_class` is: it names something the runtime put there, not
+/// something the program wrote, and the prefix is what keeps the two from
+/// ever being confused for each other.
+pub const MODULE_FIELD: &str = "_module";
+
+/// One module opened by a `link` inside a handler — see
+/// `ast::Stmt::LinkRuntime`.
+///
+/// Unloading is not a method here: it happens when the row holding this is
+/// dropped, because that is when the last `Rc` to the underlying module
+/// goes. `release` is the *other* half, and has to run first — the module's
+/// own "you may let go now" point, while its code is still mapped.
+struct RuntimeModule {
+    dispatch: ModuleDispatch,
+    release: Rc<dyn Fn()>,
+    /// Hands it a turn to deliver whatever its own modules pushed. A
+    /// library has queues but no loop of its own — see `NativeModule::drain`.
+    drain: Rc<dyn Fn()>,
+    /// Whether anything it holds is still working — what decides if it can
+    /// be unloaded at all.
+    serving: Rc<dyn Fn() -> bool>,
+    /// Which guest row this program keeps for it, or `None` for a module
+    /// that cannot be hosted (one built before `code_abi.h` item 10). A row,
+    /// not a pointer — see `native.rs`'s hosting tables.
+    #[cfg(feature = "native-modules")]
+    guest: Option<usize>,
+    /// Which `Environment::inbound` row listens to it, for a module that
+    /// speaks first — `None` for the rest, which is most of them.
+    inbound: Option<usize>,
+    /// The traces it finished since last asked, when this program defines
+    /// `Trace` and asked it to record (see `crate::flows`).
+    flows_take: FlowsTake,
+    /// The path it was linked from — what a trace calls it.
+    program: Value,
+}
+
+/// The value a `link` inside a handler binds: an ordinary object, so
+/// nothing about the language's six value kinds changes.
+fn module_address(row: usize) -> Value {
+    Value::Object(Rc::new(
+        vec![(MODULE_FIELD.to_string(), Value::Number(row as f64))].into(),
+    ))
+}
+
+/// The row an address names, or an error naming what was passed instead.
+/// Deliberately strict about the shape: an address is something the runtime
+/// minted, so anything else is a program mistake worth reporting precisely
+/// rather than a lookup that quietly finds nothing.
+fn address_row(value: &Value) -> Result<usize, String> {
+    let Value::Object(fields) = value else {
+        return Err(format!(
+            "expected a module address (from a 'link' inside a handler), found {}",
+            a_type_name(value)
+        ));
+    };
+    match fields.iter().find(|(k, _)| k == MODULE_FIELD) {
+        Some((_, Value::Number(n))) if *n >= 0.0 && n.fract() == 0.0 => Ok(*n as usize),
+        _ => Err(
+            "expected a module address (from a 'link' inside a handler), found an \
+             ordinary object"
+                .to_string(),
+        ),
+    }
+}
+
+/// One function frame. Name metadata serves the public inspection API only;
+/// execution reaches values by the resolved index directly.
+#[derive(Debug, Default)]
+struct Scope {
+    values: Vec<Option<Value>>,
+    numbers: Vec<Option<f64>>,
+    number_slots: Rc<HashMap<usize, usize>>,
+    names: tree::Names,
+    blocks: Vec<tree::Names>,
+}
+impl Scope {
+    fn new(layout: &Layout) -> Self {
+        Self {
+            values: vec![None; layout.size],
+            numbers: vec![None; layout.numbers.len()],
+            number_slots: Rc::clone(&layout.numbers),
+            names: Rc::clone(&layout.names),
+            blocks: Vec::new(),
+        }
+    }
+    fn get(&self, name: &str) -> Option<Value> {
+        self.blocks
+            .iter()
+            .rev()
+            .chain(std::iter::once(&self.names))
+            .find_map(|names| names.get(name))
+            .and_then(|i| self.read(*i))
+    }
+    fn read(&self, slot: usize) -> Option<Value> {
+        self.values[slot].clone().or_else(|| {
+            self.number_slots
+                .get(&slot)
+                .and_then(|i| self.numbers[*i])
+                .map(Value::Number)
+        })
+    }
+
+    fn set(&mut self, slot: usize, number: Option<usize>, value: Value) {
+        if let Some(number) = number {
+            if let Value::Number(value) = &value {
+                self.numbers[number] = Some(*value);
+                self.values[slot] = None;
+                return;
+            }
+            // A host may replace a binding through the public API. Invalidate
+            // its plain slot so numeric expressions take their original path.
+            self.numbers[number] = None;
+        }
+        let old = &mut self.values[slot];
+        match (old.as_mut(), &value) {
+            (Some(Value::Number(old)), Value::Number(new)) => *old = *new,
+            (Some(Value::Bool(old)), Value::Bool(new)) => *old = *new,
+            _ => *old = Some(value),
+        }
+    }
+}
+
+pub struct State {
+    scopes: Vec<Scope>,
+    /// Every linked file's top level, kept for as long as the program runs.
+    ///
+    /// A handler belongs to the file it was written in, and that file's names
+    /// are its whole world — so the world has to outlive the `link` that ran
+    /// it. The statements are over; the handlers are not.
+    ///
+    /// The file *currently running* is the exception: its scope is moved out
+    /// of here and sits at the bottom of `scopes`, leaving an empty entry
+    /// behind. `current_file` says which one that is. Moved rather than
+    /// shared because a handler writing to `count` has to be writing to the
+    /// same frame its file's top level declared.
+    file_scopes: Vec<Scope>,
+    /// Which file's statements are running — the index whose `file_scopes`
+    /// entry is currently empty because `scopes[0]` holds it.
+    current_file: usize,
+    /// Linked modules' dispatch entry points, by alias — a separate
+    /// namespace from `scopes`, not a `Value`: this language has no
+    /// function-value kind a handler could be represented as, so a module is
+    /// only ever reachable via `emit ... to <alias>`, never as an ordinary
+    /// binding. Always top-level, like `Stmt::ImportNative` itself. Present
+    /// unconditionally (not gated on `native-modules`): `crates/code-wasm`
+    /// needs it too, with that feature off.
+    modules: HashMap<String, ModuleDispatch>,
+    /// Modules a host (`crates/code-wasm`) made available *before* the
+    /// program started, by the name it registered them under — distinct from
+    /// `modules`, which is keyed by whatever alias a `link "<name>" as
+    /// <alias>` statement actually bound, and those two names can differ
+    /// (`.so`'s `path` and `alias` are just as decoupled). A
+    /// `NativeFormat::JsBridge` `ImportNative` looks its `path` up here and
+    /// promotes it into `modules`/a binding under `alias` when it runs — see
+    /// `provide_module` and that `exec` arm.
+    available_modules: HashMap<String, (Value, ModuleDispatch)>,
+    /// Modules opened by a `link` that ran *inside a handler*
+    /// (`Stmt::LinkRuntime`), indexed by the number an address value
+    /// carries. Separate from `modules` because these have no alias to be
+    /// found by — the program holds them as values and may pass them
+    /// around, so the table is the only thing that outlives the binding.
+    ///
+    /// `unlink` leaves a `None` behind rather than removing the row: an
+    /// address the program is still holding then names an empty row and
+    /// answers with an `Exception`, instead of silently naming whichever
+    /// module was opened next.
+    runtime_modules: Vec<Option<RuntimeModule>>,
+    /// Handlers the program defines itself (`Stmt::HandlerDef`), by class
+    /// name. Flat and program-wide rather than scoped, because a definition
+    /// is top-level only — and collected in one pass *before* execution
+    /// starts, so a handler can emit to one defined further down the file,
+    /// which is what lets a handler emit to one defined further down.
+    handlers: HashMap<String, Rc<HandlerBody>>,
+    /// One table per level of the module graph, filled by
+    /// `register_handlers` before anything runs: index `i` holds the
+    /// handlers defined at depth `i` (top level is `0`). Sibling modules
+    /// never collide in one table because the duplicate-handler rule is
+    /// program-wide, so depth alone identifies a table. `emit … to base`
+    /// looks up `module_depth - 1` — the *direct* parent, never the whole
+    /// program. Empty at the top level, where `to base` is illegal anyway
+    /// (`verify.rs` refuses it before either backend starts).
+    handler_tables: Vec<HashMap<String, Rc<HandlerBody>>>,
+    /// How many `Stmt::Import` bodies are currently open while executing —
+    /// the depth of the statement being run. Incremented and decremented
+    /// by the `Import` arm of `exec`; a plain counter is enough because a
+    /// handler body can never contain a `link` (top-level only) and the
+    /// inbound drain only runs between top-level statements.
+    module_depth: usize,
+    /// One drain per linked module that can speak first — each returns
+    /// whatever that module has queued since it was last called. A closure
+    /// rather than the queue itself for the same reason `ModuleDispatch` is
+    /// one: it keeps this field free of any `native-modules`-only type, so
+    /// `crates/code-wasm` compiles with the feature off.
+    inbound: Vec<InboundSource>,
+    /// What a linked module's queue signals after pushing, and what
+    /// `keep_alive` sleeps on. One per environment — see [`Wakeup`].
+    wakeup: Arc<Wakeup>,
+    /// The handlers on the call stack, each with how many invocations of it
+    /// are live — bounded by [`MOST_LIVE`] in `run_handler`.
+    active: HashMap<String, usize>,
+    /// Where crossed particle boundaries are recorded, when somebody asked
+    /// for a trace (`code trace`). `None` is the ordinary path every program
+    /// already takes: tracing is opt-in, so no program's meaning changes by
+    /// this field existing. See `crate::trace`.
+    tracer: Option<Rc<crate::trace::Recorder>>,
+    /// The interaction running now, recorded for the program's own `Trace`
+    /// handler. `None` unless the program defines one — see `crate::flows`.
+    flows: Option<crate::flows::Flows>,
+    /// The program's `type`s, for `∈` (ticket 123).
+    types: crate::types::Types,
+    /// The statement the error now on its way out came from, set where a body
+    /// stops (`Environment::failed_at`) and taken by whoever turns the error
+    /// into text or an `Exception`. Errors themselves stay plain `String`s,
+    /// and a statement that works never touches this.
+    failed: Option<Place>,
+}
+
+/// A file of the program and an offset into it.
+type Place = (Rc<crate::span::Source>, u32);
+
+/// A running program's whole world, reached through a shared reference.
+///
+/// **One hand on the state at a time, enforced.** Every interpreter frame
+/// holds `&Environment` — never `&mut` — and takes a short `RefCell` borrow
+/// for each single read or write. So a frame suspended inside a linked
+/// module's dispatch holds no borrow at all, and when that module asks the
+/// program a question through a furnished module (`native.rs`'s
+/// `hosted_dispatch`), the handler that answers it runs on the same state
+/// with nothing cached above it. Before this, the frames held `&mut` and
+/// the callback derived a second one from a raw pointer — two exclusive
+/// references to one `Vec` of scopes, and the outer frame's stale copy of
+/// it was freed twice the first time a nested handler ran (2026-09-19, a
+/// held application logging while served).
+///
+/// A borrow held across a dispatch is a bug, and `RefCell` turns it into a
+/// panic with a message rather than a corrupted heap.
+pub struct Environment {
+    state: RefCell<State>,
+}
+
+/// What `enter_file` put aside, for `leave_file` to restore.
+struct EnteredFile {
+    saved: Vec<Scope>,
+    caller_file: usize,
+    saved_depth: usize,
+    file: usize,
+}
+
+/// A registered handler: the fields to seed its scope with, the body to
+/// run, and the level of the module graph the definition sits at — restored
+/// as `module_depth` for the duration of the call, so a `to base` inside
+/// the body means *this* handler's parent, whoever invoked it.
+#[derive(Debug)]
+struct HandlerBody {
+    fields: Vec<Field>,
+    body: Block,
+    defining_depth: usize,
+    /// The file this handler was written in — `Environment::file_scopes`'
+    /// index, and the only world the body can see. A handler in a linked
+    /// file cannot reach the names of the program that linked it, exported
+    /// or not: the link has a direction, and the way back up is `emit ... to
+    /// base`, which reaches handlers rather than names.
+    file: usize,
+}
+
+/// Derived `Debug` doesn't work once a field holds a `dyn Fn` (no `Debug`
+/// impl for closures) — written by hand instead, showing `modules`' keys
+/// only, not the dispatchers themselves.
+impl fmt::Debug for Environment {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let st = self.state.borrow();
+        f.debug_struct("Environment")
+            .field("scopes", &st.scopes)
+            .field("modules", &st.modules.keys().collect::<Vec<_>>())
+            .field(
+                "available_modules",
+                &st.available_modules.keys().collect::<Vec<_>>(),
+            )
+            .finish()
+    }
+}
+
+impl Default for Environment {
+    fn default() -> Self {
+        Environment {
+            state: RefCell::new(State::default()),
+        }
+    }
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State {
+            types: crate::types::Types::predefined(),
+            failed: None,
+            scopes: vec![Scope::default()],
+            file_scopes: vec![Scope::default()],
+            current_file: 0,
+            modules: HashMap::new(),
+            available_modules: HashMap::new(),
+            runtime_modules: Vec::new(),
+            handlers: HashMap::new(),
+            handler_tables: Vec::new(),
+            module_depth: 0,
+            inbound: Vec::new(),
+            active: HashMap::new(),
+            wakeup: Arc::new(Wakeup::default()),
+            tracer: None,
+            flows: None,
+        }
+    }
+}
+
+impl Environment {
+    /// A short shared borrow of the state. Never held across an emit.
+    fn st(&self) -> std::cell::Ref<'_, State> {
+        self.state.borrow()
+    }
+
+    /// A short exclusive borrow of the state. Never held across an emit.
+    fn st_mut(&self) -> std::cell::RefMut<'_, State> {
+        self.state.borrow_mut()
+    }
+
+    /// Notes where the error now on its way out came from. The innermost
+    /// body it leaves says so first, and that one is kept.
+    fn failed_at(&self, source: Option<&Rc<crate::span::Source>>, at: Option<u32>) {
+        if let (Some(source), Some(at)) = (source, at) {
+            self.st_mut()
+                .failed
+                .get_or_insert_with(|| (Rc::clone(source), at));
+        }
+    }
+
+    /// The noted place as `file:line:col`, forgotten once read.
+    fn take_position(&self) -> Option<String> {
+        let (source, at) = self.st_mut().failed.take()?;
+        Some(source.position(at))
+    }
+
+    /// This environment's own wakeup, for a host wiring a module's queue to
+    /// it. Cloned rather than borrowed: the queue outlives the call and is
+    /// signalled from the module's thread.
+    pub fn wakeup(&self) -> Arc<Wakeup> {
+        Arc::clone(&self.st().wakeup)
+    }
+
+    /// Records every particle boundary this environment crosses into
+    /// `recorder`. Attached before the program runs (`code trace`), and
+    /// nothing else about execution changes — a traced run and an untraced
+    /// one take exactly the same path through dispatch.
+    pub fn record_trace(&self, recorder: Rc<crate::trace::Recorder>) {
+        self.st_mut().tracer = Some(recorder);
+    }
+
+    /// The value bound to `name`, innermost scope first. A clone rather
+    /// than a borrow: values are `Rc` inside, and a borrow into the state
+    /// would have to outlive the cell's.
+    pub fn get(&self, name: &str) -> Option<Value> {
+        self.st()
+            .scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(name))
+    }
+
+    /// Links a module under `alias`: binds `alias` to `vars` (an ordinary
+    /// field-accessible value, exactly like `Import`'s alias — see
+    /// `Stmt::ImportNative`'s doc comment) and registers `dispatch` as what
+    /// `emit ... to <alias>` calls. What every module format's `exec` arm
+    /// calls once it has resolved its own way (`.so` via `NativeModule::open`;
+    /// `JsBridge` via `available_modules`, below) — the one place an alias
+    /// actually becomes usable.
+    pub fn link_module(&self, alias: &str, vars: Value, dispatch: ModuleDispatch) {
+        let mut st = self.st_mut();
+        let scope = st.scopes.last_mut().unwrap();
+        let slot = match scope.names.get(alias) {
+            Some(slot) => *slot,
+            None => {
+                let slot = scope.values.len();
+                Rc::make_mut(&mut scope.names).insert(alias.into(), slot);
+                scope.values.push(None);
+                slot
+            }
+        };
+        let number = scope.number_slots.get(&slot).copied();
+        scope.set(slot, number, vars);
+        drop(st);
+        self.st_mut().modules.insert(alias.to_string(), dispatch);
+    }
+
+    fn link_resolved(&self, alias: &Binding, vars: Value, dispatch: ModuleDispatch) {
+        self.set(alias, vars);
+        self.st_mut().modules.insert(alias.name.clone(), dispatch);
+    }
+
+    #[cfg(feature = "native-modules")]
+    /// Files a runtime-linked module and hands back the address value
+    /// naming it — see `ast::Stmt::LinkRuntime`.
+    ///
+    /// Rows are appended and never reused, even after `unlink` empties one.
+    /// Reuse would make a stale address a *live* one pointing at an
+    /// unrelated module, which is the one failure this table exists to
+    /// prevent; an ever-growing `Vec` of `None`s is the cheaper problem.
+    fn open_module(&self, module: RuntimeModule) -> Value {
+        let mut st = self.st_mut();
+        st.runtime_modules.push(Some(module));
+        module_address(st.runtime_modules.len() - 1)
+    }
+
+    /// Releases and drops a module. Dropping the row is what unloads it:
+    /// the module's `Drop` runs when the last `Rc` inside goes, and the
+    /// release point has to have run before that, while its code is still
+    /// mapped.
+    fn release_module(&self, row: usize) {
+        // Taken out of the table, then released with no borrow held: the
+        // module's release point may run its handlers, which reach this
+        // environment again.
+        let taken = self
+            .st_mut()
+            .runtime_modules
+            .get_mut(row)
+            .and_then(|slot| slot.take());
+        let Some(module) = taken else {
+            return;
+        };
+        // Empty this guest's rows first: its stand-ins must stop answering
+        // before it is told to let go of everything, not after.
+        #[cfg(feature = "native-modules")]
+        if let Some(guest) = module.guest {
+            crate::native::close_hosted_guest(guest);
+        }
+        // And stop listening to it, for the same reason and one more: the
+        // row holds the `Rc`s that keep the module loaded, so a row left
+        // behind is a module that never unloads.
+        if let Some(row) = module.inbound {
+            self.drop_inbound(row);
+        }
+        (module.release)();
+    }
+
+    /// Closes whatever is still linked when the program ends — the same
+    /// rule `runtime.c`'s `code_runtime_unlink_all` follows, and for the
+    /// same reason: a guest still holding its world at exit is a guest whose
+    /// release point never ran, which is exactly what `unlink` exists to
+    /// guarantee.
+    fn unlink_all(&self) {
+        let rows = self.st().runtime_modules.len();
+        for row in 0..rows {
+            while self.st().runtime_modules[row].is_some() {
+                self.release_module(row);
+            }
+        }
+    }
+
+    /// The dispatcher an address names, or an error saying why not.
+    fn module_at(&self, address: &Value) -> Result<ModuleDispatch, String> {
+        let row = address_row(address)?;
+        match self.st().runtime_modules.get(row) {
+            Some(Some(module)) => Ok(Rc::clone(&module.dispatch)),
+            // Both readings of "nothing here" are the same mistake from the
+            // program's side — an address that named something once and
+            // does not now — so they read the same.
+            Some(None) | None => Err("this module has been unlinked".to_string()),
+        }
+    }
+
+    /// Releases and drops a runtime-linked module. Dropping the row is
+    /// what unloads it: the module's `Drop` runs once the last `Rc` inside
+    /// the row goes, and the release point has to have run before that,
+    /// while its code is still mapped.
+    fn close_module(&self, address: &Value) -> Result<(), String> {
+        let row = address_row(address)?;
+        // The serving check runs the module's own code, so the borrow is
+        // let go of first.
+        let serving = match self.st().runtime_modules.get(row) {
+            Some(Some(module)) => Rc::clone(&module.serving),
+            Some(None) | None => return Err("this module has already been unlinked".to_string()),
+        };
+        // Refused while anything it holds is still working — unmapping
+        // code a thread is running in is a crash, not a risk. See
+        // `runtime.c`'s `code_runtime_unlink`, which this must match: a
+        // failure rather than a silent skip, so a host can say the
+        // application is still running instead of marking something
+        // stopped that is still answering.
+        if serving() {
+            return Err("this module is still working — stop what it holds before \
+                 unlinking it"
+                .to_string());
+        }
+        self.release_module(row);
+        Ok(())
+    }
+
+    /// Makes a module available under `name` for a *later* `link "<name>" as
+    /// <alias>"` to promote into a real binding via `link_module` — what a
+    /// host (`crates/code-wasm`) calls, once per JS-provided module, before
+    /// the program itself runs at all. `name` is deliberately a separate
+    /// namespace from any alias a script chooses: exactly like a `.so`'s
+    /// file path and its `as` alias can differ, `link "mymath" as m"` is
+    /// free to rename whatever the host called `"mymath"`.
+    /// Registers a linked module's inbound queue, so `drain_inbound` will
+    /// pick up whatever it pushes. Separate from `link_module` because most
+    /// modules never speak first — `code_module_set_inbound` is optional.
+    pub fn link_inbound(
+        &self,
+        name: &str,
+        drain: Rc<dyn Fn() -> Vec<Value>>,
+        reply: InboundReply,
+        serving: Rc<dyn Fn() -> bool>,
+    ) -> usize {
+        let mut st = self.st_mut();
+        st.inbound.push(InboundSource {
+            name: name.into(),
+            drain,
+            reply,
+            serving,
+        });
+        st.inbound.len() - 1
+    }
+
+    /// Stops listening to one source, without disturbing the rows around it.
+    ///
+    /// A module linked while the program runs can also be unlinked while
+    /// it runs, and then this program must stop draining it — and, just as
+    /// importantly, stop holding the `Rc`s inside its row, which are what
+    /// keep the module loaded. Overwritten rather than removed because every
+    /// other row's index is an identity that outlives it.
+    fn drop_inbound(&self, row: usize) {
+        if let Some(slot) = self.st_mut().inbound.get_mut(row) {
+            *slot = InboundSource {
+                name: Rc::from(""),
+                drain: Rc::new(Vec::new),
+                reply: Rc::new(|_, _| {}),
+                serving: Rc::new(|| false),
+            };
+        }
+    }
+
+    pub fn provide_module(&self, name: &str, vars: Value, dispatch: ModuleDispatch) {
+        self.st_mut()
+            .available_modules
+            .insert(name.to_string(), (vars, dispatch));
+    }
+
+    fn read(&self, binding: &Binding) -> Option<Value> {
+        self.st().scopes[binding.frame].read(binding.slot)
+    }
+
+    fn set(&self, binding: &Binding, value: Value) {
+        self.st_mut().scopes[binding.frame].set(binding.slot, binding.number, value);
+    }
+
+    fn take(&self, binding: &Binding) -> Value {
+        let mut state = self.st_mut();
+        let scope = &mut state.scopes[binding.frame];
+        scope.values[binding.slot]
+            .take()
+            .or_else(|| {
+                binding
+                    .number
+                    .and_then(|i| scope.numbers[i].take())
+                    .map(Value::Number)
+            })
+            .unwrap_or(Value::Null)
+    }
+
+    fn enter_block(&self, body: &Block) {
+        if !body.layout.names.is_empty() {
+            self.st_mut().scopes[body.frame]
+                .blocks
+                .push(Rc::clone(&body.layout.names));
+        }
+    }
+
+    fn clear_block(&self, body: &Block) {
+        if body.locals.is_empty() {
+            return;
+        }
+        let mut st = self.st_mut();
+        let scope = &mut st.scopes[body.frame];
+        if !body.layout.names.is_empty() {
+            scope.blocks.pop();
+        }
+        for slot in body.locals.clone() {
+            scope.values[slot] = None;
+            if let Some(number) = scope.number_slots.get(&slot) {
+                scope.numbers[*number] = None;
+            }
+        }
+    }
+
+    /// Step into `file`'s world: the caller's whole scope stack goes home
+    /// (its file scope back into `file_scopes`, the rest kept aside) and
+    /// the file's own top level comes out as the one scope. Returns what
+    /// `leave_file` needs to undo it. One borrow, nothing held after.
+    fn enter_file(&self, file: usize, depth: usize) -> EnteredFile {
+        let mut st = self.st_mut();
+        let mut saved = std::mem::take(&mut st.scopes);
+        let caller_file = st.current_file;
+        if !saved.is_empty() {
+            let home = saved.remove(0);
+            st.file_scopes[caller_file] = home;
+        }
+        st.current_file = file;
+        let own = std::mem::take(&mut st.file_scopes[file]);
+        st.scopes.push(own);
+        let saved_depth = std::mem::replace(&mut st.module_depth, depth);
+        EnteredFile {
+            saved,
+            caller_file,
+            saved_depth,
+            file,
+        }
+    }
+
+    /// The other half of `enter_file`: the file keeps whatever ran changed,
+    /// and the caller gets its own world back.
+    fn leave_file(&self, entered: EnteredFile) {
+        let mut st = self.st_mut();
+        let own = st.scopes.pop().unwrap_or_default();
+        st.file_scopes[entered.file] = own;
+        st.current_file = entered.caller_file;
+        let home = std::mem::take(&mut st.file_scopes[entered.caller_file]);
+        st.scopes.push(home);
+        st.scopes.extend(entered.saved);
+        st.module_depth = entered.saved_depth;
+    }
+
+    fn pop_scope(&self) {
+        self.st_mut().scopes.pop();
+    }
+}
+
+/// Hands every particle a linked module has queued to the program's own
+/// handlers, and keeps going until nothing new appears — a handler that
+/// causes further pushes has them picked up by the next round.
+///
+/// Runs after each *top-level* statement, which is what makes it
+/// deterministic and testable: a fixture can assert on exactly what has been
+/// handled by a given line. A continuously-draining keep-alive loop, which
+/// is what an interactive daemon needs, is the next phase — see
+/// `docs/todo/inbound-emissions-from-native-modules.md`.
+///
+/// Queued particles go to the *program's* handlers (`EmitTarget::This`),
+/// never back to the module that pushed them: the module supplies events,
+/// the program decides what they mean. A class nothing handles is an error,
+/// the same answer `emit ... to this` gives.
+/// A loop iteration is a statement boundary too.
+///
+/// Queued particles have been handed over between *top-level statements*
+/// since inbound emissions shipped, which was enough while a program was a
+/// straight line. It is not enough for a program that stays up: everything a
+/// module pushed inside `loop { … }` sat in the queue until the loop ended,
+/// so the one shape an event loop has to take was the one shape that did not
+/// work (measured 2026-08-29 — `seen` came out `[99, 0, 1]` instead of
+/// `[0, 1, 99]`).
+///
+/// Only outside a handler, which `env.active` already answers: it holds the
+/// handlers currently on the call stack, so empty means top level. A drain
+/// inside a handler's own loop would dispatch a particle into a handler while
+/// one is running, and re-entry is exactly what the language forbids —
+/// the loop would quietly fill with `Exception`s. `codegen.rs`'s `gen_loop`
+/// makes the same test with `handler_frame`.
+fn drain_between_iterations(env: &Environment) -> Result<(), String> {
+    let quiet = {
+        let st = env.st();
+        // Nothing linked that could have queued anything, and no traces
+        // being kept: a loop with nobody to hear from goes straight on.
+        !st.active.is_empty()
+            || (st.inbound.is_empty() && st.runtime_modules.is_empty() && st.flows.is_none())
+    };
+    if !quiet {
+        drain_inbound(env)?;
+    }
+    Ok(())
+}
+
+fn drain_inbound(env: &Environment) -> Result<usize, String> {
+    let mut handled = 0usize;
+    loop {
+        // Guests first, and here rather than anywhere of their own: a
+        // library has queues but no loop to empty them, so this program's
+        // drain is where they get their turn. An idle program never reaches
+        // this, because nothing woke it.
+        #[cfg(feature = "native-modules")]
+        {
+            let drains: Vec<Rc<dyn Fn()>> = env
+                .st()
+                .runtime_modules
+                .iter()
+                .filter_map(|slot| slot.as_ref().map(|o| Rc::clone(&o.drain)))
+                .collect();
+            for drain in drains {
+                drain();
+            }
+            // What they did on their own — a timer of theirs firing — are
+            // interactions of their own, handed to `Trace` now.
+            absorb_guests(env, None, None);
+            deliver_pending(env)?;
+        }
+        let sources = env.st().inbound.clone();
+        // Kept per source rather than pooled: the answer has to go back to
+        // the module that asked, and once the particles are in one list
+        // there is nothing left to say which module that was.
+        let mut queued: Vec<(usize, Value)> = Vec::new();
+        for (i, source) in sources.iter().enumerate() {
+            queued.extend((source.drain)().into_iter().map(|v| (i, v)));
+        }
+        if queued.is_empty() {
+            return Ok(handled);
+        }
+        handled += queued.len();
+        for (source, particle) in queued {
+            // A pushed class the program has no handler for is *dropped*,
+            // not an error — decided 2026-08-28, when `net` gained
+            // `Log`/`Exception`. A module speaks first on its own
+            // initiative; a diagnostic nobody asked to hear is not a
+            // mistake by the program, and making it fatal would mean every
+            // program that links a module which *might* report something
+            // has to handle it. `emit ... to this` is unchanged: that is
+            // the program addressing itself, and a class it does not handle
+            // there is still a bug. The cost of this, taken knowingly: a
+            // module pushing a mistyped class now goes unnoticed.
+            // Null when nothing handled it, which the module is told as
+            // plainly as it is told an answer: "nobody replied" is an answer
+            // an HTTP server has to turn into a status.
+            let handled_here = env.st().handlers.contains_key(class_of(&particle));
+            let answer = if handled_here {
+                // A pushed particle is an interaction of its own: the root
+                // of a trace, from the module that pushed it.
+                let from = Rc::clone(&sources[source].name);
+                let flow = env
+                    .st_mut()
+                    .flows
+                    .as_mut()
+                    .and_then(|flows| flows.begin("this", &particle, Some(&from)));
+                let answer = dispatch_handler(&particle, env);
+                if let Some(opened) = flow {
+                    let ok = matches!(&answer, Ok(a) if !crate::flows::is_exception(a));
+                    finish_flow(env, opened, ok)?;
+                }
+                answer?
+            } else {
+                Value::Null
+            };
+            (sources[source].reply)(&particle, &answer);
+        }
+    }
+}
+
+/// Whether *any* linked module still expects to speak — the condition that
+/// keeps the program up after its last statement. See [`keep_alive`].
+///
+/// Two tables, because a module can hold this program open two different
+/// ways. `inbound` is modules that speak *first* — a queue this program
+/// drains — and every one of those is asked here regardless of anything
+/// else. `runtime_modules` is what `link` inside a handler opened, which is
+/// most of what a held guest is: `Attach { path } => { link path as opened }`
+/// gives the guest no reason to speak first at all when it owns a door of
+/// its own and answers callers directly rather than through this program —
+/// see `host`'s own README. Asking only `inbound` (as this did until now)
+/// meant a runtime-linked guest with a working door but no message for its
+/// host was never checked at all, and a program whose sole reason to stay
+/// open was exactly that guest ended under it — while the compiled backend,
+/// whose `code_runtime_any_serving` asks every runtime-linked module
+/// unconditionally, did not. `close_module`'s own refusal-to-unlink check
+/// already reads `runtime_modules` this same way; this is that made to
+/// agree.
+fn any_module_serving(env: &Environment) -> bool {
+    // Both lists cloned out before anything is asked: a module's `serving`
+    // is its own code, which may reach this environment.
+    type Serving = Vec<Rc<dyn Fn() -> bool>>;
+    let (sources, modules): (Serving, Serving) = {
+        let st = env.st();
+        (
+            st.inbound.iter().map(|s| Rc::clone(&s.serving)).collect(),
+            st.runtime_modules
+                .iter()
+                .flatten()
+                .map(|o| Rc::clone(&o.serving))
+                .collect(),
+        )
+    };
+    sources.iter().any(|serving| serving()) || modules.iter().any(|serving| serving())
+}
+
+/// Raised by every push, waited on by [`keep_alive`].
+///
+/// **One signal for every module**, not one per queue: the program waits for
+/// *something* to arrive, not for a particular module to speak, and a condvar
+/// per queue would mean choosing which one to sleep on. `runtime.c` keeps a
+/// single global for exactly the same reason.
+///
+/// A **count**, not a bare notification, because the two sides race by
+/// design: a push can land between the drain that emptied the queues and the
+/// wait that follows it. A signal sent in that window would be sent to
+/// nobody, and the particle would sit there until the next re-check. A count
+/// survives the gap — the waiter sees it is already non-zero and returns
+/// without sleeping at all.
+///
+/// **One per `Environment`, not one per process.** A host that runs several
+/// programs at once — a runtime holding an app each in its own environment —
+/// gives every one of them its own. Shared, a push meant for one program
+/// would wake all of them, and whichever woke first would consume the count
+/// and leave the rest to sleep until the next re-check: a particle delivered
+/// a second late for no reason its sender could see.
+#[derive(Default)]
+pub struct Wakeup {
+    pending: Mutex<u64>,
+    arrived: Condvar,
+}
+
+impl Wakeup {
+    /// Called by a module's queue after it has pushed.
+    pub fn signal(&self) {
+        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        *pending += 1;
+        self.arrived.notify_all();
+    }
+
+    /// Sleep until something is pushed, or until it is time to re-ask who is
+    /// still serving. Consumes the count whole: the drain that follows hands
+    /// over everything queued in one pass, so one wait answers every push
+    /// that led to it.
+    fn wait(&self, timeout: Duration) {
+        let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut pending, _) = self
+            .arrived
+            .wait_timeout_while(pending, timeout, |pending| *pending == 0)
+            .unwrap_or_else(|e| e.into_inner());
+        *pending = 0;
+    }
+}
+
+/// How long a wait sleeps before re-asking whether anything is still serving.
+///
+/// **Not a poll interval** — delivery is exact, since every push signals. This
+/// only bounds how long it takes to notice a module that *stopped* serving
+/// without pushing anything on its way out (an `http_server` told to `Stop`).
+/// One wakeup a second, and only while the program is otherwise idle.
+const SERVING_RECHECK: Duration = Duration::from_secs(1);
+
+/// Keeps the program up after its last statement, for as long as any linked
+/// module is still expecting to speak.
+///
+/// This is the whole reason an app does not write a keep-alive loop of its
+/// own. It is the same rule a JVM follows for non-daemon threads: `Listen`
+/// starts a thread, that thread holds the program open, and the program ends
+/// on its own once nothing holds it any more.
+///
+/// It cannot be a plain join. A pushed particle is dispatched to the
+/// program's *own* handlers, which run here, on this thread, between
+/// statements — a thread blocked in `join` is not between statements, and
+/// every request would time out unanswered one frame below the handler that
+/// should have answered it. So this parks, wakes on a push, drains, and parks
+/// again: a join with a dispatch pump in it. `codegen.rs` emits the same loop
+/// around `code_host_wait`.
+pub fn keep_alive(env: &Environment) -> Result<(), String> {
+    while any_module_serving(env) {
+        env.wakeup().wait(SERVING_RECHECK);
+        drain_inbound(env)?;
+    }
+    Ok(())
+}
+
+/// Hand one particle to this environment's own handlers and give back what
+/// they answered — `Value::Null` when nothing handled its class.
+///
+/// This is what lets a host keep a program *resident*: run it once, hold the
+/// environment, and push work into it afterwards. Without it a program is a
+/// script that runs and ends, which is fine for a program that owns its
+/// process and useless for one being hosted alongside others.
+pub fn deliver(particle: &Value, env: &Environment) -> Result<Value, String> {
+    dispatch_handler(particle, env)
+}
+
+/// Hand over everything the environment's linked modules have queued, and
+/// answer each. Returns how many were dispatched.
+///
+/// A host driving several programs calls this instead of `keep_alive`: it
+/// decides when each one gets a turn, rather than each one parking on its own
+/// thread forever.
+pub fn drain(env: &Environment) -> Result<usize, String> {
+    drain_inbound(env)
+}
+
+/// One linked module's half of the inbound conversation: what it has queued,
+/// where the program's answer goes, and whether it is still expecting to
+/// speak at all.
+#[derive(Clone)]
+struct InboundSource {
+    /// The alias it was linked under — where a trace says a pushed particle
+    /// came from.
+    name: Rc<str>,
+    drain: Rc<dyn Fn() -> Vec<Value>>,
+    reply: InboundReply,
+    /// `code_module_serving` behind a closure, so this stays free of any
+    /// `native-modules`-only type — the same reason `drain` and `reply` are
+    /// closures rather than a module handle.
+    serving: Rc<dyn Fn() -> bool>,
+}
+
+/// Hands one module the answer to a particle it pushed — the pushed particle
+/// and the handler's return value, which is null when nothing handled it.
+pub type InboundReply = Rc<dyn Fn(&Value, &Value)>;
+
+/// Collects every `Stmt::HandlerDef` into `env.handlers` before a single
+/// statement runs. Hoisting is what lets a handler emit to one defined later
+/// in the file — without it, which handlers a body could reach would depend
+/// on definition order.
+///
+/// A handler may reach itself, directly or through others (ticket 102):
+/// depth is bounded at run time, by `MOST_LIVE`, not refused up front.
+///
+/// Descends into `Stmt::Import` bodies (a linked module's top level is a top
+/// level too, so its handlers join the same program-wide table) and nothing
+/// else: the parser already rejects a definition inside an `if`, a block, or
+/// a loop.
+fn register_handlers(
+    stmts: &[Stmt],
+    env: &Environment,
+    depth: usize,
+    file: usize,
+) -> Result<(), String> {
+    for stmt in stmts {
+        match stmt {
+            Stmt::HandlerDef {
+                class_name,
+                fields,
+                body,
+            } => {
+                if env.st().handlers.contains_key(class_name) {
+                    return Err(format!(
+                        "duplicate handler for '{class_name}': only one handler per class"
+                    ));
+                }
+                let handler = Rc::new(HandlerBody {
+                    fields: fields.clone(),
+                    body: body.clone(),
+                    defining_depth: depth,
+                    file,
+                });
+                // Every level joins the program-wide table — that is what
+                // `to this` and the inbound drain dispatch against — and
+                // also its own depth's table, which is what a child's
+                // `emit … to base` will look up.
+                let mut st = env.st_mut();
+                st.handlers.insert(class_name.clone(), Rc::clone(&handler));
+                if st.handler_tables.len() <= depth {
+                    st.handler_tables.resize_with(depth + 1, HashMap::new);
+                }
+                st.handler_tables[depth].insert(class_name.clone(), handler);
+            }
+            Stmt::Import { body, file, .. } => {
+                // Room for the file's world, made before anything can run:
+                // handlers are hoisted, so one may be reached before the
+                // `link` that would otherwise create it.
+                {
+                    let mut st = env.st_mut();
+                    if st.file_scopes.len() <= *file {
+                        st.file_scopes.resize_with(file + 1, Scope::default);
+                    }
+                }
+                register_handlers(body, env, depth + 1, *file)?
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+pub fn run(program: &Program) -> Result<Environment, String> {
+    run_with(program, Environment::default())
+}
+
+/// Everything that happens before a program is *open for business*: its
+/// handlers registered, the pre-run checks passed, its top-level
+/// statements executed. What comes back is an environment that answers
+/// `ask_program` — a program as a thing to be talked to rather than one
+/// that runs to its end.
+///
+/// `run_with` is this followed by `keep_alive` and the unlinking; the
+/// `interpreter` module is this alone, keeping the environment and
+/// dispatching into it as the base module asks.
+///
+/// In place, through a shared reference, and the environment must not move
+/// afterwards: a linked module that this program hosts keeps the address
+/// (`native.rs`'s `HOSTING`) for as long as it may ask the program a
+/// question. `run_with` boxes the environment for that reason; a caller
+/// that keeps one itself must keep it where it is.
+pub fn prepare(program: &Program, env: &Environment) -> Result<(), String> {
+    env.st_mut().types = crate::types::Types::of(program);
+    // The same pre-run check `code build` has always run (`verify.rs`, which
+    // is where it moved out of `codegen.rs` on 2026-08-28 so both backends
+    // could share it). Interpreting used to find an undefined name only on
+    // reaching it, which was untidy but harmless while that ended the program
+    // either way. Phase 4 made it matter: an error inside a handler body is
+    // now an `Exception` value, so an undefined name there would leave the
+    // interpreted program running to completion while `code build` refused it
+    // outright — the two modes disagreeing about which programs fail, which is
+    // the one thing they may not do.
+    crate::verify::verify_defined(program)?;
+    let resolved = tree::resolve(program);
+    {
+        let mut st = env.st_mut();
+        let old = std::mem::take(&mut st.scopes[0]);
+        let mut root = Scope::new(&resolved.files[0]);
+        for (name, slot) in old.names.iter() {
+            let new_slot = match root.names.get(name) {
+                Some(slot) => *slot,
+                None => {
+                    let slot = root.values.len();
+                    Rc::make_mut(&mut root.names).insert(name.clone(), slot);
+                    root.values.push(None);
+                    slot
+                }
+            };
+            if let Some(value) = old.read(*slot) {
+                let number = root.number_slots.get(&new_slot).copied();
+                root.set(new_slot, number, value);
+            }
+        }
+        st.scopes[0] = root;
+        st.file_scopes = resolved.files.iter().map(Scope::new).collect();
+    }
+    register_handlers(&resolved.body, env, 0, 0)?;
+    // A program that answers `Trace` is given one after each interaction;
+    // one that does not records nothing. Decided once, here, because the
+    // handlers are all known by now and never change while it runs.
+    if env.st().handlers.contains_key(crate::flows::HANDLER) {
+        env.st_mut().flows = Some(crate::flows::Flows::new());
+    }
+
+    for (i, stmt) in resolved.body.iter().enumerate() {
+        // Can only ever be `Flow::Normal` out here: the parser rejects a
+        // `break` that isn't inside a loop, so nothing can propagate one up
+        // to the top level.
+        //
+        // The one place an error that ends the program is given its
+        // position. Every error site below stays a plain `String`. One nested
+        // in an `if`, a `loop` or a linked file has already left its own
+        // statement in `State::failed`; anything else is this statement's.
+        exec(stmt, env)
+            .and_then(|_| drain_inbound(env))
+            .map_err(|msg| {
+                env.failed_at(
+                    resolved.body.source.as_ref(),
+                    resolved.body.starts.get(i).copied(),
+                );
+                match env.st_mut().failed.take() {
+                    Some((source, at)) => format!("{msg}\n{}", source.block(at)),
+                    None => msg,
+                }
+            })?;
+    }
+    Ok(())
+}
+
+/// Like `run`, but against a caller-supplied `Environment` rather than
+/// always starting from `Environment::default()` — the hook
+/// `crates/code-wasm` needs to pre-link its JS-callback modules
+/// (`Environment::link_module`) before the program itself ever runs, since
+/// a `JsBridge`-formatted `ImportNative` only ever checks an alias is
+/// already present, never resolves one itself (see that arm below).
+pub fn run_with(program: &Program, env: Environment) -> Result<Environment, String> {
+    // Boxed so its address holds for the whole run: a hosted module keeps
+    // it (see `prepare`). Moving it out of a frame that returned it — which
+    // is what an earlier `prepare` did — left every such module pointing at
+    // a dead stack slot, and the next question it asked ran handlers on a
+    // stale copy of the state whose buffers the live one still owned.
+    let env = Box::new(env);
+    prepare(program, &env)?;
+    // The last statement is not the end of the program: a module that is
+    // still serving holds it open, and pushed particles keep reaching their
+    // handlers until nothing does. See `keep_alive`.
+    keep_alive(&env)?;
+    // Last, once nothing can reach them again: anything still linked at
+    // runtime is closed, so a guest that was never `unlink`ed still reaches
+    // its own release point. `codegen.rs`'s `emit_cleanup` does the same.
+    env.unlink_all();
+    Ok(*env)
+}
+
+/// Whether a statement finished normally or hit a `break` that the innermost
+/// enclosing `Stmt::Loop` still has to act on. Nested `if`/block bodies just
+/// pass it straight through — a `break` inside an `if` inside a loop breaks
+/// the loop, not the `if`.
+#[derive(Debug, Clone, PartialEq)]
+enum Flow {
+    Normal,
+    Break,
+    /// `return <particle>` — unwinds to the enclosing handler body, which is
+    /// the only thing that ever consumes it. Propagates outward through
+    /// `if`/block/loop bodies like `Break`, but no loop absorbs it.
+    Return(Value),
+    /// Like `Break`, but the enclosing loop starts its next iteration
+    /// instead of stopping. Propagates outward through `if`/block bodies
+    /// exactly the same way.
+    Continue,
+}
+
+/// A snapshotted `Stmt::Loop` container — an `Array` or an `Object`, indexed
+/// uniformly as `len()` positions each yielding `(key, value)`. Shaped as
+/// exactly this pair because it is what `runtime.c`'s `code_iter_len` /
+/// `code_iter_at` / `code_iter_key` already expose, so the interpreter and
+/// the compiled backend read as the same algorithm — see `Stmt::Loop`'s doc
+/// comment for the law (`X[k] = v`) this exists to satisfy.
+enum LoopIter {
+    Array(Rc<Vec<Value>>),
+    Object(Rc<crate::value::ObjectFields>),
+}
+
+impl LoopIter {
+    fn len(&self) -> usize {
+        match self {
+            LoopIter::Array(items) => items.len(),
+            LoopIter::Object(fields) => fields.len(),
+        }
+    }
+
+    /// `i` is always in range — the only caller is the loop above, which
+    /// only ever asks for `0..self.len()`.
+    fn at(&self, i: usize) -> (Value, Value) {
+        match self {
+            LoopIter::Array(items) => (Value::Number(i as f64), items[i].clone()),
+            LoopIter::Object(fields) => {
+                let (key, value) = &fields[i];
+                (Value::Str(key.as_str().into()), value.clone())
+            }
+        }
+    }
+}
+
+/// Runs a lexical block and clears its local slots on every exit, errors
+/// included — hence the explicit `result` binding
+/// rather than `?` mid-function.
+fn exec_scoped_body(body: &Block, env: &Environment) -> Result<Flow, String> {
+    env.enter_block(body);
+    let result = exec_body(body, env);
+    env.clear_block(body);
+    result
+}
+
+fn exec_body(body: &Block, env: &Environment) -> Result<Flow, String> {
+    body.code
+        .as_ref()
+        .expect("block lowered before execution")
+        .run(env)
+}
+
+fn exec(stmt: &Stmt, env: &Environment) -> Result<Flow, String> {
+    match stmt {
+        // `exported` is a module-boundary marker consumed by `loader.rs`; a
+        // declaration behaves identically either way.
+        Stmt::ImportNative {
+            alias,
+            path,
+            format,
+        } => match format {
+            NativeFormat::Static { .. } => Err(format!(
+                "link \"{path}\": .a modules only work with 'code build', not 'code run' \
+                 — see docs/todo/native-module-linking.md"
+            )),
+            // The host (`crates/code-wasm`) must have already called
+            // `Environment::provide_module(path, ...)` before the program
+            // started running at all — `path` is the name the host
+            // registered it under, which `alias` (this `link ... as
+            // <alias>`) may rename. See `ast::NativeFormat::JsBridge`.
+            NativeFormat::JsBridge => {
+                let (vars, dispatch) =
+                    env.st()
+                        .available_modules
+                        .get(path)
+                        .cloned()
+                        .ok_or_else(|| {
+                            format!(
+                            "link \"{path}\": no module named '{path}' was provided before running"
+                        )
+                        })?;
+                env.link_resolved(alias, vars, dispatch);
+                Ok(Flow::Normal)
+            }
+            NativeFormat::Dynamic => {
+                #[cfg(feature = "native-modules")]
+                {
+                    let module = NativeModule::open(path)?;
+                    // This program is the module's base (`code_abi.h` item
+                    // 14): what it asks with `code_base_ask` reaches these
+                    // handlers.
+                    let env_ptr: *const Environment = env;
+                    unsafe { module.be_base(env_ptr) };
+                    // The module's exported variables (constants) become an
+                    // object bound under `alias`, so `alias.name` is ordinary
+                    // field access — the same binding `Import`'s alias uses.
+                    // A module with no `code_module_vars` export yields an
+                    // empty object.
+                    let vars = module.vars()?;
+                    // Taken before the module moves into the closure below;
+                    // the queue outlives both (it was leaked at `open`).
+                    let inbound = module.inbound_handle();
+                    // Which environment to wake: this one. Set here rather
+                    // than when the queue was built, because the queue is
+                    // handed to the module before there is an environment for
+                    // it to belong to.
+                    inbound.wake(env.wakeup());
+                    let module = Rc::new(module);
+                    let dispatching = Rc::clone(&module);
+                    let dispatch: ModuleDispatch = Rc::new(move |v| dispatching.dispatch(v));
+                    let asking = Rc::clone(&module);
+                    env.link_resolved(alias, Value::Object(Rc::new(vars.into())), dispatch);
+                    env.link_inbound(
+                        alias,
+                        Rc::new(move || inbound.take()),
+                        Rc::new(move |particle, answer| module.reply(particle, answer)),
+                        Rc::new(move || asking.serving()),
+                    );
+                    Ok(Flow::Normal)
+                }
+                #[cfg(not(feature = "native-modules"))]
+                {
+                    let _ = (alias, path);
+                    Err("native modules aren't supported in this build".to_string())
+                }
+            }
+        },
+        Stmt::LinkRuntime { alias, path } => {
+            let path = eval(path, env)?;
+            let Value::Str(ref path) = path else {
+                return Err(format!("'link' needs a path, found {}", a_type_name(&path)));
+            };
+            #[cfg(feature = "native-modules")]
+            {
+                // Only a `.so`. A `.code` source would mean adding handlers
+                // while the program runs — deliberately out of scope — and a
+                // `.a` is linked into the binary at build time and has
+                // nothing to open. Checked on the value rather than in the
+                // parser because there is no value until now.
+                if !path.ends_with(".so") {
+                    return Err(format!(
+                        "'link {path}' inside a handler can only open a module ('.so') \
+                         — a '.code' source would add handlers while the program runs, and \
+                         a '.a' is already part of this binary"
+                    ));
+                }
+                // `dlopen` only treats its argument as a *path* when it
+                // contains a slash; a bare name it looks for the way it
+                // looks for a shared library, along the loader's search
+                // paths — so `link "guest.so"` would quietly miss the file
+                // sitting right there and report it as absent. A top-level
+                // `link` never runs into this because `loader.rs` has
+                // already turned the spelling into a real path before either
+                // backend sees it. Here there is no such pass, so "taken as
+                // written" has to be made to mean "as a path", which is what
+                // a program that just built one out of a directory and a
+                // name meant by it. Must match `runtime.c`.
+                let path: &str = &if path.contains('/') {
+                    path.to_string()
+                } else {
+                    format!("./{path}")
+                };
+                let module = NativeModule::open(path)?;
+                // A module that speaks first used to be refused here,
+                // because the drain ran only over the modules known when the
+                // program started. It is listened to now: its queue joins
+                // the same list a top-level `link` adds to, and leaves it
+                // again on `unlink`. So a door can be chosen while the
+                // program runs — which is the point, since an application
+                // that may be held cannot know at build time whether it is
+                // opening a port or being given a membrane. Must match
+                // `runtime.c`'s `code_runtime_link`.
+                let inbound = module.has_inbound().then(|| {
+                    let queue = module.inbound_handle();
+                    // Which environment to wake: this one, the same as for a
+                    // top-level link, so one park covers everything.
+                    queue.wake(env.wakeup());
+                    queue
+                });
+                // Become its host before anything else touches it: from
+                // here on every `link` inside this module asks this
+                // program's handlers instead of the filesystem, which is
+                // what lets a guest share what the host already has rather
+                // than opening its own.
+                let env_ptr: *const Environment = env;
+                unsafe { module.be_base(env_ptr) };
+                let guest = unsafe { module.host(path, env_ptr) };
+                // How its modules wake this program: the same wakeup
+                // this program's own modules signal, so one park covers
+                // both and nothing polls.
+                crate::native::set_host_wakeup(env.wakeup());
+                let module = Rc::new(module);
+                let dispatching = Rc::clone(&module);
+                let draining = Rc::clone(&module);
+                let asking = Rc::clone(&module);
+                let inbound = inbound.map(|queue| {
+                    let replying = Rc::clone(&module);
+                    let serving = Rc::clone(&module);
+                    env.link_inbound(
+                        alias,
+                        Rc::new(move || queue.take()),
+                        Rc::new(move |particle, answer| replying.reply(particle, answer)),
+                        Rc::new(move || serving.serving()),
+                    )
+                });
+                // A program that answers `Trace` wants to see inside what
+                // it holds too: asked once, before anything runs in it.
+                if env.st().flows.is_some() {
+                    module.flows_on();
+                }
+                let taking = Rc::clone(&module);
+                let module = RuntimeModule {
+                    dispatch: Rc::new(move |v| dispatching.dispatch(v)),
+                    release: Rc::new(move || module.release()),
+                    drain: Rc::new(move || draining.drain()),
+                    serving: Rc::new(move || asking.serving()),
+                    guest,
+                    inbound,
+                    flows_take: Rc::new(move || taking.flows_take()),
+                    program: Value::Str(path.into()),
+                };
+                let address = env.open_module(module);
+                env.set(alias, address);
+                Ok(Flow::Normal)
+            }
+            #[cfg(not(feature = "native-modules"))]
+            {
+                let _ = (alias, path);
+                Err("native modules aren't supported in this build".to_string())
+            }
+        }
+        Stmt::Unlink(address) => {
+            let address = eval(address, env)?;
+            env.close_module(&address)?;
+            Ok(Flow::Normal)
+        }
+        Stmt::Import {
+            alias, body, file, ..
+        } => {
+            // The linking file's world goes home first and the linked one
+            // starts empty. That is the direction, and since `export` was
+            // removed nothing travels back up either: a `.code` module
+            // answers particles, and its names are its own. `link` is
+            // top-level only, so there is exactly one frame to put away.
+            // Depth bookkeeping for `emit … to base`: statements in the
+            // body sit one level further out in the module graph. Restored
+            // on every path — the body may fail.
+            let depth = env.st().module_depth + 1;
+            let entered = env.enter_file(*file, depth);
+            let result = exec_body(body, env);
+            // Kept rather than dropped: the file's handlers are still to
+            // run, and this is the world they run in.
+            env.leave_file(entered);
+            result?;
+
+            // An alias on a `.code` link binds an empty object. There is
+            // nothing for it to hold now that a module exports no names —
+            // but `as` still reads as one thing everywhere, and a field off
+            // it answers null, which is exactly what a name the module had
+            // not exported already answered.
+            if let Some(alias) = alias {
+                env.set(alias, Value::Object(Rc::new(Vec::new().into())));
+            }
+            Ok(Flow::Normal)
+        }
+        // `fishes[5].x = v` sets the part on the variable's own value, taken
+        // out while it is changed, so a level nothing else holds is changed
+        // where it stands (`Rc::make_mut`) — `code_set_at` is the compiled
+        // half.
+        Stmt::Assign {
+            name,
+            value: Expr::SetAt { base, path, value },
+            ..
+        } if matches!(&**base, Expr::Ident(read) if read == name) => {
+            let keys = path
+                .iter()
+                .map(|key| eval(key, env))
+                .collect::<Result<Vec<_>, _>>()?;
+            let new = eval(value, env)?;
+            let mut whole = env.take(name);
+            let answer = set_at(&mut whole, &keys, new);
+            env.set(name, whole);
+            answer.map(|()| Flow::Normal)
+        }
+        Stmt::Assign {
+            name,
+            value: Expr::Binary(lhs, BinOp::Add, rhs),
+        } if matches!(&**lhs, Expr::Ident(read) if read == name) => {
+            // Expressions are pure: evaluate all reads/errors before changing
+            // the binding, including self-append and interpolations using it.
+            let left = env
+                .read(name)
+                .ok_or_else(|| format!("undefined variable '{name}'"))?;
+            let right = eval(rhs, env)?;
+            if matches!(&left, Value::Array(_)) {
+                // Only the temporary read dies here. RHS/self/iteration
+                // snapshots still own the old list and force detachment.
+                drop(left);
+                let mut state = env.st_mut();
+                let Some(Value::Array(items)) = state.scopes[name.frame].values[name.slot].as_mut()
+                else {
+                    unreachable!("pure expression changed its binding")
+                };
+                let items = Rc::make_mut(items);
+                if let Value::Array(suffix) = &right {
+                    items.extend(suffix.iter().cloned());
+                } else {
+                    items.push(right);
+                }
+                return Ok(Flow::Normal);
+            }
+            if let (Value::Object(_), Value::Object(updates)) = (&left, &right) {
+                drop(left);
+                let mut state = env.st_mut();
+                let Some(Value::Object(fields)) =
+                    state.scopes[name.frame].values[name.slot].as_mut()
+                else {
+                    unreachable!("pure expression changed its binding")
+                };
+                merge_object_into(fields, updates);
+                return Ok(Flow::Normal);
+            }
+            if matches!(&left, Value::Str(_))
+                && !matches!(&right, Value::Array(_) | Value::Object(_))
+            {
+                // Release only our temporary read. Any real aliases (including
+                // right itself) continue to force a copy before the write.
+                drop(left);
+                let mut state = env.st_mut();
+                let scope = &mut state.scopes[name.frame];
+                let Some(Value::Str(text)) = scope.values[name.slot].as_mut() else {
+                    unreachable!("pure expression changed its binding")
+                };
+                match &right {
+                    Value::Str(suffix) => text.push_str(suffix),
+                    value => text.push_str(&value.to_string()),
+                }
+                return Ok(Flow::Normal);
+            }
+            let value = apply_binop(BinOp::Add, &left, &right)?;
+            env.set(name, value);
+            Ok(Flow::Normal)
+        }
+        // `stack = stack[0, length - 1)`, and any `name = name[from, to)` on
+        // a list: the variable's own list cut where it stands when nothing
+        // else holds it (`Rc::make_mut`), rather than the kept part copied —
+        // one pop at a time was n² work. `code_slice_into` is the compiled
+        // half. Reads and bounds first, in the order the slice makes them.
+        Stmt::Assign {
+            name,
+            value:
+                Expr::Slice {
+                    value: whole,
+                    from,
+                    to,
+                },
+        } if matches!(&**whole, Expr::Ident(read) if read == name) => {
+            let left = env
+                .read(name)
+                .ok_or_else(|| format!("undefined variable '{name}'"))?;
+            let start = range_bound(&eval(from, env)?, "start")?;
+            let end = range_bound(&eval(to, env)?, "end")?;
+            let Value::Array(items) = &left else {
+                let cut = slice_operand(&left, start, end)?;
+                env.set(name, cut);
+                return Ok(Flow::Normal);
+            };
+            let len = items.len() as f64;
+            let lo = start.max(0.0).min(len) as usize;
+            let hi = (end.max(0.0).min(len) as usize).max(lo);
+            drop(left);
+            let mut state = env.st_mut();
+            let Some(Value::Array(items)) = state.scopes[name.frame].values[name.slot].as_mut()
+            else {
+                unreachable!("pure expression changed its binding")
+            };
+            let items = Rc::make_mut(items);
+            items.truncate(hi);
+            items.drain(..lo);
+            Ok(Flow::Normal)
+        }
+        Stmt::Assign { name, value, .. } => {
+            let v = eval(value, env)?;
+            env.set(name, v);
+            Ok(Flow::Normal)
+        }
+        Stmt::Assert(expr) => {
+            if boolean(expr, env, "assert")? {
+                Ok(Flow::Normal)
+            } else {
+                Err("assertion failed".to_string())
+            }
+        }
+        Stmt::If { condition, body } => {
+            if boolean(condition, env, "if")? {
+                exec_scoped_body(body, env)
+            } else {
+                Ok(Flow::Normal)
+            }
+        }
+        Stmt::Loop { over, body } => {
+            match over {
+                Some(over) => {
+                    // Evaluated once, up front. Holding the `Rc` here is what
+                    // makes that a real snapshot: the body may reassign
+                    // whatever binding the container came from without
+                    // disturbing the iteration (and since no value is ever
+                    // mutated in place, the snapshot can't go stale either
+                    // way — see memory `new-code-memory-management`).
+                    // Matched by reference, not by move: `Value` has a
+                    // manual `Drop` (see value.rs), and Rust forbids moving a
+                    // field out of such a type. `Rc::clone` is the O(1)
+                    // equivalent anyway.
+                    let evaluated = eval(&over.iterable, env)?;
+                    let container = match &evaluated {
+                        Value::Array(items) => LoopIter::Array(Rc::clone(items)),
+                        Value::Object(fields) => LoopIter::Object(Rc::clone(fields)),
+                        v => {
+                            return Err(format!(
+                                "loop requires an array or object, found {}",
+                                a_type_name(v)
+                            ))
+                        }
+                    };
+                    for i in 0..container.len() {
+                        let (key, value) = container.at(i);
+                        env.enter_block(body);
+                        if let Some(key_name) = &over.key {
+                            env.set(key_name, key);
+                        }
+                        env.set(&over.value, value);
+                        let flow = exec_body(body, env);
+                        env.clear_block(body);
+                        drain_between_iterations(env)?;
+                        // `Continue` needs no action beyond ending this
+                        // iteration, which returning from the body already
+                        // did — only `Break` changes what happens next.
+                        // `Return` belongs to the enclosing handler, so it
+                        // passes straight through rather than being absorbed.
+                        match flow? {
+                            Flow::Break => break,
+                            Flow::Return(value) => return Ok(Flow::Return(value)),
+                            _ => {}
+                        }
+                    }
+                }
+                // `loop { }` — nothing bounds this but `break`. See
+                // `Stmt::Loop`'s doc comment on the guarantee that gives up.
+                None => loop {
+                    env.enter_block(body);
+                    let flow = exec_body(body, env);
+                    env.clear_block(body);
+                    drain_between_iterations(env)?;
+                    match flow? {
+                        Flow::Break => break,
+                        Flow::Return(value) => return Ok(Flow::Return(value)),
+                        _ => {}
+                    }
+                },
+            }
+            Ok(Flow::Normal)
+        }
+        Stmt::Emit {
+            particle,
+            target,
+            result,
+            ..
+        } => {
+            let value = eval(particle, env)?;
+            // Asked once, here, before the target is even looked at: whether
+            // something is a particle has nothing to do with where it was
+            // being sent. Until 2026-08-28 each target asked for itself —
+            // five sites across two backends, in two different wordings — and
+            // the module path could not ask at all: a module reads `_class`,
+            // finds none, and cannot tell "not a particle" from "a class I
+            // don't handle", so it answered null to both. `emit 5 to math`
+            // therefore did nothing while `emit 5 to this` failed.
+            //
+            // A non-particle `emit` is the *emitting* frame's own mistake, not
+            // something a recipient did, so it fails here and the frame
+            // returns an `Exception` — no target is dispatched to at all.
+            // Must match codegen.rs's `gen_emit`.
+            check_emittable(&value)?;
+            // Opened before the target is dispatched to, so a trace reads in
+            // call order: a boundary is numbered before the boundaries it
+            // causes. `depth` is how many handlers were already running, which
+            // is what tells a replay which boundaries are roots.
+            let traced = {
+                let st = env.st();
+                st.tracer.as_ref().map(|recorder| {
+                    (
+                        Rc::clone(recorder),
+                        recorder.begin(st.active.values().sum(), trace_target(target), &value),
+                    )
+                })
+            };
+            // The program's own record of this interaction, when it asked for
+            // one: opened before the target runs, closed whatever it answers.
+            // At the top of the program an emit *is* an interaction — the
+            // root — and nothing to `core` is ever one of its steps.
+            let flow = if matches!(target, EmitTarget::Core) {
+                None
+            } else {
+                let top = env.st().active.is_empty();
+                let target_name = trace_target(target);
+                env.st_mut()
+                    .flows
+                    .as_mut()
+                    .and_then(|flows| flows.begin(&target_name, &value, top.then_some("this")))
+            };
+            let output = emit_to(target, &value, env);
+            // A call into a program this one holds: what it did inside is
+            // part of this interaction, under this step.
+            // Collected even when this call was not recorded (the `Trace`
+            // handler's own work): a held library records every call from
+            // its host, and one left behind would be spliced under whatever
+            // call came next.
+            if let EmitTarget::Module(alias, binding) = target {
+                if !env.st().modules.contains_key(alias) {
+                    if let Some(address) = binding.as_ref().and_then(|b| env.read(b)) {
+                        absorb_guests(env, Some(&address), flow);
+                    }
+                }
+            }
+            if let Some(opened) = flow {
+                let ok = matches!(&output, Ok(answer) if !crate::flows::is_exception(answer));
+                finish_flow(env, opened, ok)?;
+            }
+            let output = output?;
+            if let Some((recorder, sequence)) = traced {
+                recorder.finish(sequence, &output);
+            }
+            match result {
+                Some(EmitResult::Whole(name)) => env.set(name, output),
+                // Each field read exactly as `.field` reads it — an absent
+                // one is null, and an answer that is not an object is this
+                // frame's error. `codegen.rs` reaches the same two rules by
+                // calling the same `code_field` a `.` compiles to.
+                Some(EmitResult::Fields(fields)) => {
+                    for entry in fields {
+                        let bound = match &output {
+                            Value::Object(answer) => answer
+                                .iter()
+                                .find(|(k, _)| *k == entry.field)
+                                .map(|(_, v)| v.clone())
+                                .unwrap_or(Value::Null),
+                            other => {
+                                return Err(format!(
+                                    "cannot read field '{}' of {} — '.' requires an object",
+                                    entry.field,
+                                    a_type_name(other)
+                                ))
+                            }
+                        };
+                        env.set(&entry.name, bound);
+                    }
+                }
+                None => {}
+            }
+            Ok(Flow::Normal)
+        }
+        Stmt::Break => Ok(Flow::Break),
+        Stmt::Continue => Ok(Flow::Continue),
+        // A name for a set of values: `code check`'s, nothing to run.
+        Stmt::TypeDef => Ok(Flow::Normal),
+        // Already collected by `register_handlers` before execution began —
+        // reaching the definition in statement order does nothing.
+        Stmt::HandlerDef { .. } => Ok(Flow::Normal),
+        Stmt::Return { value, .. } => {
+            let value = eval(value, env)?;
+            match &value {
+                Value::Object(fields) if fields.iter().any(|(k, _)| k == "_class") => {
+                    Ok(Flow::Return(value))
+                }
+                other => Err(format!(
+                    "a handler must return a particle — an object with a '_class' field — found {}",
+                    a_type_name(other)
+                )),
+            }
+        }
+    }
+}
+
+/// `emit <particle> to this` — runs the handler registered for the
+/// particle's own `_class`.
+///
+/// The body's enclosing scope is the **top level**, never the caller's: the
+/// scope stack is temporarily cut down to its outermost frame for the
+/// duration, so a handler invoked from inside a loop or another handler sees
+/// exactly what one invoked from the top of the file would. Cutting rather
+/// than copying keeps top-level *writes* live — a handler reassigning a
+/// top-level binding is the point of `handler_outer_scope.code`.
+/// A particle's `_class`, or `""` for anything that isn't a classed object
+/// — which `dispatch_handler` would reject anyway, and no handler is named
+/// `""`, so an unclassed *pushed* value drops like any other unhandled one.
+fn class_of(particle: &Value) -> &str {
+    match particle {
+        Value::Object(fields) => match fields.iter().find(|(k, _)| k == "_class") {
+            Some((_, Value::Str(class))) => class,
+            _ => "",
+        },
+        _ => "",
+    }
+}
+
+/// Whether `value` can be emitted at all: emitting is dispatch by `_class`,
+/// so a value that carries none is not a particle and there is nothing to
+/// dispatch on. Deliberately *not* the same question as "does anyone handle
+/// this class" — that one answers null, because sending a particle is not a
+/// demand and whether to act on it is the recipient's business.
+///
+/// Worded to parallel `code_check_particle`'s message for the other half of
+/// the same rule, a handler's `return`. Must match `runtime.c`'s
+/// `code_check_emittable` exactly — `tests/message_parity.rs` compares them.
+fn check_emittable(value: &Value) -> Result<(), String> {
+    if let Value::Object(fields) = value {
+        if fields.iter().any(|(k, _)| k == "_class") {
+            return Ok(());
+        }
+    }
+    Err(format!(
+        "emit requires a particle — an object with a '_class' field — found {}",
+        a_type_name(value)
+    ))
+}
+
+/// `Exception { source, message, innerException, at, handler }` — a frame's answer when it
+/// could not finish. Must stay byte-identical to `runtime.c`'s
+/// `code_make_exception`, field order included: it is an ordinary value the
+/// program can read, so the two backends building it differently would be a
+/// visible divergence rather than a cosmetic one.
+///
+/// `source` is `"core"` because that is the language's own name for what runs
+/// a program's own statements; a module names itself instead. `inner` is null
+/// here — nothing wraps a language-level failure yet.
+///
+/// `at` is the statement that failed, as `file:line:col`, and `handler` the
+/// class of the handler it is in. Last, and each only there when it is known:
+/// a module's own Exceptions have neither.
+fn exception(message: String, at: Option<String>, handler: Option<&str>) -> Value {
+    let mut fields = vec![
+        ("_class".to_string(), Value::Str("Exception".into())),
+        ("source".to_string(), Value::Str("core".into())),
+        ("message".to_string(), Value::Str(message.into())),
+        ("innerException".to_string(), Value::Null),
+    ];
+    if let Some(at) = at {
+        fields.push(("at".to_string(), Value::Str(at.into())));
+    }
+    if let Some(handler) = handler {
+        fields.push(("handler".to_string(), Value::Str(handler.into())));
+    }
+    Value::Object(Rc::new(fields.into()))
+}
+
+/// How a trace names an emit's recipient. `module:<alias>` keeps the alias,
+/// because which module answered is the whole point of recording a module
+/// boundary — and keeps the three language-level targets unambiguous, since
+/// no alias can contain a colon.
+fn trace_target(target: &EmitTarget) -> String {
+    match target {
+        EmitTarget::Core => "core".to_string(),
+        EmitTarget::This => "this".to_string(),
+        EmitTarget::Base => "base".to_string(),
+        EmitTarget::Module(alias, _) => format!("module:{alias}"),
+    }
+}
+
+/// `emit <particle> to this` — runs the handler registered for the
+/// particle's own `_class` in the program-wide table.
+/// Asks this program's own handlers a question, from outside the program —
+/// what a guest's `link` and its `emit`s become when this program is hosting
+/// it (`code_abi.h` item 10). `runtime.c`'s `ask_program` is the compiled
+/// half of the same thing.
+///
+/// A failure comes back as an `Exception` rather than an `Err`, because
+/// there is nothing above this to hand an `Err` to: the caller is a guest,
+/// on the other side of an FFI boundary, and a value is the only thing that
+/// can cross it. That is also the answer a handler failing inside this
+/// program would already produce.
+pub fn ask_program(particle: &Value, env: &Environment) -> Value {
+    match dispatch_handler(particle, env) {
+        Ok(answer) => answer,
+        Err(message) => exception(message, env.take_position(), None),
+    }
+}
+
+/// What a guest gets when it emits to a module its host refused. Must
+/// stay word for word identical to `runtime.c`'s: the same program run both
+/// ways must answer the same.
+pub fn hosting_refusal(name: &str) -> Value {
+    host_exception(format!("module '{name}' is not offered by the host"))
+}
+
+/// What a guest gets when it emits through a stand-in whose application has
+/// been stopped — its handle still names a row, and the row is empty.
+pub fn hosting_stopped() -> Value {
+    host_exception("this module's application has been stopped".to_string())
+}
+
+fn host_exception(message: String) -> Value {
+    Value::Object(Rc::new(
+        vec![
+            ("_class".to_string(), Value::Str("Exception".into())),
+            ("source".to_string(), Value::Str("host".into())),
+            ("message".to_string(), Value::Str(message.into())),
+            ("innerException".to_string(), Value::Null),
+        ]
+        .into(),
+    ))
+}
+
+/// Where an `emit` goes, and what it answers. Split out of `exec` so the
+/// statement can close its trace step whether this answers or fails.
+fn emit_to(target: &EmitTarget, value: &Value, env: &Environment) -> Result<Value, String> {
+    let value = value.clone();
+    Ok(match target {
+        EmitTarget::Core => dispatch_core(&value)?,
+        EmitTarget::This => dispatch_handler(&value, env)?,
+        EmitTarget::Base => {
+            // `verify_defined` refused a `to base` outside a linked
+            // module, so `module_depth >= 1` here. The parent's
+            // level may define no handlers at all — then it has no
+            // slot in `handler_tables` either — and that answers
+            // null, the same answer a table lacking the class gives.
+            // Mirrors codegen's `base_dispatches[..] == None`.
+            //
+            // The handler is cloned out of the table *before*
+            // `run_handler` takes `env` mutably — holding the table
+            // borrow across the call would fight the borrow checker
+            // for no reason, since the `Rc` keeps everything alive.
+            let handler = {
+                let st = env.st();
+                st.handler_tables
+                    .get(st.module_depth - 1)
+                    .and_then(|table| resolve_handler(table, &value))
+            };
+            run_handler(&value, env, handler)?
+        }
+        EmitTarget::Module(alias, binding) => {
+            // A statically linked alias first — every program that
+            // ran before this existed takes exactly this path. Only
+            // when the name is not one does it become an ordinary
+            // variable holding an address (`Stmt::LinkRuntime`),
+            // which `verify_defined` has already confirmed is bound
+            // somewhere. Must match codegen.rs's `gen_emit`.
+            // The dispatcher is cloned out and the borrow let go
+            // before it runs: a module may reach this environment
+            // again while it answers (`native.rs`'s hosting).
+            let linked = env.st().modules.get(alias).cloned();
+            match linked {
+                Some(dispatch) => dispatch(&value)?,
+                None => {
+                    let address = binding
+                        .as_ref()
+                        .and_then(|b| env.read(b))
+                        .ok_or_else(|| format!("no linked module named '{alias}'"))?;
+                    let dispatch = env.module_at(&address)?;
+                    dispatch(&value)?
+                }
+            }
+        }
+    })
+}
+
+/// Closes a step of the program's own trace, and when it was the root,
+/// hands the finished interaction to the program's `Trace` handler. Nothing
+/// is recorded while that handler runs, so delivering a trace never makes
+/// another; what it answers is nobody's business.
+fn finish_flow(env: &Environment, opened: crate::flows::Opened, ok: bool) -> Result<(), String> {
+    let finished = env
+        .st_mut()
+        .flows
+        .as_mut()
+        .and_then(|flows| flows.finish(opened, ok));
+    let Some(trace) = finished else {
+        return Ok(());
+    };
+    set_delivering(env, true);
+    let delivered = dispatch_handler(&trace, env);
+    set_delivering(env, false);
+    delivered?;
+    deliver_pending(env)
+}
+
+/// Hands every held program's own finished interaction to `Trace`, once
+/// nothing of this program's is running.
+fn deliver_pending(env: &Environment) -> Result<(), String> {
+    loop {
+        let next = env
+            .st_mut()
+            .flows
+            .as_mut()
+            .and_then(|flows| flows.next_pending());
+        let Some(trace) = next else {
+            return Ok(());
+        };
+        set_delivering(env, true);
+        let delivered = dispatch_handler(&trace, env);
+        set_delivering(env, false);
+        delivered?;
+    }
+}
+
+/// A held library's `code_module_flows_take`, behind a closure.
+type FlowsTake = Rc<dyn Fn() -> Vec<Value>>;
+
+/// Collects what the programs this one holds recorded — one of them, when
+/// `address` names it, or all of them — and folds it into this program's
+/// own traces. `under` is the step that called into it, when one did.
+fn absorb_guests(env: &Environment, address: Option<&Value>, under: Option<crate::flows::Opened>) {
+    if env.st().flows.is_none() {
+        return;
+    }
+    // Cloned out and the borrow let go before any of them is asked: taking
+    // runs the module's own code.
+    let guests: Vec<(FlowsTake, Value)> = {
+        let st = env.st();
+        let row = address.and_then(|a| address_row(a).ok());
+        st.runtime_modules
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| row.is_none_or(|r| r == *i))
+            .filter_map(|(_, m)| m.as_ref())
+            .map(|m| (Rc::clone(&m.flows_take), m.program.clone()))
+            .collect()
+    };
+    for (take, program) in guests {
+        let traces = take();
+        if traces.is_empty() {
+            continue;
+        }
+        if let Some(flows) = env.st_mut().flows.as_mut() {
+            flows.absorb(traces, &program, under);
+        }
+    }
+}
+
+fn set_delivering(env: &Environment, delivering: bool) {
+    if let Some(flows) = env.st_mut().flows.as_mut() {
+        flows.set_delivering(delivering);
+    }
+}
+
+fn dispatch_handler(particle: &Value, env: &Environment) -> Result<Value, String> {
+    let handler = resolve_handler(&env.st().handlers, particle);
+    run_handler(particle, env, handler)
+}
+
+/// The shared front half of every dispatch path: read the particle's
+/// `_class` and look it up in `table`. `None` covers both "not a particle"
+/// (no usable class) and "handled by nobody" — both answer null, so one
+/// branch serves both. Cloning the `Rc` out here means the caller can drop
+/// its borrow of the table before running the body, which may mutate the
+/// very environment the table lives in.
+fn resolve_handler(
+    table: &HashMap<String, Rc<HandlerBody>>,
+    particle: &Value,
+) -> Option<Rc<HandlerBody>> {
+    // `check_emittable` ran at the emit site, so a `_class` is here. A
+    // *non-Str* one is not a particle either and takes the same path as an
+    // unknown class: null. There is no third answer to give — this function
+    // is only ever reached through `emit`.
+    let class = match particle {
+        Value::Object(fields) => fields.iter().find(|(k, _)| k == "_class").map(|(_, v)| v),
+        _ => None,
+    };
+    let Some(Value::Str(class)) = class else {
+        return None;
+    };
+    // A class nothing handles answers null rather than ending the program:
+    // sending a particle is not a demand, and whether to act on one is the
+    // recipient's business (decided 2026-08-28, see
+    // docs/todo/errors-as-particles.md). The same answer `to core` and a
+    // native module give — including here, where the parent simply does not
+    // handle the class the child asked about.
+    table.get(class.as_ref()).cloned()
+}
+
+/// Runs a resolved handler — the back half of `dispatch_handler` and the
+/// `to base` arm alike.
+fn run_handler(
+    particle: &Value,
+    env: &Environment,
+    handler: Option<Rc<HandlerBody>>,
+) -> Result<Value, String> {
+    let Some(handler) = handler else {
+        return Ok(Value::Null);
+    };
+    observe(particle);
+    // Resolution succeeded, so the particle carried a real class — reading
+    // it back is how the depth guard below knows what to key on.
+    let class = class_of(particle);
+    // Depth is bounded, not forbidden (ticket 102: a handler may call
+    // itself — a tree is walked by recursion). Whatever names the handler,
+    // a literal particle, one held in a variable, a linked module asking
+    // its base a question that re-enters the handler that reached it, the
+    // count below is the one rule. Recursion and such exchanges are
+    // ordinary; what is not is a handler that keeps re-entering itself,
+    // and that is caught by the count: past `MOST_LIVE` invocations of one
+    // handler the emit answers an `Exception`, and the invocations already
+    // running are untouched. `codegen.rs` keeps the same count in its
+    // per-handler `_code_active_*` and answers the same way.
+    //
+    // Decided 2026-08-28 (phase 4): a cycle answers rather than aborts, like
+    // every other runtime failure. Decided 2026-09-19: a bound rather than
+    // a ban, the same in both backends, so a program that talks back to
+    // what linked it is not a special case.
+    {
+        let mut st = env.st_mut();
+        let live = st.active.entry(class.to_string()).or_insert(0);
+        if *live >= MOST_LIVE {
+            return Ok(exception(
+                format!(
+                    "handler '{class}' is already running {MOST_LIVE} times — a handler that \
+                     keeps re-entering itself is a loop"
+                ),
+                None,
+                Some(class),
+            ));
+        }
+        *live += 1;
+    }
+    // An error may be on its way out while this runs (a loop hands over
+    // queued particles as it unwinds): its place is not this handler's.
+    let outer_failure = env.st_mut().failed.take();
+
+    // The caller's world steps aside entirely, and the handler's own file
+    // takes its place: a handler sees the file it was written in and nothing
+    // else, whoever emitted to it and from wherever. The depth counter
+    // steps aside for the same reason: a `to base` inside the body must
+    // mean this handler's own parent, not the caller's.
+    let entered = env.enter_file(handler.file, handler.defining_depth);
+
+    // A listed field the particle doesn't carry is null — the same answer
+    // `.field` gives for an absent member.
+    let mut seeded = Scope::new(&handler.body.layout);
+    for entry in &handler.fields {
+        let supplied = match particle {
+            Value::Object(fields) => fields
+                .iter()
+                .find(|(k, _)| *k == entry.field)
+                .map(|(_, v)| v.clone()),
+            _ => None,
+        };
+        seeded.values[entry.name.slot] = Some(supplied.unwrap_or(Value::Null));
+    }
+
+    env.st_mut().scopes.push(seeded);
+    let flow = exec_body(&handler.body, env);
+    env.pop_scope();
+    let result = match flow {
+        // No `return` at all: the result is null. Handlers that exist for
+        // their effect rather than their answer are ordinary.
+        Ok(Flow::Normal) => Ok(Value::Null),
+        Ok(Flow::Return(value)) => Ok(value),
+        // The parser rejects `break`/`continue` outside a loop, so neither
+        // can escape a body to here.
+        Ok(_) => Ok(Value::Null),
+        // A runtime error inside the body ends *this frame*, not the program:
+        // the handler's answer becomes an Exception and the caller carries on
+        // (shipped 2026-08-28, phase 4 of docs/todo/errors-as-particles.md).
+        // `codegen.rs`'s `check_failed` does the same thing by branching to
+        // the frame's exit with `code_take_failure` — the two backends have
+        // to agree here, since the result is a value the program can see.
+        //
+        // Only errors raised *by the body* convert. The two above this — a
+        // non-particle `emit` operand and a handler past its depth — happen
+        // before the body runs and belong to the caller, so they still
+        // propagate.
+        Err(e) => Ok(exception(e, env.take_position(), Some(class))),
+    };
+    env.st_mut().failed = outer_failure;
+
+    // The handler's file keeps whatever the body changed, and the caller
+    // gets its own world back.
+    env.leave_file(entered);
+    {
+        let mut st = env.st_mut();
+        if let Some(live) = st.active.get_mut(class) {
+            *live -= 1;
+            if *live == 0 {
+                st.active.remove(class);
+            }
+        }
+    }
+    result
+}
+
+/// A pure register expression borrows slots and constants until it is stored
+/// or passed on. The tree exists only during resolution and lowering.
+fn operand<'a>(expr: &'a Expr, state: &'a State) -> Result<Cow<'a, Value>, String> {
+    let Expr::Code(code) = expr else {
+        unreachable!("expression lowered before execution")
+    };
+    code.run(state)
+}
+
+fn field_operand<'a>(value: &'a Value, field: &str) -> Result<Cow<'a, Value>, String> {
+    match value {
+        Value::Object(fields) => Ok(fields
+            .field(field)
+            .map_or_else(|| Cow::Owned(Value::Null), Cow::Borrowed)),
+        v => Err(format!(
+            "cannot read field '{field}' of {} — '.' requires an object",
+            a_type_name(v)
+        )),
+    }
+}
+
+fn index_operand<'a>(value: &'a Value, index: &Value) -> Result<Cow<'a, Value>, String> {
+    match (value, index) {
+        (Value::Array(items), Value::Number(n)) if *n >= 0.0 && n.fract() == 0.0 => Ok(items
+            .get(*n as usize)
+            .map_or_else(|| Cow::Owned(Value::Null), Cow::Borrowed)),
+        (Value::Object(fields), Value::Str(key)) => Ok(fields
+            .field(key)
+            .map_or_else(|| Cow::Owned(Value::Null), Cow::Borrowed)),
+        (Value::Str(text), Value::Number(n)) if *n >= 0.0 && n.fract() == 0.0 => Ok(Cow::Owned(
+            text.chars()
+                .nth(*n as usize)
+                .map(|c| Value::Str(c.to_string().into()))
+                .unwrap_or(Value::Null),
+        )),
+        (Value::Array(_) | Value::Object(_) | Value::Str(_), _) => Ok(Cow::Owned(Value::Null)),
+        (v, _) => Err(format!(
+            "cannot index {} — '[]' requires an array, an object or a string",
+            a_type_name(v)
+        )),
+    }
+}
+
+fn boolean(expr: &Expr, env: &Environment, role: &str) -> Result<bool, String> {
+    let state = env.st();
+    match operand(expr, &state)?.as_ref() {
+        Value::Bool(value) => Ok(*value),
+        value => Err(format!(
+            "{role} requires a boolean, found {}",
+            a_type_name(value)
+        )),
+    }
+}
+
+/// An expression is pure. Its one state borrow ends before a statement can
+/// write a binding, dispatch a module, or run a handler that calls back here.
+fn eval(expr: &Expr, env: &Environment) -> Result<Value, String> {
+    Ok(operand(expr, &env.st())?.into_owned())
+}
+
+/// Runs the compiled-in "core" handler named by `particle`'s own `"_class"`
+/// field. Must match `runtime.c`'s `code_core_dispatch` exactly — same
+/// handler set, same operand-type rules, same error wording where it's worth
+/// keeping in sync.
+fn dispatch_core(particle: &Value) -> Result<Value, String> {
+    // Same as `dispatch_handler`: `check_emittable` ran at the emit site, so
+    // anything that gets here without a Str `_class` is simply a class core
+    // does not know, and core answers null like any other recipient.
+    let Value::Object(fields) = particle else {
+        return Ok(Value::Null);
+    };
+    let class = match fields.iter().find(|(k, _)| k == "_class") {
+        Some((_, Value::Str(class))) => class,
+        _ => return Ok(Value::Null),
+    };
+    match class.as_ref() {
+        // Whether this run is a module another program linked, rather than a
+        // program of its own.
+        //
+        // Always false here, and not a divergence from `runtime.c`: an
+        // interpreted run is a program. Only a `--target shared` build is
+        // something a linker reaches into, and it says so in its own
+        // start-up.
+        //
+        // What it is for: the same source can be built both ways, and a few
+        // things are only correct in one of them — opening a listening
+        // socket of your own above all, since a thread that outlives a
+        // module's release point makes it impossible to unload.
+        "Linked" => Ok(Value::Object(Rc::new(
+            vec![
+                ("_class".to_string(), Value::Str("LinkedResult".into())),
+                ("value".to_string(), Value::Bool(false)),
+            ]
+            .into(),
+        ))),
+        "Timestamp" => {
+            // Whole seconds since the Unix epoch — the old language's
+            // `Timestamp` did exactly this, and human-readable formatting
+            // belongs in a module, not core (see docs/todo/community-modules.md).
+            Ok(core_result("TimestampResult", unix_seconds()))
+        }
+        "TimezoneOffset" => {
+            // Minutes to add to UTC to get the reader's own clock: +120 in
+            // Berlin in summer, -300 in New York, 0 in UTC.
+            //
+            // `Timestamp` alone cannot answer "what day is it here", and for
+            // anything a person reads that is the only day that matters —
+            // a task due today is in yesterday's column for a third of the
+            // planet if the answer is UTC. A number of minutes is not
+            // formatting, which is what keeps this in core while `Mar 3` and
+            // `today` stay out of it.
+            Ok(core_result("TimezoneOffsetResult", tz_offset_minutes()))
+        }
+        // Not a core class. Null, for the same reason `dispatch_handler`
+        // gives one — core is a recipient like any other.
+        _ => Ok(Value::Null),
+    }
+}
+
+/// `{ _class = class_name, value = n }` — the shape every core handler's
+/// result takes, matching the old language's `<Name>Result` convention:
+/// what goes into `emit` is a particle, so what comes back out is one too,
+/// not a bare scalar. Must match `runtime.c`'s `code_make_result` exactly.
+fn core_result(class_name: &str, value: f64) -> Value {
+    Value::Object(Rc::new(
+        vec![
+            ("_class".to_string(), Value::Str(class_name.into())),
+            ("value".to_string(), Value::Number(value)),
+        ]
+        .into(),
+    ))
+}
+
+fn slice_operand(value: &Value, start: f64, end: f64) -> Result<Value, String> {
+    match value {
+        Value::Array(items) => {
+            let len = items.len() as f64;
+            let lo = start.max(0.0).min(len) as usize;
+            let hi = end.max(0.0).min(len) as usize;
+            let taken = if lo >= hi {
+                Vec::new()
+            } else {
+                items[lo..hi].to_vec()
+            };
+            Ok(Value::Array(Rc::new(taken)))
+        }
+        // Characters, not bytes — the same rule `Length` counts by,
+        // and `runtime.c`'s `char_offset` is the compiled half.
+        Value::Str(text) => {
+            let chars: Vec<char> = text.chars().collect();
+            let len = chars.len() as f64;
+            let lo = start.max(0.0).min(len) as usize;
+            let hi = end.max(0.0).min(len) as usize;
+            let taken: String = if lo >= hi {
+                String::new()
+            } else {
+                chars[lo..hi].iter().collect()
+            };
+            Ok(Value::Str(taken.into()))
+        }
+        v => Err(format!(
+            "cannot take a range of {} — '[from, to]' requires an array or a string",
+            a_type_name(v)
+        )),
+    }
+}
+
+fn range_bound(v: &Value, which: &str) -> Result<f64, String> {
+    match v {
+        // NaN orders with nothing, so no clamp gives it one answer; it is
+        // refused here and in `runtime.c`'s `code_slice` alike.
+        Value::Number(n) if n.is_nan() => Err(format!(
+            "a range's {which} must be a number, found NaN (not a number)"
+        )),
+        Value::Number(n) => Ok(*n),
+        other => Err(format!(
+            "a range's {which} must be a number, found {}",
+            a_type_name(other)
+        )),
+    }
+}
+
+fn require_bool(v: &Value, op: &str) -> Result<Value, String> {
+    match v {
+        Value::Bool(b) => Ok(Value::Bool(*b)),
+        v => Err(format!(
+            "'{op}' requires booleans, found {}",
+            a_type_name(v)
+        )),
+    }
+}
+
+/// `type_name` with the right indefinite article — "a number", "an array".
+/// Every message below reads "found {a_type_name(v)}" rather than hardcoding
+/// "a {type_name(v)}", which used to produce "a array" / "a object".
+/// Replaces the part of `target` at `keys` with `new` — the meaning of
+/// `Expr::SetAt`. A level something else also holds is copied first and
+/// only that level (`Rc::make_mut`), so no other holder sees a change. Must
+/// match `runtime.c`'s `code_set_at`, messages included.
+fn set_at(target: &mut Value, keys: &[Value], new: Value) -> Result<(), String> {
+    let mut current = target;
+    for (step, key) in keys.iter().enumerate() {
+        let last = step + 1 == keys.len();
+        current = match current {
+            Value::Array(items) => {
+                let len = items.len();
+                let index = match key {
+                    Value::Number(n) if n.fract() == 0.0 && *n >= 0.0 && (*n as usize) < len => {
+                        *n as usize
+                    }
+                    Value::Number(_) => {
+                        return Err(format!(
+                            "cannot set that element — an index to set is a whole number \
+                             below the array's length, {len}"
+                        ))
+                    }
+                    other => {
+                        return Err(format!(
+                            "cannot set an array element by {} — an array's index is a number",
+                            a_type_name(other)
+                        ))
+                    }
+                };
+                &mut Rc::make_mut(items)[index]
+            }
+            Value::Object(fields) => {
+                let Value::Str(name) = key else {
+                    return Err(format!(
+                        "cannot set an object field by {} — a field is named by a string",
+                        a_type_name(key)
+                    ));
+                };
+                let fields = Rc::make_mut(fields);
+                match fields.position(name) {
+                    Some(at) => fields.value_mut(at),
+                    None if last => {
+                        fields.push((name.to_string(), Value::Null));
+                        let at = fields.len() - 1;
+                        fields.value_mut(at)
+                    }
+                    None => {
+                        return Err(format!(
+                            "cannot set inside field '{name}' — the object has no such field"
+                        ))
+                    }
+                }
+            }
+            other => {
+                return Err(format!(
+                    "cannot set a part of {} — only an array's elements and an object's \
+                     fields can be set",
+                    a_type_name(other)
+                ))
+            }
+        };
+    }
+    *current = new;
+    Ok(())
+}
+
+/// With `CODE_OBSERVE=<file>`, records the label of every field of every
+/// particle a handler receives, one line each: `Class<TAB>field<TAB>label`.
+/// What `code check --write-types --observed <file>` reads to label the
+/// handlers nothing in the program itself sends to (ticket 122, A.3). Off,
+/// it costs one environment lookup per handled particle.
+fn observe(particle: &Value) {
+    let Some(path) = std::env::var_os("CODE_OBSERVE") else {
+        return;
+    };
+    let Value::Object(fields) = particle else {
+        return;
+    };
+    let class = class_of(particle);
+    let mut lines = String::new();
+    for (field, value) in fields.iter() {
+        if field == "_class" {
+            continue;
+        }
+        if let Some(label) = crate::value::label_of_value(value) {
+            lines.push_str(&format!("{class}\t{field}\t{}\n", label.spelling()));
+        }
+    }
+    use std::io::Write;
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = file.write_all(lines.as_bytes());
+    }
+}
+
+fn a_type_name(v: &Value) -> String {
+    let name = type_name(v);
+    let article = match name.chars().next() {
+        Some('a' | 'e' | 'i' | 'o' | 'u') => "an",
+        _ => "a",
+    };
+    format!("{article} {name}")
+}
+
+/// Whole seconds since the Unix epoch.
+///
+/// Split by target because `SystemTime::now()` *panics* on
+/// `wasm32-unknown-unknown` — there is no clock in the platform, and the
+/// playground is that platform. Every `emit Timestamp to core` example on
+/// the front page answered `RuntimeError: unreachable` from the day
+/// `Timestamp` shipped until 2026-08-30, because nothing ran those examples
+/// through the engine the page loads (`site/check_examples.mjs` does now).
+///
+/// The browser has a clock and hands it over through the same `Date.now()`
+/// every other page uses; `js-sys` is a wasm-only dependency, so a native
+/// build is untouched by this.
+#[cfg(not(target_arch = "wasm32"))]
+fn unix_seconds() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as f64
+}
+
+/// Minutes east of UTC, for the machine this is running on.
+///
+/// `localtime_r` rather than a calendar crate: the whole question is one
+/// field of one struct the C library already fills in, and the alternative
+/// is a dependency that brings a date type nothing here wants.
+#[cfg(all(not(target_arch = "wasm32"), unix))]
+fn tz_offset_minutes() -> f64 {
+    let now = unix_seconds() as libc::time_t;
+    let mut local: libc::tm = unsafe { std::mem::zeroed() };
+    // SAFETY: `now` is a valid time_t and `local` is a `tm` we own for the
+    // duration of the call, which is all `localtime_r` asks of a caller.
+    let filled = unsafe { libc::localtime_r(&now, &mut local) };
+    if filled.is_null() {
+        return 0.0;
+    }
+    (local.tm_gmtoff as f64) / 60.0
+}
+
+/// Windows has no `tm_gmtoff`: UTC's fields read back as local time, and
+/// the difference is the offset. Must match `runtime.c`'s.
+#[cfg(windows)]
+fn tz_offset_minutes() -> f64 {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Tm {
+        sec: i32,
+        min: i32,
+        hour: i32,
+        mday: i32,
+        mon: i32,
+        year: i32,
+        wday: i32,
+        yday: i32,
+        isdst: i32,
+    }
+    extern "C" {
+        fn _gmtime64_s(tm: *mut Tm, time: *const i64) -> i32;
+        fn _mktime64(tm: *mut Tm) -> i64;
+    }
+    let now = unix_seconds() as i64;
+    let mut utc = Tm::default();
+    // SAFETY: both pointers are to values this frame owns, of the C
+    // library's own layouts.
+    let as_local = unsafe {
+        if _gmtime64_s(&mut utc, &now) != 0 {
+            return 0.0;
+        }
+        utc.isdst = -1;
+        _mktime64(&mut utc)
+    };
+    if as_local == -1 {
+        return 0.0;
+    }
+    (now - as_local) as f64 / 60.0
+}
+
+/// Nothing to ask, so UTC. A platform without `localtime_r` and without a
+/// browser is not one this has run on; answering 0 keeps the handler total
+/// rather than making it a thing callers must feature-detect.
+#[cfg(all(not(target_arch = "wasm32"), not(unix), not(windows)))]
+fn tz_offset_minutes() -> f64 {
+    0.0
+}
+
+/// The browser's own offset. JavaScript counts it backwards — minutes to add
+/// to *local* to get UTC — so the sign is flipped to match every other
+/// backend here.
+#[cfg(target_arch = "wasm32")]
+fn tz_offset_minutes() -> f64 {
+    -js_sys::Date::new_0().get_timezone_offset()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn unix_seconds() -> f64 {
+    // Milliseconds, and fractional across the epoch boundary the same way
+    // `as_secs` truncates — floor, so the two backends agree on which second
+    // it is rather than differing by rounding.
+    (js_sys::Date::now() / 1000.0).floor()
+}
+
+/// Which of the six kinds a value is — what `is` compares against, and the
+/// same enum the error messages name.
+fn kind_of(v: &Value) -> ValueKind {
+    match v {
+        Value::Number(_) => ValueKind::Number,
+        Value::Str(_) => ValueKind::String,
+        Value::Bool(_) => ValueKind::Boolean,
+        Value::Null => ValueKind::Null,
+        Value::Array(_) => ValueKind::Array,
+        Value::Object(_) => ValueKind::Object,
+    }
+}
+
+fn type_name(v: &Value) -> &'static str {
+    match v {
+        Value::Number(_) => "number",
+        Value::Str(_) => "string",
+        Value::Bool(_) => "boolean",
+        Value::Null => "null",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    }
+}
+
+/// Preserve generic object addition's first-match replacement and original
+/// positions, including duplicate keys. Newly appended keys are tested against
+/// the original prefix only, so a new key repeated on the RHS stays repeated.
+fn merge_object_into(
+    destination: &mut Rc<crate::value::ObjectFields>,
+    updates: &[(String, Value)],
+) {
+    let fields = Rc::make_mut(destination);
+    if let [(key, value)] = updates {
+        // A large unique object uses its index; small objects and duplicate
+        // names retain the ordered scan and all matching left replacements.
+        if !fields.replace_all(key, value) {
+            fields.push((key.clone(), value.clone()));
+        }
+        return;
+    }
+    let original_len = fields.len();
+    for (key, value) in fields.iter_mut() {
+        if let Some((_, replacement)) = updates.iter().find(|(name, _)| name == key) {
+            *value = replacement.clone();
+        }
+    }
+    for (key, value) in updates {
+        if !fields[..original_len].iter().any(|(name, _)| name == key) {
+            fields.push((key.clone(), value.clone()));
+        }
+    }
+}
+
+/// `Add`/`Sub`/`Mul`/`Div`/`Lt`/`Gt`/`Le`/`Ge` — see `ast::BinOp`'s doc
+/// comment for the exact operand-type rules this implements. `And`/`Or`/
+/// `Eq`/`Ne` are handled directly in `eval` (short-circuiting / always-
+/// defined, respectively) and never reach here.
+fn apply_binop(op: BinOp, l: &Value, r: &Value) -> Result<Value, String> {
+    use Value::*;
+    let result = match (op, l, r) {
+        (BinOp::Add, Number(a), Number(b)) => Some(Number(a + b)),
+        (BinOp::Add, Str(a), Str(b)) => Some(Str(format!("{a}{b}").into())),
+        (BinOp::Add, Array(a), Array(b)) => {
+            let mut items = (**a).clone();
+            items.extend(b.iter().cloned());
+            Some(Array(Rc::new(items)))
+        }
+        // With exactly one array operand, the other is one *element* rather
+        // than a sequence — appending or prepending it. Both arms sit after
+        // the `Array + Array` case above, so two arrays still concatenate;
+        // that is what keeps `[1] + [2]` = `[1, 2]` rather than `[1, [2]]`.
+        (BinOp::Add, Array(a), item) => {
+            let mut items = (**a).clone();
+            items.push(item.clone());
+            Some(Array(Rc::new(items)))
+        }
+        (BinOp::Add, item, Array(b)) => {
+            let mut items = Vec::with_capacity(b.len() + 1);
+            items.push(item.clone());
+            items.extend(b.iter().cloned());
+            Some(Array(Rc::new(items)))
+        }
+        // A string on either side makes `+` string concatenation: the other
+        // operand is rendered exactly as string interpolation would render
+        // it (`"n=" + 1` is `"n=1"`, `"ok? " + true` is `"ok? true"`,
+        // `"x" + null` is `"xnull"`). The array arms above have already
+        // claimed every string-and-array pairing, and string-and-object
+        // stays a type error — an object has no bare form to splice — so the
+        // guard on each arm excludes both container kinds.
+        (BinOp::Add, Str(a), b) if !matches!(b, Array(_) | Object(_)) => {
+            Some(Str(format!("{a}{b}").into()))
+        }
+        (BinOp::Add, a, Str(b)) if !matches!(a, Array(_) | Object(_)) => {
+            Some(Str(format!("{a}{b}").into()))
+        }
+        // Two objects merge, the way two arrays concatenate. Arrays have no
+        // duplicate keys to reconcile and objects do, so this arm has the
+        // one extra rule: a field both sides name takes the *right* value
+        // in the *left* position, which is what makes `a + b` mean "a, with
+        // b's fields applied" rather than "a, then b appended". Order is
+        // load-bearing for iteration and printing.
+        (BinOp::Add, Object(a), Object(b)) => {
+            let mut fields: Vec<(String, Value)> = Vec::with_capacity(a.len() + b.len());
+            for (key, value) in a.iter() {
+                let overridden = b.iter().find(|(k, _)| k == key).map(|(_, v)| v);
+                fields.push((key.clone(), overridden.unwrap_or(value).clone()));
+            }
+            for (key, value) in b.iter() {
+                if !a.iter().any(|(k, _)| k == key) {
+                    fields.push((key.clone(), value.clone()));
+                }
+            }
+            Some(Object(Rc::new(fields.into())))
+        }
+        (BinOp::Sub, Number(a), Number(b)) => Some(Number(a - b)),
+        (BinOp::Mul, Number(a), Number(b)) => Some(Number(a * b)),
+        (BinOp::Div, Number(a), Number(b)) => {
+            if *b == 0.0 {
+                return Err("division by zero".to_string());
+            }
+            Some(Number(a / b))
+        }
+        (BinOp::Lt, Number(a), Number(b)) => Some(Bool(a < b)),
+        (BinOp::Gt, Number(a), Number(b)) => Some(Bool(a > b)),
+        (BinOp::Le, Number(a), Number(b)) => Some(Bool(a <= b)),
+        (BinOp::Ge, Number(a), Number(b)) => Some(Bool(a >= b)),
+        _ => None,
+    };
+    // `op.symbol()`, not `{op:?}`: this used to read "cannot apply Add to
+    // number and string" while the compiled program said "cannot apply '+' to
+    // these values" for the very same program. Both now say the same thing,
+    // and `tests/message_parity.rs` keeps it that way.
+    result.ok_or_else(|| {
+        format!(
+            "cannot apply '{}' to {} and {}",
+            op.symbol(),
+            a_type_name(l),
+            a_type_name(r)
+        )
+    })
+}
+
+#[cfg(test)]
+mod borrowed_tests {
+    use super::*;
+
+    #[test]
+    fn growing_objects_preserves_generic_merge_order_and_duplicate_keys() {
+        let mut seed = 0x0126_2026_1016_u64;
+        let mut fields = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let len = (seed % 97) as usize;
+            (0..len)
+                .map(|i| {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    (
+                        format!("k{}", seed % 4),
+                        Value::Number((seed % 97 + i as u64) as f64),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        for _ in 0..256 {
+            let original = Value::Object(Rc::new(fields().into()));
+            let updates = Value::Object(Rc::new(fields().into()));
+            let expected = apply_binop(BinOp::Add, &original, &updates).unwrap();
+            let before = original.to_string();
+            for shared in [false, true] {
+                let Value::Object(source) = &original else {
+                    unreachable!()
+                };
+                let mut destination = if shared {
+                    Rc::clone(source)
+                } else {
+                    Rc::new((**source).clone())
+                };
+                let Value::Object(changes) = &updates else {
+                    unreachable!()
+                };
+                merge_object_into(&mut destination, changes);
+                // JSON preserves ordering and duplicate entries; object equality
+                // intentionally ignores field order and would miss these bugs.
+                assert_eq!(Value::Object(destination).to_string(), expected.to_string());
+                assert_eq!(original.to_string(), before);
+            }
+        }
+    }
+
+    #[test]
+    fn an_operand_retains_a_part_only_when_it_is_handed_on() {
+        let items = Rc::new(vec![Value::Number(1.0)]);
+        let env = Environment::default();
+        env.link_module(
+            "source",
+            Value::Object(Rc::new(
+                vec![("items".into(), Value::Array(Rc::clone(&items)))].into(),
+            )),
+            Rc::new(|_| Ok(Value::Null)),
+        );
+        let expr = Expr::Field(
+            Box::new(Expr::Ident(Binding {
+                name: "source".into(),
+                frame: 0,
+                slot: 0,
+                number: None,
+            })),
+            "items".into(),
+        );
+        let expr = Expr::Code(Box::new(expression::Expression::lower(&expr)));
+        let state = env.st();
+        let read = operand(&expr, &state).unwrap();
+        assert!(matches!(read, Cow::Borrowed(_)));
+        assert_eq!(Rc::strong_count(&items), 2);
+        let kept = read.into_owned();
+        assert_eq!(Rc::strong_count(&items), 3);
+        drop(kept);
+        assert_eq!(Rc::strong_count(&items), 2);
+    }
+}

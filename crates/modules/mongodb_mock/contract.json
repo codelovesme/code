@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "url", "type": "String"},
+        {"wire_name": "database", "type": "String"}
+      ],
+      "result_class": "ConfigResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Store",
+      "fields": [
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "value", "type": "Any"},
+        {"wire_name": "collection", "type": "String"}
+      ],
+      "result_class": "StoreResult",
+      "result_fields": [
+        {"wire_name": "key", "type": "String"}
+      ]
+    },
+    {
+      "name": "Fetch",
+      "fields": [
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "collection", "type": "String"}
+      ],
+      "result_class": "FetchResult",
+      "result_fields": [
+        {"wire_name": "found", "type": "Boolean"},
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "value", "type": "Any"}
+      ]
+    },
+    {
+      "name": "Delete",
+      "fields": [
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "collection", "type": "String"}
+      ],
+      "result_class": "DeleteResult",
+      "result_fields": [
+        {"wire_name": "existed", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Insert",
+      "fields": [
+        {"wire_name": "collection", "type": "String"},
+        {"wire_name": "doc", "type": "Object"}
+      ],
+      "result_class": "InsertResult",
+      "result_fields": [
+        {"wire_name": "id", "type": "String"}
+      ]
+    },
+    {
+      "name": "InsertMany",
+      "fields": [
+        {"wire_name": "collection", "type": "String"},
+        {"wire_name": "docs", "type": "Array of Object"}
+      ],
+      "result_class": "InsertManyResult",
+      "result_fields": [
+        {"wire_name": "count", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Find",
+      "fields": [
+        {"wire_name": "collection", "type": "String"},
+        {"wire_name": "filter", "type": "Object"},
+        {"wire_name": "sort", "type": "Object"},
+        {"wire_name": "limit", "type": "Number"},
+        {"wire_name": "skip", "type": "Number"}
+      ],
+      "result_class": "FindResult",
+      "result_fields": [
+        {"wire_name": "items", "type": "Array of Object"},
+        {"wire_name": "count", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Count",
+      "fields": [
+        {"wire_name": "collection", "type": "String"},
+        {"wire_name": "filter", "type": "Object"}
+      ],
+      "result_class": "CountResult",
+      "result_fields": [
+        {"wire_name": "count", "type": "Number"}
+      ]
+    },
+    {
+      "name": "ReplaceOne",
+      "fields": [
+        {"wire_name": "collection", "type": "String"},
+        {"wire_name": "filter", "type": "Object"},
+        {"wire_name": "doc", "type": "Object"}
+      ],
+      "result_class": "ReplaceOneResult",
+      "result_fields": [
+        {"wire_name": "matched", "type": "Number"}
+      ]
+    },
+    {
+      "name": "DeleteOne",
+      "fields": [
+        {"wire_name": "collection", "type": "String"},
+        {"wire_name": "filter", "type": "Object"}
+      ],
+      "result_class": "DeleteOneResult",
+      "result_fields": [
+        {"wire_name": "deleted", "type": "Number"}
+      ]
+    },
+    {
+      "name": "DeleteMany",
+      "fields": [
+        {"wire_name": "collection", "type": "String"},
+        {"wire_name": "filter", "type": "Object"}
+      ],
+      "result_class": "DeleteManyResult",
+      "result_fields": [
+        {"wire_name": "deleted", "type": "Number"}
+      ]
+    },
+    {
+      "name": "EnsureIndex",
+      "fields": [
+        {"wire_name": "collection", "type": "String"},
+        {"wire_name": "name", "type": "String"},
+        {"wire_name": "keys", "type": "Object"},
+        {"wire_name": "expire_after_seconds", "type": "Number"}
+      ],
+      "result_class": "EnsureIndexResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Drop",
+      "fields": [
+        {"wire_name": "collection", "type": "String"}
+      ],
+      "result_class": "DropResult",
+      "result_fields": [
+        {"wire_name": "dropped", "type": "Boolean"}
+      ]
+    }
+  ]
+}

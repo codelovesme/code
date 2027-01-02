@@ -1,0 +1,8 @@
+| A module that links another one. Paths resolve relative to the file doing
+| the linking, so this finds tests/modules/shared_values.code.
+link "shared_values" as shared
+
+| An alias is an empty object: a module exports no names, and `as` still
+| reads as one thing everywhere.
+assert shared = {}
+assert shared.n = null

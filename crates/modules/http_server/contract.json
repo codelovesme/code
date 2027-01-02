@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "host", "type": "String"},
+        {"wire_name": "port", "type": "Number"},
+        {"wire_name": "max_body_bytes", "type": "Number"},
+        {"wire_name": "response_timeout_seconds", "type": "Number"}
+      ],
+      "result_class": "ConfigResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Listen",
+      "fields": [],
+      "result_class": "ListenResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "port", "type": "Number"},
+        {"wire_name": "message", "type": "String"}
+      ]
+    },
+    {
+      "name": "Stop",
+      "fields": [],
+      "result_class": "StopResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    }
+  ]
+}

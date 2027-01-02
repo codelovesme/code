@@ -1,0 +1,12 @@
+| Three levels deep: each `to base` lands exactly one level up.
+|
+|   this file (level 0)  handles Ping
+|   modules/base_chain_leaf   handles Pong, asks base for Ping
+|   modules/base_chain_mid    asks base for Pong
+|
+| Each level checks its own answer, so a `to base` that skipped a level or
+| fell through to the root would be caught where it happened.
+Ping { value } =>
+    return Ping { value = value + 10 }
+
+link "modules/base_chain_leaf"

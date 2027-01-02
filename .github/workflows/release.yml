@@ -1,0 +1,247 @@
+name: Release
+
+# A version's tag (`v2.38.0`) releases it for Linux, x86_64 and ARM. macOS
+# and Windows are built only when asked for, by a tag of their own on the
+# same commit: `v2.38.0-macos`, `v2.38.0-windows`. Those add their archives
+# to the release `v2.38.0` already made; nothing else runs for them here
+# (the modules: publish-modules-platform.yml).
+on:
+  push:
+    tags: ["v*"]
+  # Manual dry-run: builds and uploads an Actions artifact but does not create
+  # a GitHub Release (see the `if: github.ref_type == 'tag'` guards below), so
+  # the packaging can be exercised without cutting a real tag.
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Which platforms to build"
+        type: choice
+        options: [linux, macos, windows]
+        default: linux
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: write
+
+jobs:
+  # Which platforms, from the tag: `-macos` and `-windows` name theirs; a
+  # version's own tag is Linux. And the version they are of, `v2.38.0`
+  # either way.
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      platforms: ${{ steps.plan.outputs.platforms }}
+      version: ${{ steps.plan.outputs.version }}
+      kind: ${{ steps.plan.outputs.kind }}
+    steps:
+      - id: plan
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.ref_type }}" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+            case "$tag" in
+              *-macos) kind=macos; version="${tag%-macos}" ;;
+              *-windows) kind=windows; version="${tag%-windows}" ;;
+              *-*) echo "::error::$tag: a release tag is vX.Y.Z, vX.Y.Z-macos or vX.Y.Z-windows"; exit 1 ;;
+              *) kind=linux; version="$tag" ;;
+            esac
+          else
+            kind="${{ inputs.platforms }}"
+            version="dev-${GITHUB_SHA}"
+          fi
+          case "$kind" in
+            linux) platforms='[{"platform":"x86_64-linux","runner":"ubuntu-latest"},{"platform":"aarch64-linux","runner":"ubuntu-24.04-arm"}]' ;;
+            macos) platforms='[{"platform":"aarch64-macos","runner":"macos-latest"}]' ;;
+            windows) platforms='[{"platform":"x86_64-windows","runner":"windows-latest"},{"platform":"aarch64-windows","runner":"windows-11-arm"}]' ;;
+          esac
+          {
+            echo "platforms=$platforms"
+            echo "version=$version"
+            echo "kind=$kind"
+          } >> "$GITHUB_OUTPUT"
+
+  # Each platform built on a machine of its own kind (ticket 383), as
+  # `code-<version>-<platform>.tar.gz`, the name cdlvsm looks for.
+  build-release:
+    name: Build ${{ matrix.platform }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.platforms) }}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # inkwell links LLVM 17 (codegen.rs). Same setup as ci.yml.
+      - name: Install LLVM 17 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-17 llvm-17-dev libpolly-17-dev
+          echo "LLVM_SYS_170_PREFIX=/usr/lib/llvm-17" >> "$GITHUB_ENV"
+
+      # Only Homebrew's clang goes on PATH, for the embedded wasm32 runtime
+      # (Apple's clang has no wasm32 target); see ci.yml.
+      - name: Install LLVM 17 (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install llvm@17 zstd
+          prefix="$(brew --prefix llvm@17)"
+          echo "LLVM_SYS_170_PREFIX=$prefix" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/clang"
+          ln -s "$prefix/bin/clang" "$RUNNER_TEMP/clang/clang"
+          echo "$RUNNER_TEMP/clang" >> "$GITHUB_PATH"
+          # The binary must load nothing a user's Mac lacks (2.37.1 loaded
+          # Homebrew's libzstd and libunwind, and stopped on any other Mac).
+          # llvm-sys searches Homebrew's lib directory for LLVM's -lzstd:
+          # with the dylib links gone there, the static archive beside them
+          # is linked instead. libunwind is libSystem's; Homebrew's, in
+          # LLVM's lib directory, is found before it unless removed.
+          ls "$(brew --prefix)/lib/libzstd.a"
+          rm -fv "$(brew --prefix)"/lib/libzstd*.dylib
+          find "$prefix/lib/" -maxdepth 2 -name 'libunwind*' -print -delete
+
+      # Built from source the first time, then from the Actions cache. The C
+      # library is linked in statically, LLVM's and `code`'s alike, so
+      # `code` needs no Visual C++ runtime installed to run.
+      - name: Install LLVM 17 (Windows)
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/llvm17-windows
+      # The C runtime speaks GCC's builtins, which Visual C++ does not:
+      # clang-cl compiles it, as in ci.yml and publish-modules-platform.yml.
+      - name: Static C library, and clang-cl (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          {
+            echo "RUSTFLAGS=-C target-feature=+crt-static"
+            echo "CC_x86_64_pc_windows_msvc=clang-cl"
+            echo "CC_aarch64_pc_windows_msvc=clang-cl"
+          } >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      # Single source of truth for the shipped version is the git tag, so the
+      # binary's `--version` matches the release rather than trusting a
+      # hand-edited Cargo.toml. v0.1.0 -> 0.1.0.
+      - name: Stamp version from tag
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          v="${{ needs.plan.outputs.version }}"
+          v="${v#v}"
+          # Perl, not `sed -i`, whose syntax differs between GNU and macOS.
+          for toml in Cargo.toml crates/code-launcher/Cargo.toml; do
+            V="$v" perl -pi -e 'if (!$done && s/^version = ".*"/version = "$ENV{V}"/) { $done = 1 }' "$toml"
+          done
+          grep -m1 '^version = ' Cargo.toml
+
+      - name: Build release binary
+        run: cargo build --release --workspace
+
+      # The binary embeds the C runtime compiled at build time (build.rs,
+      # ticket 111). A runner without `cc` or `clang` would leave an object
+      # empty and ship a `code` that compiles the runtime on every user's
+      # first build instead — so a release refuses to go out that way.
+      - name: Only the system's libraries (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          for b in target/release/code target/release/code-launcher; do
+            otool -L "$b"
+            if otool -L "$b" | tail -n +2 | grep -vE '^[[:space:]]*(/usr/lib/|/System/)'; then
+              echo "::error::$b loads a library that is not part of macOS"
+              exit 1
+            fi
+          done
+
+      - name: The C runtime is embedded
+        run: |
+          set -euo pipefail
+          for kind in exe shared wasm32; do
+            # Found wherever cargo keeps build-script output: Rust 1.100 moved
+            # it, and a fixed `build/code-*/out` path then found nothing.
+            found=$(find target/release -name "runtime-$kind.o" -path '*/out/*')
+            obj=$( [ -n "$found" ] && ls -t $found | head -1 || true )
+            test -n "$obj" || { echo "::error::runtime-$kind.o not found under target/release"; exit 1; }
+            test -s "$obj" || { echo "::error::runtime-$kind.o is empty: build.rs could not compile the runtime"; exit 1; }
+          done
+
+      - name: Determine version string
+        id: version
+        run: echo "version=${{ needs.plan.outputs.version }}" >> "$GITHUB_OUTPUT"
+
+      - name: Package tarball
+        run: |
+          set -euo pipefail
+          v="${{ steps.version.outputs.version }}"
+          stage="code-${v}-${{ matrix.platform }}"
+          mkdir -p "$stage"
+          x=""
+          [[ "${{ runner.os }}" == Windows ]] && x=.exe
+          cp "target/release/code-launcher$x" "$stage/code$x"
+          cp "target/release/code$x" "$stage/code-driver$x"
+          cp LICENSE "$stage/"
+          tar -czf "${stage}.tar.gz" "$stage"
+          ls -1 ./*.tar.gz
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-release-${{ steps.version.outputs.version }}-${{ matrix.platform }}
+          path: "*.tar.gz"
+
+  # One release with every platform's archive, once all of them built.
+  # A version's tag makes the release with Linux's archives, once both
+  # built. A macOS or Windows tag adds what built of its own to that
+  # release, which must already exist.
+  publish:
+    name: Publish to the release
+    needs: [plan, build-release]
+    if: >-
+      github.ref_type == 'tag' && !cancelled()
+      && (needs.plan.outputs.kind != 'linux' || needs.build-release.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: code-release-*
+          merge-multiple: true
+      - run: ls -1 ./*.tar.gz
+
+      - name: Create GitHub Release
+        if: needs.plan.outputs.kind == 'linux'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: "*.tar.gz"
+          # Before the generated list: whoever lands here first sees 400 files.
+          body: |
+            **Install or upgrade** on Linux ([macOS and the first program](https://github.com/codelovesme/code#running-it)):
+
+            ```sh
+            curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh && ~/.local/bin/cdlvsm install code
+            ```
+
+            Already have it? `cdlvsm upgrade code`. The files below are for installing by hand; most of them are modules, which `cdlvsm-code install <name>` fetches.
+          generate_release_notes: true
+
+      - name: Add to the version's release
+        if: needs.plan.outputs.kind != 'linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          v="${{ needs.plan.outputs.version }}"
+          gh release view "$v" --repo "$GITHUB_REPOSITORY" >/dev/null \
+            || { echo "::error::no release $v: tag $v first, then ${GITHUB_REF_NAME}"; exit 1; }
+          for f in ./*.tar.gz; do
+            gh release upload "$v" "$f" --clobber --repo "$GITHUB_REPOSITORY"
+          done

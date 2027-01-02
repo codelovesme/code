@@ -1,0 +1,6 @@
+| Deepest level of the three-level chain. Handles nothing itself — its only
+| job is to ask its direct parent (base_chain_leaf) for Pong. If `to base`
+| ever skipped a level or fell through to the root, this would answer null
+| and the assert would catch it.
+emit Pong { value = 1 } to base get up
+assert up.value = 11

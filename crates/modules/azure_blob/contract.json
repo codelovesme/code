@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "bucket", "type": "String"},
+        {"wire_name": "connection_string", "type": "String"},
+        {"wire_name": "account", "type": "String"},
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "endpoint", "type": "String"},
+        {"wire_name": "create", "type": "Boolean"}
+      ],
+      "result_class": "ConfigResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Put",
+      "fields": [
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "data", "type": "String"},
+        {"wire_name": "content_type", "type": "String"},
+        {"wire_name": "base64", "type": "Boolean"}
+      ],
+      "result_class": "PutResult",
+      "result_fields": [
+        {"wire_name": "key", "type": "String"}
+      ]
+    },
+    {
+      "name": "Upload",
+      "fields": [
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "data", "type": "String"},
+        {"wire_name": "content_type", "type": "String"},
+        {"wire_name": "base64", "type": "Boolean"}
+      ],
+      "result_class": "PutResult",
+      "result_fields": [
+        {"wire_name": "key", "type": "String"}
+      ]
+    },
+    {
+      "name": "Get",
+      "fields": [
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "base64", "type": "Boolean"}
+      ],
+      "result_class": "GetResult",
+      "result_fields": [
+        {"wire_name": "found", "type": "Boolean"},
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "data", "type": "String"},
+        {"wire_name": "content_type", "type": "String"}
+      ]
+    },
+    {
+      "name": "Download",
+      "fields": [
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "base64", "type": "Boolean"}
+      ],
+      "result_class": "GetResult",
+      "result_fields": [
+        {"wire_name": "found", "type": "Boolean"},
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "data", "type": "String"},
+        {"wire_name": "content_type", "type": "String"}
+      ]
+    },
+    {
+      "name": "Delete",
+      "fields": [
+        {"wire_name": "key", "type": "String"}
+      ],
+      "result_class": "DeleteResult",
+      "result_fields": [
+        {"wire_name": "existed", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "List",
+      "fields": [
+        {"wire_name": "prefix", "type": "String"}
+      ],
+      "result_class": "ListResult",
+      "result_fields": [
+        {"wire_name": "keys", "type": "Array of String"},
+        {"wire_name": "count", "type": "Number"}
+      ]
+    }
+  ]
+}

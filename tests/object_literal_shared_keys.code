@@ -1,0 +1,68 @@
+| An object literal keeps the program's constant key list instead of a copy
+| of its own (runtime.c's `code_object_literal`, 2026-12-07). Everything that
+| adds a key must then move it to a block of its own first, and nothing an
+| object answers may change.
+
+| Grown where it stands, in a loop (hot, so built by `code_object_template`).
+total = 0
+i = 0
+loop
+    if i = 50, break
+    o = { a = i, b = "x" }
+    o = o + { c = i * 2 }
+    o += { d = [i], a = i + 1 }
+    assert o.a = i + 1
+    assert o.c = i * 2
+    assert o.d = [i]
+    assert o = { a = i + 1, b = "x", c = i * 2, d = [i] }
+    total = total + o.c
+    i = i + 1
+assert total = 2450
+
+| A field set that is new, and one that is not.
+p = { x = 1, y = 2 }
+p.z = 3
+p.x = 10
+assert p = { x = 10, y = 2, z = 3 }
+
+| Shared: the other holder keeps the keys it had.
+q = { k = 1 }
+r = q
+q += { m = 2 }
+assert r = { k = 1 }
+assert q = { k = 1, m = 2 }
+
+| Two literals with the same keys share one list and stay apart.
+s = { n = 1, t = "a" }
+u = { n = 2, t = "b" }
+u.t = "c"
+assert s.t = "a"
+assert u = { n = 2, t = "c" }
+
+| A tree of them, built and taken apart (binary_trees' shape).
+level = []
+j = 0
+loop
+    if j = 8, break
+    level += { l = null, r = null }
+    j = j + 1
+loop
+    if level[1] = null, break
+    up = []
+    j = 0
+    loop
+        if level[j] = null, break
+        up += { l = level[j], r = level[j + 1] }
+        j = j + 2
+    level = up
+count = 0
+stack = [level[0]]
+loop
+    if stack = [], break
+    node = stack[length - 1]
+    stack = stack[0, length - 1)
+    count = count + 1
+    if node.l ≠ null
+        stack += node.l
+        stack += node.r
+assert count = 15

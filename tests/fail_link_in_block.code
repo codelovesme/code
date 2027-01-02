@@ -1,0 +1,4 @@
+| `link` is a module-structure declaration, valid only at the top level.
+ready = true
+if ready
+    link "modules/shared_values"

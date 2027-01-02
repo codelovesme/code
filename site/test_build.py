@@ -1,0 +1,346 @@
+"""Static artifact checks: direct routes, anchors, assets and example preservation."""
+import csv
+import json
+from collections import defaultdict
+from statistics import median
+import importlib.util
+import os
+import posixpath
+import shutil
+import sys
+from html.parser import HTMLParser
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest import mock
+from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPARISON = json.loads((ROOT / 'site/comparison-data.json').read_text())
+
+
+class Page(HTMLParser):
+    def __init__(self, source):
+        super().__init__()
+        self.ids = []
+        self.links = []
+        self.navigation = []
+        self.current = []
+        self.in_navigation = False
+        self.feed(source)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if 'id' in attrs:
+            self.ids.append(attrs['id'])
+        if tag == 'nav' and 'site-nav' in attrs.get('class', '').split():
+            self.in_navigation = True
+        for name in ('href', 'src'):
+            if name in attrs:
+                self.links.append(attrs[name])
+        if self.in_navigation and tag == 'a':
+            self.navigation.append(attrs.get('href'))
+            if attrs.get('aria-current') == 'page':
+                self.current.append(attrs.get('href'))
+
+    def handle_endtag(self, tag):
+        if tag == 'nav':
+            self.in_navigation = False
+
+
+class SiteBuild(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory(prefix='code-site-build-')
+        cls.dist = Path(cls.temp.name)
+        cls.environment = dict(os.environ)
+        cls.environment.pop('PLAYGROUND_CODE_WASM_VERSION', None)
+        # The catalog's index, from a fixture rather than the newest release:
+        # these tests must not depend on the network.
+        cls.environment['MODULE_INDEX'] = str(ROOT / 'site/test-modules-index.json')
+        subprocess.run(['python3', str(ROOT / 'site/build.py'), str(ROOT), str(cls.dist)],
+                       env=cls.environment, check=True, capture_output=True)
+        cls.pages = {p.relative_to(cls.dist).as_posix(): Page(p.read_text()) for p in cls.dist.rglob('*.html')}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    def test_direct_pages_share_working_navigation(self):
+        self.assertEqual(set(self.pages), {'index.html', 'learn.html', 'playground.html', 'docs.html', 'compare.html', 'modules.html', 'catalog.html', 'execution.html', 'memory.html', 'learn/quick-start.html', 'learn/first-program.html', 'learn/values.html', 'learn/messages.html', 'learn/small-program.html'})
+        expected = ['index.html', 'learn.html', 'playground.html', 'docs.html', 'compare.html']
+        for name, page in self.pages.items():
+            prefix = '../' if name.startswith('learn/') else ''
+            self.assertEqual(page.navigation, [prefix + href if not href.startswith('https:') else href for href in expected], name)
+            self.assertEqual(len(page.ids), len(set(page.ids)), name)
+            self.assertIn('main', page.ids)
+            current = 'learn.html' if name.startswith('learn/') else ('docs.html' if name in ('modules.html', 'catalog.html', 'execution.html', 'memory.html') else name)
+            self.assertEqual(page.current, [prefix + current], name)
+
+    def test_local_links_and_assets_exist_at_github_pages_subpath(self):
+        for name, page in self.pages.items():
+            for link in page.links:
+                url = urlsplit(link)
+                if url.scheme or url.netloc:
+                    continue
+                self.assertFalse(url.path.startswith('/'), (name, link))
+                target = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(url.path))) if url.path else name
+                self.assertTrue((self.dist / target).is_file(), (name, link))
+                if url.fragment and target in self.pages:
+                    self.assertIn(unquote(url.fragment), self.pages[target].ids, (name, link))
+
+    def test_crawler_metadata_and_share_image(self):
+        class Head(HTMLParser):
+            def __init__(self, source):
+                super().__init__()
+                self.meta = defaultdict(list)
+                self.canonical = []
+                self.feed(source)
+
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if tag == 'meta':
+                    self.meta[attrs.get('property', attrs.get('name'))].append(attrs.get('content'))
+                if tag == 'link' and attrs.get('rel') == 'canonical':
+                    self.canonical.append(attrs['href'])
+
+        base = 'https://codelovesme.github.io/code/'
+        for route in self.pages:
+            head = Head((self.dist / route).read_text())
+            canonical = base + ('' if route == 'index.html' else route)
+            self.assertEqual(head.canonical, [canonical])
+            self.assertEqual(head.meta['og:url'], [canonical])
+            self.assertEqual(head.meta['og:title'], head.meta['twitter:title'])
+            self.assertEqual(head.meta['og:description'], head.meta['description'])
+            self.assertEqual(head.meta['og:image'], [base + 'share-code.png'])
+            self.assertEqual(head.meta['og:image:alt'], head.meta['twitter:image:alt'])
+            self.assertEqual(head.meta['twitter:card'], ['summary_large_image'])
+        image = (self.dist / 'share-code.png').read_bytes()
+        self.assertEqual(image[:8], b'\x89PNG\r\n\x1a\n')
+        self.assertEqual((int.from_bytes(image[16:20], 'big'), int.from_bytes(image[20:24], 'big')), (1200, 630))
+        self.assertLess(len(image), 1_000_000)
+
+    def test_the_sitemap_lists_the_pages_that_exist(self):
+        base = 'https://codelovesme.github.io/code/'
+        sitemap = ElementTree.parse(self.dist / 'sitemap.xml').getroot()
+        listed = {loc.text for loc in sitemap.iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')}
+        self.assertEqual(listed, {base + ('' if route == 'index.html' else route) for route in self.pages})
+        self.assertIn(f'Sitemap: {base}sitemap.xml', (self.dist / 'robots.txt').read_text())
+
+    def test_every_promised_address_is_there(self):
+        addresses = json.loads((ROOT / 'site/addresses.json').read_text())
+        for route in [*addresses['promised'], *addresses['moved'], *addresses['moved'].values()]:
+            self.assertTrue((self.dist / route).is_file(), f'{route} is promised in site/addresses.json')
+        self.assertFalse(set(addresses['moved']) & self.pages.keys(), 'a moved page is still built')
+
+    def test_a_moved_page_forwards(self):
+        spec = importlib.util.spec_from_file_location('build', ROOT / 'site/build.py')
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(sys, 'path', [str(ROOT / 'site'), *sys.path]):
+            build = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(build)
+            directory = Path(directory)
+            (directory / 'addresses.json').write_text('{"moved": {"old/name.html": "learn.html"}}')
+            build.write_addresses(directory, directory, {'learn': None})
+            page = (directory / 'old/name.html').read_text()
+        self.assertIn('content="0; url=https://codelovesme.github.io/code/learn.html"', page)
+
+    def test_the_site_has_one_address(self):
+        named = subprocess.run(['git', 'grep', '-hoiE', r'https?://[a-z0-9.-]*github\.io[^ )"\'`<>;]*', '--', ':!benchmarks'],
+                               cwd=ROOT, text=True, capture_output=True, check=True).stdout.split()
+        for link in named:
+            self.assertTrue(link.startswith('https://codelovesme.github.io/code'), link)
+
+    def test_reference_and_gallery_are_not_rendered_on_homepage(self):
+        home = (self.dist / 'index.html').read_text()
+        self.assertNotIn('id="examples-data"', home)
+        self.assertNotIn('id="ex-grid"', home)
+        self.assertNotIn('id="embedding"', home)
+        for anchor in ['features', 'packages', 'cli', 'applications', 'embedding', 'code-modules', 'native-modules', 'publishing']:
+            self.assertIn(anchor, self.pages['docs.html'].ids)
+        for anchor in ['playground', 'examples', 'source', 'output', 'run']:
+            self.assertIn(anchor, self.pages['playground.html'].ids)
+        for anchor in ['performance', 'memory', 'fit']:
+            self.assertIn(anchor, self.pages['compare.html'].ids)
+
+    def test_previews_are_checked_real_examples(self):
+        examples = json.loads((self.dist / 'examples.json').read_text())
+        self.assertGreater(len(examples), 100)
+        by_name = {example['name']: example for example in examples}
+        previews = json.loads((self.dist / 'demos.json').read_text())
+        self.assertTrue(3 <= len(previews) <= 6)
+        self.assertEqual(len({preview['name'] for preview in previews}), len(previews))
+        for preview in previews:
+            self.assertTrue(preview['title'])
+            self.assertTrue(preview['description'])
+            self.assertEqual(preview['code'], by_name[preview['name']]['code'])
+            self.assertIn('output', preview)
+        self.assertIn('fail_undefined_variable', by_name)
+
+    def test_recursion_compatibility_exception_is_explicit_and_pin_specific(self):
+        compatibility = json.loads((self.dist / 'browser-compatibility.json').read_text())
+        if compatibility['engine'] != '2.16.0':
+            self.assertFalse(compatibility['omitted'])
+            self.assertIn('handler_recursion', {x['name'] for x in json.loads((self.dist / 'examples.json').read_text())})
+            return
+        self.assertEqual([item['name'] for item in compatibility['omitted']], ['handler_recursion'])
+        with tempfile.TemporaryDirectory(prefix='code-site-future-pin-') as directory:
+            subprocess.run(['python3', str(ROOT / 'site/build.py'), str(ROOT), directory],
+                           env=dict(self.environment, PLAYGROUND_CODE_WASM_VERSION='future-test-version'),
+                           check=True, capture_output=True)
+            future = json.loads((Path(directory) / 'examples.json').read_text())
+            self.assertIn('handler_recursion', {example['name'] for example in future})
+
+    def test_performance_numbers_match_raw_samples(self):
+        # Verify against raw launches, independently of the JSON summaries used
+        # by the renderer. A scale/unit error or stale edited number must fail.
+        class Numbers(HTMLParser):
+            def __init__(self, source):
+                super().__init__()
+                self.key = None
+                self.values = {}
+                self.in_broader = False
+                self.broad_order = []
+                self.feed(source)
+
+            def handle_starttag(self, tag, attrs):
+                if tag == 'table' and dict(attrs).get('id') == 'broader-native-results':
+                    self.in_broader = True
+                if tag == 'span':
+                    self.key = dict(attrs).get('data-evidence')
+                    if self.in_broader and self.key:
+                        parts = self.key.split('|')
+                        if parts[2] == 'Code release':
+                            self.broad_order.append(parts[1])
+
+            def handle_data(self, data):
+                if self.key:
+                    self.values[tuple(self.key.split('|'))] = data
+
+            def handle_endtag(self, tag):
+                if tag == 'table':
+                    self.in_broader = False
+                if tag == 'span':
+                    self.key = None
+
+        groups = defaultdict(list)
+        raw = ROOT / Path(COMPARISON['comparison']).parent / 'samples.csv'
+        with raw.open() as source:
+            for row in csv.DictReader(source):
+                groups[row['group'], row['workload'], row['mode']].append(row)
+        pilot_raw = ROOT / Path(COMPARISON['history']).parent / 'samples.csv'
+        with pilot_raw.open() as source:
+            for row in csv.DictReader(source):
+                groups['history', row['workload'], row['mode']].append(row)
+        page = Numbers((self.dist / 'compare.html').read_text())
+        self.assertGreater(len(page.values), 40)
+        for (group, workload, mode, metric), displayed in page.values.items():
+            samples = groups[group, workload, mode]
+            metric, _, statistic = metric.partition('-')
+            field, scale = ('elapsed_seconds', 1000) if metric == 'time' else ('peak_rss_kib', 1 / 1024)
+            aggregate = {'min': min, 'max': max}.get(statistic, median)
+            expected = aggregate(float(row[field]) for row in samples) * scale
+            self.assertEqual(displayed, f'{expected:.3f}', (group, workload, mode, metric))
+        self.assertIn(('prebuilt', 'snapshots', 'Rust Rc COW', 'rss'), page.values)
+        self.assertIn(('compile', 'sum_squares', 'Code release', 'rss'), page.values)
+        workloads = {'binary_trees', 'dictionary', 'points', 'spectral_norm', 'string_build'}
+
+        def measured_ratio(workload):
+            times = {mode: median(float(row['elapsed_seconds']) for row in groups['prebuilt', workload, mode])
+                     for mode in ['Code release', 'C O2', 'Rust O3']}
+            return times['Code release'] / min(times['C O2'], times['Rust O3'])
+
+        self.assertEqual(page.broad_order, sorted(workloads, key=measured_ratio))
+        rendered = (self.dist / 'compare.html').read_text()
+        code_time = median(float(x['elapsed_seconds']) for x in groups['history', 'config_64k', 'Code automatic'])
+        rust_time = median(float(x['elapsed_seconds']) for x in groups['history', 'config_64k', 'Rust eager'])
+        self.assertIn(f'{rust_time / code_time:.2f}× as fast', rendered)
+        document_time = median(float(x['elapsed_seconds']) for x in groups['history', 'document_1m', 'Code automatic'])
+        rust_document = median(float(x['elapsed_seconds']) for x in groups['history', 'document_1m', 'Rust shared'])
+        self.assertIn(f'{document_time / rust_document:.2f}× the time', rendered)
+        self.assertIn(COMPARISON['release'], rendered)
+        self.assertIn('785 retained samples', rendered)
+        self.assertNotIn('__PERF_', rendered)
+
+
+    def test_only_ready_lessons_are_published_and_linked(self):
+        plan = json.loads((ROOT / 'site/lessons.json').read_text())
+        for lesson in plan:
+            self.assertEqual((self.dist / lesson['route']).exists(), lesson['ready'])
+            if not lesson['ready']:
+                for page in self.pages.values():
+                    self.assertFalse(any(urlsplit(href).path.endswith(lesson['route']) for href in page.links))
+        self.assertIn('hello, world', (self.dist / 'learn.html').read_text())
+        self.assertIn('hello, Ada', (self.dist / 'learn/quick-start.html').read_text())
+        variants = json.loads((self.dist / 'lesson-examples.json').read_text())
+        self.assertTrue({'hello, world', 'hello, Ada'} <= {row['output'] for row in variants})
+        self.assertEqual(next(row['output'] for row in variants if row['name'] == 'values-solution'), '4 apples\n3 milk\nsaved: 2 apples')
+
+    def test_lesson_navigation_follows_readiness_and_withdraws_old_pages(self):
+        # Simulate the next task's publication, without shipping a draft lesson.
+        with tempfile.TemporaryDirectory(prefix='code-lessons-publish-') as directory:
+            repo = Path(directory) / 'repo'
+            shutil.copytree(ROOT / 'site', repo / 'site', ignore=shutil.ignore_patterns('__pycache__'))
+            (repo / 'tests').mkdir()
+            for fixture in (ROOT / 'tests').glob('*.code'):
+                shutil.copyfile(fixture, repo / 'tests' / fixture.name)
+            for filename in ['.github/workflows/pages.yml', COMPARISON['comparison'], COMPARISON['history']]:
+                destination = repo / filename
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / filename, destination)
+            plan = json.loads((repo / 'site/lessons.json').read_text())
+            upcoming = next((index for index, lesson in enumerate(plan) if not lesson['ready']), len(plan) - 1)
+            plan[upcoming]['ready'] = True
+            (repo / 'site' / plan[upcoming]['source']).write_text('<section><h2>A ready lesson fixture</h2></section>')
+            manifest = repo / 'site/lessons.json'
+            manifest.write_text(json.dumps(plan))
+            dist = Path(directory) / 'dist'
+            command = ['python3', str(repo / 'site/build.py'), str(repo), str(dist)]
+            subprocess.run(command, env=self.environment, check=True, capture_output=True)
+            previous = plan[upcoming - 1]
+            following = plan[upcoming + 1] if upcoming + 1 < len(plan) else None
+            published = (dist / plan[upcoming]['route']).read_text()
+            neighbor = (dist / previous['route']).read_text()
+            self.assertIn(f'href="../{previous["route"]}" rel="prev"', published)
+            self.assertIn(f'href="../{plan[upcoming]["route"]}" rel="next"', neighbor)
+            if following:
+                self.assertNotIn(f'href="../{following["route"]}"', published)
+            else:
+                self.assertNotIn('rel="next"', published)
+            for asset, example in plan[upcoming].get('downloads', {}).items():
+                self.assertEqual((dist / 'lesson-examples' / asset).read_bytes(),
+                                 (repo / 'site/examples' / f'{example}.code').read_bytes())
+            plan[upcoming]['ready'] = False
+            manifest.write_text(json.dumps(plan))
+            subprocess.run(command, env=self.environment, check=True, capture_output=True)
+            self.assertFalse((dist / plan[upcoming]['route']).exists())
+            for asset in plan[upcoming].get('downloads', {}):
+                self.assertFalse((dist / 'lesson-examples' / asset).exists())
+            self.assertNotIn(f'href="../{plan[upcoming]["route"]}"', (dist / previous['route']).read_text())
+            # Withdrawing lesson 1 also withdraws its generated command bundle.
+            plan[1]['ready'] = False
+            manifest.write_text(json.dumps(plan))
+            subprocess.run(command, env=self.environment, check=True, capture_output=True)
+            self.assertFalse((dist / 'lesson-examples/first-program/start.sh').exists())
+            self.assertFalse((dist / 'learn/first-program.html').exists())
+
+    def test_module_catalog_is_built_from_the_release_index(self):
+        catalog = (self.dist / 'catalog.html').read_text()
+        self.assertIn('<script type="module" src="catalog.mjs"></script>', catalog)
+        self.assertIn('id="catalog-list"', catalog)
+        self.assertTrue((self.dist / 'catalog.mjs').exists())
+        self.assertEqual((self.dist / 'modules-index.json').read_bytes(),
+                         (ROOT / 'site/test-modules-index.json').read_bytes())
+        self.assertIn('href="catalog.html"', (self.dist / 'modules.html').read_text())
+        self.assertIn('href="catalog.html"', (self.dist / 'docs.html').read_text())
+
+    def test_rebuilding_is_deterministic(self):
+        before = {str(p.relative_to(self.dist)): p.read_bytes() for p in self.dist.rglob('*') if p.is_file()}
+        subprocess.run(['python3', str(ROOT / 'site/build.py'), str(ROOT), str(self.dist)],
+                       env=self.environment, check=True, capture_output=True)
+        self.assertEqual(before, {str(p.relative_to(self.dist)): p.read_bytes() for p in self.dist.rglob('*') if p.is_file()})
+
+
+if __name__ == '__main__':
+    unittest.main()

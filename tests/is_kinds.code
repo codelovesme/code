@@ -1,0 +1,38 @@
+link "native_modules/arrays.so" as length_arrays
+| `is` asks one of two questions, told apart by the name: which of the six
+| kinds a value is, or what a particle is tagged.
+assert 3 ∈ Number
+assert 2.5 ∈ Number
+assert "hi" ∈ String
+assert true ∈ Boolean
+assert false ∈ Boolean
+assert null ∈ Null
+assert [1, 2] ∈ Array
+assert { a = 1 } ∈ Object
+
+| False rather than an error, wherever true is not the answer. `is` is a
+| question, and every value has an answer to it.
+assert not (3 ∈ String)
+assert not ("3" ∈ Number)
+assert not (null ∈ Object)
+assert not ([] ∈ Object)
+assert not ({} ∈ Array)
+
+| A particle is an Object, so both questions are true of the same value.
+reply = Reply { status = 200 }
+assert reply ∈ Object
+assert reply ∈ Reply
+assert not (reply ∈ Request)
+
+| And an object with no `_class` is an Object and nothing else.
+assert not ({ a = 1 } ∈ Reply)
+
+| The kinds a core handler answers with are the same six.
+emit Length { value = [1, 2, 3] } to length_arrays get n
+assert n ∈ Object
+assert n.value ∈ Number
+
+| Kinds work on anything an expression produces, not just on bindings.
+assert (1 + 1) ∈ Number
+assert ("a" + "b") ∈ String
+assert (1 = 1) ∈ Boolean

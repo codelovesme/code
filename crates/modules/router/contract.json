@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Route",
+      "fields": [
+        {"wire_name": "mode", "type": "String"}
+      ],
+      "result_class": "RouteResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    },
+    {
+      "name": "Navigate",
+      "fields": [
+        {"wire_name": "path", "type": "String"},
+        {"wire_name": "mode", "type": "String"}
+      ],
+      "result_class": "NavigateResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Watch",
+      "fields": [
+        {"wire_name": "then", "type": "String"},
+        {"wire_name": "mode", "type": "String"}
+      ],
+      "result_class": "WatchResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Where",
+      "fields": [],
+      "result_class": "WhereResult",
+      "result_fields": [
+        {"wire_name": "origin", "type": "String"},
+        {"wire_name": "protocol", "type": "String"},
+        {"wire_name": "hostname", "type": "String"},
+        {"wire_name": "port", "type": "String"}
+      ]
+    },
+    {
+      "name": "Segment",
+      "fields": [
+        {"wire_name": "path", "type": "String"},
+        {"wire_name": "at", "type": "Number"}
+      ],
+      "result_class": "SegmentResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    }
+  ]
+}

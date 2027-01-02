@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Match",
+      "fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "pattern", "type": "String"}
+      ],
+      "result_class": "MatchResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Find",
+      "fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "pattern", "type": "String"}
+      ],
+      "result_class": "FindResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Array of Object"}
+      ]
+    },
+    {
+      "name": "Replace",
+      "fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "pattern", "type": "String"},
+        {"wire_name": "replacement", "type": "String"}
+      ],
+      "result_class": "ReplaceResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    },
+    {
+      "name": "Split",
+      "fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "pattern", "type": "String"}
+      ],
+      "result_class": "SplitResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Array of String"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "url", "type": "String"},
+        {"wire_name": "client_id", "type": "String"},
+        {"wire_name": "username", "type": "String"},
+        {"wire_name": "password", "type": "String"},
+        {"wire_name": "will", "type": "Object"}
+      ],
+      "result_class": "ConfigResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Subscribe",
+      "fields": [
+        {"wire_name": "topic", "type": "String"},
+        {"wire_name": "then", "type": "Any"}
+      ],
+      "result_class": "Subscribed",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Unsubscribe",
+      "fields": [
+        {"wire_name": "topic", "type": "String"}
+      ],
+      "result_class": "Unsubscribed",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Publish",
+      "fields": [
+        {"wire_name": "topic", "type": "String"},
+        {"wire_name": "payload", "type": "Any"},
+        {"wire_name": "retain", "type": "Boolean"}
+      ],
+      "result_class": "Published",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Status",
+      "fields": [],
+      "result_class": "BusStatus",
+      "result_fields": [
+        {"wire_name": "connected", "type": "Boolean"},
+        {"wire_name": "subscribed", "type": "Array of String"}
+      ]
+    },
+    {
+      "name": "Disconnect",
+      "fields": [],
+      "result_class": "Disconnected",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "SetWill",
+      "fields": [
+        {"wire_name": "topic", "type": "String"},
+        {"wire_name": "payload", "type": "Any"},
+        {"wire_name": "retain", "type": "Boolean"}
+      ],
+      "result_class": "WillSet",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ]
+    }
+  ]
+}

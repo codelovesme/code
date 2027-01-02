@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "repo_path", "type": "String"},
+        {"wire_name": "remote_url", "type": "String"},
+        {"wire_name": "branch", "type": "String"},
+        {"wire_name": "on_dirty", "type": "String"}
+      ],
+      "result_class": "ConfigResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"},
+        {"wire_name": "dirty", "type": "Boolean"},
+        {"wire_name": "stashed", "type": "Boolean"},
+        {"wire_name": "branch", "type": "String"},
+        {"wire_name": "head", "type": "String"}
+      ]
+    },
+    {
+      "name": "Stash",
+      "fields": [],
+      "result_class": "StashResult",
+      "result_fields": [
+        {"wire_name": "changed", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "StashPop",
+      "fields": [],
+      "result_class": "StashResult",
+      "result_fields": [
+        {"wire_name": "changed", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "Init",
+      "fields": [
+        {"wire_name": "path", "type": "String"}
+      ],
+      "result_class": "InitResult",
+      "result_fields": [
+        {"wire_name": "path", "type": "String"}
+      ]
+    },
+    {
+      "name": "Clone",
+      "fields": [
+        {"wire_name": "url", "type": "String"},
+        {"wire_name": "path", "type": "String"}
+      ],
+      "result_class": "CloneResult",
+      "result_fields": [
+        {"wire_name": "path", "type": "String"}
+      ]
+    },
+    {
+      "name": "Add",
+      "fields": [
+        {"wire_name": "pattern", "type": "String"}
+      ],
+      "result_class": "AddResult",
+      "result_fields": [
+        {"wire_name": "pattern", "type": "String"}
+      ]
+    },
+    {
+      "name": "Commit",
+      "fields": [
+        {"wire_name": "message", "type": "String"},
+        {"wire_name": "author_name", "type": "String"},
+        {"wire_name": "author_email", "type": "String"},
+        {"wire_name": "allow_empty", "type": "Boolean"}
+      ],
+      "result_class": "CommitResult",
+      "result_fields": [
+        {"wire_name": "message", "type": "String"},
+        {"wire_name": "output", "type": "String"}
+      ]
+    },
+    {
+      "name": "Push",
+      "fields": [
+        {"wire_name": "remote", "type": "String"},
+        {"wire_name": "branch", "type": "String"}
+      ],
+      "result_class": "PushResult",
+      "result_fields": [
+        {"wire_name": "remote", "type": "String"},
+        {"wire_name": "branch", "type": "String"},
+        {"wire_name": "output", "type": "String"}
+      ]
+    },
+    {
+      "name": "SetRemote",
+      "fields": [
+        {"wire_name": "name", "type": "String"},
+        {"wire_name": "url", "type": "String"}
+      ],
+      "result_class": "SetRemoteResult",
+      "result_fields": [
+        {"wire_name": "name", "type": "String"},
+        {"wire_name": "url", "type": "String"}
+      ]
+    },
+    {
+      "name": "Status",
+      "fields": [],
+      "result_class": "StatusResult",
+      "result_fields": [
+        {"wire_name": "output", "type": "String"},
+        {"wire_name": "clean", "type": "Boolean"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "endpoint", "type": "String"},
+        {"wire_name": "model", "type": "String"}
+      ],
+      "result_class": "ConfigResult",
+      "result_fields": [
+        {"wire_name": "ok", "type": "Boolean"}
+      ],
+      "other_fields": true
+    },
+    {
+      "name": "Chat",
+      "fields": [
+        {"wire_name": "system", "type": "String"},
+        {"wire_name": "user", "type": "String"},
+        {"wire_name": "messages", "type": "Array of Object"},
+        {"wire_name": "images", "type": "Array"},
+        {"wire_name": "model", "type": "String"},
+        {"wire_name": "temperature", "type": "Number"},
+        {"wire_name": "max_tokens", "type": "Number"},
+        {"wire_name": "tools", "type": "Array"},
+        {"wire_name": "tool_choice", "type": "String"},
+        {"wire_name": "thinking", "type": "String"},
+        {"wire_name": "later", "type": "Boolean"}
+      ],
+      "result_class": "ChatResult ∪ Sent",
+      "result_fields": [
+        {"wire_name": "content", "type": "String"},
+        {"wire_name": "tool_calls", "type": "Array of Object"},
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "ChatJson",
+      "fields": [
+        {"wire_name": "system", "type": "String"},
+        {"wire_name": "user", "type": "String"},
+        {"wire_name": "messages", "type": "Array of Object"},
+        {"wire_name": "images", "type": "Array"},
+        {"wire_name": "model", "type": "String"},
+        {"wire_name": "temperature", "type": "Number"},
+        {"wire_name": "max_tokens", "type": "Number"},
+        {"wire_name": "tools", "type": "Array"},
+        {"wire_name": "tool_choice", "type": "String"},
+        {"wire_name": "thinking", "type": "String"},
+        {"wire_name": "later", "type": "Boolean"}
+      ],
+      "result_class": "ChatResult ∪ Sent",
+      "result_fields": [
+        {"wire_name": "content", "type": "String"},
+        {"wire_name": "tool_calls", "type": "Array of Object"},
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "Transcribe",
+      "fields": [
+        {"wire_name": "audio_base64", "type": "String"},
+        {"wire_name": "language", "type": "String"},
+        {"wire_name": "model", "type": "String"},
+        {"wire_name": "audio_format", "type": "String"}
+      ],
+      "result_class": "TranscribeResult",
+      "result_fields": [
+        {"wire_name": "text", "type": "String"},
+        {"wire_name": "language", "type": "String"}
+      ]
+    },
+    {
+      "name": "TranscribeWithOptions",
+      "fields": [
+        {"wire_name": "audio_base64", "type": "String"},
+        {"wire_name": "language", "type": "String"},
+        {"wire_name": "model", "type": "String"},
+        {"wire_name": "audio_format", "type": "String"}
+      ],
+      "result_class": "TranscribeResult",
+      "result_fields": [
+        {"wire_name": "text", "type": "String"},
+        {"wire_name": "language", "type": "String"}
+      ]
+    },
+    {
+      "name": "Speak",
+      "fields": [
+        {"wire_name": "text", "type": "String"},
+        {"wire_name": "model", "type": "String"},
+        {"wire_name": "voice", "type": "String"},
+        {"wire_name": "format", "type": "String"},
+        {"wire_name": "later", "type": "Boolean"}
+      ],
+      "result_class": "SpeakResult ∪ Sent",
+      "result_fields": [
+        {"wire_name": "audio_base64", "type": "String"},
+        {"wire_name": "format", "type": "String"},
+        {"wire_name": "value", "type": "Number"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+| A module's names are its own: linking it brings none of them here. Reading
+| one is an undefined name, not a null.
+link "modules/shared_values"
+
+x = greeting

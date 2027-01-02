@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A question
+    url: https://github.com/codelovesme/code/discussions/categories/q-a
+    about: Ask how to do something in Code.
+  - name: Something made with Code
+    url: https://github.com/codelovesme/code/discussions/categories/show-and-tell
+    about: Show what you built.
+  - name: A vulnerability
+    url: https://github.com/codelovesme/code/security/advisories/new
+    about: Report it privately.

@@ -1,0 +1,6 @@
+| `Timestamp` is a compiled-in core handler taking no operands: it reports
+| the current Unix time in whole seconds. Like every core result it comes
+| back as a particle — `TimestampResult` — not a bare number.
+emit Timestamp {} to core get t
+assert t._class = "TimestampResult"
+assert t.value ≥ 1700000000

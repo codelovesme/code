@@ -1,0 +1,224 @@
+[
+  {
+    "id": "quick-start",
+    "route": "learn/quick-start.html",
+    "source": "learn/quick-start.html",
+    "ready": true,
+    "title": "Try a change",
+    "goal": "Run a greeting, then make it your own.",
+    "outcome": "See your name in the output.",
+    "example": "hello_home",
+    "edit": {
+      "find": "name = \"world\"",
+      "replace": "name = \"Ada\"",
+      "output": "hello, Ada"
+    }
+  },
+  {
+    "id": "first-program",
+    "route": "learn/first-program.html",
+    "source": "learn/first-program.html",
+    "ready": true,
+    "title": "Your first program",
+    "goal": "Run Code in the browser and on your machine.",
+    "outcome": "Build and run the same greeting locally.",
+    "example": "hello_home",
+    "edit": {
+      "find": "name = \"world\"",
+      "replace": "name = \"Ada\"",
+      "output": "hello, Ada"
+    },
+    "snippets": {
+      "INSTALL": "first-program/install.sh",
+      "PROJECT": "first-program/project.sh",
+      "RUN": "first-program/run.sh"
+    }
+  },
+  {
+    "id": "values",
+    "route": "learn/values.html",
+    "source": "learn/values.html",
+    "ready": true,
+    "title": "Values and control flow",
+    "goal": "Work with values, updates, conditions and loops.",
+    "outcome": "Transform a short list and print the result.",
+    "steps": [
+      {
+        "id": "record",
+        "example": "learn_values_record",
+        "title": "One item",
+        "output": "2 apples",
+        "edits": [
+          {
+            "find": "count = 2",
+            "replace": "count = 5",
+            "output": "5 apples"
+          }
+        ]
+      },
+      {
+        "id": "copy",
+        "example": "learn_values_copy",
+        "title": "An independent copy",
+        "output": "original: 2 apples\nupdated: 4 apples"
+      },
+      {
+        "id": "list",
+        "example": "learn_values_list",
+        "title": "Walk through a list",
+        "output": "2 apples\n1 bread\n3 milk"
+      },
+      {
+        "id": "filter",
+        "example": "learn_values_filter",
+        "title": "Choose by a condition",
+        "output": "2 apples\n3 milk",
+        "edits": [
+          {
+            "find": "\u2265 2",
+            "replace": "\u2265 3",
+            "output": "3 milk"
+          }
+        ]
+      },
+      {
+        "id": "solution",
+        "example": "learn_values_solution",
+        "title": "Exercise solution",
+        "output": "4 apples\n3 milk\nsaved: 2 apples"
+      }
+    ]
+  },
+  {
+    "id": "messages",
+    "route": "learn/messages.html",
+    "source": "learn/messages.html",
+    "ready": true,
+    "title": "Handlers, messages and reuse",
+    "goal": "Send particles, handle returned values and reuse modules.",
+    "outcome": "Compose a program from reusable behavior.",
+    "steps": [
+      {
+        "id": "handler",
+        "example": "learn_messages_handler",
+        "title": "A named handler",
+        "output": "hello, Ada",
+        "edits": [
+          {
+            "find": "name = \"Ada\"",
+            "replace": "name = \"Lin\"",
+            "output": "hello, Lin"
+          }
+        ]
+      },
+      {
+        "id": "failure",
+        "example": "learn_messages_failure",
+        "title": "Inspect the returned value",
+        "output": "Choose a name.",
+        "edits": [
+          {
+            "find": "emit Greet { name = \"\" }",
+            "replace": "emit Greet { name = \"Ada\" }",
+            "output": "hello, Ada"
+          }
+        ]
+      },
+      {
+        "id": "solution",
+        "example": "learn_messages_solution",
+        "title": "Exercise solution",
+        "output": "hello, Ada\nChoose a name.\nhello, Lin"
+      }
+    ],
+    "snippets": {
+      "GREETER": "messages/greeter.code",
+      "CALLER": "messages/main.code",
+      "RUN": "messages/run.sh"
+    },
+    "checks": [
+      {
+        "id": "ignored",
+        "source": "messages/ignored.code",
+        "output": "caller continued"
+      },
+      {
+        "id": "frame",
+        "source": "messages/frame.code",
+        "output": "division by zero\ncaller continued"
+      },
+      {
+        "id": "top-level",
+        "source": "messages/top-level.code",
+        "output": "before",
+        "error_prefix": "error: assertion failed"
+      },
+      {
+        "id": "pre-run",
+        "source": "messages/pre-run.code",
+        "output": "",
+        "error_prefix": "error: undefined variable"
+      }
+    ]
+  },
+  {
+    "id": "small-program",
+    "route": "learn/small-program.html",
+    "source": "learn/small-program.html",
+    "ready": true,
+    "title": "Build a cart receipt",
+    "goal": "List items, calculate totals and handle an invalid cart entry.",
+    "outcome": "Run and adapt a reusable cart calculator.",
+    "steps": [
+      {
+        "id": "line",
+        "example": "learn_cart_line",
+        "title": "Calculate one line",
+        "output": "apples: 6"
+      },
+      {
+        "id": "receipt",
+        "example": "learn_cart_receipt",
+        "title": "List the cart and total",
+        "output": "apples: 6\nbread: 2\ntotal: 8"
+      },
+      {
+        "id": "final",
+        "example": "learn_cart_final",
+        "title": "Complete cart program",
+        "output": "apples: 6\nbread: 2\ntotal: 8",
+        "edits": [
+          {
+            "find": "count = 2, price = 3",
+            "replace": "count = 3, price = 3",
+            "output": "apples: 9\nbread: 2\ntotal: 11"
+          },
+          {
+            "find": "count = 2, price = 3",
+            "replace": "count = 2, price = -1",
+            "output": "skipped: Price must be zero or more.\nbread: 2\ntotal: 2"
+          },
+          {
+            "find": "count = 2, price = 3",
+            "replace": "count = 0, price = 3",
+            "output": "apples: 0\nbread: 2\ntotal: 2"
+          }
+        ]
+      },
+      {
+        "id": "invalid",
+        "example": "learn_cart_invalid",
+        "title": "A handled invalid quantity",
+        "output": "skipped: Count must be zero or more.\nbread: 2\ntotal: 2"
+      }
+    ],
+    "snippets": {
+      "CALCULATOR": "cart/cart.code",
+      "CALLER": "cart/main.code",
+      "RUN": "cart/run.sh"
+    },
+    "downloads": {
+      "cart/receipt.code": "learn_cart_final"
+    }
+  }
+]

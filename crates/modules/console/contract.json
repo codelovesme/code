@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "handler_contracts": [
+    {
+      "name": "Print",
+      "fields": [
+        {"wire_name": "value", "type": "Any"}
+      ],
+      "result_class": "PrintResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "Number"}
+      ]
+    },
+    {
+      "name": "ReadLine",
+      "fields": [],
+      "result_class": "ReadLineResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"},
+        {"wire_name": "found", "type": "Boolean"}
+      ]
+    },
+    {
+      "name": "ReadAll",
+      "fields": [],
+      "result_class": "ReadAllResult",
+      "result_fields": [
+        {"wire_name": "value", "type": "String"}
+      ]
+    }
+  ]
+}

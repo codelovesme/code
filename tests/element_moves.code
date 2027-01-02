@@ -1,0 +1,87 @@
+| An element or field read written whole into a part (`xs[i] = ys[j]`): in
+| a loop's fast version its number is read in line; anything that is not a
+| number leaves for the generic version, which copies it as before.
+
+| Numbers from one list into another, one of them null: that iteration is
+| the generic version's.
+values = [5, 6, 7, 8, 9]
+values[2] = null
+copied = [0, 0, 0, 0, 0]
+i = 0
+loop
+    if i = 5, break
+    copied[i] = values[i]
+    i = i + 1
+assert copied[0] = 5
+assert copied[2] = null
+assert copied[4] = 9
+
+| Within one list: each element takes its right neighbour's value.
+shift = [1, 2, 3, 4, 5]
+i = 0
+loop
+    if i = 4, break
+    shift[i] = shift[i + 1]
+    i = i + 1
+assert shift[0] = 2
+assert shift[3] = 5
+assert shift[4] = 5
+
+| An element written onto itself stays.
+same = [3, 4]
+i = 0
+loop
+    if i = 2, break
+    same[i] = same[i]
+    i = i + 1
+assert same[0] = 3
+assert same[1] = 4
+
+| A list someone else holds is copied before it changes.
+target = [0, 0, 0]
+held = target
+i = 0
+loop
+    if i = 3, break
+    target[i] = values[i + 2]
+    i = i + 1
+assert held[0] = 0
+assert target[0] = null
+assert target[1] = 8
+assert target[2] = 9
+
+| Fields to elements and elements to fields.
+points = [{ x = 1, y = 2 }, { x = 3, y = 4 }]
+xs = [0, 0]
+i = 0
+loop
+    if i = 2, break
+    xs[i] = points[i].y
+    points[i].x = xs[i]
+    i = i + 1
+assert xs[0] = 2
+assert xs[1] = 4
+assert points[1].x = 4
+
+| A text among the numbers is written as a text, by the generic version.
+mixed = [1, "two", 3]
+into ∈ Array of Any = [0, 0, 0]
+i = 0
+loop
+    if i = 3, break
+    into[i] = mixed[i]
+    i = i + 1
+assert into[0] = 1
+assert into[1] = "two"
+assert into[2] = 3
+
+| A read past the end gives what it always gave.
+short = [1, 2]
+wide = [7, 7, 7]
+i = 0
+loop
+    if i = 3, break
+    wide[i] = short[i]
+    i = i + 1
+assert wide[0] = 1
+assert wide[2] = null
