@@ -1,0 +1,17 @@
+link "plate" as plate
+link "ada"
+link "ben"
+
+pizza = ["cheese", "tomato"]
+
+| The button sends this. The pizza
+| goes to everybody who listens.
+Serve =>
+    emit Served { slice = pizza }
+    emit Look
+    return Done
+
+| And how is my own pizza now?
+Look =>
+    emit Show { who = "table", toppings = pizza } to plate
+    return Done

@@ -16,7 +16,7 @@
   ["Handlers", "hello_people", "Ask once for each name", "A loop that asks and prints the answer."],
   ["Handlers", "printing_in_a_loop", "A handler that prints", "It answers, and says something on the way."],
   ["Handlers", "learn_messages_event", "Tell that something happened", "emit goes on at once; whoever cares hears it."],
-  ["Handlers", "emit_shop", "One thing leads to another", "An order is cooked, and what is cooked is served."],
+  ["Handlers", "emit_pizza", "Say it once", "Whoever hears it gets a value of its own, and yours stays as it was."],
   ["Handlers", "walk_a_tree", "A handler that asks itself", "Add up a tree, however deep it is."],
   ["Handlers", "trace_steps", "See what it did", "One handler named Trace hears every step."],
   ["Failures", "failure_home", "A failure is an answer", "A division by zero, answered as an Exception."],

@@ -4,18 +4,19 @@
 const start = name => import("./live/host.mjs").then(({ runWasm }) => runWasm(`live/${name}.wasm`)).catch(error => console.error(error));
 const once = run => { let going; return () => going ??= run(); };
 
-for (const [name, place] of [["shop", "shop"], ["game", "game"]]) {
+for (const [name, place] of [["pizza", "pizza"], ["game", "game"]]) {
   const run = once(() => start(name));
   new IntersectionObserver((seen, watcher) => {
     if (seen.some(one => one.isIntersecting)) { watcher.disconnect(); run(); }
   }, { rootMargin: "600px" }).observe(document.getElementById(place));
 }
 
-// Who heard the order lights up. The program draws; this only points at it.
+// Who hears it lights up. The program draws; this only points at it.
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-  for (const card of document.querySelectorAll(".shop-card"))
-    new MutationObserver(() => card.animate([{ borderColor: "#5eead4", background: "#16313a" }, {}], { duration: 1100, easing: "ease-out" }))
-      .observe(card, { childList: true, subtree: true, characterData: true });
+  document.getElementById("menu").addEventListener("click", () => {
+    for (const card of document.querySelectorAll(".pizza-card:not(.yours)"))
+      card.animate([{ borderColor: "#5eead4", background: "#16313a" }, {}], { duration: 1100, easing: "ease-out" });
+  });
 
 const editor = once(() => start("home"));
 const box = document.getElementById("try");
