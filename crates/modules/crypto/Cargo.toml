@@ -18,4 +18,4 @@ crate-type = ["cdylib"]
 [dependencies]
 code-native = { path = "../../code-native" }
 bcrypt = "0.15"
-rand = "0.8"
+rand = "0.10"
