@@ -42,7 +42,7 @@ repl = ["native-modules", "dep:rustyline"]
 js-clock = ["dep:js-sys"]
 
 [dependencies]
-inkwell = { version = "0.4", default-features = false, features = ["llvm17-0", "target-x86", "target-aarch64", "target-webassembly"], optional = true }
+inkwell = { version = "0.11", default-features = false, features = ["llvm17-0", "target-x86", "target-aarch64", "target-webassembly"], optional = true }
 libloading = { version = "0.9", optional = true }
 # Two things: `memfd_create`, so a module loaded twice is two modules rather
 # than two names for one (see `native.rs`'s `module_image`); and `localtime_r`, which is the only way
