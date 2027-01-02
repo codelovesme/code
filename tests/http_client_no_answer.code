@@ -1,0 +1,11 @@
+| A module has no answer for a class it does not handle, and the emit gets an
+| Exception that says so. `http_client` does the seven HTTP methods; `Ping` is simply
+| not its business.
+link "native_modules/http_client.so" as http
+
+send Ping { url = "http://127.0.0.1:1/" } to http get r
+assert r ∈ Exception
+
+| And the module still works afterwards: a miss leaves nothing broken.
+send Get { url = "http://127.0.0.1:1/" } to http get ok
+assert not ok.ok

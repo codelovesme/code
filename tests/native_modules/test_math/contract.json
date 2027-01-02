@@ -1,0 +1,61 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Double",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "DoubleResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Shout",
+      "fields": [
+        {"wire_name": "value", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "ShoutResult",
+          "fields": [
+            {"wire_name": "value", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Sum",
+      "fields": [
+        {"wire_name": "value", "type": "Array of Number"}
+      ],
+      "answers": [
+        {
+          "name": "SumResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Echo",
+      "fields": [
+        {"wire_name": "value", "type": "Any"}
+      ],
+      "answers": [
+        {
+          "name": "EchoResult",
+          "fields": [
+            {"wire_name": "value", "type": "Any"}
+          ]
+        }
+      ]
+    }
+  ]
+}

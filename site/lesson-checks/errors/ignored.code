@@ -1,0 +1,7 @@
+link "console" as out
+Divide { a ∈ Number, b ∈ Number } =>
+    return Result { value = a / b }
+send Divide { a = 1, b = 0 } to this get answer
+send Print { value = "never printed" } to out
+send Print { value = answer.value + 1 } to out
+send Print { value = "after" } to out

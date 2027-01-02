@@ -1,0 +1,5 @@
+link "../native_modules/vacuole.so" as store
+
+Keep { key ∈ String, value ∈ Number } =>
+    send Set { key = key, value = value } to store get kept
+    return kept

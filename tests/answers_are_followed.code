@@ -1,0 +1,73 @@
+| What a handler answers has a type nobody writes: the compiler reads it off
+| the `return`s, follows it to where the answer comes back, and leaves of it
+| what each question leaves.
+link "native_modules/arrays.so" as arrays
+link "support/answers_far.code" as far
+
+Find { at ∈ Number } =>
+    if at = 1, return Spot { x = 1, y = 2 }
+    if at = 2, return Spot { x = 1, y = 2, z = 3 }
+    return Nowhere { at = at }
+
+send Find { at = 1 } to this get r
+if r ∈ Spot
+    sum ∈ Number = r.x + r.y
+    assert sum = 3
+    | Only some Spots have one.
+    if r.z ≠ null, assert r.z + 1 > 0
+if r ∈ Nowhere, assert r.at = 3
+
+| The rest, once one is gone.
+Place { at ∈ Number } =>
+    send Find { at = at } to this get found
+    if found ∈ Nowhere, return Said { text = "nowhere at $found.at" }
+    if found ∈ Exception, return found
+    return Said { text = "$found.x" }
+send Place { at = 1 } to this get said
+assert said.text = "1"
+send Place { at = 7 } to this get other
+assert other.text = "nowhere at 7"
+
+| Through another handler, and another file.
+Pass { at ∈ Number } =>
+    send Find { at = at } to this get found
+    return found
+send Pass { at = 2 } to this get passed
+if passed ∈ Spot, assert passed.z = 3
+send FarAway { n = 4 } to far get away
+assert away ∈ Away and away.n + 1 = 5
+assert away.near = null
+
+| An answer may hold its own answer.
+Tree { depth ∈ Number } =>
+    if depth = 0, return Leaf {}
+    send Tree { depth = depth - 1 } to this get below
+    return Branch { below = below, depth = depth }
+send Tree { depth = 3 } to this get tree
+assert tree ∈ Branch and tree.below ∈ Branch
+assert tree.below ∈ Branch and tree.below.depth = 2
+
+| One name for two answers is each of them in its turn.
+n = null
+if n = null
+    send Length { value = [1, 2] } to arrays get counted
+    n = counted
+assert n ∈ LengthResult and n.value = 2
+send Find { at = 9 } to this get lost
+n = lost
+assert n ∈ Nowhere and n.at = 9
+
+| An element may be missing, so asking whether it is there is no mistake.
+names = ["a", "b"]
+assert names[5] = null
+first = names[0]
+if first = null, assert false
+
+| What a handler changes while an emit runs is not known to be as it was.
+kept = null
+Keep { it ∈ Number } =>
+    kept = it
+    return Kept
+if kept = null
+    send Keep { it = 5 } to this
+    assert kept ≠ null

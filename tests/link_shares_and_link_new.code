@@ -1,0 +1,34 @@
+| A `link` is of the one the program has, whoever links it, and a `link new`
+| opens one more.
+link "modules/counter.code" as counter
+link "modules/counter" as the_same
+link new "modules/counter.code" as other
+link "modules/counts_alone.code" as alone
+link "modules/counts_together.code" as together
+| A new one of a file opens its own of what that file links with `link new`,
+| and shares the rest.
+link new "modules/counts_alone.code" as alone_too
+link new "modules/counts_together.code" as together_too
+
+send Counted { by = 1 } to counter get a
+send Counted { by = 10 } to other get b
+send AddAlone { by = 100 } to alone get c
+send AddAlone { by = 1000 } to alone_too get d
+assert a.total = 1 and b.total = 10 and c.total = 100 and d.total = 1000
+
+send AddTogether { by = 5 } to together get e
+send AddTogether { by = 5 } to together_too get f
+send AddAny { what = Counted { by = 1 } } to together get g
+send Counted { by = 1 } to the_same get h
+assert [e.total, f.total, g.total, h.total] = [6, 11, 12, 13]
+send Counted { by = 0 } to other get still
+assert still.total = 10
+
+| A name of a file says who, and that one alone: nobody else answers for it.
+Who => return Name { text = "main" }
+unknown ∈ Any = Who
+send unknown to counter get nobody
+assert nobody ∈ Exception and nobody.message = "'Who' got no answer from counter"
+
+| It holds nothing to read.
+assert counter = {} and other = {} and the_same = {}

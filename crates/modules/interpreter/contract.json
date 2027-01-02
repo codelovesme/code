@@ -1,0 +1,152 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Load",
+      "fields": [
+        {"wire_name": "source", "type": "String"},
+        {"wire_name": "name", "type": "String ∪ Null"},
+        {"wire_name": "host", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "Loaded",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "version", "type": "Number"},
+            {"wire_name": "hash", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Check",
+      "fields": [
+        {"wire_name": "source", "type": "String"},
+        {"wire_name": "name", "type": "String ∪ Null"},
+        {"wire_name": "host", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "Checked",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "hash", "type": "String"},
+            {"wire_name": "modules", "type": "Array of String"},
+            {"wire_name": "offered", "type": "Array of String"},
+            {"wire_name": "missing", "type": "Array of String"},
+            {"wire_name": "stage", "type": "String ∪ Null"},
+            {"wire_name": "message", "type": "String ∪ Null"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Replace",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "source", "type": "String"},
+        {"wire_name": "name", "type": "String ∪ Null"},
+        {"wire_name": "version", "type": "Number ∪ Null"},
+        {"wire_name": "host", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "Replaced",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "version", "type": "Number"},
+            {"wire_name": "hash", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Send",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "particle", "type": "Any"}
+      ],
+      "other_answers": true
+    },
+    {
+      "name": "Stop",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "Stopped",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "was", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Start",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "Started",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "was", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Unload",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "Unloaded",
+          "fields": [
+            {"wire_name": "existed", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Status",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "Status",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "name", "type": "String"},
+            {"wire_name": "version", "type": "Number"},
+            {"wire_name": "hash", "type": "String"},
+            {"wire_name": "state", "type": "String"},
+            {"wire_name": "busy", "type": "Boolean"},
+            {"wire_name": "modules", "type": "Array of String"},
+            {"wire_name": "calls", "type": "Number"},
+            {"wire_name": "failures", "type": "Number"},
+            {"wire_name": "errors", "type": "Array of { seq ∈ Number, version ∈ Number, operation ∈ String, target ∈ String, message ∈ String }"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Loaded",
+      "fields": [],
+      "answers": [
+        {
+          "name": "Programs",
+          "fields": [
+            {"wire_name": "items", "type": "Array of { id ∈ Number, name ∈ String, version ∈ Number, hash ∈ String, state ∈ String, modules ∈ Array of String, failures ∈ Number }"}
+          ]
+        }
+      ]
+    }
+  ]
+}

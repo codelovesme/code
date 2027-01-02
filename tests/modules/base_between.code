@@ -1,0 +1,13 @@
+link "base_handler_child" as h
+
+total = 0
+
+Ping { value ∈ Number } =>
+    total += value
+    return Done
+
+Through =>
+    send Ask to h get asked
+    return asked
+
+Heard => return Heard { total = total }

@@ -1,0 +1,5 @@
+| One way through it has no answer.
+Positive { n ∈ Number } =>
+    if n > 0, return Yes
+
+send Positive { n = 1 } to this

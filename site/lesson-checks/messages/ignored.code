@@ -1,0 +1,5 @@
+link "console" as out
+Reject {} =>
+    return Exception { source = "example", message = "Cannot do that." }
+send Reject {} to this
+send Print { value = "never printed" } to out

@@ -1,0 +1,9 @@
+| `Exit` to core ends the program where it stands, with its status: nothing
+| after it runs, in the handler or at the top.
+Leave =>
+    send Exit { code = 0 } to core
+    assert false
+    return Left
+
+send Leave to this
+assert false

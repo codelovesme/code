@@ -1,0 +1,33 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "V7",
+      "fields": [],
+      "answers": [
+        {
+          "name": "UuidResult",
+          "fields": [
+            {"wire_name": "value", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Parse",
+      "fields": [
+        {"wire_name": "value", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "ParsedUuid",
+          "fields": [
+            {"wire_name": "value", "type": "String"},
+            {"wire_name": "version", "type": "Number"},
+            {"wire_name": "unix_ms", "type": "Number ∪ Null"}
+          ]
+        }
+      ]
+    }
+  ]
+}

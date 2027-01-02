@@ -1,0 +1,100 @@
+| Numeric reads retain their original null/bounds/errors and copy-on-write
+| behavior, including handler parameters and shared top-level numbers.
+offset = 3
+items = [2, 4, 8]
+kept = items
+position = 0
+loop
+    if position = 3, break
+    answer = items[position] * 2 + offset
+    assert answer = kept[position] * 2 + 3
+    position = position + 1
+items[0] = 9
+assert kept = [2, 4, 8]
+
+ReadNumber { values ∈ Array of (Number ∪ Null), index ∈ Number } =>
+    loop
+        result = values[index] * 3 + offset
+        return ReadAnswer { value = result }
+
+send ReadNumber { values = items, index = 0 } to this get first
+assert first.value = 30
+send ReadNumber { values = items, index = -0 } to this get minus_zero
+assert minus_zero.value = 30
+send ReadNumber { values = [], index = 0 } to this get empty
+assert empty ∈ Exception
+assert empty.message = "cannot apply '*' to a null and a number"
+send ReadNumber { values = [2, null], index = 1 } to this get missing
+assert missing ∈ Exception
+assert missing.message = empty.message
+loop bad_index over [-1, 3, 1000000000000000000000]
+    send ReadNumber { values = items, index = bad_index } to this get outside
+    assert outside ∈ Exception
+    assert outside.message = empty.message
+send ReadNumber { values = items, index = 0.5 } to this get between
+assert between ∈ Exception
+assert between.message = "cannot read that element — an index is a whole number, and 0.5 is not one (round it with Floor, Ceil or Round of the math module)"
+
+ReadNullable { values ∈ Array of Number, index ∈ Number } =>
+    loop
+        if values[index] = null
+            return Missing
+        return Present
+
+send ReadNullable { values = items, index = 30 } to this get absent
+assert absent ∈ Missing
+send ReadNullable { values = items, index = 1 } to this get present
+assert present ∈ Present
+
+| A failed indexed read must not commit a partial assignment to shared state.
+saved = 17
+FailedRead { values ∈ Array of (Number ∪ Null) } =>
+    zero = 0
+    loop
+        saved = values[0] + 1 / zero
+        break
+    return Unexpected
+
+send FailedRead { values = [null] } to this get failed
+assert failed ∈ Exception
+assert failed.message = "division by zero"
+assert saved = 17
+
+| Numeric values returned through ordinary expressions still keep aliases.
+send ReadNumber { values = items, index = 1 } to this get held
+offset = 5
+items[1] = 10
+assert held.value = 15
+send ReadNumber { values = items, index = 1 } to this get later
+assert later.value = 35
+
+| Long guarded expressions exercise both register banks. A late miss must
+| keep the earlier result and destination alive, then allow the next call.
+LongRead { values ∈ Array of (Number ∪ Null) } =>
+    loop
+        total = values[0] + values[1] + values[2] + values[3] + values[4] + values[5] + values[6] + values[7] + values[8]
+        return LongAnswer { value = total }
+
+long_items = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+send LongRead { values = long_items } to this get long_first
+assert long_first.value = 45
+long_items[8] = null
+send LongRead { values = long_items } to this get long_failed
+assert long_failed ∈ Exception
+assert long_failed.message = "cannot apply '+' to a number and a null"
+assert long_first.value = 45
+long_items[8] = 10
+send LongRead { values = long_items } to this get long_later
+assert long_later.value = 46
+
+BalancedRead { values ∈ Array of Number } =>
+    loop
+        balanced = (values[0] + values[1]) * ((values[2] + values[3]) * (values[4] + values[5]))
+        indexed = values[values[0] + values[0]] + -(values[1] * (values[2] + values[3]))
+        if (values[0] + values[1]) * values[2] < values[3] * (values[4] + values[5])
+            return BalancedAnswer { balanced = balanced, indexed = indexed }
+        return Unexpected
+
+send BalancedRead { values = [1, 2, 3, 4, 5, 6] } to this get balanced_read
+assert balanced_read.balanced = 231
+assert balanced_read.indexed = -11

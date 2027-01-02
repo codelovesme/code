@@ -1,0 +1,30 @@
+| Handlers may call each other; what they may not do is form a cycle. A
+| chain is fine, however long, because the depth it can reach is bounded by
+| the number of distinct handlers in the program.
+Third { n ∈ Number } =>
+    return Done { value = n + 1 }
+Second { n ∈ Number } =>
+    send Third { n = n * 2 } to this get t
+    return Done { value = t.value }
+First { n ∈ Number } =>
+    send Second { n = n } to this get s
+    return Done { value = s.value }
+
+send First { n = 5 } to this get r
+assert r.value = 11
+
+| The same handler twice in a row is not a cycle: the first call has
+| already returned before the second begins.
+Twice { n ∈ Number } =>
+    send Third { n = n } to this get a
+    send Third { n = a.value } to this get b
+    return Done { value = b.value }
+send Twice { n = 1 } to this get t
+assert t.value = 3
+
+| Nor is calling the same handler from inside a loop.
+total = 0
+loop x over [1, 2, 3]
+    send Third { n = x } to this get one
+    total += one.value
+assert total = 9

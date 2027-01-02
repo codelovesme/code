@@ -1,0 +1,296 @@
+link "native_modules/arrays.so" as length_arrays
+link "native_modules/strings.so" as length_strings
+| `name += value` and `name = name + value` grow the variable's own value
+| where it stands when nothing else holds it. Nothing about the
+| answers may change: whatever else holds the old value still sees the old
+| value.
+
+| A list grown alone, then shared and grown: the other holder keeps its own.
+xs = []
+i = 0
+loop
+    if i = 100, break
+    xs += i
+    i = i + 1
+send Length { value = xs } to length_arrays get { value as n }
+assert n = 100
+assert xs[99] = 99
+ys = xs
+xs += 100
+assert xs[100] = 100
+assert ys[100] = null
+send Length { value = ys } to length_arrays get { value as m }
+assert m = 100
+
+| Appending a list to itself, and a list as one element.
+zs ∈ Array of Any = [1, 2]
+zs = zs + zs
+assert zs = [1, 2, 1, 2]
+zs += [[3]]
+assert zs = [1, 2, 1, 2, [3]]
+zs = zs + [4, 5]
+assert zs[6] = 5
+
+| Growing a list while walking it: the walk sees the list it started with.
+ws = [1, 2, 3]
+seen = 0
+loop w over ws
+    ws += w
+    seen = seen + 1
+assert seen = 3
+assert ws = [1, 2, 3, 1, 2, 3]
+
+| An element taken out keeps its value when the list grows past it.
+first = ws[0]
+ws += 9
+assert first = 1
+
+| Text: from a literal, then grown alone, then shared.
+s = "a"
+s = s + "b"
+s += "c"
+assert s = "abc"
+t = s
+s += "d"
+assert t = "abc"
+assert s = "abcd"
+s = s + 1
+assert s = "abcd1"
+lit = "x"
+copy = lit
+lit += "y"
+assert copy = "x"
+
+| Objects: a field replaced where it stands, a shared one left alone, a new
+| field added on the end.
+counts = { a = 0, b = 0 }
+counts = counts + { a = counts.a + 1 }
+assert counts = { a = 1, b = 0 }
+before = counts
+counts = counts + { b = 5 }
+assert before = { a = 1, b = 0 }
+assert counts = { a = 1, b = 5 }
+counts = counts + { c = 7 }
+assert counts = { a = 1, b = 5, c = 7 }
+key = "a"
+counts = counts + { "$key" = counts[key] + 10 }
+assert counts.a = 11
+
+| Lists of objects grown inside a handler, returned, and grown again.
+Collect { count ∈ Number } =>
+    out = []
+    k = 0
+    loop
+        if k = count, break
+        out += { k = k }
+        k = k + 1
+    return Collected { value = out }
+send Collect { count = 5 } to this get got
+items = got.value
+items += { k = 5 }
+assert items[5].k = 5
+send Collect { count = 5 } to this get again
+assert again.value[4] = { k = 4 }
+
+| An object grown one field at a time, past several moves to a bigger block,
+| with keys long and short: every field keeps its name, value and place.
+table ∈ Object of Any = { first = "one" }
+i = 0
+loop
+    if i = 40, break
+    table = table + { "key-number-$i-with-a-long-name" = i, "k$i" = [i] }
+    i = i + 1
+fields = 0
+names = []
+loop name, value over table
+    fields = fields + 1
+    names += name
+assert fields = 81
+assert table.first = "one"
+assert table["key-number-0-with-a-long-name"] = 0
+assert table["key-number-39-with-a-long-name"] = 39
+assert table.k17 = [17]
+assert names[0] = "first"
+assert names[1] = "key-number-0-with-a-long-name"
+assert names[2] = "k0"
+assert names[80] = "k39"
+
+| Shared, then grown: the other holder sees neither the new field nor the new
+| value; replaced and added in one step.
+kept = table
+table = table + { first = "uno", last = "end" }
+assert kept.first = "one"
+assert kept.last = null
+assert table.first = "uno"
+assert table.last = "end"
+after = []
+loop name, value over table
+    after += name
+assert after[81] = "last"
+assert after[82] = null
+kept_fields = 0
+loop name, value over kept
+    kept_fields = kept_fields + 1
+assert kept_fields = 81
+
+| An object holding itself, and a field naming itself twice the old way.
+self = { a = 1 }
+self = self + { me = self }
+assert self.me = { a = 1 }
+self += { b = 2 }
+assert self = { a = 1, me = { a = 1 }, b = 2 }
+
+| A text's length is measured once and kept with it: growing it many times,
+| from a shared copy, and with characters wider than a byte, the answers stay
+| the text's own.
+long = ""
+step = 0
+loop
+    if step = 300, break
+    long += "ab"
+    step = step + 1
+send Length { value = long } to length_strings get { value as long_size }
+assert long_size = 600
+twin = long
+long += "çé"
+twin += "x"
+send Length { value = long } to length_strings get { value as grown_size }
+send Length { value = twin } to length_strings get { value as twin_size }
+assert grown_size = 602
+assert twin_size = 601
+assert long[600, length) = "çé"
+assert twin[598, length) = "abx"
+long += long
+send Length { value = long } to length_strings get { value as doubled }
+assert doubled = 1204
+assert long[length - 2, length) = "çé"
+
+| `name = name[from, to)` cuts the variable's own list where it stands when
+| nothing else holds it: a stack popped, a queue's head dropped, a list
+| emptied — and a list someone else holds is left as it was.
+stack = [1, [2], { three = 3 }, "four"]
+top = stack[length - 1]
+stack = stack[0, length - 1)
+assert stack = [1, [2], { three = 3 }]
+assert top = "four"
+kept_stack = stack
+stack = stack[0, length - 1)
+assert stack = [1, [2]]
+assert kept_stack = [1, [2], { three = 3 }]
+queue = [10, 20, 30, 40, 50]
+queue = queue[1, length)
+assert queue = [20, 30, 40, 50]
+queue = queue[1, 3]
+assert queue = [30, 40, 50]
+queue = queue[5, 9]
+assert queue = []
+queue += 60
+assert queue = [60]
+wide = [1, 2, 3]
+wide = wide[0 - 5, 99]
+assert wide = [1, 2, 3]
+word = "héllo"
+word = word[1, length)
+assert word = "éllo"
+
+| The appended element can itself hold the old list: no cycle or alias changes.
+nested ∈ Array of Any = [1]
+nested += [[nested]]
+assert nested = [1, [[1]]]
+snapshot = { values = nested }
+nested += nested
+assert snapshot.values = [1, [[1]]]
+assert nested = [1, [[1]], 1, [[1]]]
+nested = nested + nested[0, 2)
+assert nested = [1, [[1]], 1, [[1]], 1, [[1]]]
+
+| Scalar and container elements retain their own kinds rather than rendering.
+mixed ∈ Array of Any = []
+mixed += "é"
+mixed += true
+mixed += null
+mixed += { x = 3 }
+mixed += [[4]]
+assert mixed = ["é", true, null, { x = 3 }, [4]]
+
+| Failed operand evaluation leaves the global list available to the caller.
+FailListAppend {} =>
+    mixed += 1 / 0
+    return Done
+send FailListAppend to this get append_failure
+assert append_failure ∈ Exception
+assert append_failure.message = "division by zero"
+assert mixed = ["é", true, null, { x = 3 }, [4]]
+
+| Handler results and a loop's snapshot retain the value they were handed.
+ListSnapshot {} =>
+    return Snapshot { values = mixed }
+send ListSnapshot to this get saved_list
+walked = []
+loop item over mixed
+    walked += [item]
+    mixed += [0]
+assert walked = saved_list.values
+assert saved_list.values = ["é", true, null, { x = 3 }, [4]]
+assert mixed = ["é", true, null, { x = 3 }, [4], 0, 0, 0, 0, 0]
+
+| Object merging reads all RHS fields before writing any of the old fields.
+merge_state ∈ Object of Any = { a = 1, b = 2 }
+merge_state += { a = merge_state.b, b = merge_state.a, child = merge_state }
+assert merge_state = { a = 2, b = 1, child = { a = 1, b = 2 } }
+held_merge = merge_state
+merge_state += { a = 9, last = "é" }
+assert held_merge.a = 2
+assert held_merge.last = null
+assert merge_state.child = { a = 1, b = 2 }
+merge_names = []
+loop field, item over merge_state
+    merge_names += field
+assert merge_names = ["a", "b", "child", "last"]
+merge_state += merge_state
+assert merge_state.a = 9
+assert merge_state.last = "é"
+
+| Failed expressions and invalid additions leave the global object intact.
+FailObjectOperand {} =>
+    merge_state += { a = 1 / 0 }
+    return Done
+FailObjectAddition { addition ∈ Number } =>
+    merge_state += addition
+    return Done
+send FailObjectOperand to this get failed_merge_operand
+assert failed_merge_operand ∈ Exception
+send FailObjectAddition { addition = 5 } to this get failed_merge_addition
+assert failed_merge_addition ∈ Exception
+assert merge_state.a = 9
+assert merge_state.last = "é"
+
+| A right-hand side whose built names meet the written ones has each field
+| once, the later value in the earlier place, before it is merged.
+a_name = "a"
+new_name = "new"
+duplicates = { a = 1, tail = 2 }
+duplicates += { a = 3, "$a_name" = 4, new = 5, "$new_name" = 6 }
+duplicate_names = []
+duplicate_values = []
+loop field, item over duplicates
+    duplicate_names += field
+    duplicate_values += item
+assert duplicate_names = ["a", "tail", "new"]
+assert duplicate_values = [4, 2, 6]
+held_duplicates = duplicates
+duplicates += { new = 9 }
+replaced_values = []
+loop item over duplicates
+    replaced_values += item
+assert replaced_values = [4, 2, 9]
+assert held_duplicates.new = 6
+
+| The object being walked is a snapshot even as its binding grows and changes.
+walked_object = {}
+loop field, item over held_merge
+    walked_object += { "$field" = item }
+    held_merge += { a = 100, added = true }
+assert walked_object.a = 2
+assert walked_object.added = null
+assert held_merge.added

@@ -1,0 +1,16 @@
+| A handler named Trace is told every step the program took.
+link "console" as out
+
+Trace { steps ∈ Array of Object, … } =>
+    loop step over steps
+        send Print { value = "$step.class was asked" } to out
+    return Shown {}
+
+Boil {} =>
+    return Water { heat = 100 }
+
+Tea {} =>
+    send Boil to this get water
+    return Cup { heat = water.heat }
+
+send Tea to this get cup

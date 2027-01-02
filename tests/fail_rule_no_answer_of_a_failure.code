@@ -1,0 +1,7 @@
+| What takes the handler's failures answers for it, and has to as well.
+Half { n ∈ Number } =>
+    return Halved { n = n / 2 }
+    Exception { message ∈ String, … } =>
+        pass
+
+send Half { n = 1 } to this

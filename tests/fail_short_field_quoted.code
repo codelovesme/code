@@ -1,0 +1,3 @@
+| A quoted name need not be a variable, so it is not short for one.
+who = 1
+x = { "who" }

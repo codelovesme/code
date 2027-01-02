@@ -1,0 +1,49 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Unwrap",
+      "fields": [],
+      "answers": [
+        {
+          "name": "UnwrapResult",
+          "fields": []
+        }
+      ]
+    },
+    {
+      "name": "Index",
+      "fields": [],
+      "answers": [
+        {
+          "name": "IndexResult",
+          "fields": []
+        }
+      ]
+    },
+    {
+      "name": "Divide",
+      "fields": [
+        {"wire_name": "by", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "DivideResult",
+          "fields": []
+        }
+      ]
+    },
+    {
+      "name": "Fine",
+      "fields": [],
+      "answers": [
+        {
+          "name": "FineResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    }
+  ]
+}

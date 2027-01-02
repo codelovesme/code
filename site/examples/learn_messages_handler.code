@@ -1,0 +1,5 @@
+link "console" as out
+Greet { name ∈ String } =>
+    return Greeting { text = "hello, $name" }
+send Greet { name = "Ada" } to this get reply
+send Print { value = reply.text } to out

@@ -1,0 +1,31 @@
+| A particle a module pushed is an interaction of its own, and its trace
+| says which module it came from — the alias it was linked under.
+link "native_modules/test_events.so" as ev
+
+traces ∈ Array of { from ∈ String, class ∈ String, particle ∈ { value ∈ Number, … }, program ∈ String ∪ Null } = []
+
+Trace {
+    root ∈ { from ∈ String, class ∈ String, particle ∈ Any, program ∈ String ∪ Null, … }
+    steps ∈ Array of { id ∈ Number, parent ∈ Number ∪ Null, target ∈ String, class ∈ String, at ∈ Number, ms ∈ Number, ok ∈ Boolean, failure ∈ { message ∈ String, at ∈ String ∪ Null, … } ∪ Null, program ∈ String ∪ Null, … }
+    …
+} =>
+    traces += [root]
+    return Done
+
+Tick { value ∈ Number } =>
+    return Ack {}
+
+| `Start` is this program's own statement, and its root; the three ticks
+| it causes are each a root from `ev`.
+send Start { value = 3 } to ev
+
+count = { value = 0 }
+
+loop length_probe_item over traces
+
+    count.value += 1
+assert count.value = 4
+assert traces[0].from = "this"
+assert traces[0].class = "Start"
+assert traces[1] = { from = "ev", class = "Tick", particle = Tick { value = 0 }, program = null }
+assert traces[3].particle.value = 2

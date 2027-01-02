@@ -1,0 +1,16 @@
+| The file it links asks it before any of the lines below has run.
+link "early_asks.code" as early_asks
+
+count = 5
+names = ["a"]
+settings = { size = 2 }
+on = true
+last ∈ Number ∪ Null = 1
+Early =>
+    return Early { count = count, names = names, settings = settings, on = on }
+First =>
+    if last = null, return Told { value = "not yet" }
+    return Told { value = "there" }
+Grow =>
+    count += 1
+    return Grown { count = count }

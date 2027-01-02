@@ -1,0 +1,5 @@
+# Written by `tree-sitter generate`.
+editor/tree-sitter-code/src/parser.c linguist-generated
+editor/tree-sitter-code/src/grammar.json linguist-generated
+editor/tree-sitter-code/src/node-types.json linguist-generated
+editor/tree-sitter-code/src/tree_sitter/* linguist-generated

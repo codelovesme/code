@@ -1,0 +1,17 @@
+| `pass` alone is a statement; anywhere else it is a name.
+Quiet {} =>
+    pass
+    return Done
+
+n = 0
+loop i over [1, 2, 3]
+    if i = 2, pass
+    n += i
+assert n = 6
+
+send Quiet {} to this get q
+assert q = Done
+
+pass = 4
+pass += 1
+assert pass = 5

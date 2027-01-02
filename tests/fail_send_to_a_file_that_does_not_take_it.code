@@ -1,0 +1,6 @@
+| A file by its name takes what it handles, and nothing for the file above it.
+link "modules/counter.code" as counter
+
+Who => return Name { text = "main" }
+
+send Who to counter

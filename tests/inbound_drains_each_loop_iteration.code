@@ -1,0 +1,21 @@
+| A loop iteration is a statement boundary too.
+|
+| Queued particles are handed over between *top-level statements*
+| anyway, which is enough while a program is a straight line. It is not enough
+| for a program that stays up: what a module pushes inside a `loop` has to be
+| heard before the loop ends.
+link "native_modules/test_events.so" as ev
+
+order = []
+
+Tick { value ∈ Number } =>
+    order += 0 - 1
+    return Ack {}
+
+loop x over [1, 2]
+    send Start { value = 1 } to ev get s
+    order += x
+
+| Each `Tick` lands at the end of the iteration that caused it. Heard only
+| after the whole loop, this would read `[1, 2, -1, -1]`.
+assert order = [1, 0 - 1, 2, 0 - 1]

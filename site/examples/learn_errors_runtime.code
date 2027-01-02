@@ -1,0 +1,12 @@
+link "console" as out
+Average { numbers ∈ Array of Number } =>
+    sum = 0
+    count = 0
+    loop number over numbers
+        sum += number
+        count += 1
+    return Result { value = sum / count }
+send Average { numbers = [4, 8] } to this get answer
+if answer ∈ Exception, send Print { value = "no average: $answer.message" } to out
+if answer ∈ Result, send Print { value = "average: $answer.value" } to out
+send Print { value = "still running" } to out

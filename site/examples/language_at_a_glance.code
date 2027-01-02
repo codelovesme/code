@@ -1,0 +1,25 @@
+| What comes from outside is a module.
+link "console" as out
+
+| Values, and a type of your own.
+type Size = "small" ∪ "large"
+prices = { small = 2, large = 3 }
+sizes = ["small", "large"]
+total = 0
+
+| What to do when an Order comes.
+Order { size ∈ Size } =>
+    emit Ordered { size = size }
+    return Price { value = prices[size] }
+
+| Whoever cares hears that it was ordered.
+Ordered { size ∈ Size } =>
+    send Print { value = "cooking a $size one" } to out
+    return Done
+
+loop size over sizes
+    send Order { size = size } to this get price
+    total += price.value
+
+if total = 5
+    send Print { value = "that is $total euros" } to out

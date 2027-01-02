@@ -1,0 +1,151 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Open",
+      "fields": [
+        {"wire_name": "cols", "type": "Number ∪ Null"},
+        {"wire_name": "rows", "type": "Number ∪ Null"},
+        {"wire_name": "command", "type": "String ∪ Null"},
+        {"wire_name": "args", "type": "Array of String ∪ Null"},
+        {"wire_name": "cwd", "type": "String ∪ Null"},
+        {"wire_name": "env", "type": "Object ∪ Null"},
+        {"wire_name": "scrollback", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "TerminalOpened",
+          "fields": [
+            {"wire_name": "id", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Type",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "name", "type": "String ∪ Null"},
+        {"wire_name": "text", "type": "String ∪ Null"},
+        {"wire_name": "event", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "Typed",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "bytes", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Paste",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "text", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "Pasted",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "bytes", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mouse",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "kind", "type": "String ∪ Null"},
+        {"wire_name": "button", "type": "Number ∪ Null"},
+        {"wire_name": "row", "type": "Number ∪ Null"},
+        {"wire_name": "col", "type": "Number ∪ Null"},
+        {"wire_name": "mods", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "MouseSent",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "sent", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Write",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "data", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "Written",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "bytes", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Resize",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "cols", "type": "Number ∪ Null"},
+        {"wire_name": "rows", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "Resized",
+          "fields": [
+            {"wire_name": "id", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Screen",
+      "fields": [
+        {"wire_name": "id", "type": "Number"},
+        {"wire_name": "scroll", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "TerminalScreen",
+          "fields": [
+            {"wire_name": "id", "type": "Number"},
+            {"wire_name": "lines", "type": "Array of Array of { text ∈ String, fg ∈ Array of Number ∪ Null, bg ∈ Array of Number ∪ Null, bold ∈ Boolean ∪ Null }"},
+            {"wire_name": "cursor_row", "type": "Number"},
+            {"wire_name": "cursor_col", "type": "Number"},
+            {"wire_name": "cursor_visible", "type": "Boolean"},
+            {"wire_name": "alive", "type": "Boolean"},
+            {"wire_name": "code", "type": "Number ∪ Null"},
+            {"wire_name": "scrolled", "type": "Number"},
+            {"wire_name": "title", "type": "String"},
+            {"wire_name": "alternate", "type": "Boolean"},
+            {"wire_name": "mouse", "type": "String"},
+            {"wire_name": "keys", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Close",
+      "fields": [
+        {"wire_name": "id", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "Closed",
+          "fields": [
+            {"wire_name": "id", "type": "Number"}
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+Open { … } =>
+    return Opened { name = "a", size = 1 }

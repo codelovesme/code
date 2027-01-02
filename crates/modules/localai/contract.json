@@ -1,0 +1,163 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "endpoint", "type": "String"},
+        {"wire_name": "api_key", "type": "String ∪ Null"},
+        {"wire_name": "model", "type": "String ∪ Null"},
+        {"wire_name": "max_tokens", "type": "Number ∪ Null"},
+        {"wire_name": "temperature", "type": "Number ∪ Null"},
+        {"wire_name": "timeout_seconds", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "ConfigResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ValidateImages",
+      "fields": [
+        {"wire_name": "images", "type": "Array ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "ImagesValidated",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Chat",
+      "fields": [
+        {"wire_name": "system", "type": "String ∪ Null"},
+        {"wire_name": "user", "type": "String ∪ Null"},
+        {"wire_name": "messages", "type": "Array of Object ∪ Null"},
+        {"wire_name": "images", "type": "Array ∪ Null"},
+        {"wire_name": "model", "type": "String ∪ Null"},
+        {"wire_name": "temperature", "type": "Number ∪ Null"},
+        {"wire_name": "max_tokens", "type": "Number ∪ Null"},
+        {"wire_name": "tools", "type": "Array ∪ Null"},
+        {"wire_name": "tool_choice", "type": "String ∪ Null"},
+        {"wire_name": "thinking", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "ChatResult",
+          "fields": [
+            {"wire_name": "content", "type": "String"},
+            {"wire_name": "tool_calls", "type": "Array of { id ∈ String, name ∈ String, arguments ∈ String } ∪ Null"},
+            {"wire_name": "work_seconds", "type": "Number ∪ Null"}
+          ]
+        },
+        {
+          "name": "Sent",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ChatJson",
+      "fields": [
+        {"wire_name": "system", "type": "String ∪ Null"},
+        {"wire_name": "user", "type": "String ∪ Null"},
+        {"wire_name": "messages", "type": "Array of Object ∪ Null"},
+        {"wire_name": "images", "type": "Array ∪ Null"},
+        {"wire_name": "model", "type": "String ∪ Null"},
+        {"wire_name": "temperature", "type": "Number ∪ Null"},
+        {"wire_name": "max_tokens", "type": "Number ∪ Null"},
+        {"wire_name": "tools", "type": "Array ∪ Null"},
+        {"wire_name": "tool_choice", "type": "String ∪ Null"},
+        {"wire_name": "thinking", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "ChatResult",
+          "fields": [
+            {"wire_name": "content", "type": "String"},
+            {"wire_name": "tool_calls", "type": "Array of { id ∈ String, name ∈ String, arguments ∈ String } ∪ Null"},
+            {"wire_name": "work_seconds", "type": "Number ∪ Null"}
+          ]
+        },
+        {
+          "name": "Sent",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Transcribe",
+      "fields": [
+        {"wire_name": "audio_base64", "type": "String"},
+        {"wire_name": "language", "type": "String ∪ Null"},
+        {"wire_name": "model", "type": "String ∪ Null"},
+        {"wire_name": "audio_format", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "TranscribeResult",
+          "fields": [
+            {"wire_name": "text", "type": "String"},
+            {"wire_name": "language", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TranscribeWithOptions",
+      "fields": [
+        {"wire_name": "audio_base64", "type": "String"},
+        {"wire_name": "language", "type": "String ∪ Null"},
+        {"wire_name": "model", "type": "String ∪ Null"},
+        {"wire_name": "audio_format", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "TranscribeResult",
+          "fields": [
+            {"wire_name": "text", "type": "String"},
+            {"wire_name": "language", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Speak",
+      "fields": [
+        {"wire_name": "text", "type": "String"},
+        {"wire_name": "model", "type": "String ∪ Null"},
+        {"wire_name": "voice", "type": "String ∪ Null"},
+        {"wire_name": "format", "type": "String ∪ Null"},
+        {"wire_name": "later", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "SpeakResult",
+          "fields": [
+            {"wire_name": "audio_base64", "type": "String"},
+            {"wire_name": "format", "type": "String"}
+          ]
+        },
+        {
+          "name": "Sent",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    }
+  ]
+}

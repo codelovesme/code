@@ -1,0 +1,97 @@
+| Numeric assignments and reads cross the value boundary without losing
+| aliases, lexical scope, or a handler's local frame.
+seed = 3
+step = 2
+computed = -(seed * seed) + step / 2
+assert computed = -8
+assert seed < step + 2
+assert seed > step
+assert seed ≤ 3
+assert seed ≥ 3
+assert seed ≠ step
+kept = [seed, computed]
+seed += 4
+assert kept = [3, -8]
+assert "seed=$seed" = "seed=7"
+
+loop
+    local_index = 0
+    local_total = 0
+    loop
+        if local_index ≥ 5
+            break
+        local_total += local_index * local_index
+        local_index += 1
+    assert local_total = 30
+    break
+
+NumericCount { limit ∈ Number } =>
+    handler_index = 0
+    handler_total = 0
+    loop
+        if handler_index ≥ limit
+            break
+        handler_total += handler_index * handler_index
+        handler_index += 1
+    return NumericAnswer { value = handler_total }
+
+loop item over [3, 5]
+    send NumericCount { limit = item } to this get answer
+    if item = 3
+        assert answer.value = 5
+    if item = 5
+        assert answer.value = 30
+
+| Number fields and variables whose label admits null, or that have none,
+| retain the checked path and its original failure messages.
+nullable ∈ Number ∪ Null = 1
+nullable = null
+assert nullable = null
+point = { x = 1 }
+point.x = null
+assert point.x = null
+NumericNullable { value ∈ Any } =>
+    return NumericAnswer { value = value + 1 }
+send NumericNullable { value = null } to this get failure
+assert failure ∈ Exception
+assert failure.message = "cannot apply '+' to a null and a number"
+
+| Combined arithmetic/write instructions must keep operand order, intermediate
+| rounding and the old destination until the entire expression succeeds.
+large = 9007199254740992
+one = 1
+saved = 7
+loop
+    rounded = (large + one) - large
+    assert rounded = 0
+    difference = 10 - seed
+    assert difference = 3
+    quotient = 21 / seed
+    assert quotient = 3
+    product = -seed * step
+    assert product = -14
+    break
+
+NumericFailedWrite =>
+    zero = 0
+    loop
+        saved = saved + 10 / zero
+        break
+    return Unexpected
+
+send NumericFailedWrite to this get divided
+assert divided ∈ Exception
+assert divided.message = "division by zero"
+assert saved = 7
+
+NumericFailedFinalWrite =>
+    zero = 0
+    loop
+        saved = (saved + 10) / zero
+        break
+    return Unexpected
+
+send NumericFailedFinalWrite to this get final_divided
+assert final_divided ∈ Exception
+assert final_divided.message = "division by zero"
+assert saved = 7

@@ -1,0 +1,37 @@
+| Each listener of an event is an interaction of its own, with `this` for who
+| began it; `to base` reaches the file that links the one that emitted.
+link "modules/events_part.code" as events_part
+
+traces = []
+
+Trace { root ∈ { class ∈ String, from ∈ String, … }, ok ∈ Boolean, steps ∈ Array of { class ∈ String, target ∈ String, … }, … } =>
+    line = "$root.class from $root.from, $ok:"
+    loop step over steps
+        line += " $step.class to $step.target"
+    traces += line
+    return Done
+
+Up { n ∈ Number } =>
+    send Inner to this
+    return Done
+
+Inner =>
+    return Done
+
+Both =>
+    return Done
+
+Bad =>
+    return Exception { message = "bad" }
+
+Exception { message ∈ String, … } =>
+    traces += message
+    return Done
+
+Show =>
+    assert traces = ["Begin from this, true: Begin to file:events_part", "Up from this, true: Up to base Inner to this", "Both from this, true: Both to this", "Both from this, true: Both to this", "Bad from this, false: Bad to this", "bad"]
+    return Done
+
+send Begin to events_part
+emit Bad
+emit Show

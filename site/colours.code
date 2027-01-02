@@ -1,0 +1,67 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+| A program in its colours, as nodes for `dom`: the playground's and the home
+| page's editors show the same.
+
+link "syntax" as lexer
+link "strings" as texts
+
+| Past this many characters the source is shown without its colours: each key
+| colours it again, and a pasted file must not make typing slow.
+coloured_most = 40000
+
+| One line of a text in the language, `\n` and the like in bold.
+Escapes { text ∈ String } =>
+    send Split { value = text, separator = "\\" } to texts get cut
+    parts ∈ Array of Any = [cut.value[0]]
+    | `\\` leaves an empty piece, and the one after it is plain.
+    plain = false
+    loop piece over cut.value[1, length)
+        if plain
+            parts += [piece]
+            plain = false
+            continue
+        width = 1
+        if piece = "", plain = true
+        if piece = "", width = 0
+        send StartsWith { value = piece, search = "u{" } to texts get unicode
+        if unicode.value
+            send IndexOf { value = piece, search = "}" } to texts get closed
+            width = closed.value + 1
+        mark = piece[0, width)
+        parts += [{ tag = "span", attrs = { class = "tok-e" }, children = ["\\$mark"] }, piece[width, length)]
+    return Parts { items = parts }
+
+| `code` as the children of a node, coloured by the language's own lexer.
+Coloured { code ∈ String } =>
+    send Length { value = code } to texts get size
+    if size.value > coloured_most, return Parts { items = [code] }
+    send Highlight { source = code } to lexer get found
+    send Split { value = code, separator = "\n" } to texts get rows
+    parts ∈ Array of Any = []
+    | What has no colour gathers here until something has.
+    plain = ""
+    loop number, row over rows.value
+        if number > 0, plain += "\n"
+        at = 0
+        loop span over found.lines[number]
+            class = ""
+            if span.kind = "comment", class = "tok-c"
+            if span.kind = "string", class = "tok-s"
+            if span.kind = "number", class = "tok-n"
+            if span.kind = "keyword", class = "tok-k"
+            if span.kind = "class", class = "tok-p"
+            if class = "", continue
+            until = span.col + span.len
+            word = row[span.col, until)
+            if class = "tok-k" and (word = "true" or word = "false" or word = "null"), class = "tok-b"
+            plain += row[at, span.col)
+            if plain ≠ "", parts += [plain]
+            plain = ""
+            inside ∈ Array of Any = [word]
+            if class = "tok-s"
+                send Escapes { text = word } to this get escaped
+                inside = escaped.items
+            parts += [{ tag = "span", attrs = { class = class }, children = inside }]
+            at = until
+        plain += row[at, length)
+    return Parts { items = parts + [plain] }

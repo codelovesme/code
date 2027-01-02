@@ -1,0 +1,36 @@
+name: Set up Code
+description: Installs the Code language, puts `code` on the path, and installs the project's modules
+inputs:
+  version:
+    description: "A release, such as v3.1.0, or `latest`. Without it, the release this action comes from."
+    default: ""
+  project:
+    description: "The folder of the project whose modules are installed, if it has a .code/lock.json."
+    default: "."
+outputs:
+  version:
+    description: "The release that was installed."
+    value: ${{ steps.code.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - id: code
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: bash "$GITHUB_ACTION_PATH/install.sh"
+
+    # The lock names each module's version and bytes, so what was installed
+    # from the same lock is what would be installed again.
+    - id: modules
+      if: hashFiles(format('{0}/.code/lock.json', inputs.project)) != ''
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: |
+          ${{ inputs.project }}/.code/modules
+          ~/.code/modules
+        key: code-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/.code/lock.json', inputs.project)) }}
+    - if: hashFiles(format('{0}/.code/lock.json', inputs.project)) != '' && steps.modules.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ inputs.project }}
+      run: code install

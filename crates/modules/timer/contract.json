@@ -1,0 +1,34 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Delay",
+      "fields": [
+        {"wire_name": "ms", "type": "Number"},
+        {"wire_name": "then", "type": "String ∪ Object"}
+      ],
+      "answers": [
+        {
+          "name": "DelayResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Cancel",
+      "fields": [
+        {"wire_name": "id", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "CancelResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    }
+  ]
+}

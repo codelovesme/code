@@ -1,0 +1,15 @@
+| A name that starts with a capital names a particle, in any alphabet that has
+| capitals.
+type Ürün = { ad ∈ String, fiyat ∈ Number }
+
+Öğe { ürün ∈ Ürün } =>
+    return Çıktı { value = "$ürün.ad: $ürün.fiyat" }
+
+send Öğe { ürün = { ad = "çay", fiyat = 12 } } to this get r
+assert r ∈ Çıktı
+assert r = Çıktı { value = "çay: 12" }
+assert r._class = "Çıktı"
+
+Είδος => return Ответ
+send Είδος to this get answer
+assert answer ∈ Ответ

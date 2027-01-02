@@ -1,0 +1,10 @@
+link "../service" as service
+
+send Request { path = "/total", body = "[{\"count\": 2, \"price\": 5}]" } to service get good
+assert good.body = "{\"total\":10}"
+
+send Request { path = "/total", body = "two apples" } to service get wrong
+assert wrong.status = 400
+
+send Request { path = "/", body = "" } to service get lost
+assert lost.status = 404

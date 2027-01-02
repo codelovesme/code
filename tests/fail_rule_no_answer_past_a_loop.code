@@ -1,0 +1,8 @@
+| A `break` goes on past the loop.
+Count { n ∈ Number } =>
+    loop
+        n += 1
+        if n > 5, break
+        if n = 0, return Zero
+
+send Count { n = 1 } to this

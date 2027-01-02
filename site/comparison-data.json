@@ -1,0 +1,8 @@
+{
+  "release": "v2.40.0",
+  "source_commit": "28da4e0eca5bd303c00512f36c3be3af19d603c0",
+  "comparison": "benchmarks/website-evidence/results/2026-12-22-v2.40.0/comparison/report.json",
+  "history": "benchmarks/website-evidence/results/2026-12-22-v2.40.0/history/report.json",
+  "evidence_commit": "v3.0.0",
+  "readme": "benchmarks/website-evidence/results/2026-12-22-v2.40.0/README.md"
+}

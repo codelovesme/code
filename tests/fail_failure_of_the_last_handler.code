@@ -1,0 +1,6 @@
+| An `Exception … =>` that fails has nobody after it.
+|
+Exception { message ∈ String, … } =>
+    z = 1 / 0
+    return Done
+y = 2 / 0

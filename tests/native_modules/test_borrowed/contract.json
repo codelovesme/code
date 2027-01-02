@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Inspect",
+      "fields": [
+        {"wire_name": "value", "type": "Any"}
+      ],
+      "answers": [
+        {
+          "name": "Inspected",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    }
+  ]
+}

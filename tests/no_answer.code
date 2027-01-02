@@ -1,0 +1,37 @@
+| Every emit is answered. A class nobody at the other end takes is one
+| that failed, in the same words wherever it was sent.
+Known {} =>
+    return Ack
+
+| `to core`: core knows Timestamp, TimezoneOffset, Linked and no more.
+send Foo { value = 1 } to core get a
+assert a ∈ Exception
+assert a.message = "'Foo' got no answer from core"
+assert a.source = "core"
+
+| Its `handler` is the one the `send` is in, and this one is in none.
+assert a.handler = null
+
+| `to this`: the program defines one handler, and this is not it.
+send Unknown { x = 1 } to this get b
+assert b ∈ Exception
+assert b.message = "'Unknown' got no answer from this"
+
+| The same for a particle that is only known as the program runs.
+sent ∈ Any = Unknown {}
+send sent to this get c
+assert c ∈ Exception and c.message = b.message
+
+| The handler that does exist still works.
+send Known to this get d
+assert d ∈ Ack
+
+| Nobody asks about it here, so it goes up like any failure.
+Ask {} =>
+    send Unknown {} to this
+    return Never
+
+send Ask to this get gone
+assert gone ∈ Exception
+assert gone.message = b.message
+assert gone.handler = "Ask"

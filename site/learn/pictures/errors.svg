@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
+<rect width="400" height="200" fill="#0b0e17"/>
+<rect x="28" y="28" width="150" height="52" rx="12" fill="#2a1418" stroke="#f87171" stroke-width="2"/>
+<text x="103" y="62" fill="#f87171" font-size="25" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">4 / 0</text>
+<path d="M184 54H222" fill="none" stroke="#f87171" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M213 45L226 54L213 63" fill="none" stroke="#f87171" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="234" y="28" width="142" height="52" rx="12" fill="#121725" stroke="#f87171" stroke-width="2"/>
+<text x="305" y="61" fill="#f87171" font-size="21" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">Exception</text>
+<path d="M305 86V112" fill="none" stroke="#86efac" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M296 103L305 116L314 103" fill="none" stroke="#86efac" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="28" y="122" width="348" height="52" rx="12" fill="#10241c" stroke="#86efac" stroke-width="3"/>
+<path d="M56 148L63 156L76 139" fill="none" stroke="#86efac" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="222" y="156" fill="#86efac" font-size="23" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">still running</text>
+</svg>

@@ -1,0 +1,49 @@
+| An object filled one key at a time, past the size where lookups go through
+| an index (17 fields). Each new key used to throw the index away, so the
+| next lookup built it again: filling an object was quadratic, 80,000 keys
+| 32 s compiled. Now the index takes the new keys while it has room. This
+| checks that it stays right through every way a key arrives: set by name,
+| merged in, merged in twice at once, and in a copy that another name holds.
+counts = {}
+i = 0
+loop
+    if i ≥ 300, break
+    counts["k$i"] = i
+    i += 1
+
+| Every key found again, at the value it was set to.
+i = 0
+loop
+    if i ≥ 300, break
+    assert counts["k$i"] = i
+    i += 1
+assert counts["k300"] = null
+
+| Overwritten where it stands: no new key, the count unchanged.
+counts["k7"] = 1000
+assert counts["k7"] = 1000
+n = 0
+loop key, v over counts
+    n += 1
+assert n = 300
+
+| Two new keys and one old one in a single merge.
+counts += { extra = 1, more = 2, k8 = 2000 }
+assert counts.extra = 1
+assert counts.more = 2
+assert counts["k8"] = 2000
+assert counts["k299"] = 299
+
+| A copy held by another name: changing it leaves the first one alone.
+before = counts
+counts["late"] = 5
+assert counts.late = 5
+assert before.late = null
+assert before["k150"] = 150
+assert counts["k150"] = 150
+
+| The order is the order the keys arrived in.
+order = []
+loop key, v over counts
+    if key = "k0" or key = "k299" or key = "extra" or key = "late", order += [key]
+assert order = ["k0", "k299", "extra", "late"]

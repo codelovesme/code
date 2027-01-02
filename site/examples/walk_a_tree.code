@@ -1,0 +1,19 @@
+| A handler may send to itself: a tree of trees, added up.
+link "console" as out
+
+type Tree = { value ∈ Number, under ∈ Array of Any }
+
+Total { of ∈ Tree as tree } =>
+    sum = tree.value
+    loop part over tree.under
+        if part ∉ Tree, continue
+        send Total { of = part } to this get answer
+        sum += answer.value
+    return Sum { value = sum }
+
+tree = { value = 1, under = [
+    { value = 2, under = [] }
+    { value = 3, under = [{ value = 4, under = [] }] }
+] }
+send Total { of = tree } to this get total
+send Print { value = "the tree holds $total.value" } to out

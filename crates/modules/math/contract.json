@@ -1,0 +1,262 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Double",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "DoubleResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Floor",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "FloorResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ceil",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "CeilResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Round",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "RoundResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Trunc",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "TruncResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Abs",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "AbsResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Sqrt",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "SqrtResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Sin",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "SinResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Cos",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "CosResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ln",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "LnResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Exp",
+      "fields": [
+        {"wire_name": "value", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "ExpResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Sum",
+      "fields": [
+        {"wire_name": "value", "type": "Array of Number"}
+      ],
+      "answers": [
+        {
+          "name": "SumResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Min",
+      "fields": [
+        {"wire_name": "value", "type": "Number"},
+        {"wire_name": "other", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "MinResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Max",
+      "fields": [
+        {"wire_name": "value", "type": "Number"},
+        {"wire_name": "other", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "MaxResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Div",
+      "fields": [
+        {"wire_name": "value", "type": "Number"},
+        {"wire_name": "by", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "DivResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mod",
+      "fields": [
+        {"wire_name": "value", "type": "Number"},
+        {"wire_name": "by", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "ModResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Pow",
+      "fields": [
+        {"wire_name": "value", "type": "Number"},
+        {"wire_name": "exponent", "type": "Number"}
+      ],
+      "answers": [
+        {
+          "name": "PowResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Parse",
+      "fields": [
+        {"wire_name": "text", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "ParseResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    }
+  ]
+}

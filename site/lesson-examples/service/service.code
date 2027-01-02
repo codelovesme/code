@@ -1,0 +1,14 @@
+link "prices" as prices
+link "json" as json
+
+type Cart = Array of { count ∈ Number, price ∈ Number }
+
+Request { path ∈ String, body ∈ String, … } =>
+    if path ≠ "/total", return Response { status = 404, body = "Send a cart to /total." }
+    send Parse { text = body } to json get cart
+    send Total { items = cart.value as Cart } to prices get total
+    answer = { total = total.value }
+    return Response { body = "$answer", content_type = "application/json" }
+
+    Exception { message ∈ String, … } =>
+        return Response { status = 400, body = message }

@@ -1,0 +1,40 @@
+| What a module says later is for the file that asked it, where several files
+| handle it: two files with one timer each hear their own, and so for a model's
+| answer. A file that asked and does not take it is heard for by everyone who
+| does, as an event is.
+link "native_modules/timer.so" as clock
+link "native_modules/localai_mock.so" as ai
+link "modules/asks_later.code" as one
+link new "modules/asks_later.code" as two
+
+send Config { endpoint = "http://mock", model = "mock" } to ai
+
+heard = []
+nobodys = 0
+
+Rang { by ∈ String } =>
+    heard += by
+    return Done
+
+Nobodys =>
+    nobodys += 1
+    return Done
+
+ChatResult { … } =>
+    heard += "chat here"
+    return Done
+
+send Delay { ms = 1, then = Rang { by = "main" } } to clock
+send AskLater { by = "one" } to one
+send AskLater { by = "two" } to two
+send Delay { ms = 60, then = Rang { by = "main again" } } to clock
+emit Delay { ms = 500, then = Last } to clock
+
+Last =>
+    send Heard to one get first
+    send Heard to two get second
+    assert first.heard = ["one"] and first.chats = 1
+    assert second.heard = ["two"] and second.chats = 1
+    | Which of two clocks rings first is not asked: a busy machine may be late.
+    assert heard = ["main", "main again"] and nobodys = 2
+    return Done

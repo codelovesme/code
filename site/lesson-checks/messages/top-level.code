@@ -1,0 +1,4 @@
+link "console" as out
+send Print { value = "before" } to out
+assert false
+send Print { value = "after" } to out

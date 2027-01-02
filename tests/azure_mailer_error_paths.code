@@ -1,0 +1,92 @@
+| `azure_mailer` — the paths that need no Azure account. A real send is
+| covered by tests/azure_mailer_module.rs, which stands a fake one up.
+link "native_modules/azure_mailer.so" as mail
+
+| Send before Config is an Exception.
+send Send { recipient = "a@b.com" } to mail get early
+assert early ∈ Exception
+assert early.source = "azure_mailer"
+
+| Config validates its fields up front.
+send Config { from = "s@x.com" } to mail get nostring
+assert nostring ∈ Exception
+
+send Config { connection_string = "endpoint=https://a.b/;accesskey=c2VjcmV0" } to mail get nofrom
+assert nofrom ∈ Exception
+
+| A connection string has to be the one Azure hands out.
+send Config { connection_string = "just a string", from = "s@x.com" } to mail get shapeless
+assert shapeless ∈ Exception
+
+send Config { connection_string = "accesskey=c2VjcmV0", from = "s@x.com" } to mail get noendpoint
+assert noendpoint ∈ Exception
+
+send Config { connection_string = "endpoint=https://a.b/", from = "s@x.com" } to mail get nokey
+assert nokey ∈ Exception
+
+| The key is base64 in the string and bytes once decoded. Signing with the
+| text would produce a signature the service rejects with nothing to say
+| why, so text that is not base64 is refused here instead.
+send Config { connection_string = "endpoint=https://a.b/;accesskey=not base64!!", from = "s@x.com" } to mail get badkey
+assert badkey ∈ Exception
+
+| An endpoint that names no host, and one that is not a URL at all.
+send Config { connection_string = "endpoint=https://;accesskey=c2VjcmV0", from = "s@x.com" } to mail get nohost
+assert nohost ∈ Exception
+
+send Config { connection_string = "endpoint=a.b;accesskey=c2VjcmV0", from = "s@x.com" } to mail get notaurl
+assert notaurl ∈ Exception
+
+| A valid Config against a port nothing is listening on. The key names are
+| matched whatever their case, and base64 padding survives the split.
+send Config {
+    connection_string = "Endpoint=http://127.0.0.1:1/;AccessKey=c2VjcmV0Lg=="
+    from = "sender@example.com"
+} to mail get c
+assert c ∈ ConfigResult
+assert c.ok
+
+| A Send with no recipient never reaches the network.
+send Send { subject = "hi" } to mail get norcpt
+assert norcpt ∈ Exception
+
+| Neither does one whose address list holds something that is not a string.
+send Send { recipient = [1, 2] } to mail get badlist
+assert badlist ∈ Exception
+
+send Send { recipient = { a = 1 } } to mail get badkind
+assert badkind ∈ Exception
+
+| An attachment is refused by the field it gets wrong, before the network.
+send Send { recipient = "a@b.com", attachments = [{ content_type = "application/pdf", base64 = "JVBERi0xLjQK" }] } to mail get noname
+assert noname ∈ Exception
+assert noname.message = "attachments[0] needs a non-empty string 'name'"
+
+send Send { recipient = "a@b.com", attachments = [{ name = "a.pdf", content_type = "application/pdf", base64 = "not base64!" }] } to mail get badpdf
+assert badpdf ∈ Exception
+assert badpdf.message = "attachments[0].base64 is not valid base64"
+
+send Send { recipient = "a@b.com", attachments = "a.pdf" } to mail get notalist
+assert notalist ∈ Exception
+
+| A header value on two lines would start a second header of the caller's
+| choosing; a name with a colon or a space is no header name.
+send Send { recipient = "a@b.com", headers = { "X-Tag" = "a\nBcc: x@y.com" } } to mail get injected
+assert injected ∈ Exception
+assert injected.message = "headers.X-Tag must be one line"
+
+send Send { recipient = "a@b.com", headers = { "Bad Name" = "x" } } to mail get badname
+assert badname ∈ Exception
+assert badname.message = "headers: 'Bad Name' is not a header name"
+
+send Send { recipient = "a@b.com", reply_to = [1] } to mail get badreply
+assert badreply ∈ Exception
+
+| A well-formed Send with nothing listening: an Exception, not a hang or a
+| crash — the whole point of a module.
+send Send { recipient = "to@example.com", subject = "hi", text = "body" } to mail get refused
+assert refused ∈ Exception
+
+| A class this module does not handle gets no answer.
+send Deliver {} to mail get u
+assert u ∈ Exception

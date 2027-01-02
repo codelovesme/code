@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
+<rect width="400" height="200" fill="#0b0e17"/>
+<rect x="40" y="30" width="320" height="140" rx="12" fill="#121725" stroke="#39415a" stroke-width="2"/>
+<circle cx="62" cy="52" r="4.5" fill="#f87171"/><circle cx="78" cy="52" r="4.5" fill="#fbbf24"/><circle cx="94" cy="52" r="4.5" fill="#86efac"/>
+<path d="M40 72H360" fill="none" stroke="#39415a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="62" y="106" fill="#9aa3b5" font-size="20" text-anchor="start" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">$</text>
+<text x="86" y="106" fill="#e8ecf4" font-size="20" text-anchor="start" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">code run</text>
+<text x="62" y="144" fill="#86efac" font-size="24" text-anchor="start" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">hello, world</text>
+</svg>

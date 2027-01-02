@@ -1,0 +1,5 @@
+Pong { value ∈ Number } =>
+    emit Ping { value = value + 10 } to base
+    return Done
+
+link "base_chain_leaf"

@@ -1,0 +1,5 @@
+link new "counter.code" as counter
+
+AddAlone { by ∈ Number } =>
+    send Counted { by = by } to counter get count
+    return count

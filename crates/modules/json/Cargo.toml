@@ -1,0 +1,27 @@
+# Standalone workspace, deliberately: first-party modules build on their own
+# (their release CI checks out the repo and builds each module alone), and
+# the empty `[workspace]` table stops `cargo` from walking up into the main
+# repo's workspace when the module is built in-tree.
+[workspace]
+
+[package]
+name = "json"
+version = "3.0.0"
+edition = "2021"
+description = "The `json` native module for the Code programming language — Parse and Stringify, the one way in and out of JSON text that string interpolation cannot do."
+license-file = "../../../LICENSE"
+repository = "https://github.com/codelovesme/code"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+
+# On wasm the module is linked *into* the program, so it brings no runtime of
+# its own — the program already has exactly one, and its JSON reader and
+# writer are what both targets use.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+code-native = { path = "../../code-native", default-features = false, features = ["static-module"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+code-native = { path = "../../code-native" }

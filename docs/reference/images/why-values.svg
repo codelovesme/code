@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="330" viewBox="0 0 800 330" role="img" aria-label="Elsewhere two names hold one list. In Code each name has its own">
+<rect x="1" y="1" width="798" height="328" rx="18" fill="#0b0e17" stroke="#262c3d" stroke-width="2"/>
+<path d="M400 28V302" fill="none" stroke="#262c3d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="210" y="46" fill="#9aa3b5" font-size="24" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">Elsewhere</text>
+<text x="600" y="46" fill="#5eead4" font-size="24" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">Code</text>
+<text x="30" y="142" fill="#e8ecf4" font-size="26" text-anchor="start" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">draft</text>
+<text x="30" y="240" fill="#e8ecf4" font-size="26" text-anchor="start" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">sent</text>
+<path d="M118 134C165 134 160 170 203 172" fill="none" stroke="#9aa3b5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M104 232C165 232 160 200 203 198" fill="none" stroke="#9aa3b5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="208" y="122" width="168" height="126" rx="12" fill="#121725" stroke="#f87171" stroke-width="2"/>
+<rect x="222" y="137" width="140" height="42" rx="8" fill="#0b0e17" stroke="#e8ecf4" stroke-width="2"/><text x="292" y="166" fill="#e8ecf4" font-size="23" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">new</text>
+<rect x="222" y="191" width="140" height="42" rx="8" fill="#0b0e17" stroke="#f87171" stroke-width="2"/><text x="292" y="220" fill="#f87171" font-size="23" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">edited</text>
+<text x="270" y="286" fill="#9aa3b5" font-size="20" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="600">one list, two names</text>
+<text x="430" y="133" fill="#e8ecf4" font-size="26" text-anchor="start" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">draft</text>
+<text x="430" y="254" fill="#e8ecf4" font-size="26" text-anchor="start" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">sent</text>
+<path d="M518 125H590" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M581 116L594 125L581 134" fill="none" stroke="#5eead4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M504 246H590" fill="none" stroke="#a78bfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M581 237L594 246L581 255" fill="none" stroke="#a78bfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="602" y="66" width="168" height="118" rx="12" fill="#121725" stroke="#5eead4" stroke-width="2"/>
+<rect x="616" y="79" width="140" height="42" rx="8" fill="#0b0e17" stroke="#e8ecf4" stroke-width="2"/><text x="686" y="108" fill="#e8ecf4" font-size="23" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">new</text>
+<rect x="616" y="129" width="140" height="42" rx="8" fill="#0b0e17" stroke="#5eead4" stroke-width="2"/><text x="686" y="158" fill="#5eead4" font-size="23" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">edited</text>
+<rect x="602" y="212" width="168" height="68" rx="12" fill="#121725" stroke="#a78bfa" stroke-width="2"/>
+<rect x="616" y="225" width="140" height="42" rx="8" fill="#0b0e17" stroke="#e8ecf4" stroke-width="2"/><text x="686" y="254" fill="#e8ecf4" font-size="23" text-anchor="middle" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">new</text>
+</svg>

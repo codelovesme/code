@@ -1,0 +1,23 @@
+| Configuration owns the destination; requests carry only particles.
+link "native_modules/net_client.so" as net
+
+send Send { particle = Ping {} } to net get unconfigured
+assert unconfigured ∈ Exception
+send Config {} to net get missing_url
+assert missing_url ∈ Exception
+send Config { url = "https://127.0.0.1:9/x" } to net get scheme
+assert scheme ∈ Exception
+send Config { url = "http://127.0.0.1/x" } to net get noport
+assert noport ∈ Exception
+send Config { url = "http://127.0.0.1:9/a/b" } to net get deep
+assert deep ∈ Exception
+send Config { url = "http://127.0.0.1:9/x" } to net get configured
+assert configured.ok
+send Send { url = "http://127.0.0.1:9/other", particle = Ping {} } to net get override
+assert override ∈ Exception
+send Send { particle = 5 } to net get notparticle
+assert notparticle ∈ Exception
+send Send {} to net get missing
+assert missing ∈ Exception
+send Send { particle = Ping {}, timeout_ms = 0 } to net get zero
+assert zero ∈ Exception

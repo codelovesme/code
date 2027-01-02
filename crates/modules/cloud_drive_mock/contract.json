@@ -1,0 +1,190 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "client_id", "type": "String"},
+        {"wire_name": "client_secret", "type": "String"},
+        {"wire_name": "redirect_uri", "type": "String ∪ Null"},
+        {"wire_name": "scope", "type": "String ∪ Null"},
+        {"wire_name": "auth_url", "type": "String ∪ Null"}
+      ],
+      "other_fields": true,
+      "answers": [
+        {
+          "name": "ConfigResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AuthUrl",
+      "fields": [
+        {"wire_name": "provider", "type": "String ∪ Null"},
+        {"wire_name": "state", "type": "String"},
+        {"wire_name": "redirect_uri", "type": "String ∪ Null"},
+        {"wire_name": "extra", "type": "Object ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "AuthUrlResult",
+          "fields": [
+            {"wire_name": "url", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "BuildAuthUrl",
+      "fields": [
+        {"wire_name": "provider", "type": "String ∪ Null"},
+        {"wire_name": "state", "type": "String"},
+        {"wire_name": "redirect_uri", "type": "String ∪ Null"},
+        {"wire_name": "extra", "type": "Object ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "AuthUrlResult",
+          "fields": [
+            {"wire_name": "url", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ExchangeCode",
+      "fields": [
+        {"wire_name": "provider", "type": "String ∪ Null"},
+        {"wire_name": "code", "type": "String"},
+        {"wire_name": "redirect_uri", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "Tokens",
+          "fields": [
+            {"wire_name": "account_email", "type": "String"},
+            {"wire_name": "access_token", "type": "String"},
+            {"wire_name": "refresh_token", "type": "String"},
+            {"wire_name": "expires_in", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "RefreshToken",
+      "fields": [
+        {"wire_name": "provider", "type": "String ∪ Null"},
+        {"wire_name": "refresh_token", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "Tokens",
+          "fields": [
+            {"wire_name": "account_email", "type": "String"},
+            {"wire_name": "access_token", "type": "String"},
+            {"wire_name": "refresh_token", "type": "String"},
+            {"wire_name": "expires_in", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GetQuota",
+      "fields": [
+        {"wire_name": "provider", "type": "String ∪ Null"},
+        {"wire_name": "access_token", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "Quota",
+          "fields": [
+            {"wire_name": "account_email", "type": "String"},
+            {"wire_name": "total", "type": "Number"},
+            {"wire_name": "used", "type": "Number"},
+            {"wire_name": "available", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ListFiles",
+      "fields": [
+        {"wire_name": "provider", "type": "String ∪ Null"},
+        {"wire_name": "access_token", "type": "String"},
+        {"wire_name": "query", "type": "String ∪ Null"},
+        {"wire_name": "page_size", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "FileList",
+          "fields": [
+            {"wire_name": "files", "type": "Array of { file_id ∈ String, file_name ∈ String, content_type ∈ String, size ∈ Number, web_view_url ∈ String }"},
+            {"wire_name": "count", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "UploadFile",
+      "fields": [
+        {"wire_name": "provider", "type": "String ∪ Null"},
+        {"wire_name": "access_token", "type": "String"},
+        {"wire_name": "file_name", "type": "String"},
+        {"wire_name": "data", "type": "String"},
+        {"wire_name": "content_type", "type": "String ∪ Null"},
+        {"wire_name": "base64", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "RemoteFile",
+          "fields": [
+            {"wire_name": "file_id", "type": "String"},
+            {"wire_name": "file_name", "type": "String"},
+            {"wire_name": "content_type", "type": "String"},
+            {"wire_name": "size", "type": "Number"},
+            {"wire_name": "web_view_url", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DownloadFile",
+      "fields": [
+        {"wire_name": "provider", "type": "String ∪ Null"},
+        {"wire_name": "access_token", "type": "String"},
+        {"wire_name": "file_id", "type": "String"},
+        {"wire_name": "base64", "type": "Boolean ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "FileContent",
+          "fields": [
+            {"wire_name": "file_id", "type": "String"},
+            {"wire_name": "file_name", "type": "String"},
+            {"wire_name": "content_type", "type": "String"},
+            {"wire_name": "data", "type": "String"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DeleteFile",
+      "fields": [
+        {"wire_name": "provider", "type": "String ∪ Null"},
+        {"wire_name": "access_token", "type": "String"},
+        {"wire_name": "file_id", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "DeleteResult",
+          "fields": [
+            {"wire_name": "existed", "type": "Boolean"}
+          ]
+        }
+      ]
+    }
+  ]
+}

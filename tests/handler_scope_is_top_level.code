@@ -1,0 +1,27 @@
+| The positive half of fail_handler_caller_scope.code: invoked from the top
+| level, from inside a loop, and from another handler, a body still sees
+| exactly the top level — and its writes there are the same writes every
+| caller observes.
+total = 0
+
+Bump { by ∈ Number } =>
+    total += by
+    return Bumped { total = total }
+
+send Bump { by = 1 } to this get a
+assert a.total = 1
+
+send Bump { by = 1 } to this get b
+assert b.total = 2
+
+loop x over [10, 20]
+    send Bump { by = x } to this
+assert total = 32
+
+Twice =>
+    send Bump { by = 1 } to this
+    send Bump { by = 1 } to this
+    return Ack { total = total }
+send Twice to this get t
+assert t.total = 34
+assert total = 34

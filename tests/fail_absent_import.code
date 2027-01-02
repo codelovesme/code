@@ -1,0 +1,4 @@
+| `import` names a construct this language does not have. The error says so
+| by name.
+
+import "foo"

@@ -1,0 +1,17 @@
+| A list or an object interpolates as JSON a reader takes back: every control
+| character escaped (an outside audit found raw control bytes in it). There is
+| no number JSON cannot spell: see finite_numbers.code.
+link "native_modules/json.so" as json
+
+raw = { s = "abcdef" }
+assert "$raw" = "{\"s\":\"a\\u0001b\\rc\\fd\\be\\u001ff\"}"
+send Parse { text = "$raw" } to json get back
+assert back.value = raw
+
+| Text naming a number too large to hold is refused, not made an infinity.
+send Parse { text = "1e999" } to json get huge
+assert huge ∈ Exception
+send Parse { text = "[-1e309]" } to json get huge_nested
+assert huge_nested ∈ Exception
+send Parse { text = "1e308" } to json get held
+assert held.value > 1

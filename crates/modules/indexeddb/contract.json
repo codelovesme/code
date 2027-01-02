@@ -1,0 +1,92 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Put",
+      "fields": [
+        {"wire_name": "key", "type": "String"},
+        {"wire_name": "value", "type": "Any"}
+      ],
+      "answers": [
+        {
+          "name": "PutResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "id", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Get",
+      "fields": [
+        {"wire_name": "key", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "GetResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "id", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Delete",
+      "fields": [
+        {"wire_name": "key", "type": "String"}
+      ],
+      "answers": [
+        {
+          "name": "DeleteResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "id", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Keys",
+      "fields": [
+        {"wire_name": "prefix", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "KeysResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "id", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Space",
+      "fields": [],
+      "answers": [
+        {
+          "name": "SpaceResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "id", "type": "Number"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Persist",
+      "fields": [],
+      "answers": [
+        {
+          "name": "PersistResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "id", "type": "Number"}
+          ]
+        }
+      ]
+    }
+  ]
+}

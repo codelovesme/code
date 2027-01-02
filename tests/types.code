@@ -1,0 +1,68 @@
+| Data types are sets of values: `type` names one, `∪` joins
+| two, a written value is the set of just that value, `…` lets an object have
+| fields its label does not name. `∈` asks whether a value is in one, the
+| same way in both backends.
+type Color = "red" ∪ "green" ∪ "blue"
+type Element = { tag ∈ String, children ∈ Array of (String ∪ Element) }
+type PointParticle = { _class ∈ "Point", x ∈ Number, y ∈ Number }
+type Size = 1 ∪ 2 ∪ 3
+type Switch = true
+
+| Whether what is written out is in a type is known without running, and a
+| question that is never true is refused: `Any` leaves it to the run.
+others ∈ Array of Any = ["purple", 3, 2.5, false, null, 5]
+assert "red" ∈ Color
+assert others[0] ∉ Color
+assert others[1] ∉ Color
+assert 2 ∈ Size
+assert others[2] ∉ Size
+assert true ∈ Switch
+assert others[3] ∉ Switch
+
+| A type that contains itself: an element's children are elements.
+page = { tag = "p", children = ["Hi ", { tag = "b", children = ["you"] }] }
+assert page ∈ Element
+broken = { tag = "p", children = ["Hi ", { tag = "b", children = [3] }] }
+assert broken ∉ Element
+more ∈ Any = { tag = "p", children = [], id = "x" }
+assert more ∉ Element
+
+| A particle is an object with a `_class`; one class of them is a type too.
+assert Point { x = 1, y = 2 } ∈ PointParticle
+line ∈ Any = Line { x = 1, y = 2 }
+assert line ∉ PointParticle
+assert Point { x = 1, y = 2 } ∈ Particle
+assert { x = 1 } ∉ Particle
+assert Point { x = 1 } ∈ Point
+assert others[5] ∉ Particle
+
+| A field a type names has to be there, and null is not there: one that
+| may be left out says so. null is in no type but Null and Any.
+type Shape = { kind ∈ String, note ∈ String ∪ Null }
+short ∈ Array of Any = [Point { x = 1 }, Point { x = 1, y = null }, {}]
+assert short[0] ∉ PointParticle
+assert short[1] ∉ PointParticle
+assert short[2] ∉ { x ∈ Number }
+assert { kind = "a" } ∈ Shape
+assert { kind = "a", note = null } ∈ Shape
+wrong ∈ Array of Any = [{ kind = "a", note = 1 }, { note = "b" }]
+assert wrong[0] ∉ Shape
+assert wrong[1] ∉ Shape
+assert [1, null] ∉ Array of Number
+assert [1, null] ∈ Array of (Number ∪ Null)
+assert others[4] ∉ Color
+assert null ∈ Null
+
+| A label right after `∈`.
+assert "green" ∈ "red" ∪ "green"
+assert [1, 2] ∈ Array of Number
+assert [1, "2"] ∉ Array of Number
+assert { a = 1, b = "x" } ∈ { a ∈ Number, … }
+two ∈ Any = { a = 1, b = "x" }
+assert two ∉ { a ∈ Number }
+assert { k1 = 1, k2 = 2 } ∈ Object of Number
+
+| `type` is an ordinary name everywhere else.
+type = "button"
+attrs = { type = type }
+assert attrs.type = "button"

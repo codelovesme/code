@@ -1,0 +1,39 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Config",
+      "fields": [
+        {"wire_name": "endpoint", "type": "String"},
+        {"wire_name": "max_results", "type": "Number ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "ConfigResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Search",
+      "fields": [
+        {"wire_name": "query", "type": "String"},
+        {"wire_name": "limit", "type": "Number ∪ Null"},
+        {"wire_name": "language", "type": "String ∪ Null"},
+        {"wire_name": "categories", "type": "String ∪ Null"}
+      ],
+      "answers": [
+        {
+          "name": "SearchResult",
+          "fields": [
+            {"wire_name": "ok", "type": "Boolean"},
+            {"wire_name": "status", "type": "Number"},
+            {"wire_name": "results", "type": "Array of { title ∈ String, url ∈ String, content ∈ String, engine ∈ String, published_at ∈ String }"}
+          ]
+        }
+      ]
+    }
+  ]
+}

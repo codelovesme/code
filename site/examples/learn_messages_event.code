@@ -1,0 +1,9 @@
+link "console" as out
+Order { item ∈ String } =>
+    emit Ordered { item = item }
+    send Print { value = "order taken" } to out
+    return Done
+Ordered { item ∈ String } =>
+    send Print { value = "cooking $item" } to out
+    return Done
+send Order { item = "soup" } to this

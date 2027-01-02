@@ -1,0 +1,9 @@
+link "console" as out
+Greet { name ∈ String } =>
+    if name = "", return Exception { source = "greeting", message = "Choose a name." }
+    return Greeting { text = "hello, $name" }
+send Greet { name = "" } to this get reply
+if reply ∈ Exception
+    send Print { value = reply.message } to out
+if reply ∈ Greeting
+    send Print { value = reply.text } to out

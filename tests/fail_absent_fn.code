@@ -1,0 +1,6 @@
+| `fn` names a construct this language does not have. The error says so
+| by name.
+
+fn average(xs) {
+    return 1
+}

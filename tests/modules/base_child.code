@@ -1,0 +1,4 @@
+| Tells whoever links it, once by its class and once by a value.
+emit Ping { value = 1 } to base
+again = Ping { value = 2 }
+emit again to base

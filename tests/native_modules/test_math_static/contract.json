@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "handler_contracts": [
+    {
+      "name": "Sum",
+      "fields": [
+        {"wire_name": "value", "type": "Array of Number"}
+      ],
+      "answers": [
+        {
+          "name": "SumResult",
+          "fields": [
+            {"wire_name": "value", "type": "Number"}
+          ]
+        }
+      ]
+    }
+  ]
+}

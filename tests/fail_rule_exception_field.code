@@ -1,0 +1,8 @@
+| A failure may have anything in a field that is not one of its own.
+Fail {} =>
+    x = 1 / 0
+    return Done
+    Exception { message ∈ String, code ∈ Number, … } =>
+        return Failed { code = code }
+
+send Fail {} to this

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
+<rect width="400" height="200" fill="#0b0e17"/>
+<path d="M112 18H288V172L273 184L258 172L243 184L229 172L214 184L200 172L185 184L170 172L156 184L141 172L127 184L112 172Z" fill="#e8ecf4"/>
+<text x="132" y="60" fill="#0b0e17" font-size="21" text-anchor="start" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">apples</text>
+<text x="268" y="60" fill="#0b0e17" font-size="21" text-anchor="end" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">6</text>
+<text x="132" y="92" fill="#0b0e17" font-size="21" text-anchor="start" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">bread</text>
+<text x="268" y="92" fill="#0b0e17" font-size="21" text-anchor="end" font-family="ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace" font-weight="500">2</text>
+<path d="M132 110H268" fill="none" stroke="#5b6478" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="132" y="146" fill="#0f766e" font-size="25" text-anchor="start" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="700">total</text>
+<text x="268" y="146" fill="#0f766e" font-size="25" text-anchor="end" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-weight="700">8</text>
+</svg>

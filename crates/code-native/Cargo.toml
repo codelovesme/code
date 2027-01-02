@@ -1,0 +1,45 @@
+[package]
+name = "code-native"
+version = "3.0.0"
+edition = "2021"
+homepage = "https://code.codeloves.me/"
+description = "Write native .so modules for codelovesme code, the Code programming language, in Rust — safe CodeValue builders/readers over the real runtime.c, no reimplementation."
+license-file = "LICENSE"
+repository = "https://github.com/codelovesme/code"
+readme = "README.md"
+keywords = ["ffi", "abi", "plugin", "native"]
+categories = ["api-bindings", "development-tools::ffi"]
+# vendor/ is what build.rs compiles; it must ship in the published package.
+include = ["src/**", "vendor/**", "build.rs", "README.md", "LICENSE"]
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+# `.so` module (the default): this crate compiles the vendored `runtime.c`
+# into your `cdylib`, so the module carries its own `code_release` and every
+# other constructor — what `code_abi.h`'s primary contract requires, since a
+# `.so` is a separate image from the host.
+default = ["shared-module"]
+shared-module = []
+# `.a` module instead: bring *no* runtime. A static archive links straight
+# into the host binary, so there is exactly one copy of the runtime and it is
+# the host's — linking a second copy is a hard error
+# (`multiple definition of 'code_release'`, and forty more). Turn this on
+# with `default-features = false`, name your exports with a prefix unique
+# among every `.a` the program links, and see this crate's README.
+#
+# It wins over `shared-module` when both are on, so a module that declares
+# the default can still be built as a native archive from the command line
+# (`--features code-native/static-module`, as
+# `scripts/build-module-static.sh` does).
+static-module = []
+# A browser module that uses Rust's standard library. A browser module is
+# `no_std` by default, which keeps it small (about 25 KB against 245 KB), and
+# this crate then brings the panic handler every archive needs. The standard
+# library has one of its own, so a module that cannot do without it says so
+# here. The heap stays the runtime's either way. Nothing changes off wasm32.
+wasm-std = []
+
+[build-dependencies]
+cc = "1"

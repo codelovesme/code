@@ -1,0 +1,20 @@
+| A linked file's handlers see that file, and it survives the link.
+|
+| `count` is declared in the module's top level, which is over by the time
+| any of this runs — but its handlers still change it and still agree about
+| it. That is what makes a module able to hold anything at all: the world its
+| handlers were written in outlives the statements that built it.
+link "modules/isolated_world.code" as isolated_world
+
+| None of its names came up here — `count` and `started` are its own, which
+| `fail_link_private_flatten.code` holds from the other side.
+
+send Bump { by = 2 } to isolated_world get first
+assert first.total = 2
+
+| A second handler in the same file, sharing the one world.
+send Bump { by = 5 } to isolated_world get second
+assert second.total = 7
+
+send Total {} to isolated_world get seen
+assert seen.total = 7

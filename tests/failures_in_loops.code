@@ -1,0 +1,30 @@
+| What a handler had made when it failed is there for its `Exception … =>`, and
+| none of it is lost, however often it happens.
+|
+Pick { xs ∈ Array of Number, at ∈ Number } =>
+    return Got { value = xs[at], twice = xs[at] * 2 }
+Sum { xs ∈ Array of Number, upto ∈ Number } =>
+    total = 0
+    seen = []
+    i = 0
+    loop
+        if i > upto, break
+        send Pick { xs = xs, at = i } to this get got
+        total += got.value
+        seen += ["n$i"]
+        i += 1
+    return Total { total = total, seen = seen }
+    Exception { message ∈ String, … } =>
+        send Pick { xs = xs, at = 0 } to this get first
+        return Short { total = total, seen = seen, i = i, first = first.value }
+n = 0
+loop
+    n += 1
+    if n > 50, break
+    send Sum { xs = [1, 2, 3], upto = 1 } to this get a
+    assert a.total = 3
+    send Sum { xs = [1, 2, 3], upto = 5 } to this get b
+    if b ∈ Short, assert b.seen = ["n0", "n1", "n2"]
+    assert b ∈ Short
+    assert b.total = 6
+    assert b.first = 1

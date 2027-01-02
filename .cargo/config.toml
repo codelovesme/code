@@ -1,0 +1,10 @@
+# The tests compare the interpreter with compiled code, and `code run` builds
+# the program first, so under the tests `code run` means the
+# interpreter. `tests/run_builds_first.rs` clears this to test the
+# built path.
+#
+# A failure nobody takes is lost when a program runs, and a test has to hear of
+# it: an `assert` that does not hold is one (`interpreter::Unowned`).
+[env]
+CODE_RUN = "interpret"
+CODE_TEST = "1"

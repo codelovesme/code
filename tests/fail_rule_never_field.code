@@ -1,0 +1,8 @@
+| Of a Nowhere only `at` is there.
+Find { at ∈ Number } =>
+    if at = 1, return Spot { x = 1, y = 2 }
+    if at = 2, return Spot { x = 1, y = 2, z = 3 }
+    return Nowhere { at = at }
+
+send Find { at = 1 } to this get r
+if r ∈ Nowhere, assert r.x = null

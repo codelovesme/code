@@ -1,0 +1,41 @@
+<header class="page-intro">
+  <h1>Don't write it.<br>Link it.</h1>
+  <p>__MODULE_COUNT__ modules come with Code. Each one is a name that answers messages, and the line that asks it is always the same.</p>
+</header>
+
+<section class="module-section" id="three-steps">
+  <h2>Three lines, and it works.</h2>
+  <ol class="module-three">
+    <li><img src="module-pictures/install.svg" width="400" height="200" alt="The math module goes into your project." /><h3>Install</h3><pre class="codeblock" tabindex="0"><code>cdlvsm-code install math</code></pre></li>
+    <li><img src="module-pictures/link.svg" width="400" height="200" alt="Your code is plugged into math." /><h3>Link</h3><pre class="codeblock" tabindex="0"><code>__STEP_LINK__</code></pre></li>
+    <li><img src="module-pictures/use.svg" width="400" height="200" alt="Sqrt 81 goes to math, and 9 comes back." /><h3>Use</h3><pre class="codeblock" tabindex="0"><code>__STEP_USE__</code></pre></li>
+  </ol>
+  <div class="section-links"><a href="modules.html#install">Step by step, with a project →</a><a href="modules.html#reuse">Write a module of your own →</a></div>
+</section>
+
+<section class="module-section" id="needs">
+  <h2>What do you need?</h2>
+  __MODULE_NEEDS__
+</section>
+
+<section class="module-section catalog" id="catalog">
+  <h2>Every module.</h2>
+  <p class="module-intro">What it does, the particles it handles, where it runs and how to install it. What other people publish is marked <em>Community</em>; <a href="https://github.com/codelovesme/code/blob/main/community/README.md">list yours</a>.</p>
+  <div class="catalog-bar">
+    <label class="catalog-search"><span class="visually-hidden">Search modules</span>
+      <input id="catalog-query" type="search" placeholder="Search by name, handler or description" autocomplete="off">
+    </label>
+    <div class="catalog-filters" role="group" aria-label="Show">
+      <button type="button" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" data-filter="machine" aria-pressed="false">Machine</button>
+      <button type="button" data-filter="browser" aria-pressed="false">Browser</button>
+      <button type="button" data-filter="test" aria-pressed="false">Test doubles</button>
+      <button type="button" data-filter="community" aria-pressed="false">Community</button>
+    </div>
+  </div>
+  <p class="catalog-count" id="catalog-count" aria-live="polite">Loading the catalog…</p>
+  <div class="catalog-layout">
+    <ul class="catalog-list" id="catalog-list"></ul>
+    <article class="catalog-detail module-panel" id="catalog-detail" hidden></article>
+  </div>
+</section>

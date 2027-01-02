@@ -1,0 +1,13 @@
+link "console" as out
+Divide { a ∈ Number, b ∈ Number } =>
+    return Result { value = a / b }
+Share { total ∈ Number, people ∈ Number } =>
+    send Divide { a = total, b = people } to this get part
+    if part ∈ Exception, return Exception { source = "share", message = "Nobody to share with." }
+    return part
+loop people over [4, 0, 3]
+    send Share { total = 12, people = people } to this get answer
+    if answer ∈ Exception
+        send Print { value = "$answer.source: $answer.message" } to out
+        continue
+    send Print { value = "each gets $answer.value" } to out

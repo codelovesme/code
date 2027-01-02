@@ -1,0 +1,17 @@
+| As `late_answers_to_the_asker.code`, for a module linked into the program.
+link "native_modules/test_events_static.a" as ev
+link "modules/ticks.code" as one
+link new "modules/ticks.code" as two
+
+seen = []
+
+Tick { value ∈ Number } =>
+    seen += value
+    return Done
+
+send Go { ticks = 2 } to one
+send Start { value = 1 } to ev
+send Go { ticks = 3 } to two
+send Seen to one get first
+send Seen to two get second
+assert first.seen = [0, 1] and second.seen = [0, 1, 2] and seen = [0]

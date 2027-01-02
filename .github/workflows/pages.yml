@@ -1,0 +1,138 @@
+name: Deploy playground
+
+# The playground is a Code program, site/playground.code, built here by the
+# release the site is pinned to, with that release's modules: what a reader
+# would get by building it.
+#
+# Dogfoods the published npm package rather than building code-wasm from
+# source: the same artifact a real `npm install code-wasm` embedder gets is
+# what runs every example before the site is published, so a packaging bug (missing file, wrong export)
+# would show up here too, not just in crates/code-wasm/npm/'s own
+# smoke-test.mjs. This is also why `src/**`/`crates/code-wasm/**` are no
+# longer in the trigger path list below — a Rust source change has no effect
+# on the playground until PLAYGROUND_CODE_WASM_VERSION is bumped by hand and
+# a real npm release ships (see .github/workflows/publish-npm-wasm.yml and
+# crates/code-wasm/npm/README.md's "Releasing" section).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "tests/*.code"
+      - "community/modules.json"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch: {}
+
+env:
+  # A failure nobody takes is lost when a program runs; a check has to hear of
+  # an `assert` that does not hold.
+  CODE_TEST: "1"
+  # Bump this and push after every real `code-wasm` npm release you want the
+  # playground to pick up — it does not track `latest` automatically,
+  # on purpose.
+  PLAYGROUND_CODE_WASM_VERSION: "3.0.0"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      # Installed into a scratch directory, well outside the repo checkout,
+      # so nothing from `npm install` (a node_modules tree, a lockfile) ever
+      # risks being picked up by anything else in this job.
+      # Retried, because the release that publishes a version and the commit
+      # that pins it arrive together: pushing `main` and its `v*` tag fires
+      # this workflow and the npm publish at the same moment, and npm takes a
+      # couple of minutes.
+      - name: Fetch code-wasm@${{ env.PLAYGROUND_CODE_WASM_VERSION }} from npm
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/code-wasm-pkg
+          cd /tmp/code-wasm-pkg
+          for attempt in 1 2 3 4 5 6; do
+            if npm install --no-save "code-wasm@${PLAYGROUND_CODE_WASM_VERSION}"; then
+              exit 0
+            fi
+            echo "code-wasm@${PLAYGROUND_CODE_WASM_VERSION} is not on npm yet (attempt $attempt/6)"
+            sleep 30
+          done
+          echo "::error::code-wasm@${PLAYGROUND_CODE_WASM_VERSION} never appeared on npm. \
+          PLAYGROUND_CODE_WASM_VERSION must name a release that is published — tag it first, \
+          or point the pin at a version that exists."
+          exit 1
+
+      - name: Check site routes and generated links
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s site -p 'test_*.py'
+
+      # The pages of the modules are `code doc`'s own, from this checkout: no
+      # LLVM and no module is needed to read a manifest.
+      - name: Build code doc
+        run: cargo build --release --no-default-features --features install --bin code
+
+      # The same release's compiler and modules, for the playground. A wasm
+      # build links with the runner's own Rust.
+      - name: Fetch code v${{ env.PLAYGROUND_CODE_WASM_VERSION }} and the playground's modules
+        run: |
+          set -euo pipefail
+          curl -sSf https://raw.githubusercontent.com/codelovesme/cdlvsm/main/install.sh | sh
+          CDLVSM_CODE_VERSION="v${PLAYGROUND_CODE_WASM_VERSION}" "$HOME/.local/bin/cdlvsm" install code
+          cd site
+          for module in $(sed -n 's/^link "\([a-z_]*\)".*/\1/p' playground.code); do
+            "$HOME/.local/bin/cdlvsm-code" install "$module"
+          done
+
+      - name: Assemble site
+        env:
+          CODE_CLI: target/release/code
+        run: |
+          set -euo pipefail
+          export PLAYGROUND_CODE="$HOME/.local/bin/cdlvsm-code"
+          rm -rf dist
+          mkdir -p dist/pkg
+          cp /tmp/code-wasm-pkg/node_modules/code-wasm/dist/* dist/pkg/
+          python3 site/build.py . dist
+
+      # The examples come from this checkout and the engine comes from npm,
+      # which is exactly how the page ended up offering programs its own
+      # engine could not parse. Nothing connected the two until this step.
+      - name: Every example runs in the pinned engine
+        run: node site/check_examples.mjs dist
+
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: dist
+
+      # GitHub lists an artifact a moment after it was uploaded. deploy-pages
+      # asks once, a third of a second later, and fails when it is not there.
+      - name: Wait until the artifact is listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 1 30); do
+            n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" --jq .total_count || true)"
+            [ "${n:-0}" -ge 1 ] && exit 0
+            sleep 2
+          done
+          echo "::error::the site's artifact was not listed within a minute"
+          exit 1
+
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
