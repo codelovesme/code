@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: codelovesme/code/setup@v3.0.2
+      - uses: codelovesme/code/setup@v3.1.0
       - run: code test && code build --release
 ```
 
@@ -20,7 +20,7 @@ The action installs Code, puts `code` on the path, and installs the modules
 the project's `.code/lock.json` names. It keeps them in the runner's cache
 until the lock changes, so commit the lock.
 
-It installs the release it is named by: `setup@v3.0.2` is Code v3.0.2. Say
+It installs the release it is named by: `setup@v3.1.0` is Code v3.1.0. Say
 otherwise with an input:
 
 | Input | Without it |
@@ -41,7 +41,7 @@ with, and `curl`, for Linux on x86_64 and ARM64:
 ```yaml
 # .gitlab-ci.yml
 test:
-  image: ghcr.io/codelovesme/code:3.0.2
+  image: ghcr.io/codelovesme/code:3.1.0
   script:
     - code install
     - code test
@@ -49,7 +49,7 @@ test:
 ```
 
 ```sh
-docker run --rm -v "$PWD:/work" ghcr.io/codelovesme/code:3.0.2 code test
+docker run --rm -v "$PWD:/work" ghcr.io/codelovesme/code:3.1.0 code test
 ```
 
 A tag is a release. `latest`, and a tag with fewer numbers, move to the newest

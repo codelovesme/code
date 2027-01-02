@@ -6,7 +6,7 @@
 
 [package]
 name = "process"
-version = "3.0.2"
+version = "3.1.0"
 edition = "2021"
 description = "The `process` native module for the Code programming language — run a command and capture its output, or spawn and track a long-running child."
 license-file = "../../../LICENSE"

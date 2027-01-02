@@ -2,7 +2,7 @@
 
 [package]
 name = "time"
-version = "3.0.2"
+version = "3.1.0"
 edition = "2021"
 description = "Stateless clock queries for Code: Unix seconds and local UTC offset."
 license-file = "../../../LICENSE"
