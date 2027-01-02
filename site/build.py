@@ -371,7 +371,7 @@ def main() -> None:
         elif filename.startswith("modules/"):
             name = filename.removeprefix("modules/")
             content = (
-                '<header class="page-intro">\n  <p class="breadcrumb"><a href="__ROOT__docs.html">Docs</a> / '
+                '<header class="page-intro">\n  <p class="breadcrumb"><a href="__ROOT__learn.html">Learn</a> / <a href="__ROOT__docs.html">Docs</a> / '
                 '<a href="__ROOT__modules.html">Modules</a> / '
                 f'<a href="__ROOT__catalog.html#{name}">Catalog</a> / {name}</p>\n</header>\n'
                 f'<section class="module-section module-doc">\n{module_docs[name]}</section>\n'
@@ -383,11 +383,11 @@ def main() -> None:
             content = contents.beside(content)
         output = layout.replace("__CONTENT__", content)
         nav = navigation
-        # Two pages of the docs stand in the menu by themselves.
+        # The docs are behind Learn, and two of their pages stand in the menu by themselves.
         here = {"reference/why": "why", "catalog": "modules", "modules": "modules"}.get(
-            filename, "modules" if filename.startswith("modules/") else page
+            filename, "modules" if filename.startswith("modules/") else {"docs": "learn"}.get(page, page)
         )
-        for key in ["home", "why", "learn", "playground", "modules", "docs"]:
+        for key in ["home", "why", "learn", "playground", "modules"]:
             nav = nav.replace(
                 f"__CURRENT_{key.upper()}__",
                 'aria-current="page"' if here == key else "",

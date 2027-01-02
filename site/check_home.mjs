@@ -39,9 +39,15 @@ async function cell() {
   await says(page, 'I cannot see yet');
   const links = () => page.locator('.pond-code.pond-file [data-link]:visible').allInnerTexts();
   assert.deepEqual(await links(), []);
-  // One part after the other: what comes later cannot be pressed yet.
-  assert.deepEqual(await page.locator('.parts button:enabled').evaluateAll(all => all.map(one => one.dataset.part)), ['eyespot']);
-  await page.locator('.parts .next[data-part=eyespot]').click();
+  // Whichever one likes, in any order: a tail first, and off again.
+  assert.equal(await page.locator('.parts button:enabled').count(), 4);
+  await page.locator('.parts [data-part=flagellum]').click();
+  await says(page, 'cannot see light yet');
+  await alone(page);
+  assert.deepEqual((await links()).map(line => line.trim()), ['link "flagellum"']);
+  await page.locator('.parts .on[data-part=flagellum]').click();
+  await says(page, 'I am a cell');
+  await page.locator('.parts [data-part=eyespot]').click();
   await says(page, 'Touch the water');
   await alone(page);
   assert.deepEqual((await links()).map(line => line.trim()), ['link "eyespot"']);
@@ -50,7 +56,7 @@ async function cell() {
   await touch(330, 180);
   await says(page, 'I cannot swim yet');
   for (const [part, next] of [['flagellum', 'cannot eat light yet'], ['chloroplast', 'cannot divide yet'], ['nucleus', 'Now we are 2']]) {
-    await page.locator(`.parts .next[data-part=${part}]`).click();
+    await page.locator(`.parts [data-part=${part}]`).click();
     await says(page, next);
   }
   assert.equal((await links()).length, 4);
@@ -239,7 +245,7 @@ async function install() {
 async function phone() {
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 800 } });
   const page = await context.newPage(), wrong = await watched(page);
-  await page.locator('.parts .next[data-part=eyespot]').tap();
+  await page.locator('.parts [data-part=eyespot]').tap();
   await says(page, 'Touch the water');
   await alone(page);
   await page.locator('.pond').scrollIntoViewIfNeeded();

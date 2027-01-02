@@ -26,9 +26,8 @@ async function run(seed) {
     for (let turn = 0; turn < 7; turn++) {
       const what = chance(10);
       if (what < 6) {
-        // One that is there, or the first that is not.
-        const open = parts.filter((part, at) => there.has(part) || parts.slice(0, at).every(one => there.has(one)));
-        const part = open[chance(open.length)];
+        // Any of them, on or off, in any order.
+        const part = parts[chance(parts.length)];
         done.push(part);
         await page.locator(`.parts [data-part=${part}]`).click();
         if (!there.delete(part)) there.add(part);
@@ -55,8 +54,7 @@ async function run(seed) {
     if (!done.slice(Math.max(done.lastIndexOf('again'), done.lastIndexOf('reload')) + 1).includes('nucleus')) assert.equal(kept, 1, `one cell, ${story}`);
     const on = await page.locator('.parts .on').evaluateAll(all => all.map(one => one.dataset.part));
     assert.deepEqual(new Set(on), there, `the buttons, ${story}`);
-    const closed = await page.locator('.parts button:disabled').evaluateAll(all => all.map(one => one.dataset.part));
-    assert.deepEqual(closed, parts.filter(part => !there.has(part)).slice(1), `the closed ones, ${story}`);
+    assert.equal(await page.locator('.parts button:enabled').count(), 4, `all can be pressed, ${story}`);
     assert.equal(await page.locator('.parts-title span').innerText(), `${there.size} of 4 parts`, story);
     const shown = await page.locator('.pond-code [data-link]:visible').evaluateAll(all => all.map(one => one.dataset.link));
     assert.deepEqual(new Set(shown), there, `the file, ${story}`);
