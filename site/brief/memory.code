@@ -1,0 +1,7 @@
+| Code, https://github.com/codelovesme/code. Copyright 2026 Codelovesme. Code Language License.
+
+plan = ["draw", "build"]
+other = plan
+
+| Only now is anything copied.
+other += "ship"

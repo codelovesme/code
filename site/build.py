@@ -146,7 +146,7 @@ def build_playground(site_dir: Path, dist_dir: Path) -> str:
     # what the others need.
     with tempfile.TemporaryDirectory() as made:
         build_pond(code, site_dir, Path(made))
-        for name in ("lab", "quiz"):
+        for name in ("lab", "quiz", "dish"):
             subprocess.run([code, "build", str(site_dir / f"{name}/{name}.code"), "--target", "wasm", "-o", f"{made}/{name}.wasm"], check=True)
         for built in Path(made).glob("*.wasm"):
             shutil.move(built, live)
@@ -214,7 +214,7 @@ SITE = "https://code.codeloves.me/"
 
 
 # The files of ours that the pages load.
-PAGE_FILES = ["site.css", "navigation.css", "navigation.js", "lesson.mjs", "catalog.mjs", "home.mjs", "learn.mjs"]
+PAGE_FILES = ["site.css", "navigation.css", "navigation.js", "lesson.mjs", "catalog.mjs", "home.mjs", "learn.mjs", "showcase.mjs"]
 
 
 def with_marks(page: str, marks: dict) -> str:
@@ -441,6 +441,11 @@ def main() -> None:
                 "__QUESTIONS__": "".join(f'<pre id="question-{n}">{html.escape(source(f"quiz/question-{n}.code"))}</pre>' for n in (1, 2, 3)),
             })
             output = output.replace("__SCRIPTS__", '<script type="module" src="learn.mjs"></script>')
+        if filename == "showcase":
+            replacements.update({
+                "__GENES__": html.escape(source("dish/genes.code")), "__GENES_COLOURED__": reference.coloured(source("dish/genes.code")),
+            })
+            output = output.replace("__SCRIPTS__", '<script type="module" src="showcase.mjs"></script>')
         if filename == "index":
             install = (repo_root / "docs/reference/install.md").read_text()
             commands = {name: re.search(rf"^## {name}\n.*?^```\w+\n(.*?)\n```", install, re.M | re.S)[1] for name in ("Linux", "macOS", "Windows")}
@@ -454,7 +459,7 @@ def main() -> None:
             replacements.update({
                 "__POND__": pond,
                 **{f"__{part.upper()}__": reference.coloured(source(f"pond/{part}.code")) for part in POND_PARTS},
-                "__GENES__": html.escape(source("lab/genes.code")), "__GENES_COLOURED__": reference.coloured(source("lab/genes.code")),
+                **{f"__BRIEF_{name.upper()}__": reference.coloured(source(f"brief/{name}.code")) for name in ("small", "talk", "values", "failure", "wait", "typo", "memory")},
                 **{f"__INSTALL_{name.upper()}__": html.escape(command) for name, command in commands.items()},
             })
             scripts = '<script type="module" src="home.mjs"></script>'

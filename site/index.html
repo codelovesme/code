@@ -1,8 +1,26 @@
 <header class="land-hero" id="top">
   <div>
     <h1>Say it once. <span>Everything reacts.</span> <small>And your values stay yours.</small></h1>
-    <p>Build a living cell. Each part you add is one small file of Code, and hears <code>Light</code> by itself. The line that says it never changes.</p>
-    <div class="cta"><a class="btn btn-primary" href="reference/install.html">Install Code</a><a class="btn btn-ghost" href="reference/why.html">Why Code</a></div>
+    <fieldset class="brief">
+      <legend class="visually-hidden">What Code is: press a word to see it</legend>
+      <div class="brief-says">Code is a <label class="small"><input type="radio" name="brief" value="small" />small</label> programming language. Its parts <label class="talk"><input type="radio" name="brief" value="talk" checked />talk</label> to each other. A copy <label class="values"><input type="radio" name="brief" value="values" />stays a copy</label>. A failure <label class="failure"><input type="radio" name="brief" value="failure" />comes back</label> as an answer. It waits <label class="wait"><input type="radio" name="brief" value="wait" />without async</label>, <label class="typo"><input type="radio" name="brief" value="typo" />catches typos</label> before it runs, <label class="replay"><input type="radio" name="brief" value="replay" />replays</label> what happened, and needs <label class="memory"><input type="radio" name="brief" value="memory" />no garbage collector</label>. It runs <label class="fast"><input type="radio" name="brief" value="fast" />fast</label>, and <label class="anywhere"><input type="radio" name="brief" value="anywhere" />anywhere</label>.</div>
+      <div class="brief-panels">
+      <div class="small"><pre class="codeblock"><code>__BRIEF_SMALL__</code></pre><p>One loop and one if. Read one program, and you can read the next.</p></div>
+      <div class="talk"><pre class="codeblock"><code>__BRIEF_TALK__</code></pre><p>Say it once. Whoever listens reacts, and you need not know who.</p></div>
+      <div class="values"><pre class="codeblock"><code>__BRIEF_VALUES__</code></pre><p>It prints Old. Only the name you wrote to changes.</p></div>
+      <div class="failure"><pre class="codeblock"><code>__BRIEF_FAILURE__</code></pre><p>Nothing is thrown, and the next line still runs.</p></div>
+      <div class="wait"><pre class="codeblock"><code>__BRIEF_WAIT__</code></pre><p>It prints Coffee, then Tea. No async, no await, no threads to look after.</p></div>
+      <div class="typo"><pre class="codeblock"><code>__BRIEF_TYPO__</code></pre><pre class="codeblock said">error: 'user' never has a field 'nmae' (try 'name')</pre><p>It is refused before the first line runs.</p></div>
+      <div class="replay"><pre class="codeblock"><code>code trace shop.code -o run.json
+code replay run.json shop.code</code></pre><p>Record a run, change the program, and see which answers are not the same any more.</p></div>
+      <div class="memory"><pre class="codeblock"><code>__BRIEF_MEMORY__</code></pre><p>Memory is freed when the last name lets go of it. Nothing else runs beside your program.</p></div>
+      <div class="fast"><strong>__SCRIPT_TIMES__</strong><p>as fast as Python from the second run on, in one loop. <a href="compare.html">Against C and Rust too →</a></p></div>
+      <div class="anywhere"><pre class="codeblock"><code>code run game.code
+code build game.code
+code build game.code --target wasm</code></pre><p>Run it, build it for Linux, macOS or Windows, or open it in a browser.</p></div>
+      </div>
+    </fieldset>
+    <div class="cta"><a class="btn btn-primary" href="reference/install.html">Install Code</a><a class="btn btn-ghost" href="reference/why.html">Why Code</a><a class="btn btn-ghost" href="compare.html">Performance</a></div>
   </div>
   <div class="bench">
     <div class="pond"><div id="pond-a"></div><div id="pond-b"></div><div id="pond-again"></div></div>
@@ -11,19 +29,6 @@
     <pre class="codeblock pond-code pond-file" tabindex="0" aria-label="The source of pond.code"><code>__POND__</code></pre><pre class="codeblock pond-code eyespot" tabindex="0" aria-label="The source of eyespot.code"><code>__EYESPOT__</code></pre><pre class="codeblock pond-code flagellum" tabindex="0" aria-label="The source of flagellum.code"><code>__FLAGELLUM__</code></pre><pre class="codeblock pond-code chloroplast" tabindex="0" aria-label="The source of chloroplast.code"><code>__CHLOROPLAST__</code></pre><pre class="codeblock pond-code nucleus" tabindex="0" aria-label="The source of nucleus.code"><code>__NUCLEUS__</code></pre>
   </div>
 </header>
-
-<section class="land-play" aria-labelledby="play-title">
-  <h2 id="play-title">Stop them. Or edit their genes.</h2>
-  <p class="land-lead">These bacteria divide, dodge and resist. Touch the dish to drop medicine. Too many? Their genes are a few lines of Code, and you can change them.</p>
-  <div class="play-box">
-    <div class="dish"><p id="dish-says" role="status">Sixteen of them, so far.</p><div class="dish-view"><canvas id="dish" width="340" height="340" aria-label="A dish of bacteria. Touch it to drop medicine."></canvas><div id="dish-below"></div></div></div>
-    <figure class="demo-window genes">
-      <figcaption><span>genes.code</span></figcaption>
-      <div id="genes"><div class="editor-wrap"><div class="editor-lay"><pre aria-hidden="true"><code>__GENES_COLOURED__
-</code></pre><textarea id="genes-source" class="highlighted" readonly spellcheck="false" aria-label="Their genes, a program you can change">__GENES__</textarea></div></div></div>
-    </figure>
-  </div>
-</section>
 
 <section class="land-make" aria-labelledby="make-title">
   <h2 id="make-title">What will you make?</h2>
@@ -52,14 +57,13 @@
 <section class="land-race" aria-labelledby="race-title">
   <h2 id="race-title">Race them.</h2>
   <p class="land-lead">The same work for all three. If Code took one second, how long would the others take?</p>
-  <div class="race-box"><canvas id="race" role="img" aria-label="__RACE_WORDS__">__RACE_WORDS__</canvas><div id="race-below"></div></div>
+  <div class="race-box"><canvas id="race" role="img" aria-label="__RACE_WORDS__">__RACE_WORDS__</canvas><div class="race-foot"><div id="race-below"></div><a class="btn btn-ghost" href="compare.html">More races, against C and Rust →</a></div></div>
   <p class="land-note">Measured: one loop of ten million steps, started from its source file. __RACE_WORDS__. The race shows the same runs in slow motion, every time multiplied by __RACE_SCALE__.</p>
   <div class="speed-box">
     <div><p class="speed-big">__SCRIPT_TIMES__</p><h3>as fast as Python, from the second run on</h3><p>The first run compiles too, and takes __FIRST_RUN__ ms.</p></div>
     <div><p class="speed-big">__COPIED_TIMES__</p><h3>less memory than full copies, by itself</h3><p>Keeping 65 versions of one configuration.</p></div>
   </div>
   <p class="land-note">Built ahead of time, that loop takes __BUILT_CODE__ ms, and __BUILT_C__ ms in C. Results vary by program: in five others, __BROADER_SHORT__.</p>
-  <div class="cta race-more"><a class="btn btn-ghost" href="compare.html">See every measurement →</a></div>
   <div hidden id="race-times">__RACE_TIMES__</div>
 </section>
 
