@@ -87,8 +87,8 @@ which can be ahead of the newest release.
 
 ## Checking a download
 
-From v3.0.0 on, GitHub signs a statement for every package and module of a
-release: which workflow of this repository built it, and from which commit.
+For every release after v3.0.1, GitHub signs a statement for each package and
+module: which workflow of this repository built it, and from which commit.
 With [GitHub's command](https://cli.github.com), 2.49 or later:
 
 ```sh

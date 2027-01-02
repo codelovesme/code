@@ -101,7 +101,7 @@ command = "code-lsp"
 
 [[grammar]]
 name = "code"
-source = { git = "https://github.com/codelovesme/code", rev = "47deae54cb2eb7969dfa104132c756a30841b5a2", subpath = "editor/tree-sitter-code" }
+source = { git = "https://github.com/codelovesme/code", rev = "ee425aabe5028a785607e18f6b55d43cb655d71d", subpath = "editor/tree-sitter-code" }
 ```
 
 Then the colours, and the grammar:
